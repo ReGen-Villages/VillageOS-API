@@ -1,15 +1,17 @@
 import { describe, it, expect, vi } from 'vitest';
 import { act, renderHook } from '@testing-library/react';
 import type { Edge, Node } from '@xyflow/react';
+import type { VosRelationship, VosThing } from '@tendril-ui/tendril';
 
 vi.mock('./useSse', async (importOriginal) => {
   const stream = { connection: 'live', on: () => () => {} };
-  return { ...(await importOriginal<typeof import('./useSse')>()), useSse: () => stream };
+  return { ...(await importOriginal<typeof import('./useSse')>()), useSse: () => stream, addToSubscription: vi.fn().mockResolvedValue(null) };
 });
 import { catalystFixture } from '../pipeline/catalysts.test.fixture';
-import { PipelineModel } from '../pipeline/model';
-import { withRoles } from '../pipeline/roles.test.fixture';
-import { usePipelineSelection } from './usePipelineSelection';
+import { PipelineModel, ROLE } from '../pipeline/model';
+import { playing, withRoles } from '../pipeline/roles.test.fixture';
+import { NAMES_SHOWN_FOR_A_CHOICE, usePipelineSelection } from './usePipelineSelection';
+import { addToSubscription } from './useSse';
 
 const node = (id: string, ports: { portId: string; portName: string }[], choices: { id: string; name: string }[] = []): Node =>
   ({ id, position: { x: 0, y: 0 }, data: { label: id, ports: ports.map((port) => ({ ...port, direction: 'out', type: 'any', required: false })), choices } });
@@ -52,6 +54,44 @@ describe('usePipelineSelection', () => {
 
     act(() => result.current.selectEdge('wire'));
     expect(result.current.selectedNode).toBeUndefined();
+  });
+
+  it('explains the selected node\'s service, asks for only the first few Things a choice applies to, and counts them all', () => {
+    const catchments = Array.from({ length: NAMES_SHOWN_FOR_A_CHOICE + 2 }, (_, index) => `catchment-${String(index).padStart(3, '0')}`);
+    const things: VosThing[] = [
+      { Id: 'is', Name: 'is', Properties: {} },
+      { Id: 'runs', Name: 'runs', Properties: playing(ROLE.RunsOn) },
+      { Id: 'offers', Name: 'offers', Properties: playing(ROLE.Choice) },
+      { Id: 'suits', Name: 'suits', Properties: playing(ROLE.ChoiceAppliesTo) },
+      { Id: 'service-kind', Name: 'Service', Properties: playing(ROLE.Service) },
+      { Id: 'sizes', Name: 'sizes', Properties: {} },
+      { Id: 'sizer', Name: 'sizer', Properties: { explanation: JSON.stringify({ en: 'Sizes the reservoir.' }) } },
+      { Id: 'method', Name: 'method', Properties: {} },
+      { Id: 'driest', Name: 'Driest year', Properties: { whenToUse: JSON.stringify({ en: 'No other supply.' }) } },
+      { Id: 'average', Name: 'Average year', Properties: {} },
+      { Id: catchments[0], Name: 'North catchment', Properties: {} },
+    ];
+    const relate = (SubjectId: string, PredicateId: string, TargetId: string): VosRelationship =>
+      ({ Id: `${SubjectId} ${PredicateId} ${TargetId}`, Name: '', SubjectId, PredicateId, TargetId, Properties: {} });
+    const model = new PipelineModel(...withRoles(things, [
+      relate('sizer', 'is', 'service-kind'), relate('sizes', 'runs', 'sizer'),
+      relate('method', 'offers', 'driest'), relate('method', 'offers', 'average'),
+      ...catchments.map((catchment) => relate('driest', 'suits', catchment)),
+    ]));
+    const sizing: Node = {
+      id: 'sizing', position: { x: 0, y: 0 },
+      data: { label: 'Size', connectionId: 'sizes', ports: [{ portId: 'method', portName: 'method', direction: 'in', type: 'any', required: false }] },
+    };
+    const nodes = [sizing];
+    const { result } = renderHook(() => usePipelineSelection({ model, nodes, edges: [], outputs: [], currentNodes: () => nodes }));
+    expect(addToSubscription).not.toHaveBeenCalled();
+
+    act(() => result.current.selectNode('sizing'));
+
+    expect(result.current.explanations.service).toEqual({ explanation: 'Sizes the reservoir.' });
+    expect(result.current.explanations.textsOf('driest')).toEqual({ whenToUse: 'No other supply.' });
+    expect(result.current.explanations.appliesTo).toEqual({ driest: { names: ['North catchment'], count: catchments.length } });
+    expect(addToSubscription).toHaveBeenCalledExactlyOnceWith({ ids: catchments.slice(0, NAMES_SHOWN_FOR_A_CHOICE) });
   });
 
   it('names a Thing by the words the page gives it, or by its name when it has none', () => {

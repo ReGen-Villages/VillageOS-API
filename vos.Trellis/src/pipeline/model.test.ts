@@ -150,6 +150,14 @@ describe('PipelineModel', () => {
     expect(shown('fr')).toEqual({ echo: 'Echo back', generate: 'genConn' });
   });
 
+  it('says in the palette what a connection\'s service does, in the reader\'s language, and nothing for a service that does not say', () => {
+    const { model, echoServiceId } = demoModel();
+    model.thing(echoServiceId)!.Properties.explanation = JSON.stringify({ en: 'Hands back what it was given.', de: 'Gibt zurück, was es bekam.' });
+    const said = (language: string) => Object.fromEntries(model.paletteIn(language).map((c) => [c.subdomain, c.explanation]));
+    expect(said('de')).toEqual({ echo: 'Gibt zurück, was es bekam.', generate: undefined });
+    expect(said('nl')).toEqual({ echo: 'Hands back what it was given.', generate: undefined });
+  });
+
   it('lists a connection with the service it runs on and that service\'s ports, not another Service it has', () => {
     const { model, echoServiceId } = demoModel({ anotherService: true });
     const echo = model.connections().find((c) => c.subdomain === 'echo')!;
@@ -721,6 +729,46 @@ describe('what a node chose, and what a choice may compare with', () => {
   it('lists every Thing of the kinds through the chain of kinds, never a kind itself', () => {
     expect(offeringModel().thingsOfKinds(['STRATEGY']).map((thing) => thing.Id).sort()).toEqual(['LOOSE', 'S1', 'S2']);
     expect(offeringModel().thingsOfKinds([])).toEqual([]);
+  });
+});
+
+describe('what a choice does, when to use it and what it applies to', () => {
+  function explainedModel(appliesToRole: Record<string, unknown> = playing(ROLE.ChoiceAppliesTo)): PipelineModel {
+    const things: VosThing[] = [
+      { Id: 'suits', Name: 'suits', Properties: appliesToRole },
+      { Id: 'other', Name: 'other', Properties: {} },
+      {
+        Id: 'driest', Name: 'DriestYear',
+        Properties: {
+          explanation: JSON.stringify({ en: 'Sizes for the driest year.', nl: 'Rekent met het droogste jaar.' }),
+          whenToUse: JSON.stringify({ en: 'The site has no other supply.' }),
+          example: 'not words by language',
+        },
+      },
+      { Id: 'average', Name: 'AverageYear', Properties: {} },
+      { Id: 'north', Name: 'North catchment', Properties: {} },
+    ];
+    const relate = (Id: string, SubjectId: string, PredicateId: string, TargetId: string): VosRelationship =>
+      ({ Id, Name: '', SubjectId, PredicateId, TargetId, Properties: {} });
+    return new PipelineModel(...withRoles(things, [
+      relate('r1', 'driest', 'suits', 'north'), relate('r2', 'driest', 'suits', 'east'), relate('r3', 'driest', 'other', 'average'),
+    ]));
+  }
+
+  it('reads each text in the reader\'s language, in English where that language has none, and leaves out what is not worded', () => {
+    expect(explainedModel().textsOf('driest', 'nl')).toEqual({
+      explanation: 'Rekent met het droogste jaar.', whenToUse: 'The site has no other supply.',
+    });
+    expect(explainedModel().textsOf('average', 'nl')).toEqual({});
+  });
+
+  it('counts every Thing a choice applies to, also one the page does not hold, in the order of their identifiers', () => {
+    expect(explainedModel().choiceAppliesTo('driest')).toEqual(['east', 'north']);
+    expect(explainedModel().choiceAppliesTo('average')).toEqual([]);
+  });
+
+  it('finds nothing a choice applies to where the model binds no such predicate', () => {
+    expect(explainedModel({}).choiceAppliesTo('driest')).toEqual([]);
   });
 });
 

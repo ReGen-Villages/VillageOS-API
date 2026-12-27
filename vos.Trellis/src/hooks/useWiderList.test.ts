@@ -19,7 +19,7 @@ function on(event: string, handler: (data: unknown) => void) {
 
 import { addToSubscription, removeFromSubscription } from './useSse';
 import { useModelStore } from '../stores/modelStore';
-import { useWiderList } from './useWiderList';
+import { useThingsNamed, useWiderList } from './useWiderList';
 
 const thing = (Id: string, Name = Id): VosThing => ({ Id, Name, Properties: {} });
 const relate = (Id: string, SubjectId: string, TargetId: string): VosRelationship =>
@@ -53,6 +53,22 @@ describe('useWiderList', () => {
     expect(addToSubscription).toHaveBeenCalledWith({ typeIds: [KIND] });
     expect(heldRelationshipIds()).toEqual(['s1-is', 's2-is', 's3-is']);
     expect(useModelStore.getState().thingStates.get('s3')).toEqual(['retired']);
+  });
+
+  it('asks for single Things by their identifiers, and takes them away again', async () => {
+    vi.mocked(addToSubscription).mockResolvedValue({ things: [thing('north')], relationships: [], thingStates: new Map() });
+    const { unmount } = renderHook(() => useThingsNamed(['north'], () => new Set()));
+
+    await waitFor(() => expect(heldIds()).toContain('north'));
+    expect(addToSubscription).toHaveBeenCalledWith({ ids: ['north'] });
+    unmount();
+    expect(removed()).toEqual(['north']);
+  });
+
+  it('asks for no single Thing while none is named', () => {
+    renderHook(() => useThingsNamed([], () => new Set()));
+
+    expect(addToSubscription).not.toHaveBeenCalled();
   });
 
   it('asks for nothing while no kind is named', () => {
