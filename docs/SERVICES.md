@@ -1333,6 +1333,12 @@ its first answer, so a restart that caught the call may make it again (§16.3).
   each `{ name, required, values, default }`: the values a node carries as properties and the service
   reads from `params`. `tools/pipeline-playground/declare_service.py` reads the manifest to declare the
   service, its connection, its ports and a published pipeline that runs it in a seed.
+- **Explaining the service and its choices.** State `explanation`, `whenToUse` and `example` on the service
+  Thing in the seed, each a `vos.String` holding a JSON object of words by language, and the Pipelines page
+  shows them. A Thing an in port offers may state the same three, and may relate to each Thing it applies to
+  along the predicate the `ChoiceAppliesTo` role binds. A service that writes those relationships declares the
+  predicate and both ends on its prototype, through a `RelationshipWrite` Thing. The manifest carries none of
+  these texts.
 - **Collection inputs.** A port may be `collection: true`: when that input receives a **list**,
   Phloem runs the node **once per item**, hands every item the node's other inputs, and
   **gathers** each output port into a list for the nodes after it; an out port marked as a collection gathers every
