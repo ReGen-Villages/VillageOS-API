@@ -224,6 +224,7 @@ describe('Things added to an open subscription', () => {
   it('opens the stream again once for additions made together, from the earliest number they carry', async () => {
     const page = openPage({});
     await pageIsLive();
+    platform.whileChoosing = () => platform.reword(PAGE_THING, 'Site, reworded between the two answers');
 
     page.rerender({ kinds: [BUILDING], named: ['south'] });
 

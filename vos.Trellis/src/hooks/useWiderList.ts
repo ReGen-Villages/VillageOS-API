@@ -27,7 +27,7 @@ function additionOf(covered: CoveredObjects): Addition {
 
 /** The Things of the kinds, except those the page still refers to, with every relationship brought in that
  *  touches one; a relationship between two Things the page keeps is kept with them. */
-function toTakeAway(brought: Addition,stillReferenced: Set<string>): { things: string[]; relationships: string[] } {
+function toTakeAway(brought: Addition, stillReferenced: Set<string>): { things: string[]; relationships: string[] } {
   const things = [...brought.things].filter((id) => !stillReferenced.has(id));
   const leaving = new Set(things);
   const relationships = brought.relationships
