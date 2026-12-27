@@ -7,6 +7,8 @@ vi.mock('../hooks/useSse', () => ({
   useSse: () => ({ connection: 'live', on: () => () => {} }),
   addToSubscription: vi.fn().mockResolvedValue(null),
   removeFromSubscription: vi.fn().mockResolvedValue(undefined),
+  inTurn: (change: () => Promise<void>) => change(),
+  receiveAgainFrom: vi.fn(),
 }));
 vi.mock('../api/thingApi', () => ({
   thingApi: { getEffectiveProperties: vi.fn(), setProperty: vi.fn(), deleteProperty: vi.fn() },

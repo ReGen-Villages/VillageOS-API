@@ -9,6 +9,8 @@ vi.mock('../hooks/useSse', () => ({
   useSse: () => ({ connection: 'live', on: hearsNothing }),
   addToSubscription: vi.fn().mockResolvedValue(null),
   removeFromSubscription: vi.fn().mockResolvedValue(undefined),
+  inTurn: (change: () => Promise<void>) => change(),
+  receiveAgainFrom: vi.fn(),
 }));
 vi.mock('../api/pipelineApi', () => ({ pipelineApi: { spawnAsync: vi.fn(), cancel: vi.fn() } }));
 vi.mock('../api/modelApi', () => ({ modelApi: { applyFragment: vi.fn().mockResolvedValue({}) } }));
@@ -257,6 +259,7 @@ describe('PipelinePage', () => {
       things: [stale],
       relationships: [{ Id: 'stale-is', Name: '', SubjectId: 'stale', PredicateId: id.is, TargetId: id.rhythm, Properties: {} }],
       thingStates: new Map(),
+      watermark: 4,
     });
     renderPipelinePage();
     await waitFor(() => expect(screen.getByRole('textbox', { name: 'Pipeline name' })).toHaveValue('Digest'));

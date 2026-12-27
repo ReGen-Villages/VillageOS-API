@@ -1,7 +1,7 @@
 import { useEffect, useCallback, useSyncExternalStore } from 'react';
 import { apiClient } from '../api/client';
 import { unwrapThing, unwrapRelationship } from '@tendril-ui/tendril';
-import { WHOLE_MODEL, type CoveredObjects, type SubscriptionOpened, type SubscriptionSelector } from '../types/subscription';
+import { WHOLE_MODEL, type AddedObjects, type CoveredObjects, type SubscriptionOpened, type SubscriptionSelector } from '../types/subscription';
 import type { VosThing, VosRelationship } from '@tendril-ui/tendril';
 import type { ConnectionState } from '../types/connection';
 import { HEARTBEAT_AS_EVENT, watchForSilence, type SilenceWatch } from './streamSilence';
@@ -44,10 +44,17 @@ type Entry = { event: StreamEventKind; handler: Handler };
 const handlers = new Set<Entry>();
 const listeners = new Set<() => void>();
 
-let objectSource: EventSource | null = null;
-let systemSource: EventSource | null = null;
-let silenceWatches: SilenceWatch[] = [];
+interface OpenStream { source: EventSource; silence: SilenceWatch }
+
+let objectStream: OpenStream | null = null;
+let systemStream: OpenStream | null = null;
 let openSubscriptionId: string | null = null;
+
+/** Held for each subscription apart, so a request that never ends holds up nothing on the next one. */
+interface CoverageChanges { last: Promise<void>; unfinished: number; resendFrom: number | null }
+const noCoverageChanges = (): CoverageChanges => ({ last: Promise.resolve(), unfinished: 0, resendFrom: null });
+let coverageChanges = noCoverageChanges();
+
 let referenceCount = 0;
 let connectionState: ConnectionState = 'connecting';
 let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
@@ -105,9 +112,8 @@ function deliverToListeners(kind: string, data: unknown) {
 }
 
 // Only the subscription stream's events carry the model's change sequence as their identifier.
-function attachListeners(source: EventSource, trackWatermark = false) {
+function attachListeners(source: EventSource, trackWatermark = false): OpenStream {
   const silence = watchForSilence(source, scheduleReconnect);
-  silenceWatches.push(silence);
   for (const kind of KNOWN_EVENTS) {
     source.addEventListener(kind, (e: MessageEvent) => {
       // A replay sends changes and no heartbeat until it is done, so a change is a sign of life too.
@@ -124,6 +130,26 @@ function attachListeners(source: EventSource, trackWatermark = false) {
       deliverToListeners(kind, data);
     });
   }
+  return { source, silence };
+}
+
+function closeStream(stream: OpenStream | null) {
+  stream?.silence.stop();
+  stream?.source.close();
+}
+
+function streamParameters(streamToken: string): string {
+  return `access_token=${encodeURIComponent(streamToken)}&${HEARTBEAT_AS_EVENT}`;
+}
+
+function openObjectStream(subscriptionId: string, streamToken: string, resumeFrom: number) {
+  consumedWatermark = resumeFrom;
+  const source = new EventSource(
+    `${BASE_URL}/api/subscriptions/${subscriptionId}/stream?${streamParameters(streamToken)}&lastEventId=${resumeFrom}`,
+  );
+  source.onopen = () => { reconnectAttempt = 0; setConnection('live'); };
+  source.onerror = () => scheduleReconnect();
+  objectStream = attachListeners(source, true);
 }
 
 /** Nothing expires a registry entry, and a page with its own subscription opens one per navigation, so an
@@ -140,12 +166,11 @@ function releaseSubscription(id: string | null) {
 }
 
 function closeStreams() {
-  silenceWatches.forEach((watch) => watch.stop());
-  silenceWatches = [];
-  objectSource?.close();
-  systemSource?.close();
-  objectSource = null;
-  systemSource = null;
+  closeStream(objectStream);
+  closeStream(systemStream);
+  objectStream = null;
+  systemStream = null;
+  coverageChanges = noCoverageChanges();
   releaseSubscription(openSubscriptionId);
   openSubscriptionId = null;
 }
@@ -200,24 +225,13 @@ async function openStreams() {
     const streamToken = await apiClient.mintStreamToken();
     if (superseded()) return;
 
-    const tokenParameter = `access_token=${encodeURIComponent(streamToken)}&${HEARTBEAT_AS_EVENT}`;
-
     // On a reconnect the broker replays what was missed after this position and drops repeats; on a first
     // connect the position is the snapshot's. The stream prefers ?lastEventId to the subscription's own.
-    const resumeFrom = consumedWatermark ?? watermark;
-    consumedWatermark = resumeFrom;
-    const object = new EventSource(
-      `${BASE_URL}/api/subscriptions/${subscriptionId}/stream?${tokenParameter}&lastEventId=${resumeFrom}`,
-    );
-    object.onopen = () => { reconnectAttempt = 0; setConnection('live'); };
-    object.onerror = () => scheduleReconnect();
-    attachListeners(object, true);
-    objectSource = object;
+    openObjectStream(subscriptionId, streamToken, consumedWatermark ?? watermark);
 
-    const sys = new EventSource(`${BASE_URL}/api/events/stream?${tokenParameter}`);
+    const sys = new EventSource(`${BASE_URL}/api/events/stream?${streamParameters(streamToken)}`);
     sys.onerror = () => scheduleReconnect();
-    attachListeners(sys);
-    systemSource = sys;
+    systemStream = attachListeners(sys);
 
     openSubscriptionId = subscriptionId;
     granted = null; // released with its streams now, not here
@@ -260,10 +274,51 @@ function coveredBy(snapshot: Snapshot | undefined): CoveredObjects {
   };
 }
 
+/** Runs each change of what the subscription covers after the one before it has been answered, because a
+ *  removal and an addition of the same Thing sent together can reach the platform in either order. A change
+ *  meant for a subscription since closed is dropped, because the next one never covered what it names. */
+export function inTurn(change: () => Promise<void>): Promise<void> {
+  const changes = coverageChanges;
+  changes.unfinished++;
+  const turn = changes.last.then(() => (changes === coverageChanges ? change() : undefined));
+  changes.last = turn.catch(() => {}).then(() => {
+    changes.unfinished--;
+    if (changes.unfinished === 0) void openObjectStreamAgain(changes);
+  });
+  return turn;
+}
+
+/** An addition's answer can arrive after changes that are newer than it, and the platform sends no change
+ *  made between choosing the objects and covering them. The stream therefore opens again from the answer's
+ *  position, once every change of the coverage has ended. A change the page already applied can arrive a
+ *  second time, which leaves the same value. */
+export function receiveAgainFrom(watermark: number): void {
+  coverageChanges.resendFrom = Math.min(coverageChanges.resendFrom ?? watermark, watermark);
+}
+
+async function openObjectStreamAgain(changes: CoverageChanges) {
+  const subscriptionId = openSubscriptionId;
+  if (changes.resendFrom === null || !subscriptionId) return;
+  const superseded = () => changes !== coverageChanges || reconnectTimer !== null;
+  try {
+    const streamToken = await apiClient.mintStreamToken();
+    if (superseded() || changes.unfinished > 0 || changes.resendFrom === null) return;
+    const resumeFrom = Math.min(consumedWatermark ?? changes.resendFrom, changes.resendFrom);
+    changes.resendFrom = null;
+    closeStream(objectStream);
+    openObjectStream(subscriptionId, streamToken, resumeFrom);
+  } catch (error) {
+    if (superseded()) return;
+    console.warn('The stream could not be opened again:', error instanceof Error ? error.message : error);
+    scheduleReconnect();
+  }
+}
+
 /** A fixed set, because the platform follows later matches only for what a subscription opened with. Null
- *  while none is open; a caller that must add to whichever is open listens for {@link SUBSCRIPTION_OPENED}
- *  and asks again, because a reopened subscription starts from its own declaration alone. */
-export async function addToSubscription(selector: SubscriptionSelector): Promise<CoveredObjects | null> {
+ *  while none is open, and when another opened before the answer came; a caller that must add to whichever is
+ *  open listens for {@link SUBSCRIPTION_OPENED} and asks again, because a reopened subscription starts from
+ *  its own declaration alone. A caller that puts the answer on the page calls {@link receiveAgainFrom}. */
+export async function addToSubscription(selector: SubscriptionSelector): Promise<AddedObjects | null> {
   const subscriptionId = openSubscriptionId;
   if (!subscriptionId) return null;
   const token = await apiClient.ensureToken();
@@ -273,8 +328,8 @@ export async function addToSubscription(selector: SubscriptionSelector): Promise
     body: JSON.stringify(selector),
   });
   if (!response.ok) throw new Error(`The subscription refused the addition: ${response.status}`);
-  const { snapshot } = await response.json();
-  return coveredBy(snapshot);
+  const { snapshot, watermark } = await response.json();
+  return openSubscriptionId === subscriptionId ? { ...coveredBy(snapshot), watermark } : null;
 }
 
 /** Take objects out of the open subscription that an addition put in. Nothing to take out of a

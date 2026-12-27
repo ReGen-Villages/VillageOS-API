@@ -17,6 +17,12 @@ export interface CoveredObjects {
   thingStates: Map<string, string[]>;
 }
 
+/** The objects an open subscription was asked to cover as well. The answer can lack a change made after
+ *  `watermark`. */
+export interface AddedObjects extends CoveredObjects {
+  watermark: number;
+}
+
 /** A subscription that has just opened, and the objects it answered with as they stood at
  *  `watermark`. */
 export interface SubscriptionOpened {

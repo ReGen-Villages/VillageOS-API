@@ -60,7 +60,7 @@ describe('usePipelineSelection', () => {
     expect(result.current.selectedNode).toBeUndefined();
   });
 
-  it('explains the selected node\'s service, asks for only the first few Things a choice applies to, and counts them all', () => {
+  it('explains the selected node\'s service, asks for only the first few Things a choice applies to, and counts them all', async () => {
     const catchments = Array.from({ length: NAMES_SHOWN_FOR_A_CHOICE + 2 }, (_, index) => `catchment-${String(index).padStart(3, '0')}`);
     const things: VosThing[] = [
       { Id: 'is', Name: 'is', Properties: {} },
@@ -95,7 +95,7 @@ describe('usePipelineSelection', () => {
     expect(result.current.explanations.service).toEqual({ explanation: 'Sizes the reservoir.' });
     expect(result.current.explanations.textsOf('driest')).toEqual({ whenToUse: 'No other supply.' });
     expect(result.current.explanations.appliesTo).toEqual({ driest: { names: ['North catchment'], count: catchments.length } });
-    expect(addToSubscription).toHaveBeenCalledExactlyOnceWith({ ids: catchments.slice(0, NAMES_SHOWN_FOR_A_CHOICE) });
+    await waitFor(() => expect(addToSubscription).toHaveBeenCalledExactlyOnceWith({ ids: catchments.slice(0, NAMES_SHOWN_FOR_A_CHOICE) }));
   });
 
   it('names a Thing by the words the page gives it, or by its name when it has none', () => {
@@ -129,39 +129,60 @@ describe('usePipelineSelection', () => {
     }];
     const heldIds = () => useModelStore.getState().things.map((thing) => thing.Id);
 
-    async function selectedAndWidened(broughtBy: 'typeIds' | 'ids') {
+    const applyingToNone = modelWhereDriest();
+    const everyRequestIsAnswered = () => act(async () => { await new Promise((resolve) => { setTimeout(resolve); }); });
+
+    /** Whichever of the two asks first brings the Thing to the page; the other finds it there. */
+    async function selectedAndWidened(broughtBy: 'the wider list' | 'the choice') {
       useModelStore.getState().clear();
       vi.mocked(removeFromSubscription).mockClear();
-      vi.mocked(addToSubscription).mockImplementation(async (selector) =>
-        (selector[broughtBy] ? { things: [wettest], relationships: [], thingStates: new Map() } : null));
+      vi.mocked(addToSubscription).mockReset().mockImplementation(async () =>
+        ({ things: [wettest], relationships: [], thingStates: new Map(), watermark: 1 }));
       const rendered = renderHook(
         ({ model }) => usePipelineSelection({ model, nodes, edges: [], outputs: [], currentNodes: () => nodes }),
-        { initialProps: { model: applying } },
+        { initialProps: { model: broughtBy === 'the choice' ? applying : applyingToNone } },
       );
       act(() => rendered.result.current.selectNode('sizing'));
+      await everyRequestIsAnswered();
       act(() => rendered.result.current.setWidened(true));
-      await waitFor(() => expect(heldIds()).toEqual(['wettest']));
+      await everyRequestIsAnswered();
+      rendered.rerender({ model: applying });
+      await everyRequestIsAnswered();
+      expect(addToSubscription).toHaveBeenCalledTimes(2);
+      expect(heldIds()).toEqual(['wettest']);
       return rendered;
     }
 
-    it('stays when the wider list closes', async () => {
-      const { result } = await selectedAndWidened('typeIds');
+    it.each(['the wider list', 'the choice'] as const)('stays when the wider list closes, brought by %s', async (broughtBy) => {
+      const { result } = await selectedAndWidened(broughtBy);
 
       act(() => result.current.setWidened(false));
+      await everyRequestIsAnswered();
 
       expect(result.current.widerList).toEqual([]);
       expect(heldIds()).toEqual(['wettest']);
       expect(removeFromSubscription).not.toHaveBeenCalled();
     });
 
-    it('stays when the choice no longer applies to it', async () => {
-      const { result, rerender } = await selectedAndWidened('ids');
+    it.each(['the wider list', 'the choice'] as const)('stays when the choice no longer applies to it, brought by %s', async (broughtBy) => {
+      const { result, rerender } = await selectedAndWidened(broughtBy);
 
-      rerender({ model: modelWhereDriest() });
+      rerender({ model: applyingToNone });
+      await everyRequestIsAnswered();
 
       expect(result.current.explanations.appliesTo).toEqual({});
       expect(heldIds()).toEqual(['wettest']);
       expect(removeFromSubscription).not.toHaveBeenCalled();
+    });
+
+    it.each(['the wider list', 'the choice'] as const)('goes when the node is let go while the wider list is open, brought by %s', async (broughtBy) => {
+      const { result } = await selectedAndWidened(broughtBy);
+
+      act(() => result.current.clearSelection());
+      await everyRequestIsAnswered();
+
+      expect(heldIds()).toEqual([]);
+      expect(removeFromSubscription).toHaveBeenCalledExactlyOnceWith(['wettest']);
     });
   });
 });

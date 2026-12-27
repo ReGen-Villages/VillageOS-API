@@ -285,6 +285,11 @@ ApplySnapshot(added.Snapshot); // incremental snapshot hydrates the newly-added 
 await sub.RemoveObjectsAsync(all.SubscriptionId, new[] { relationshipId, subjectId });
 ```
 
+An addition made while the stream is open can be answered with something older than the stream has already
+brought. A service that uses the values in the answer adds its objects before it opens the stream, as Metabolism
+does, or calls `StreamAsync` again from `added.Watermark` after applying the answer. The console does the second.
+[SERVICE_CONTRACT.md](SERVICE_CONTRACT.md) gives the rule under "Mutable membership".
+
 A subclass adds the service's own calls (`ApplyQuantityAsync`, …). A subclass
 that registers also gives a `RegisterUntilSettledAsync(port, cancellationToken)`
 overload that calls the base with its `(serviceName, startCommand)`. Phloem's

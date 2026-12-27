@@ -424,6 +424,18 @@ property had in between.
 - `DELETE /api/subscriptions/{id}/objects` (`{ "ids": [...] }`) — drop objects
 - `DELETE /api/subscriptions/{id}` — unsubscribe
 
+**The answer to an addition is not in order with an open stream.** The stream can bring a change to an added
+object before the answer arrives. An object deleted, or a relationship made, while the platform works out the
+answer can be wrong in the answer and missing from the stream. A reader that must be exact has two ways: add the
+objects before it opens the stream, or, once it has applied the answer, open the stream again with
+`?lastEventId=` set to the answer's `watermark`. The server then sends every later change to what the
+subscription covers, the added objects included; changes you already applied arrive again, and applying them
+again is harmless. This does not cover `States`: their changes come on the events stream, which cannot resume,
+so a state in the answer can be older than one you were already told.
+
+Wait for the answer to one change of the membership before you send the next. A removal and an addition of the
+same object sent together can be handled in either order.
+
 ### `GET /api/events/stream` → operational events
 
 A separate stream for non-object events: `ActivityEvent`, `ModelChanged`, `ModelCleared`,

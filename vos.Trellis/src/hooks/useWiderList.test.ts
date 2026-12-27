@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { act, renderHook, waitFor } from '@testing-library/react';
-import type { CoveredObjects } from '../types/subscription';
+import type { AddedObjects } from '../types/subscription';
 import type { VosRelationship, VosThing } from '@tendril-ui/tendril';
 
 const handlers = new Map<string, (data: unknown) => void>();
@@ -8,6 +8,8 @@ vi.mock('./useSse', () => ({
   SUBSCRIPTION_OPENED: 'SubscriptionOpened',
   addToSubscription: vi.fn(),
   removeFromSubscription: vi.fn().mockResolvedValue(undefined),
+  inTurn: (change: () => Promise<void>) => change(),
+  receiveAgainFrom: vi.fn(),
   useSse: () => ({ connection: 'live', on }),
 }));
 
@@ -27,10 +29,11 @@ const relate = (Id: string, SubjectId: string, TargetId: string): VosRelationshi
 
 const KIND = 'strategy-kind';
 /** What the platform answers for the kind: the kind, its members, and the `is` relationships between them. */
-const covered = (): CoveredObjects => ({
+const covered = (): AddedObjects => ({
   things: [thing(KIND, 'Strategy'), thing('s1', 'Nearest first'), thing('s2', 'Cheapest first'), thing('s3', 'Farthest first')],
   relationships: [relate('s1-is', 's1', KIND), relate('s2-is', 's2', KIND), relate('s3-is', 's3', KIND)],
   thingStates: new Map([['s3', ['retired']]]),
+  watermark: 4,
 });
 
 const heldIds = () => useModelStore.getState().things.map((t) => t.Id).sort();
@@ -56,7 +59,7 @@ describe('useWiderList', () => {
   });
 
   it('asks for single Things by their identifiers, and takes them away again', async () => {
-    vi.mocked(addToSubscription).mockResolvedValue({ things: [thing('north')], relationships: [], thingStates: new Map() });
+    vi.mocked(addToSubscription).mockResolvedValue({ things: [thing('north')], relationships: [], thingStates: new Map(), watermark: 4 });
     const { unmount } = renderHook(() => useThingsNamed(['north'], () => new Set()));
 
     await waitFor(() => expect(heldIds()).toContain('north'));
@@ -115,7 +118,7 @@ describe('useWiderList', () => {
   });
 
   it('gives back what arrives after the list closed, and keeps it out of the store', async () => {
-    let answer: (value: CoveredObjects) => void = () => {};
+    let answer: (value: AddedObjects) => void = () => {};
     vi.mocked(addToSubscription).mockReturnValueOnce(new Promise((resolve) => { answer = resolve; }));
     const { unmount } = renderHook(() => useWiderList([KIND], () => new Set()));
     await waitFor(() => expect(addToSubscription).toHaveBeenCalled());
