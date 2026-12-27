@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { useModelStore } from '../stores/modelStore';
-import type { CoveredObjects } from '../types/subscription';
+import type { CoveredObjects, SubscriptionSelector } from '../types/subscription';
 import type { VosRelationship } from '@tendril-ui/tendril';
 import { SUBSCRIPTION_OPENED, addToSubscription, removeFromSubscription, useSse } from './useSse';
 
@@ -41,28 +41,36 @@ function putInStore(covered: CoveredObjects): void {
   });
 }
 
+export function useWiderList(kindIds: string[] | null, stillReferenced: () => Set<string>): void {
+  useAddition(kindIds && kindIds.length > 0 ? { typeIds: kindIds } : null, stillReferenced);
+}
+
+export function useThingsNamed(thingIds: string[], stillReferenced: () => Set<string>): void {
+  useAddition(thingIds.length > 0 ? { ids: thingIds } : null, stillReferenced);
+}
+
 /**
- * The Things of `kindIds` are taken away when the kinds are no longer named, except those `stillReferenced`
+ * What `selector` selects is taken away when it is no longer asked for, except those `stillReferenced`
  * answers: a Thing a choice compares with is held by that relationship once saved, and by the drawing until
  * then. The addition is made again each time the subscription reopens, because a reopened one starts from
  * the page's own declaration and its snapshot replaces the store.
  */
-export function useWiderList(kindIds: string[] | null, stillReferenced: () => Set<string>): void {
+function useAddition(selector: SubscriptionSelector | null, stillReferenced: () => Set<string>): void {
   const { on } = useSse();
-  const key = kindIds && kindIds.length > 0 ? JSON.stringify(kindIds) : null;
+  const key = selector ? JSON.stringify(selector) : null;
   const referenced = useRef(stillReferenced);
   useEffect(() => { referenced.current = stillReferenced; });
 
   useEffect(() => {
     if (!key) return;
-    const typeIds = JSON.parse(key) as string[];
+    const asked = JSON.parse(key) as SubscriptionSelector;
     let brought = NOTHING;
     let over = false;
 
     const widen = async () => {
       brought = NOTHING;
       try {
-        const covered = await addToSubscription({ typeIds });
+        const covered = await addToSubscription(asked);
         if (!covered) return;
         brought = broughtIn(covered);
         if (over) {
@@ -73,7 +81,7 @@ export function useWiderList(kindIds: string[] | null, stillReferenced: () => Se
         }
         putInStore(covered);
       } catch (error) {
-        console.warn('The wider list could not be read:', error instanceof Error ? error.message : error);
+        console.warn('What the page added to its subscription could not be read:', error instanceof Error ? error.message : error);
       }
     };
 

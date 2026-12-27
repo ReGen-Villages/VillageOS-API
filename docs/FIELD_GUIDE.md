@@ -928,8 +928,8 @@ Every change on the stream carries the sequence number it was committed at, so a
 drops its connection resumes from the last sequence it applied and misses nothing. When the platform
 no longer keeps the changes after that position, the shared client closes the subscription and ends
 the stream, and a follower opens a new subscription and recomputes once. A derived
-value's change is announced on the stream but never sent again after a reconnect, so a reconnecting
-client re-reads the derived values it depends on. The membership of a live subscription can be
+value's change is not in the commit log, so every stream that opens is first sent the current value of each
+covered derived value that changed since the position it opens from. The membership of a live subscription can be
 widened or narrowed without reconnecting.
 
 A snapshot carries every relationship touching what it selects, so a service that needs only a
@@ -1139,9 +1139,10 @@ The **Pipelines** page in the console is the editor.
   its kind's ports, and the stop row a **stop node** (chapter 42); each is offered only where the model
   binds its kind. The pipeline rows leave out the open pipeline, any draft of a live pipeline, and, on
   an open draft, the live pipeline it revises. The **services** stand under the outputs: clicking
-  one drops a node bound to its connection, with the typed ports the service declares. Only a service
-  that declares at least one port is listed, so the platform's own connections (the orchestrator,
-  Tributary and Delta), which declare none, are not.
+  one drops a node bound to its connection, with the typed ports the service declares. Under its name
+  each service says what it does, where its `explanation` states that (chapter 43). Only a service
+  that declares at least one port is listed, so the platform's own connections (the orchestrator
+  and Delta), which declare none, are not.
 - **A boundary node stands for its catalyst or its outcome**, read through roles, never by name. The
   **findings** under the canvas list what stops a run, including an end standing for the wrong kind of
   Thing, and a follow-on node standing for a pipeline not yet published, which publishing that
@@ -1157,6 +1158,11 @@ The **Pipelines** page in the console is the editor.
   after each addition. For each in port that offers Things, the inspector shows the one the node
   chose, which can be changed or cleared. Clicking the Output node shows its rule; adding one starts it
   as `$count(failures) = 0`, and removing it returns the node to failing the run on any fail wire.
+- **What a service and a choice do.** The inspector says what the node's service does, when to use it
+  and an example, and the same for the Thing chosen on an in port. *Explain all choices* unfolds the
+  texts of every Thing the port offers, so they can be compared before one is chosen. *Applies to* lists
+  which Things each choice is right for, by name. A long list is cut short and ends with how many there
+  are in all. A service or a choice that states none of this is shown by its name alone.
 - **Field mapping** on a wire picks a part of the upstream value and places it at a named part of
   the downstream input, so several wires into one input merge into one composed object.
 - **Transforms** on a wire reshape the value on its way, in the same expression language Tributary
@@ -1370,6 +1376,14 @@ An input may arrive as a **reference** to a Thing's property rather than the val
 the node resolves before running — the way to hand a large value, or a derived value, into a
 pipeline without copying it through every wire. A derived reference may resolve to nothing, and a
 node handles that rather than assuming a number.
+
+**A service explains itself in the model.** The service Thing may state three texts, which the Pipelines
+page shows: `explanation` says what it does, `whenToUse` when to choose it, and `example` gives a case.
+Each is a JSON object of words by language, like `wording`, and each may be left out. A Thing an in port
+offers may state the same three. It may also relate to each Thing it is the right choice for, along the
+predicate the `ChoiceAppliesTo` role binds. The model's author states those relationships or the service
+writes them, and a service that writes them declares it on its prototype, as for any relationship it
+writes. The page reads all of this from the model and calls no service for it.
 
 ### 44. Reaching the model from a pipeline: ModelBridge
 Phloem assembles a node's inputs from wires and run parameters only. **ModelBridge** is the node
@@ -2943,7 +2957,8 @@ Things its pipeline roles reach: every role Thing by identifier, the members of 
 the Thing every other role binds, the built-in predicates by name, and one step along stands-for,
 offers, compares-with, trigger and judged-kind, and keeps following all of it. While a choice searches
 the wider list, the page adds the kinds the node's in ports offer to its subscription by identifier and
-takes them out again when the search ends. A
+takes them out again when the search ends. While a node is selected, it adds in the same way the few
+Things it names as what each offered choice applies to. A
 published page asks for what its description implies: the compare entities, the kinds its lists
 draw, the Things it names, the selected entity, the name Things a page naming the inputs that would move a figure reads and
 `namesPropertyOf` one step on from them, the same for a page that sets inputs, with who may set each, the figure that
@@ -2954,7 +2969,7 @@ reload, each series held to the platform's cadence. Two platform rules shape thi
 name, by identifier or by a mark, the kinds a role binds, and what one step of a walk reaches keep matching
 Things created later, while identifiers, names and deeper walks fix their part when the page opens and
 are refreshed by asking again; and a
-derived value's change is announced but never sent again after a reconnect, so a reconnect re-reads.
+derived value that changed while the stream was away is sent when the stream opens again.
 
 **How the store applies a change.** Deletions, entries and departures are applied from the event
 with no request. A created Thing or relationship arrives whole and is applied from the event, so a

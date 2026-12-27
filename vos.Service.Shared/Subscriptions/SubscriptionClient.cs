@@ -16,9 +16,8 @@ public interface ISubscriptionClient
     IAsyncEnumerable<ModelChangeEvent> StreamAsync(Guid subscriptionId, long fromSequence, CancellationToken ct = default);
 
     // Raised once a stream is open again after a gap, whether on the same subscription or on one opened because
-    // the broker no longer held it. Replay covers Facts, but a derived value (a derived-property recompute) is
-    // published live-only and is absent from the journal, so a subscriber computing from one must re-read after
-    // a gap rather than trust the resume.
+    // the broker no longer held it. A new subscription's stream carries nothing that changed before it, so a
+    // subscriber that computes from what it follows must re-read.
     event Action? Reconnected;
 }
 

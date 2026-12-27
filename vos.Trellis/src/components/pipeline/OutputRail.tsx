@@ -129,6 +129,9 @@ export function OutputRail({ outputs, connections, onPlaceOutput, onAddService, 
             <li key={connection.connectionId}>
               <button type="button" onClick={() => onAddService(connection)} className={`${ROW} hover:border-blue-400`}>
                 <span className="block text-sm font-medium text-zinc-800 dark:text-zinc-100 truncate">{connection.name}</span>
+                {connection.explanation && (
+                  <span className="block text-[11px] leading-snug text-zinc-500 dark:text-zinc-400 break-words">{connection.explanation}</span>
+                )}
                 <span className="block text-[10px] font-mono text-zinc-400">
                   {connection.subdomain} · {t('pipeline.outputs.portCount', { count: connection.ports.length })}
                 </span>

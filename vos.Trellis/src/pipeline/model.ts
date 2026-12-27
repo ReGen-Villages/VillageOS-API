@@ -31,6 +31,7 @@ export const ROLE = {
   ComparesWith: '9bb384be-5a61-5fff-9ed9-c423a2c74c37',
   // An in port reaches the Things it offers, and a node reaches the one it chose, along the same predicate.
   Choice: '043b23a9-d2e8-5a8a-b81c-1a56bf0f525a',
+  ChoiceAppliesTo: '5f4e9f0f-089f-5904-a1b7-051a21bb3b7f',
   PipelineRun: 'b682b68f-0101-5ab4-a7a9-13c3e43df873',
   // The orchestrator's record of one node's progress in a run, which the run holds along `has`.
   NodeRun: 'ca731d14-5acb-5236-b0da-fe8b0836d0d7',
@@ -292,7 +293,11 @@ export interface ConnectionInformation {
   subdomain: string;
   serviceId: string;
   ports: PortInformation[];
+  explanation?: string;
 }
+
+export const CHOICE_TEXTS = ['explanation', 'whenToUse', 'example'] as const;
+export type ChoiceTexts = Partial<Record<(typeof CHOICE_TEXTS)[number], string>>;
 
 export class PipelineModel implements OutsideEditors {
   private readonly things: VosThing[];
@@ -550,7 +555,29 @@ export class PipelineModel implements OutsideEditors {
 
   labelOf(thingId: string, language: string): string {
     const thing = this.byId.get(thingId);
-    return wordsInLanguage(wordingIn(this.stated(thingId).wording) ?? undefined, language) ?? thing?.Name ?? thingId;
+    return this.wordsOf(thingId, 'wording', language) ?? thing?.Name ?? thingId;
+  }
+
+  private wordsOf(thingId: string, property: string, language: string): string | undefined {
+    return wordsInLanguage(wordingIn(this.stated(thingId)[property]) ?? undefined, language);
+  }
+
+  textsOf(thingId: string, language: string): ChoiceTexts {
+    const texts: ChoiceTexts = {};
+    for (const property of CHOICE_TEXTS) {
+      const words = this.wordsOf(thingId, property, language);
+      if (words) texts[property] = words;
+    }
+    return texts;
+  }
+
+  /** Also names Things the page does not hold: it receives the relationships of what a port offers, not the Things they reach. */
+  choiceAppliesTo(choiceId: string): string[] {
+    const predicateId = this.boundTo(ROLE.ChoiceAppliesTo);
+    return (this.bySubject.get(choiceId) ?? [])
+      .filter((relationship) => relationship.PredicateId === predicateId)
+      .map((relationship) => relationship.TargetId)
+      .sort();
   }
 
   /** Every cadence, with how many model minutes apart the orchestrator starts its runs. */
@@ -769,7 +796,11 @@ export class PipelineModel implements OutsideEditors {
   }
 
   paletteIn(language: string): ConnectionInformation[] {
-    return this.connections().map((connection) => ({ ...connection, name: this.labelOf(connection.connectionId, language) }));
+    return this.connections().map((connection) => ({
+      ...connection,
+      name: this.labelOf(connection.connectionId, language),
+      explanation: this.textsOf(connection.serviceId, language).explanation,
+    }));
   }
 
   /** A wire missing its target node or either port is skipped: the save writes a wire a piece at a time. */

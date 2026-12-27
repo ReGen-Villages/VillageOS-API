@@ -285,6 +285,7 @@ export function PipelinePage() {
                 onSetRetry={drawing.setRetry}
                 attempts={run.runId ? model.attemptsOf(run.runId, thingIdByCanvasId[selectedNode.id] ?? selectedNode.id) : undefined}
                 outsideEditorLinksOf={(thingId) => outsideEditorLinks(thingId, model, i18n.language)}
+                explanations={selection.explanations}
                 onClose={selection.closeNodeInspector}
               />
             )}

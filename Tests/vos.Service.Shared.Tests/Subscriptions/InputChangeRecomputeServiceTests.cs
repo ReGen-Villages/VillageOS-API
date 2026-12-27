@@ -12,8 +12,8 @@ namespace vos.Service.Shared.Tests.Subscriptions;
 
 // A compute service reads its inputs off a study and writes its results back onto the same study, so it
 // watches a Thing it also writes to. These check what that makes delicate: an input change recomputes, an
-// output change does not, and a resumed stream recomputes, because a derived value is published live-only
-// and a resume never replays one.
+// output change does not, and a reconnect recomputes, because it may have opened a new subscription, whose
+// stream carries nothing that changed before it.
 //
 // A daemon is also shared by every project while a subscription belongs to one model, so they check the
 // second half too: each model is followed separately, and every recompute runs under its own model's
@@ -248,8 +248,7 @@ public class InputChangeRecomputeServiceTests
     [Fact]
     public async Task A_reconnect_recomputes_each_subject_once_not_each_Thing_it_reads()
     {
-        // A derived value is published live-only, so what moved while the stream was down was never
-        // replayed. Recomputing per watched Thing would run the same subject once per allocation.
+        // Recomputing per watched Thing would run the same subject once per allocation.
         await using var harness = await Harness.StartedAsync();
         await harness.WatchAsync(Study, ModelOne, alsoOn: [Allocation, SecondAllocation]);
 
@@ -281,7 +280,7 @@ public class InputChangeRecomputeServiceTests
         harness.ClientFor(ModelOne).RaiseReconnected();
 
         (await harness.NextRecomputeAsync()).SubjectId.Should().Be(Study,
-            "a derived value is live-only, so one that moved while the stream was down was never replayed");
+            "a new subscription's stream does not carry what changed before it");
     }
 
     [Fact]
