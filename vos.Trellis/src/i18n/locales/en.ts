@@ -1521,6 +1521,16 @@ export const en = {
     chosenLabel: "Chosen (fills the input unless a wire or a parameter does):",
     chosenFor: "Chosen for {{port}}",
     nothingChosen: "nothing chosen",
+    explained: {
+      of: "What {{name}} does",
+      whatItDoes: "What it does",
+      whenToUse: "When to use",
+      example: "Example",
+      explainAll: "Explain all choices",
+      appliesTo: "Applies to",
+      inAll: "{{total}} in all",
+      firstOfAll: "{{names}} … {{total}} in all",
+    },
     startBody: "Place where the run comes from off the catalysts on the left, what it leaves behind off the outputs on the right, and the services between them, then drag between ports to wire them.",
     noServicesBody: "Load a model that has registered Connections (e.g. the pipeline demo seed) — they appear under Services in the outputs on the right, as nodes you can add.",
     catalysts: {
