@@ -412,8 +412,8 @@ entries and departures each caused, then goes live, with nothing missed and noth
 resumes from the snapshot `watermark`.
 
 **Derived changes are live-only.** A derived property's change arrives as an ordinary
-property-changed event, but no Fact exists for it, so a resume — which replays the commit log —
-never re-delivers it. After a reconnect, re-read the current values of the computed properties
+property-changed event without an `id:`, because no Fact exists for it, so a resume — which replays the
+commit log — never re-delivers it, and it does not move your resume position. After a reconnect, re-read the current values of the computed properties
 you depend on.
 
 ### Mutable membership (no reconnect)
