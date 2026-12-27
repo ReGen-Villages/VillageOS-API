@@ -108,7 +108,7 @@ class ObjectStream {
     this.address = url;
     if (url.includes('/api/events/stream')) return;
     openings.push(this);
-    const from = Number(new URL(url, 'http://platform').searchParams.get('lastEventId'));
+    const from = Number(url.split('lastEventId=')[1]);
     if (platform.isSilent) return;
     queueMicrotask(() => {
       platform.log.slice(from).forEach((change, index) => this.receive(change, from + index + 1));
