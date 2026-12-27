@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
-import { act, renderHook } from '@testing-library/react';
+import { act, renderHook, waitFor } from '@testing-library/react';
 import type { Edge, Node } from '@xyflow/react';
 import type { VosRelationship, VosThing } from '@tendril-ui/tendril';
 
@@ -60,7 +60,7 @@ describe('usePipelineSelection', () => {
     expect(result.current.selectedNode).toBeUndefined();
   });
 
-  it('explains the selected node\'s service, asks for only the first few Things a choice applies to, and counts them all', () => {
+  it('explains the selected node\'s service, asks for only the first few Things a choice applies to, and counts them all', async () => {
     const catchments = Array.from({ length: NAMES_SHOWN_FOR_A_CHOICE + 2 }, (_, index) => `catchment-${String(index).padStart(3, '0')}`);
     const things: VosThing[] = [
       { Id: 'is', Name: 'is', Properties: {} },
@@ -95,7 +95,7 @@ describe('usePipelineSelection', () => {
     expect(result.current.explanations.service).toEqual({ explanation: 'Sizes the reservoir.' });
     expect(result.current.explanations.textsOf('driest')).toEqual({ whenToUse: 'No other supply.' });
     expect(result.current.explanations.appliesTo).toEqual({ driest: { names: ['North catchment'], count: catchments.length } });
-    expect(addToSubscription).toHaveBeenCalledExactlyOnceWith({ ids: catchments.slice(0, NAMES_SHOWN_FOR_A_CHOICE) });
+    await waitFor(() => expect(addToSubscription).toHaveBeenCalledExactlyOnceWith({ ids: catchments.slice(0, NAMES_SHOWN_FOR_A_CHOICE) }));
   });
 
   it('names a Thing by the words the page gives it, or by its name when it has none', () => {

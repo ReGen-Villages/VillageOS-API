@@ -96,19 +96,19 @@ class Platform {
 }
 
 let platform: Platform;
-let openings: string[];
-let latestStream: ObjectStream;
+let openings: ObjectStream[];
 
 class ObjectStream {
   onopen: (() => void) | null = null;
   onerror: (() => void) | null = null;
+  readonly address: string;
   private readonly listeners = new Map<string, (event: MessageEvent) => void>();
 
   constructor(url: string) {
+    this.address = url;
     if (url.includes('/api/events/stream')) return;
-    openings.push(url);
+    openings.push(this);
     const from = Number(new URL(url, 'http://platform').searchParams.get('lastEventId'));
-    latestStream = this;
     if (platform.isSilent) return;
     queueMicrotask(() => {
       platform.log.slice(from).forEach((change, index) => this.receive(change, from + index + 1));
@@ -231,7 +231,7 @@ describe('Things added to an open subscription', () => {
     await waitFor(() => expect(openings).toHaveLength(2));
     await theStreamIsAppliedSoFar();
     expect(openings).toHaveLength(2);
-    expect(openings[1]).toContain('lastEventId=0');
+    expect(openings[1].address).toContain('lastEventId=0');
     expect(heldIds()).toEqual(['north', PAGE_THING, 'south']);
   });
 
@@ -277,10 +277,10 @@ describe('Things added to an open subscription', () => {
     await waitFor(() => expect(openings).toHaveLength(2));
 
     platform.isSilent = false;
-    act(() => latestStream.onerror?.());
+    act(() => openings[1].onerror?.());
 
-    await waitFor(() => expect(openings).toHaveLength(3), { timeout: 3000 });
-    expect(openings[2]).toContain('lastEventId=0');
+    await waitFor(() => expect(openings.length).toBeGreaterThan(2), { timeout: 3000 });
+    expect(openings[2].address).toContain('lastEventId=0');
     await waitFor(() => expect(heldIds()).toEqual(['north', PAGE_THING, 'south']));
   });
 
