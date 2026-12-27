@@ -411,10 +411,12 @@ does this automatically) or `?lastEventId=`; the server replays committed change
 entries and departures each caused, then goes live, with nothing missed and nothing sent twice. Initial connect
 resumes from the snapshot `watermark`.
 
-**Derived changes are live-only.** A derived property's change arrives as an ordinary
-property-changed event without an `id:`, because no Fact exists for it, so a resume — which replays the
-commit log — never re-delivers it, and it does not move your resume position. After a reconnect, re-read the current values of the computed properties
-you depend on.
+**A derived change carries no `id:`.** A derived property's change arrives as an ordinary
+property-changed event without an `id:`, because no Fact exists for it, so it does not move your resume
+position. Each time a stream opens, the first connection included, the server first sends the current value
+of every covered derived property that changed since the position you open from. On the same subscription you
+therefore need not read derived values again. You may be sent a value you already hold, and not every value a
+property had in between.
 
 ### Mutable membership (no reconnect)
 

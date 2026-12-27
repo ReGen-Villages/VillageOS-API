@@ -928,8 +928,8 @@ Every change on the stream carries the sequence number it was committed at, so a
 drops its connection resumes from the last sequence it applied and misses nothing. When the platform
 no longer keeps the changes after that position, the shared client closes the subscription and ends
 the stream, and a follower opens a new subscription and recomputes once. A derived
-value's change is announced on the stream but never sent again after a reconnect, so a reconnecting
-client re-reads the derived values it depends on. The membership of a live subscription can be
+value's change is not in the commit log, so every stream that opens is first sent the current value of each
+covered derived value that changed since the position it opens from. The membership of a live subscription can be
 widened or narrowed without reconnecting.
 
 A snapshot carries every relationship touching what it selects, so a service that needs only a
@@ -2969,7 +2969,7 @@ reload, each series held to the platform's cadence. Two platform rules shape thi
 name, by identifier or by a mark, the kinds a role binds, and what one step of a walk reaches keep matching
 Things created later, while identifiers, names and deeper walks fix their part when the page opens and
 are refreshed by asking again; and a
-derived value's change is announced but never sent again after a reconnect, so a reconnect re-reads.
+derived value that changed while the stream was away is sent when the stream opens again.
 
 **How the store applies a change.** Deletions, entries and departures are applied from the event
 with no request. A created Thing or relationship arrives whole and is applied from the event, so a
