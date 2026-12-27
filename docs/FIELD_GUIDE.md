@@ -2958,7 +2958,12 @@ the Thing every other role binds, the built-in predicates by name, and one step 
 offers, compares-with, trigger and judged-kind, and keeps following all of it. While a choice searches
 the wider list, the page adds the kinds the node's in ports offer to its subscription by identifier and
 takes them out again when the search ends. While a node is selected, it adds in the same way the few
-Things it names as what each offered choice applies to. A
+Things it names as what each offered choice applies to. The answer to such an addition can be older than what
+the stream has already brought, so the page applies it and then opens its stream again from the change number
+the answer carries; additions made together cause one reopening. The states of an added Thing are the exception,
+because their changes come on a stream that cannot resume. The page sends one addition or removal at a time, so
+a removal never overtakes the addition after it, and a Thing that both the wider list and the selected node name
+stays until neither does. A
 published page asks for what its description implies: the compare entities, the kinds its lists
 draw, the Things it names, the selected entity, the name Things a page naming the inputs that would move a figure reads and
 `namesPropertyOf` one step on from them, the same for a page that sets inputs, with who may set each, the figure that

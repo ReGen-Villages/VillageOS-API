@@ -72,8 +72,8 @@ export function usePipelineSelection({ model, nodes, edges, outputs, currentNode
     () => [...new Set(Object.values(reachedByChoice).flatMap((reached) => reached.slice(0, NAMES_SHOWN_FOR_A_CHOICE)))],
     [reachedByChoice],
   );
-  useWiderList(kindsOffered, () => new Set([...referencedByTheDrawing(), ...named]));
-  useThingsNamed(named, () => new Set([...referencedByTheDrawing(), ...widerList.map((listed) => listed.Id)]));
+  useWiderList(kindsOffered, referencedByTheDrawing);
+  useThingsNamed(named, referencedByTheDrawing);
   const selectedConnectionId = (selectedNode?.data as PipelineNodeData | undefined)?.connectionId;
   const explanations: ChoiceExplanations = useMemo(() => {
     const service = selectedConnectionId ? model.serviceOf(selectedConnectionId) : undefined;
