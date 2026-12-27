@@ -1040,20 +1040,22 @@ public class MyceliumGatewayTests
             .Should().Contain([PipelineRoles.StateWatch.Id, PipelineRoles.StandsFor.Id, PipelineRoles.PipelineStart.Id,
                 PipelineRoles.Pipeline.Id, PipelineRoles.PipelineInput.Id, PipelineRoles.Connection.Id, PipelineRoles.NotifiedConnection.Id]);
 
-        // Traversals expand in order, so the watched state has to be reached before the nodes standing for it.
         var traversals = selector.GetProperty("traverse").EnumerateArray()
             .Select(rule => (Role: rule.TryGetProperty("predicateRole", out var r) ? r.GetString() : null,
                              Name: rule.TryGetProperty("predicate", out var n) ? n.GetString() : null,
                              Direction: rule.GetProperty("direction").GetString()))
             .ToList();
-        traversals.Should().ContainInOrder(
-            (null, ModelNames.Binds, "outgoing"),
-            (PipelineRoles.StateWatch.Id.ToString(), null, "outgoing"),
-            (PipelineRoles.StandsFor.Id.ToString(), null, "incoming"),
-            (null, ModelNames.Has, "incoming"));
+        traversals.Should().Contain((null, ModelNames.Binds, "outgoing"));
+        traversals.Should().Contain((PipelineRoles.StateWatch.Id.ToString(), null, "outgoing"));
         traversals.Should().Contain((PipelineRoles.PipelineStart.Id.ToString(), null, "outgoing"));
         traversals.Should().Contain((PipelineRoles.NotifiedConnection.Id.ToString(), null, "outgoing"),
             "a predicate's start is read only when the predicate names a connection, so that connection comes with it");
+        traversals.Should().OnlyContain(rule => rule.Direction == "outgoing",
+            "a walk inwards brings every Thing that shares one the arriving Thing relates to");
+        selector.GetProperty("relationships").EnumerateArray()
+            .Where(rule => rule.GetProperty("direction").GetString() == "incoming")
+            .Should().ContainSingle("only a pipeline that has a start node is looked for inwards")
+            .Which.GetProperty("farEndRole").EnumerateArray().Select(role => role.GetGuid()).Should().Equal(PipelineRoles.Pipeline.Id);
 
         // Relationship rules keep the read to those edges: a state connection accumulates one service call
         // record per entry, and the wider reading would carry every one on every start.
@@ -1113,7 +1115,9 @@ public class MyceliumGatewayTests
         var selector = await ReadJson(RequestsTo(handler, "/api/snapshots", HttpMethod.Post).Single());
         selector.GetProperty("ids").EnumerateArray().Select(id => id.GetGuid())
             .Should().Contain([targetId, kindId, systemId, PipelineRoles.MessageKind.Id, PipelineRoles.ExternalSystem.Id]);
-        selector.TryGetProperty("boundTypes", out _).Should().BeFalse("every message kind and system in the model is not what this start offered");
+        selector.GetProperty("boundTypes").EnumerateArray().Select(id => id.GetGuid())
+            .Should().BeEquivalentTo([PipelineRoles.PipelineInput.Id, PipelineRoles.Pipeline.Id],
+                "the drawings are read whole, and every message kind and system in the model is not what this start offered");
     }
 
     [Fact]
