@@ -274,13 +274,14 @@ describe('the vocabulary the editor holds', () => {
   /** Only the page reads these. The range, trigger and judged-Thing roles are the platform's, which the
    *  orchestrator never walks; it does not yet act on a kind of message or what a system sends or is told; its
    *  prototype role is how the page finds the service to bind a state to; a waiting node run's connection is
-   *  named by its archetype; when a call is finished is the platform's to judge; and the orchestrator follows any
+   *  named by its archetype; when a call is finished is the platform's to judge; what a choice applies to
+   *  is shown to a person and decides nothing in a run; and the orchestrator follows any
    *  relationship from a wire to a node, so only the page, which writes new wires, needs the wire predicate. */
   const READ_BY_THE_PAGE_ALONE = new Set<string>([
     ROLE.Range, ROLE.MessageKind, ROLE.Orchestrator,
     ROLE.Trigger, ROLE.HttpTrigger, ROLE.GraphTrigger, ROLE.StateTrigger,
     ROLE.JudgedThing, ROLE.Sends, ROLE.Told, ROLE.ArrivesAt, ROLE.RunResumption,
-    ROLE.CallCompletion, ROLE.CompletesWhen, ROLE.WirePredicate, ROLE.Revises,
+    ROLE.CallCompletion, ROLE.CompletesWhen, ROLE.WirePredicate, ROLE.Revises, ROLE.ChoiceAppliesTo,
   ]);
 
   it('reads every shared role under the identifier the orchestrator reads it by', () => {
@@ -302,6 +303,7 @@ describe('the vocabulary the editor holds', () => {
     [ROLE.CompletesWhen, 'completesWhen'],
     [ROLE.WirePredicate, 'wirePredicate'],
     [ROLE.Revises, 'revises'],
+    [ROLE.ChoiceAppliesTo, 'choiceAppliesTo'],
   ])('names the role %s by the version 5 identifier of its word, %s', (roleId, word) => {
     expect(roleId).toBe(roleIdentityOf(word));
   });
