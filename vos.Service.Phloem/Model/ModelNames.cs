@@ -57,6 +57,8 @@ public static class ModelNames
     public const string WaitsAtMostRealMinutes = "waitsAtMostRealMinutes";
     public const string WaitsUntil = "waitsUntil";
     public const string WaitsUntilRealTime = "waitsUntilRealTime";
+    // On the platform's answer to a waiting node run, the error of the call that failed for good.
+    public const string CallFailedWith = "__CallFailedWith";
     public const string Outputs = "outputs";
     public const string StartedRun = "startedRun";
     // On a node, how many attempts its policy allows; on a node run, how many were made. An attempt carries its number.

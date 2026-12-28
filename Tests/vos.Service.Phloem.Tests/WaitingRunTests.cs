@@ -216,7 +216,7 @@ public class WaitingRunTests
         var nodeRunId = gateway.NodeRunIdOf(runId, waiting.Review.Id);
         gateway.RecordReadFailure = new HttpRequestException("broker unavailable");
 
-        var taken = await executor.TakesAsAnAnswerAsync(nodeRunId, new AnswerTimings(), CancellationToken.None);
+        var taken = await executor.TakesAsAnAnswerAsync(nodeRunId, callFailedWith: null, new AnswerTimings(), CancellationToken.None);
 
         taken.Should().BeTrue();
         await Settle.UntilAsync(() => log.Lines.Any(line => line.StartsWith($"Resuming run {runId} from node run {nodeRunId} failed", StringComparison.Ordinal)),
@@ -393,7 +393,7 @@ public class WaitingRunTests
         var (waiting, gateway, executor) = Arrange();
         var runId = await WaitingRunAsync(waiting, executor);
 
-        var taken = await executor.TakesAsAnAnswerAsync(gateway.NodeRunIdOf(runId, waiting.Review.Id), new AnswerTimings(), CancellationToken.None);
+        var taken = await executor.TakesAsAnAnswerAsync(gateway.NodeRunIdOf(runId, waiting.Review.Id), callFailedWith: null, new AnswerTimings(), CancellationToken.None);
 
         taken.Should().BeTrue();
         await Settle.UntilAsync(() => gateway.RunStatusOf(runId) == RunStatus.Succeeded, "the answer resumes the run");
@@ -409,7 +409,7 @@ public class WaitingRunTests
     {
         var (_, _, executor) = Arrange();
 
-        (await executor.TakesAsAnAnswerAsync(Plot.Id, new AnswerTimings(), CancellationToken.None)).Should().BeFalse();
+        (await executor.TakesAsAnAnswerAsync(Plot.Id, callFailedWith: null, new AnswerTimings(), CancellationToken.None)).Should().BeFalse();
     }
 
     // The platform answers a Thing already in the range as the watch commits, while the sweep that wrote it still holds the run.
@@ -418,7 +418,7 @@ public class WaitingRunTests
     {
         var (waiting, gateway, executor) = Arrange();
         Task<bool>? answering = null;
-        gateway.OnWatchPlaced = nodeRunId => answering ??= executor.TakesAsAnAnswerAsync(nodeRunId, new AnswerTimings(), CancellationToken.None);
+        gateway.OnWatchPlaced = nodeRunId => answering ??= executor.TakesAsAnAnswerAsync(nodeRunId, callFailedWith: null, new AnswerTimings(), CancellationToken.None);
 
         var paused = await executor.RunAsync(waiting.PipelineId, default, CancellationToken.None, subject: Plot);
 
@@ -438,11 +438,11 @@ public class WaitingRunTests
         var runId = await WaitingRunAsync(waiting, executor);
         var nodeRunId = gateway.NodeRunIdOf(runId, waiting.Review.Id);
 
-        await executor.TakesAsAnAnswerAsync(nodeRunId, new AnswerTimings(), CancellationToken.None);
-        await executor.TakesAsAnAnswerAsync(nodeRunId, new AnswerTimings(), CancellationToken.None);
+        await executor.TakesAsAnAnswerAsync(nodeRunId, callFailedWith: null, new AnswerTimings(), CancellationToken.None);
+        await executor.TakesAsAnAnswerAsync(nodeRunId, callFailedWith: null, new AnswerTimings(), CancellationToken.None);
 
         await Settle.UntilAsync(() => gateway.RunStatusOf(runId) == RunStatus.Succeeded, "the first answer resumes the run");
-        await executor.TakesAsAnAnswerAsync(nodeRunId, new AnswerTimings(), CancellationToken.None);
+        await executor.TakesAsAnAnswerAsync(nodeRunId, callFailedWith: null, new AnswerTimings(), CancellationToken.None);
         gateway.Called.Should().Equal("review", "publish");
         gateway.ResumesWritten.Should().ContainSingle();
     }

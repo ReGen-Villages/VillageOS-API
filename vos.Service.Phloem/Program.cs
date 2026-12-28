@@ -180,7 +180,7 @@ try
                 });
                 return Results.Ok(new { success = true, accepted = true, stops = stopping });
 
-            case SpawnKind.Relationship when await executor.TakesAsAnAnswerAsync(trigger.TargetId, timings, httpContext.RequestAborted):
+            case SpawnKind.Relationship when await executor.TakesAsAnAnswerAsync(trigger.TargetId, trigger.CallFailedWith, timings, httpContext.RequestAborted):
                 // The answer to a wait comes as a state entry whose target is the waiting node run. It is acknowledged
                 // before the run carries on, which can take longer than the broker waits.
                 return Results.Ok(new { success = true, accepted = true, resumes = trigger.TargetId });

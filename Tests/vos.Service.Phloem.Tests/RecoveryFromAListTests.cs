@@ -164,7 +164,7 @@ public class RecoveryFromAListTests
         var starting = restart.Sequence.RunAsync(CancellationToken.None);
         await Settle.ForAsync(gateway.Listed, "the recovery reads what the orchestrator holds");
 
-        (await restart.Executor.TakesAsAnAnswerAsync(gateway.NodeRunIdOf(answered, waiting.Review.Id), new AnswerTimings(), CancellationToken.None))
+        (await restart.Executor.TakesAsAnAnswerAsync(gateway.NodeRunIdOf(answered, waiting.Review.Id), callFailedWith: null, new AnswerTimings(), CancellationToken.None))
             .Should().BeTrue("the answer is taken at once");
         await Settle.ForAsync(restart.Executor.StopAsync(Guid.NewGuid(), stopped, Guid.NewGuid(), CancellationToken.None), "the stop is carried out while the recovery is listing");
         RunStatus.IsFinished(gateway.RunStatusOf(stopped)!).Should().BeTrue();

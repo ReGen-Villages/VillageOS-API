@@ -335,6 +335,7 @@ internal sealed class FakeGateway : IMyceliumGateway
 
     public Dictionary<(Guid RunId, Guid NodeId), Watch> Watches { get; } = new();
     public Dictionary<(Guid RunId, Guid NodeId), WaitAnswer> Answers { get; } = new();
+    public Dictionary<(Guid RunId, Guid NodeId), string> CallsFailedWith { get; } = new();
     public List<(string Name, string Status, Watch Watch)> WatchWrites { get; } = new();
     public string? WatchRefusal { get; set; }
 
@@ -415,7 +416,8 @@ internal sealed class FakeGateway : IMyceliumGateway
     private List<HeldWait> WaitingNodeRuns() =>
         Records.Where(record => record.Value.Status == RunStatus.Waiting)
             .Select(record => new HeldWait(record.Key.RunId, record.Key.NodeId,
-                Watches.GetValueOrDefault(record.Key) ?? new Watch(null, null), Answers.GetValueOrDefault(record.Key)))
+                Watches.GetValueOrDefault(record.Key) ?? new Watch(null, null), Answers.GetValueOrDefault(record.Key),
+                CallsFailedWith.GetValueOrDefault(record.Key)))
             .ToList();
 
     public List<(Guid NodeId, int? Index, IReadOnlyList<Guid> Things)> Produced { get; } = new();

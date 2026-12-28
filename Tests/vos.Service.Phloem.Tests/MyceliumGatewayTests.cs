@@ -1777,13 +1777,14 @@ public class MyceliumGatewayTests
     }
 
     [Theory]
-    [InlineData("Completed", WaitAnswer.Done)]
-    [InlineData("Pending", WaitAnswer.Underway)]
-    [InlineData("Failed", WaitAnswer.Underway)]
-    [InlineData(null, WaitAnswer.None)]
-    [InlineData(null, WaitAnswer.None, true)]
-    public async Task ListHeldRunsAsync_ListsEachWaitingNodeRunsWatchAndHowFarThePlatformsAnswerGot(string? callState, WaitAnswer answer,
-        bool realTime = false)
+    [InlineData("Completed", null, WaitAnswer.Done)]
+    [InlineData("Completed", "the service answered HTTP 500", WaitAnswer.Done)]
+    [InlineData("Pending", null, WaitAnswer.Underway)]
+    [InlineData("Failed", null, WaitAnswer.Underway)]
+    [InlineData(null, null, WaitAnswer.None)]
+    [InlineData(null, null, WaitAnswer.None, true)]
+    public async Task ListHeldRunsAsync_ListsEachWaitingNodeRunsWatchAndHowFarThePlatformsAnswerGot(string? callState, string? callFailedWith,
+        WaitAnswer answer, bool realTime = false)
     {
         var until = new DateTimeOffset(2030, 6, 1, 13, 30, 0, TimeSpan.Zero);
         var run = Guid.NewGuid();
@@ -1808,8 +1809,11 @@ public class MyceliumGatewayTests
             Edge(nodeRun, AwaitsPredicateId, plot),
             Edge(nodeRun, WatchesPredicateId, decided),
         };
+        var recordProperties = new Dictionary<string, object>();
+        if (callState is not null) recordProperties["__CallState"] = new { value = callState, typeInfo = "vos.String" };
+        if (callFailedWith is not null) recordProperties[ModelNames.CallFailedWith] = new { value = callFailedWith, typeInfo = "vos.String" };
         if (callState is not null)
-            edges.Add(Edge(plot, handledBy, nodeRun, new Dictionary<string, object> { ["__CallState"] = new { value = callState, typeInfo = "vos.String" } }));
+            edges.Add(Edge(plot, handledBy, nodeRun, recordProperties));
         var snapshot = JsonSerializer.Serialize(new
         {
             snapshot = new
@@ -1842,7 +1846,7 @@ public class MyceliumGatewayTests
         var waits = (await gateway.ListHeldRunsAsync(CancellationToken.None)).Waits;
 
         var watch = realTime ? new Watch(plot, decided, RealUntil: until) : new Watch(plot, decided, until);
-        waits.Should().Equal(new HeldWait(run, node, watch, answer));
+        waits.Should().Equal(new HeldWait(run, node, watch, answer, callFailedWith));
     }
 
     [Fact]

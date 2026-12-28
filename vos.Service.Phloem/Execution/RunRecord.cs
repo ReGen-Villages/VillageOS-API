@@ -34,8 +34,9 @@ public sealed record Watch(Guid? AwaitedId, Guid? RangeId, DateTimeOffset? Until
 
 public enum WaitAnswer { None, Done, Underway }
 
-// A node run waiting for a Thing, with its watch as the model holds it and how far the platform's answer to it got.
-public sealed record HeldWait(Guid RunId, Guid NodeId, Watch Watching, WaitAnswer Answer = WaitAnswer.None);
+// A node run waiting for a Thing, with its watch as the model holds it, how far the platform's answer to it got, and the
+// error the answer carries when the call the node run waited on failed for good.
+public sealed record HeldWait(Guid RunId, Guid NodeId, Watch Watching, WaitAnswer Answer = WaitAnswer.None, string? CallFailedWith = null);
 
 public sealed record HeldNodeRun(Guid RunId, Guid NodeId);
 

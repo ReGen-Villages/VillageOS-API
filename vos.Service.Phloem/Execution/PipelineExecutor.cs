@@ -370,14 +370,14 @@ public sealed class PipelineExecutor
     // The answer to a node run's wait: it succeeds with the outputs its service answered before the wait, and the run
     // carries on from its record. Nothing is called a second time.
     public Task<ResumeOutcome> ResumeAsync(Guid runId, Guid nodeId, CancellationToken cancellationToken) =>
-        EndWaitAsync(runId, nodeId, expired: false, cancellationToken);
+        EndWaitAsync(runId, nodeId, expired: false, callFailedWith: null, cancellationToken);
 
     public async Task<int> ExpireDueWaitsAsync(CancellationToken cancellationToken)
     {
         var due = Deadlines.TakeDue(Clock.GetUtcNow()).Concat(RealTimeDeadlines.TakeDue(_real.GetUtcNow())).ToList();
         foreach (var (runId, nodeId) in due)
         {
-            try { await EndWaitAsync(runId, nodeId, expired: true, cancellationToken); }
+            try { await EndWaitAsync(runId, nodeId, expired: true, callFailedWith: null, cancellationToken); }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
                 _logger.LogError(ex, "Ending the wait of node {NodeId} in run {RunId} once its time passed failed", nodeId, runId);
@@ -395,7 +395,7 @@ public sealed class PipelineExecutor
     }
 
     // A wait left because the orchestrator is stopping stays in the model, where the next start's recovery finds it.
-    private async Task<ResumeOutcome> EndWaitAsync(Guid runId, Guid nodeId, bool expired, CancellationToken cancellationToken)
+    private async Task<ResumeOutcome> EndWaitAsync(Guid runId, Guid nodeId, bool expired, string? callFailedWith, CancellationToken cancellationToken)
     {
         if (!await Beginnings.UntilSettledAsync(cancellationToken)) return ResumeOutcome.NothingWaiting;
         using var turn = await _turns.TakeAsync(runId, cancellationToken);
@@ -421,8 +421,10 @@ public sealed class PipelineExecutor
         var watch = progress.Watches.Remove(nodeId, out var watching) ? watching : new Watch(null, null);
         var resumed = expired
             ? progress.Waiting[nodeId] with { Status = RunStatus.Failed, Awaits = null, Error = WaitedTooLong(dag.Node(nodeId)!, record, watch) }
-            : progress.Waiting[nodeId] with { Status = RunStatus.Succeeded, Awaits = null };
-        if (!expired && dag.Node(nodeId) is { Follows: { } followed } waitNode)
+            : callFailedWith is not null
+                ? progress.Waiting[nodeId] with { Status = RunStatus.Failed, Awaits = null, Error = callFailedWith }
+                : progress.Waiting[nodeId] with { Status = RunStatus.Succeeded, Awaits = null };
+        if (resumed.Status == RunStatus.Succeeded && dag.Node(nodeId) is { Follows: { } followed } waitNode)
             resumed = await WithWhatItReachesAsync(resumed, followed, watch.AwaitedId ?? AwaitedThroughItsPort(dag, waitNode, record), cancellationToken);
         progress.Waiting.Remove(nodeId);
         var carriedOn = progress.Settle(dag, resumed);
@@ -474,15 +476,15 @@ public sealed class PipelineExecutor
         }
     }
 
-    // True when the Thing is a node run, whose wait the platform answered. Its run resumes once the sweep holding it,
-    // if one is, lets go.
-    public async Task<bool> TakesAsAnAnswerAsync(Guid thingId, AnswerTimings timings, CancellationToken cancellationToken)
+    // True when the Thing is a node run, whose wait the platform answered. Its run carries on once the sweep holding it,
+    // if one is, lets go: along the fail wire when the answer carries the error of a call that failed for good.
+    public async Task<bool> TakesAsAnAnswerAsync(Guid thingId, string? callFailedWith, AnswerTimings timings, CancellationToken cancellationToken)
     {
         if (await timings.TimeAsync("looking up the node run", () => _gateway.NodeRunAsync(thingId, cancellationToken)) is not { } nodeRun)
             return false;
         _ = Task.Run(async () =>
         {
-            try { await ResumeAsync(nodeRun.RunId, nodeRun.NodeId, CancellationToken.None); }
+            try { await EndWaitAsync(nodeRun.RunId, nodeRun.NodeId, expired: false, callFailedWith, CancellationToken.None); }
             catch (Exception ex) { _logger.LogError(ex, "Resuming run {RunId} from node run {NodeRunId} failed", nodeRun.RunId, thingId); }
         });
         return true;
@@ -498,7 +500,7 @@ public sealed class PipelineExecutor
         {
             if (wait.Answer == WaitAnswer.Done)
             {
-                if (await ResumeAsync(wait.RunId, wait.NodeId, cancellationToken) == ResumeOutcome.Resumed) resumed++;
+                if (await EndWaitAsync(wait.RunId, wait.NodeId, expired: false, wait.CallFailedWith, cancellationToken) == ResumeOutcome.Resumed) resumed++;
                 continue;
             }
             if (wait.Watching.Until is { } until) Deadlines.Hold(wait.RunId, wait.NodeId, until);
