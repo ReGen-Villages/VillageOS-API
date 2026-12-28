@@ -120,6 +120,17 @@ public class SpawnTriggerTests
         SpawnTrigger.Resolve(Json(body)).CallFailedWith.Should().Be("the service answered HTTP 500");
     }
 
+    [Theory]
+    [InlineData("""{"targetId":"5628da90-0000-0000-0000-0000000000c1","properties":"base"}""")]
+    [InlineData("""{"targetId":"5628da90-0000-0000-0000-0000000000c1","properties":{"__CallFailedWith":500}}""")]
+    public void Resolve_ABodyWhosePropertiesHoldNoErrorAsText_IsARelationshipCarryingNoError(string body)
+    {
+        var t = SpawnTrigger.Resolve(Json(body));
+
+        t.Kind.Should().Be(SpawnKind.Relationship);
+        t.CallFailedWith.Should().BeNull();
+    }
+
     // A body naming no subject, or one that is not an identifier, is still a relationship to act on: the
     // run simply has no subject to record.
     [Theory]
