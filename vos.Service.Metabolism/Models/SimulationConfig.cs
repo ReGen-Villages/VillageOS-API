@@ -4,7 +4,6 @@ public record SimulationConfig(
     string RelationshipId,
     string SubjectId,
     string TargetId,
-    string SubjectName,
     decimal Quantity,
     string Unit,
     string PropertyPath,

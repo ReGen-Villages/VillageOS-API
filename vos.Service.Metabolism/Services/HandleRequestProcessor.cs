@@ -71,7 +71,6 @@ public class HandleRequestProcessor
 
         return new SimulationConfig(
             request.RelationshipId!, request.SubjectId, request.TargetId,
-            request.SubjectName ?? "",
             quantity, unit, propertyPath, frequencySeconds, startUtc, endUtc, startDelaySeconds);
     }
 }

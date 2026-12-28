@@ -143,7 +143,7 @@ public class MetabolismSubscriptionServiceTests
     }
 
     private static SimulationConfig ASimulation(Guid relationshipId, Guid subjectId) => new(
-        relationshipId.ToString(), subjectId.ToString(), Guid.NewGuid().ToString(), "SubjName", 1m, "u", "quantity", 60,
+        relationshipId.ToString(), subjectId.ToString(), Guid.NewGuid().ToString(), 1m, "u", "quantity", 60,
         DateTime.UtcNow, DateTime.UtcNow.AddYears(1), StartDelaySeconds: 99999m);
 
     // The broker resolves Ids against Things only, so a relationship named there enters nothing.

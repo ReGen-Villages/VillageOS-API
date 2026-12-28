@@ -44,7 +44,7 @@ public class MetabolismTests : IAsyncLifetime
     }
 
     private SimulationConfig MakeConfig(string relId = "rel-1", decimal quantity = 5.0m, int freqSeconds = 60) =>
-        new(relId, "subject-1", "target-1", "TestSubject", quantity, "kWh", "quantity", freqSeconds,
+        new(relId, "subject-1", "target-1", quantity, "kWh", "quantity", freqSeconds,
             DateTime.UtcNow.AddHours(1), DateTime.UtcNow.AddHours(2)); // future start so loop just waits
 
     [Fact]
@@ -289,7 +289,7 @@ public class MetabolismTests : IAsyncLifetime
         int freqSeconds = 60,
         DateTime? endUtc = null,
         decimal startDelaySeconds = 0m) =>
-        new(relId, "subject-1", "target-1", "TestSubject", quantity, "kWh", "quantity", freqSeconds,
+        new(relId, "subject-1", "target-1", quantity, "kWh", "quantity", freqSeconds,
             DateTime.UtcNow.AddSeconds(-10), // past start
             endUtc ?? DateTime.UtcNow.AddHours(1),
             startDelaySeconds);

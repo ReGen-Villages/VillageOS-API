@@ -53,7 +53,7 @@ public class ATickIsOneListOfAdjustmentsTests : IAsyncLifetime
 
     // An hour between ticks, so a test sees the first tick alone.
     private static SimulationConfig Flow(decimal quantity, string propertyPath = "quantity") =>
-        new("rel-1", "subject-1", "target-1", "TestSubject", quantity, "kWh", propertyPath, FrequencySeconds: 3600m,
+        new("rel-1", "subject-1", "target-1", quantity, "kWh", propertyPath, FrequencySeconds: 3600m,
             DateTime.UtcNow.AddSeconds(-10), DateTime.UtcNow.AddHours(2));
 
     private static HandleRequest Handle(string quantity) =>

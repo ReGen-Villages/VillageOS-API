@@ -61,7 +61,7 @@ public class IntervalTests : IAsyncLifetime
     }
 
     private static SimulationConfig WaitingConfig(decimal frequencySeconds) =>
-        new("rel-1", "subject-1", "target-1", "TestSubject", 5.0m, "kWh", "quantity", frequencySeconds,
+        new("rel-1", "subject-1", "target-1", 5.0m, "kWh", "quantity", frequencySeconds,
             DateTime.UtcNow.AddHours(1), DateTime.UtcNow.AddHours(2));
 
     [Theory]

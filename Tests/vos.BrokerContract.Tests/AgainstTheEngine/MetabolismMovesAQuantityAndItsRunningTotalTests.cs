@@ -35,7 +35,7 @@ public class MetabolismMovesAQuantityAndItsRunningTotalTests(TheEngine engine) :
         var metabolism = new Metabolism(client, NullLogger<Metabolism>.Instance, direction);
 
         var simulation = metabolism.Register(new SimulationConfig(
-            flow.ToString(), building.ToString(), reservoir.ToString(), "Building", 5.5m, "m3", "quantity", 3600m,
+            flow.ToString(), building.ToString(), reservoir.ToString(), 5.5m, "m3", "quantity", 3600m,
             DateTime.UtcNow.AddSeconds(-10), DateTime.UtcNow.AddHours(2)), HeldModelToken.None);
         try
         {
