@@ -10,7 +10,9 @@ public class PipelineCommandHandlerTests
 {
     private static readonly Guid PipelineArchetypeId = Guid.Parse("aaaaaaaa-0000-0000-0000-000000000001");
     private static readonly Guid RunArchetypeId = Guid.Parse("aaaaaaaa-0000-0000-0000-000000000002");
-    private static readonly Guid OfPredicateId = Guid.Parse("aaaaaaaa-0000-0000-0000-000000000003");
+    private static readonly Guid RunOfRoleId = Guid.Parse("ac3bb71f-b074-554a-a694-4b89dc0cd9e9");
+    private static readonly Guid RunsPredicateId = Guid.Parse("aaaaaaaa-0000-0000-0000-000000000003");
+    private static readonly Guid UnboundOfPredicateId = Guid.Parse("aaaaaaaa-0000-0000-0000-000000000009");
     private static readonly Guid NightlyId = Guid.Parse("bbbbbbbb-0000-0000-0000-000000000001");
     private static readonly Guid OtherPipelineId = Guid.Parse("bbbbbbbb-0000-0000-0000-000000000002");
     private static readonly Guid EarlyRunId = Guid.Parse("cccccccc-0000-0000-0000-000000000001");
@@ -32,8 +34,8 @@ public class PipelineCommandHandlerTests
 
     private static string Held(string name, string value) => $"\"{name}\":{{\"Value\":\"{value}\",\"IsInherited\":false}}";
 
-    // The archetypes are named nothing like the roles, so only the bindings can say which is which.
-    private void SetupBoundModel()
+    // What the roles bind is named nothing like them, so only the bindings can say which is which.
+    private void SetupBoundModel(bool bindsRunOf = true)
     {
         _myceliumMock.Setup(c => c.GetAllThingsAsync()).ReturnsAsync(Parse("["
             + string.Join(",",
@@ -42,7 +44,9 @@ public class PipelineCommandHandlerTests
                 Thing(PipelineCommandHandler.PipelineRunRoleId, "pipelineRun role"),
                 Thing(PipelineArchetypeId, "Workflow", isArchetype: true),
                 Thing(RunArchetypeId, "WorkflowRun", isArchetype: true),
-                Thing(OfPredicateId, "of"),
+                Thing(RunOfRoleId, "runOf role"),
+                Thing(RunsPredicateId, "carriesOut"),
+                Thing(UnboundOfPredicateId, "of"),
                 Thing(NightlyId, "Nightly"),
                 Thing(OtherPipelineId, "Weekly"),
                 Thing(EarlyRunId, "run-early"),
@@ -53,9 +57,11 @@ public class PipelineCommandHandlerTests
             + string.Join(",",
                 Edge(PipelineCommandHandler.PipelineRoleId, BindsPredicateId, PipelineArchetypeId),
                 Edge(PipelineCommandHandler.PipelineRunRoleId, BindsPredicateId, RunArchetypeId),
-                Edge(EarlyRunId, OfPredicateId, NightlyId),
-                Edge(LateRunId, OfPredicateId, NightlyId),
-                Edge(OtherRunId, OfPredicateId, OtherPipelineId))
+                Edge(bindsRunOf ? RunOfRoleId : Guid.NewGuid(), BindsPredicateId, RunsPredicateId),
+                Edge(EarlyRunId, RunsPredicateId, NightlyId),
+                Edge(LateRunId, RunsPredicateId, NightlyId),
+                Edge(OtherRunId, RunsPredicateId, OtherPipelineId),
+                Edge(OtherRunId, UnboundOfPredicateId, NightlyId))
             + "]"));
         _myceliumMock.Setup(c => c.GetAllPropertiesAsync("effective")).ReturnsAsync(Parse("{"
             + $"\"{EarlyRunId}\":{{{Held("startedUtc", "2026-09-20T08:00:00Z")},{Held("status", "succeeded")}}},"
@@ -235,6 +241,16 @@ public class PipelineCommandHandlerTests
 
         _writer.ToString().Should().Contain("binds no archetype to the pipeline run role");
         _myceliumMock.Verify(c => c.GetThingsAsync(It.IsAny<ThingListNarrowing>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task History_WhenTheModelBindsNothingToRunOf_NamesTheRoleRatherThanSayingThereAreNoRuns()
+    {
+        SetupBoundModel(bindsRunOf: false);
+
+        await Execute("history Nightly");
+
+        _writer.ToString().Should().Contain("binds no predicate to the runOf role").And.NotContain("No runs of");
     }
 
     [Fact]
