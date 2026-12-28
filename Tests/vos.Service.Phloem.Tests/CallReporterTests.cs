@@ -133,7 +133,7 @@ public class CallReporterTests
         { RunStatus.Trying, null, "received", null },
         { RunStatus.Succeeded, null, "completed", null },
         { RunStatus.Failed, "'Estimate rainfall' failed, and no fail wire leaves it.", "failed", "'Estimate rainfall' failed, and no fail wire leaves it." },
-        { RunStatus.Cancelled, "the catchment was withdrawn", "failed", "Run stopped: the catchment was withdrawn" },
+        { RunStatus.Cancelled, "the catchment was withdrawn", "stopped", "Run stopped: the catchment was withdrawn" },
         { RunStatus.Refused, "Pipeline is invalid: it has no Output node.", "failed", "Pipeline is invalid: it has no Output node." },
         { RunStatus.Failed, null, "failed", "The run ended failed, and its record gives no reason." },
     };
@@ -161,10 +161,10 @@ public class CallReporterTests
 
         owed.Should().Be(2);
         await Settle.UntilAsync(() => gateway.ReportsSentSoFar().Count == 2 && gateway.Released.Count == 1, "both reports are sent");
-        gateway.ReportsSentSoFar().Should().BeEquivalentTo(new[]
+        gateway.ReportsSentSoFar().Select(sent => (sent.CallRecordId, sent.Report.Word, sent.Report.Reason)).Should().BeEquivalentTo(new[]
         {
-            (running.CallRecord, CallReport.Received),
-            (ended.CallRecord, CallReport.Failed("Run stopped: the catchment was withdrawn")),
+            (running.CallRecord, "received", (string?)null),
+            (ended.CallRecord, "stopped", "Run stopped: the catchment was withdrawn"),
         });
         gateway.Released.Should().Equal(ended.Run);
     }

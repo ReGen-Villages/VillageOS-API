@@ -588,7 +588,7 @@ public class RunsAtOnceTests
         _gateway.RunStatusOf(third).Should().Be(RunStatus.Queued);
         await Settle.UntilAsync(() => _gateway.ReportsSentSoFar().Count == 2, "both reports reach the broker");
         _gateway.ReportsSentSoFar().Select(sent => (sent.CallRecordId, sent.Report.Word))
-            .Should().Equal((callRecord, CallReport.Received.Word), (callRecord, CallReport.Failed("reason").Word));
+            .Should().Equal((callRecord, "received"), (callRecord, "stopped"));
     }
 
     [Fact]

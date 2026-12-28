@@ -182,8 +182,12 @@ went by sending a report for the call record named in the request's `relationshi
 
 - `received`: the service has the call. The platform stops sending it again; the call is still going.
 - `completed`: the work is done. The call is finished.
-- `failed`, with a reason: the work failed. The call is finished, is never sent again on its own, and
-  the record keeps the reason. A person can ask for it to be tried again.
+- `failed`, with a reason: the work failed. The record keeps the reason, and this call is not sent
+  again. If the connection calls again while its Thing stays in the state, a new call with its own
+  `relationshipId` follows after the connection's wait. Otherwise a person can ask for it to be tried
+  again.
+- `stopped`, with a reason: a person stopped the work. The call waits until a person asks for it to be
+  tried again.
 
 From a C# service built on the services library:
 
@@ -197,7 +201,7 @@ await client.ReportCallAsync(callRecordId, CallReport.Completed);
 await client.ReportCallAsync(callRecordId, CallReport.Failed("the rainfall source answered nothing"));
 ```
 
-A failed report cannot be made without its reason. If the call record is no longer waiting for that
+A failed or stopped report cannot be made without its reason. If the call record is no longer waiting for that
 report, for example because it has already finished, the call raises
 `CallRecordNoLongerWaitingException`: stop sending that report.
 [SERVICE_CONTRACT.md](SERVICE_CONTRACT.md) has what each answer to the report means.
