@@ -104,7 +104,7 @@ describe('PipelinePage', () => {
     relate('misdrawn', id.is, named('Workflow'));
     relate('misdrawn-start', id.is, named('Step'));
     relate('misdrawn-start', id.is, named('Beginning'));
-    relate('misdrawn', id.has, 'misdrawn-start');
+    relate('misdrawn', id.containsBox, 'misdrawn-start');
     relate('misdrawn-start', id.standsFor, id.reportingOffice);
     useModelStore.setState({ things, relationships, loaded: true });
 
@@ -122,9 +122,7 @@ describe('PipelinePage', () => {
     const { things, relationships, id } = catalystFixture();
     const relate = (subject: string, predicate: string, target: string) =>
       relationships.push({ Id: `${subject}-${predicate}-${target}`, Name: '', SubjectId: subject, PredicateId: predicate, TargetId: target, Properties: {} });
-    things.push(
-      { Id: 'of', Name: 'of', Properties: {} },
-      { Id: 'run-kind', Name: 'Execution', IsArchetype: true, Properties: {} },
+    things.push(      { Id: 'run-kind', Name: 'Execution', IsArchetype: true, Properties: {} },
       { Id: ROLE.PipelineRun, Name: 'pipelineRun role', Properties: {} },
       { Id: 'from-a-request', Name: 'run 1', Properties: { status: 'succeeded', startedUtc: '2026-10-03T11:00:00Z', requestId: 'r-request' } },
       { Id: 'by-hand', Name: 'run 2', Properties: { status: 'failed', startedUtc: '2026-10-03T12:00:00Z' } },
@@ -132,7 +130,7 @@ describe('PipelinePage', () => {
     relate(ROLE.PipelineRun, id.binds, 'run-kind');
     for (const run of ['from-a-request', 'by-hand']) {
       relate(run, id.is, 'run-kind');
-      relate(run, 'of', id.digest);
+      relate(run, id.runs, id.digest);
     }
     useModelStore.setState({ things, relationships, loaded: true });
 
@@ -150,17 +148,16 @@ describe('PipelinePage', () => {
     const { things, relationships, id } = catalystFixture();
     const relate = (subject: string, predicate: string, target: string) =>
       relationships.push({ Id: `${subject}-${predicate}-${target}`, Name: '', SubjectId: subject, PredicateId: predicate, TargetId: target, Properties: {} });
-    things.push(
-      { Id: 'of', Name: 'of', Properties: {} },
-      { Id: 'run-kind', Name: 'Execution', IsArchetype: true, Properties: {} },
+    things.push(      { Id: 'run-kind', Name: 'Execution', IsArchetype: true, Properties: {} },
       { Id: ROLE.PipelineRun, Name: 'pipelineRun role', Properties: {} },
       { Id: 'held-up', Name: 'run 3', Properties: { status: 'waiting', startedUtc: '2026-10-15T09:00:00Z' } },
-      { Id: 'held-up-at-the-end', Name: 'The office is told run', Properties: { nodeId: id.digestEnd, status: 'waiting' } },
+      { Id: 'held-up-at-the-end', Name: 'The office is told run', Properties: { status: 'waiting' } },
     );
     relate(ROLE.PipelineRun, id.binds, 'run-kind');
+    relate('held-up-at-the-end', id.runsBox, id.digestEnd);
     relate('held-up', id.is, 'run-kind');
-    relate('held-up', 'of', id.digest);
-    relate('held-up', id.has, 'held-up-at-the-end');
+    relate('held-up', id.runs, id.digest);
+    relate('held-up', id.logsStep, 'held-up-at-the-end');
     useModelStore.setState({ things, relationships, loaded: true });
 
     renderPipelinePage();
@@ -178,15 +175,13 @@ describe('PipelinePage', () => {
     const { things, relationships, id } = catalystFixture();
     const relate = (subject: string, predicate: string, target: string) =>
       relationships.push({ Id: `${subject}-${predicate}-${target}`, Name: '', SubjectId: subject, PredicateId: predicate, TargetId: target, Properties: {} });
-    things.push(
-      { Id: 'of', Name: 'of', Properties: {} },
-      { Id: 'run-kind', Name: 'Execution', IsArchetype: true, Properties: {} },
+    things.push(      { Id: 'run-kind', Name: 'Execution', IsArchetype: true, Properties: {} },
       { Id: ROLE.PipelineRun, Name: 'pipelineRun role', Properties: {} },
       { Id: 'in-line', Name: 'run 4', Properties: { status: 'queued', startedUtc: '2026-10-15T09:00:00Z' } },
     );
     relate(ROLE.PipelineRun, id.binds, 'run-kind');
     relate('in-line', id.is, 'run-kind');
-    relate('in-line', 'of', id.digest);
+    relate('in-line', id.runs, id.digest);
     useModelStore.setState({ things, relationships, loaded: true });
 
     renderPipelinePage();
@@ -288,8 +283,8 @@ describe('PipelinePage', () => {
       relationships.push({ Id: `${subject}-${predicate}-${target}`, Name: '', SubjectId: subject, PredicateId: predicate, TargetId: target, Properties: {} });
     things.push({ Id: 'reads-daily', Name: 'Reads daily', Properties: { x: 200, y: 0 } });
     relate('reads-daily', id.is, things.find((thing) => thing.Name === 'Step')!.Id);
-    relate('reads-daily', id.has, id.intakeConnection);
-    relate(id.digest, id.has, 'reads-daily');
+    relate('reads-daily', id.dialsThrough, id.intakeConnection);
+    relate(id.digest, id.containsBox, 'reads-daily');
     relate('reads-daily', id.offers, id.daily);
     useModelStore.setState({ things, relationships, loaded: true });
 
@@ -526,15 +521,13 @@ describe('PipelinePage', () => {
       const { things, relationships, id } = catalystFixture();
       const relate = (subject: string, predicate: string, target: string) =>
         relationships.push({ Id: `${subject}-${predicate}-${target}`, Name: '', SubjectId: subject, PredicateId: predicate, TargetId: target, Properties: {} });
-      things.push(
-        { Id: 'of', Name: 'of', Properties: {} },
-        { Id: 'run-kind', Name: 'Execution', IsArchetype: true, Properties: {} },
+      things.push(        { Id: 'run-kind', Name: 'Execution', IsArchetype: true, Properties: {} },
         { Id: ROLE.PipelineRun, Name: 'pipelineRun role', Properties: {} },
         { Id: 'held-up', Name: 'run 3', Properties: { status: 'waiting', startedUtc: '2026-10-15T09:00:00Z' } },
       );
       relate(ROLE.PipelineRun, id.binds, 'run-kind');
       relate('held-up', id.is, 'run-kind');
-      relate('held-up', 'of', id.digest);
+      relate('held-up', id.runs, id.digest);
       useModelStore.setState({ things, relationships, loaded: true });
       renderPipelinePage();
       fireEvent.change(await screen.findByRole('combobox', { name: 'Run history' }), { target: { value: 'held-up' } });
@@ -559,21 +552,20 @@ describe('PipelinePage', () => {
       const { things, relationships, id } = catalystFixture();
       const relate = (subject: string, predicate: string, target: string) =>
         relationships.push({ Id: `${subject}-${predicate}-${target}`, Name: '', SubjectId: subject, PredicateId: predicate, TargetId: target, Properties: {} });
-      things.push(
-        { Id: 'of', Name: 'of', Properties: {} },
-        { Id: 'about', Name: 'about', Properties: {} },
+      things.push(        { Id: 'about', Name: 'about', Properties: {} },
         { Id: 'run-kind', Name: 'Execution', IsArchetype: true, Properties: {} },
         { Id: ROLE.PipelineRun, Name: 'pipelineRun role', Properties: {} },
         { Id: ROLE.RunSubject, Name: 'runSubject role', Properties: {} },
         { Id: 'site', Name: 'North site', Properties: {} },
         { Id: 'held-up', Name: 'run 3', Properties: { status: 'waiting', startedUtc: '2026-10-15T09:00:00Z' } },
-        { Id: 'held-up-at-the-end', Name: 'The office is told run', Properties: { nodeId: id.digestEnd, status: 'waiting', startedUtc: '2026-10-15T09:00:01Z' } },
+        { Id: 'held-up-at-the-end', Name: 'The office is told run', Properties: { status: 'waiting', startedUtc: '2026-10-15T09:00:01Z' } },
       );
+      relate('held-up-at-the-end', id.runsBox, id.digestEnd);
       relate(ROLE.PipelineRun, id.binds, 'run-kind');
       relate(ROLE.RunSubject, id.binds, 'about');
       relate('held-up', id.is, 'run-kind');
-      relate('held-up', 'of', id.digest);
-      relate('held-up', id.has, 'held-up-at-the-end');
+      relate('held-up', id.runs, id.digest);
+      relate('held-up', id.logsStep, 'held-up-at-the-end');
       relate('held-up', 'about', 'site');
       useModelStore.setState({ things, relationships, loaded: true });
       return id;

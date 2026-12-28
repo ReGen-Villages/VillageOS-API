@@ -33,8 +33,8 @@ const thingSetProperty = vi.mocked(thingApi.setProperty);
 const relationshipRemove = vi.mocked(relationshipApi.remove);
 const relationshipCreate = vi.mocked(relationshipApi.create);
 
-// The starting graph every fixture below builds on: the built-in predicates, and each archetype named as
-// some model chose and bound to the role it plays. A fixture that resolves at all therefore proves nothing
+// The starting graph every fixture below builds on: `is`, and each archetype and predicate named as some model
+// chose and bound to the role it plays. A fixture that resolves at all therefore proves nothing
 // here is found by name. `T` and `R` add Things and relationships to it.
 function graphWithVocabulary() {
   const things: VosThing[] = [];
@@ -46,7 +46,13 @@ function graphWithVocabulary() {
   const R = (s: string, p: string, t: string, props: Record<string, unknown> = {}) =>
     relationships.push({ Id: `r${++n}`, Name: '', SubjectId: s, PredicateId: p, TargetId: t, Properties: props });
 
-  T('is', 'is'); T('has', 'has', playing(ROLE.RunsOn)); T('carries', 'carries', playing(ROLE.WirePredicate));
+  T('is', 'is'); T('carries', 'carries', playing(ROLE.WirePredicate));
+  T('contains-box', 'containsBox', playing(ROLE.HoldsBox));
+  T('contains-port', 'containsPort', playing(ROLE.HoldsPort));
+  T('dials-through', 'dialsThrough', playing(ROLE.CallsThrough));
+  T('served-by', 'servedBy', playing(ROLE.RunsOn));
+  T('contains-wire', 'containsWire', playing(ROLE.HoldsWire));
+  T('contains-path', 'containsPath', playing(ROLE.HoldsPath));
   T('arch-pipeline', 'Workflow', playing(ROLE.Pipeline));
   T('arch-node', 'Step', playing(ROLE.PipelineNode));
   T('arch-connection', 'Endpoint', playing(ROLE.Connection));
@@ -71,11 +77,11 @@ function graphWithVocabulary() {
 
   const port = (id: string, portName: string, direction: 'in' | 'out', owner: string) => {
     T(id, portName, { portName, direction, type: 'any', required: 'false' });
-    R(id, 'is', 'arch-port'); R(owner, 'has', id);
+    R(id, 'is', 'arch-port'); R(owner, 'contains-port', id);
   };
   const heldWire = (id: string, from: string, outPort: string, to: string, inPort: string, values: Record<string, unknown> = {}) => {
     T(id, `${outPort} to ${inPort}`, { fromPath: '', toPath: '', itemTransform: '', listTransform: '', ...values });
-    R(id, 'is', 'arch-wire'); R(from, 'has', id); R(id, 'carries', to);
+    R(id, 'is', 'arch-wire'); R(from, 'contains-wire', id); R(id, 'carries', to);
     R(id, 'input-connector', outPort); R(id, 'output-connector', inPort);
     R(id, 'taken-on', 'success');
   };
@@ -90,11 +96,11 @@ function buildModel(): PipelineModel {
 
   T('svc', 'svc'); R('svc', 'is', 'arch-service');
   port('svc.out', 'out', 'out', 'svc'); port('svc.in', 'in', 'in', 'svc');
-  T('conn', 'conn', { Subdomain: 'echo' }); R('conn', 'is', 'arch-connection'); R('conn', 'has', 'svc');
+  T('conn', 'conn', { Subdomain: 'echo' }); R('conn', 'is', 'arch-connection'); R('conn', 'served-by', 'svc');
 
   T('P', 'MyPipeline'); R('P', 'is', 'arch-pipeline');
-  T('N1', 'Node1'); R('N1', 'is', 'arch-node'); R('N1', 'has', 'conn'); R('P', 'has', 'N1');
-  T('N2', 'Node2'); R('N2', 'is', 'arch-node'); R('N2', 'has', 'conn'); R('P', 'has', 'N2');
+  T('N1', 'Node1'); R('N1', 'is', 'arch-node'); R('N1', 'dials-through', 'conn'); R('P', 'contains-box', 'N1');
+  T('N2', 'Node2'); R('N2', 'is', 'arch-node'); R('N2', 'dials-through', 'conn'); R('P', 'contains-box', 'N2');
   heldWire('W0', 'N1', 'svc.out', 'N2', 'svc.in');
 
   return new PipelineModel(...withRoles(things, relationships));
@@ -108,11 +114,11 @@ function buildModelWithHeldWires(): PipelineModel {
   T('svc', 'svc'); R('svc', 'is', 'arch-service');
   port('svc.out', 'out', 'out', 'svc'); port('svc.in', 'in', 'in', 'svc');
   port('svc.trace', 'trace', 'out', 'svc'); port('svc.context', 'context', 'in', 'svc');
-  T('conn', 'conn', { Subdomain: 'echo' }); R('conn', 'is', 'arch-connection'); R('conn', 'has', 'svc');
+  T('conn', 'conn', { Subdomain: 'echo' }); R('conn', 'is', 'arch-connection'); R('conn', 'served-by', 'svc');
 
   T('P', 'MyPipeline'); R('P', 'is', 'arch-pipeline');
-  T('N1', 'Node1'); R('N1', 'is', 'arch-node'); R('N1', 'has', 'conn'); R('P', 'has', 'N1');
-  T('N2', 'Node2'); R('N2', 'is', 'arch-node'); R('N2', 'has', 'conn'); R('P', 'has', 'N2');
+  T('N1', 'Node1'); R('N1', 'is', 'arch-node'); R('N1', 'dials-through', 'conn'); R('P', 'contains-box', 'N1');
+  T('N2', 'Node2'); R('N2', 'is', 'arch-node'); R('N2', 'dials-through', 'conn'); R('P', 'contains-box', 'N2');
   heldWire('W1', 'N1', 'svc.out', 'N2', 'svc.in');
   heldWire('W2', 'N1', 'svc.trace', 'N2', 'svc.context');
 
@@ -175,10 +181,69 @@ describe('savePipeline — create (no existing pipeline id)', () => {
 
   it('refuses a model that binds no archetype, saying so rather than writing a pipeline nothing can find', async () => {
     const model = new PipelineModel(
-      [{ Id: 'is', Name: 'is', Properties: {} }, { Id: 'has', Name: 'has', Properties: {} }],
+      [{ Id: 'is', Name: 'is', Properties: {} }],
       [],
     );
     await expect(savePipeline('Fresh', [node('n1', 'A')], [], model)).rejects.toThrow(/does not declare: .*pipeline.*node.*wire/);
+    expect(applyFragment).not.toHaveBeenCalled();
+  });
+});
+
+describe('savePipeline — each join along the predicate its role binds', () => {
+  it('writes each join of a new pipeline along the predicate its role binds, named as that predicate is', async () => {
+    const model = buildModel();
+    const caller: EditorNode = { ...node('n1', 'A'), choices: [{ id: 'C9', name: 'Any', when: 'true', comparesWith: [] }] };
+    const start: EditorNode = {
+      id: 'n2', label: 'Start', connectionId: '', x: 0, y: 0, kind: 'input',
+      ports: [{ portId: 'seed-port', portName: 'seed', direction: 'out', type: 'any', required: false }],
+    };
+
+    const saved = await savePipeline('Fresh', [caller, start], [], model);
+
+    const frag: Frag = JSON.parse(applyFragment.mock.calls[0][0]);
+    const joins = frag.Relationships.filter((r) => r.Name !== 'is').map((r) => [r.Subject, r.Name, r.Predicate, r.Target]);
+    const [called, started] = [saved.nodeIdMap.n1, saved.nodeIdMap.n2];
+    expect(joins).toEqual(expect.arrayContaining([
+      [saved.pipelineId, 'containsBox', 'contains-box', called],
+      [saved.pipelineId, 'containsBox', 'contains-box', started],
+      [called, 'dialsThrough', 'dials-through', 'conn'],
+      [called, 'containsPath', 'contains-path', 'C9'],
+      [started, 'containsPort', 'contains-port', 'seed-port'],
+    ]));
+    expect(frag.Relationships.map((r) => r.Name)).not.toContain('has');
+  });
+
+  it('leaves a box joined to the pipeline along a predicate named has that no role binds out of a load, a save and a retraction', async () => {
+    const { T, R, things, relationships } = graphWithVocabulary();
+    T('has', 'has');
+    T('svc', 'svc'); R('svc', 'is', 'arch-service');
+    T('conn', 'conn', { Subdomain: 'echo' }); R('conn', 'is', 'arch-connection'); R('conn', 'served-by', 'svc');
+    T('P', 'MyPipeline'); R('P', 'is', 'arch-pipeline');
+    T('N1', 'Node1'); R('N1', 'is', 'arch-node'); R('N1', 'dials-through', 'conn'); R('P', 'contains-box', 'N1');
+    T('N3', 'Node3'); R('N3', 'is', 'arch-node'); R('N3', 'dials-through', 'conn'); R('P', 'has', 'N3');
+    const model = new PipelineModel(...withRoles(things, relationships));
+
+    const loaded = loadPipeline('P', model)!;
+    await savePipeline(loaded.name, loaded.nodes, loaded.edges, model, 'P');
+    await retractPipeline('P', model);
+
+    expect(loaded.nodes.map((n) => n.id)).toEqual(['N1']);
+    expect(thingRemove.mock.calls.map((call) => call[0])).toEqual(['N1', 'P']);
+  });
+
+  it.each([
+    ['contains-box', /holds-box role/],
+    ['contains-port', /holds-port role/],
+    ['dials-through', /calls-through role/],
+    ['served-by', /runs-on role/],
+    ['contains-wire', /holds-wire role/],
+    ['contains-path', /holds-path role/],
+  ])('refuses a save in a model that leaves the role %s plays unbound, naming that role, and writes nothing', async (missing, named) => {
+    const { things, relationships } = graphWithVocabulary();
+    things.splice(things.findIndex((t) => t.Id === missing), 1);
+
+    await expect(savePipeline('First', [node('N1', 'A')], [], new PipelineModel(...withRoles(things, relationships))))
+      .rejects.toThrow(named);
     expect(applyFragment).not.toHaveBeenCalled();
   });
 });
@@ -215,7 +280,7 @@ describe('savePipeline — update in place (existing pipeline id)', () => {
     const model = buildModel();
     const edges = [{ id: 'e1', source: 'N2', sourceHandle: 'svc.out', target: 'N1', targetHandle: 'svc.in' }];
     await savePipeline('MyPipeline', [node('N1', 'Node1'), node('N2', 'Node2')], edges, model, 'P');
-    expect(relationshipCreate).toHaveBeenCalledWith('N2', 'has', 'new-wire');
+    expect(relationshipCreate).toHaveBeenCalledWith('N2', 'contains-wire', 'new-wire');
     expect(relationshipCreate).toHaveBeenCalledWith('new-wire', 'carries', 'N1');
     expect(relationshipCreate).toHaveBeenCalledWith('new-wire', 'input-connector', 'svc.out');
     expect(relationshipCreate).toHaveBeenCalledWith('new-wire', 'output-connector', 'svc.in');
@@ -246,15 +311,15 @@ describe('savePipeline — boundary nodes', () => {
     const portThing = frag.Things.find((t) => t.Name === 'seed')!;
     expect(portThing.Id).toBe('seed-port');
     expect(frag.Relationships.some((r) => r.Subject === portThing.Id && r.Name === 'is' && r.Target === 'arch-port')).toBe(true);
-    expect(frag.Relationships.some((r) => r.Subject === nodeThing.Id && r.Name === 'has' && r.Target === portThing.Id)).toBe(true);
-    expect(frag.Relationships.some((r) => r.Subject === nodeThing.Id && r.Name === 'has' && r.Target === 'conn')).toBe(false);
+    expect(frag.Relationships.some((r) => r.Subject === nodeThing.Id && r.Predicate === 'contains-port' && r.Target === portThing.Id)).toBe(true);
+    expect(frag.Relationships.some((r) => r.Subject === nodeThing.Id && r.Target === 'conn')).toBe(false);
   });
 
   it('renames a boundary node’s port in place, so the wire related to it stays', async () => {
     const { T, R, port, heldWire, things, relationships } = graphWithVocabulary();
     T('BP', 'Boundary'); R('BP', 'is', 'arch-pipeline');
-    T('IN', 'Start'); R('IN', 'is', 'arch-input'); R('BP', 'has', 'IN');
-    T('OUT', 'Finish'); R('OUT', 'is', 'arch-output'); R('BP', 'has', 'OUT');
+    T('IN', 'Start'); R('IN', 'is', 'arch-input'); R('BP', 'contains-box', 'IN');
+    T('OUT', 'Finish'); R('OUT', 'is', 'arch-output'); R('BP', 'contains-box', 'OUT');
     port('IN.subject', 'subject', 'out', 'IN'); port('OUT.result', 'result', 'in', 'OUT');
     heldWire('W', 'IN', 'IN.subject', 'OUT', 'OUT.result');
     const model = new PipelineModel(...withRoles(things, relationships));
@@ -272,7 +337,7 @@ describe('savePipeline — boundary nodes', () => {
   it('retracts a port removed from a boundary node and keeps the one still declared', async () => {
     const { T, R, port, things, relationships } = graphWithVocabulary();
     T('BP', 'Boundary'); R('BP', 'is', 'arch-pipeline');
-    T('IN', 'Start'); R('IN', 'is', 'arch-input'); R('BP', 'has', 'IN');
+    T('IN', 'Start'); R('IN', 'is', 'arch-input'); R('BP', 'contains-box', 'IN');
     port('IN.subject', 'subject', 'out', 'IN'); port('IN.topic', 'topic', 'out', 'IN');
     const model = new PipelineModel(...withRoles(things, relationships));
     const loaded = loadPipeline('BP', model)!;
@@ -286,7 +351,7 @@ describe('savePipeline — boundary nodes', () => {
   it('saves a node placed on the page into the same Thing on a second save, keeping its port', async () => {
     const { T, R, port, things, relationships } = graphWithVocabulary();
     T('BP', 'Boundary'); R('BP', 'is', 'arch-pipeline');
-    T('first-save', 'Start'); R('first-save', 'is', 'arch-input'); R('BP', 'has', 'first-save');
+    T('first-save', 'Start'); R('first-save', 'is', 'arch-input'); R('BP', 'contains-box', 'first-save');
     port('seed-port', 'seed', 'out', 'first-save');
     const model = new PipelineModel(...withRoles(things, relationships));
     const placed: EditorNode = {
@@ -319,12 +384,12 @@ function buildModelWithAWaitBox(limits: Record<string, number> = {}): PipelineMo
   T('decided-by', 'decidedBy');
 
   T('SP', 'A submission'); R('SP', 'is', 'arch-pipeline');
-  T('IN', 'A submission arrives'); R('IN', 'is', 'arch-input'); R('SP', 'has', 'IN');
+  T('IN', 'A submission arrives'); R('IN', 'is', 'arch-input'); R('SP', 'contains-box', 'IN');
   port('IN.subject', 'subject', 'out', 'IN');
   T('WAIT', 'Wait until the site is discovered', limits);
-  R('WAIT', 'is', 'arch-wait'); R('SP', 'has', 'WAIT');
+  R('WAIT', 'is', 'arch-wait'); R('SP', 'contains-box', 'WAIT');
   R('WAIT', 'proven-by', 'discovered'); R('WAIT', 'awaits-through', 'wait.thing.in');
-  T('OUT', 'Discovered'); R('OUT', 'is', 'arch-output'); R('SP', 'has', 'OUT');
+  T('OUT', 'Discovered'); R('OUT', 'is', 'arch-output'); R('SP', 'contains-box', 'OUT');
   port('OUT.site', 'site', 'in', 'OUT');
   heldWire('INTO-WAIT', 'IN', 'IN.subject', 'WAIT', 'wait.thing.in');
   heldWire('OUT-OF-WAIT', 'WAIT', 'wait.thing.out', 'OUT', 'OUT.site');
@@ -342,7 +407,7 @@ describe('a box the orchestrator runs itself, opened and saved unchanged', () =>
     expect(relationshipRemove).not.toHaveBeenCalled();
     expect(thingCreate).not.toHaveBeenCalled();
     const frag: Frag = JSON.parse(applyFragment.mock.calls[0][0]);
-    expect(frag.Relationships.filter((r) => r.Subject === 'WAIT' && r.Name === 'has')).toEqual([]);
+    expect(frag.Relationships.filter((r) => r.Subject === 'WAIT' && r.Predicate === 'contains-port')).toEqual([]);
     expect(loaded.nodes.find((n) => n.id === 'WAIT')!.ports.map((p) => p.portId))
       .toEqual(['wait.thing.in', 'wait.thing.out', 'wait.reached']);
   });
@@ -499,9 +564,9 @@ describe('a box the orchestrator runs itself, opened and saved unchanged', () =>
     port('relate.written', 'written', 'out', 'arch-relate');
     T('works-out', 'worksOut connection'); R('works-out', 'is', 'arch-connection');
     T('DP', 'Discover a site'); R('DP', 'is', 'arch-pipeline');
-    T('IN', 'A site awaits discovery'); R('IN', 'is', 'arch-input'); R('DP', 'has', 'IN');
+    T('IN', 'A site awaits discovery'); R('IN', 'is', 'arch-input'); R('DP', 'contains-box', 'IN');
     port('IN.subject', 'subject', 'out', 'IN');
-    T('RELATE', 'Work the climate out'); R('RELATE', 'is', 'arch-relate'); R('DP', 'has', 'RELATE');
+    T('RELATE', 'Work the climate out'); R('RELATE', 'is', 'arch-relate'); R('DP', 'contains-box', 'RELATE');
     R('RELATE', 'stands-for', 'works-out');
     heldWire('INTO-RELATE', 'IN', 'IN.subject', 'RELATE', 'relate.thing.in');
     const model = new PipelineModel(...withRoles(things, relationships));
@@ -512,7 +577,7 @@ describe('a box the orchestrator runs itself, opened and saved unchanged', () =>
     expect(thingRemove).not.toHaveBeenCalled();
     expect(relationshipRemove).not.toHaveBeenCalled();
     const frag: Frag = JSON.parse(applyFragment.mock.calls[0][0]);
-    expect(frag.Relationships.filter((r) => r.Subject === 'RELATE' && r.Name === 'has')).toEqual([]);
+    expect(frag.Relationships.filter((r) => r.Subject === 'RELATE' && r.Predicate === 'contains-port')).toEqual([]);
     const relate = loaded.nodes.find((n) => n.id === 'RELATE')!;
     expect(relate.standsForId).toBe('works-out');
     expect(relate.ports.map((p) => p.portId)).toEqual(['relate.thing.in', 'relate.thing.out', 'relate.written']);
@@ -523,7 +588,7 @@ describe('a box the orchestrator runs itself, opened and saved unchanged', () =>
     T('arch-relate', 'Link up', playing(ROLE.PipelineRelate)); R('arch-relate', 'is', 'arch-node');
     port('relate.thing.in', 'thing', 'in', 'arch-relate');
     T('DP', 'Discover a site'); R('DP', 'is', 'arch-pipeline');
-    T('RELATE', 'Work the climate out', { waitsAtMostMinutes: 30 }); R('RELATE', 'is', 'arch-relate'); R('DP', 'has', 'RELATE');
+    T('RELATE', 'Work the climate out', { waitsAtMostMinutes: 30 }); R('RELATE', 'is', 'arch-relate'); R('DP', 'contains-box', 'RELATE');
     const model = new PipelineModel(...withRoles(things, relationships));
     const loaded = loadPipeline('DP', model)!;
 
@@ -541,9 +606,9 @@ describe('loadPipeline — boundary nodes', () => {
     const { T, R, things, relationships } = graphWithVocabulary();
 
     T('BP', 'Boundary'); R('BP', 'is', 'arch-pipeline');
-    T('OUT', 'Output'); R('OUT', 'is', 'arch-output'); R('BP', 'has', 'OUT');
+    T('OUT', 'Output'); R('OUT', 'is', 'arch-output'); R('BP', 'contains-box', 'OUT');
     T('OUT.result', 'result', { portName: 'result', direction: 'in', type: 'any', required: 'true' });
-    R('OUT.result', 'is', 'arch-port'); R('OUT', 'has', 'OUT.result');
+    R('OUT.result', 'is', 'arch-port'); R('OUT', 'contains-port', 'OUT.result');
 
     const loaded = loadPipeline('BP', new PipelineModel(...withRoles(things, relationships)))!;
     const out = loaded.nodes.find((node) => node.id === 'OUT')!;
@@ -577,8 +642,8 @@ describe('loadPipeline — wire field-paths', () => {
     const { T, R, port, heldWire, things, relationships } = graphWithVocabulary();
 
     T('FP', 'FieldPipe'); R('FP', 'is', 'arch-pipeline');
-    T('N1', 'N1'); R('N1', 'is', 'arch-node'); R('FP', 'has', 'N1');
-    T('N2', 'N2'); R('N2', 'is', 'arch-node'); R('FP', 'has', 'N2');
+    T('N1', 'N1'); R('N1', 'is', 'arch-node'); R('FP', 'contains-box', 'N1');
+    T('N2', 'N2'); R('N2', 'is', 'arch-node'); R('FP', 'contains-box', 'N2');
     port('N1.out', 'out', 'out', 'N1'); port('N2.in', 'in', 'in', 'N2');
     heldWire('W', 'N1', 'N1.out', 'N2', 'N2.in', { fromPath: 'user.id', toPath: 'a' });
 
@@ -601,8 +666,8 @@ describe('savePipeline / loadPipeline — wire transforms', () => {
     const { T, R, port, heldWire, things, relationships } = graphWithVocabulary();
 
     T('TP', 'TransformPipe'); R('TP', 'is', 'arch-pipeline');
-    T('N1', 'N1'); R('N1', 'is', 'arch-node'); R('TP', 'has', 'N1');
-    T('N2', 'N2'); R('N2', 'is', 'arch-node'); R('TP', 'has', 'N2');
+    T('N1', 'N1'); R('N1', 'is', 'arch-node'); R('TP', 'contains-box', 'N1');
+    T('N2', 'N2'); R('N2', 'is', 'arch-node'); R('TP', 'contains-box', 'N2');
     port('N1.out', 'out', 'out', 'N1'); port('N2.in', 'in', 'in', 'N2');
     heldWire('W', 'N1', 'N1.out', 'N2', 'N2.in', { [which]: '{"x": y}' });
 
@@ -630,7 +695,7 @@ describe('a wire held as a Thing', () => {
     expect(relationshipCreate.mock.calls).toEqual(
       expect.arrayContaining([
         ['new-wire', 'is', 'arch-wire'],
-        ['N1', 'has', 'new-wire'],
+        ['N1', 'contains-wire', 'new-wire'],
         ['new-wire', 'carries', 'N2'],
         ['new-wire', 'input-connector', 'svc.out'],
         ['new-wire', 'output-connector', 'svc.context'],
@@ -650,14 +715,14 @@ describe('a wire held as a Thing', () => {
   it('skips a wire that points at nothing, or at only one of its ports, because an editor writes one a piece at a time', () => {
     const { T, R, port, heldWire, things, relationships } = graphWithVocabulary();
     T('P', 'MyPipeline'); R('P', 'is', 'arch-pipeline');
-    T('N1', 'Node1'); R('N1', 'is', 'arch-node'); R('P', 'has', 'N1');
-    T('N2', 'Node2'); R('N2', 'is', 'arch-node'); R('P', 'has', 'N2');
+    T('N1', 'Node1'); R('N1', 'is', 'arch-node'); R('P', 'contains-box', 'N1');
+    T('N2', 'Node2'); R('N2', 'is', 'arch-node'); R('P', 'contains-box', 'N2');
     port('N1.out', 'out', 'out', 'N1'); port('N2.in', 'in', 'in', 'N2');
     heldWire('W1', 'N1', 'N1.out', 'N2', 'N2.in');
-    T('W-half', 'w.half'); R('W-half', 'is', 'arch-wire'); R('N1', 'has', 'W-half');
-    T('W-one-end', 'w.one-end'); R('W-one-end', 'is', 'arch-wire'); R('N1', 'has', 'W-one-end');
+    T('W-half', 'w.half'); R('W-half', 'is', 'arch-wire'); R('N1', 'contains-wire', 'W-half');
+    T('W-one-end', 'w.one-end'); R('W-one-end', 'is', 'arch-wire'); R('N1', 'contains-wire', 'W-one-end');
     R('W-one-end', 'carries', 'N2'); R('W-one-end', 'input-connector', 'N1.out');
-    T('W-other-end', 'w.other-end'); R('W-other-end', 'is', 'arch-wire'); R('N1', 'has', 'W-other-end');
+    T('W-other-end', 'w.other-end'); R('W-other-end', 'is', 'arch-wire'); R('N1', 'contains-wire', 'W-other-end');
     R('W-other-end', 'carries', 'N2'); R('W-other-end', 'output-connector', 'N2.in');
 
     const loaded = loadPipeline('P', new PipelineModel(...withRoles(things, relationships)))!;
@@ -665,17 +730,14 @@ describe('a wire held as a Thing', () => {
     expect(loaded.edges.map((e) => e.id)).toEqual(['W1']);
   });
 
-  it('skips a wire whose Thing has gone, which is the state a removal leaves behind', () => {
-    // Removing a wire retracts its Thing and leaves its `is`, `has` and pointing relationships: the platform's
-    // delete does not cascade. The Thing goes from the model and the relationships do not, so the reader meets a
-    // `has` relationship whose target it cannot find — and must not draw a wire that was removed.
+  it('skips a wire whose Thing the page does not hold', () => {
     const { T, R, port, heldWire, things, relationships } = graphWithVocabulary();
     T('P', 'MyPipeline'); R('P', 'is', 'arch-pipeline');
-    T('N1', 'Node1'); R('N1', 'is', 'arch-node'); R('P', 'has', 'N1');
-    T('N2', 'Node2'); R('N2', 'is', 'arch-node'); R('P', 'has', 'N2');
+    T('N1', 'Node1'); R('N1', 'is', 'arch-node'); R('P', 'contains-box', 'N1');
+    T('N2', 'Node2'); R('N2', 'is', 'arch-node'); R('P', 'contains-box', 'N2');
     port('N1.out', 'out', 'out', 'N1'); port('N2.in', 'in', 'in', 'N2');
     heldWire('W1', 'N1', 'N1.out', 'N2', 'N2.in');
-    R('N1', 'has', 'W-gone'); R('W-gone', 'carries', 'N2');
+    R('N1', 'contains-wire', 'W-gone'); R('W-gone', 'carries', 'N2');
 
     const loaded = loadPipeline('P', new PipelineModel(...withRoles(things, relationships)))!;
 
@@ -759,14 +821,14 @@ describe('loadPipeline — a saved pipeline whose ports are stated in the overri
       'arch-port': { SourceId: 'arch-port', SourceName: 'Socket', Properties: values },
     });
     T('BP', 'Decided'); R('BP', 'is', 'arch-pipeline');
-    T('IN', 'Start'); R('IN', 'is', 'arch-input'); R('BP', 'has', 'IN');
-    T('OUT', 'Submitter'); R('OUT', 'is', 'arch-output'); R('BP', 'has', 'OUT');
+    T('IN', 'Start'); R('IN', 'is', 'arch-input'); R('BP', 'contains-box', 'IN');
+    T('OUT', 'Submitter'); R('OUT', 'is', 'arch-output'); R('BP', 'contains-box', 'OUT');
     things.push({ Id: 'IN.subject', Name: 'subject', Properties: {}, InheritedOverrides: stated({ portName: 'subject', direction: 'out', type: 'any', required: 'false' }) });
-    R('IN.subject', 'is', 'arch-port'); R('IN', 'has', 'IN.subject');
+    R('IN.subject', 'is', 'arch-port'); R('IN', 'contains-port', 'IN.subject');
     things.push({ Id: 'OUT.payload', Name: 'payload', Properties: {}, InheritedOverrides: stated({ portName: 'payload', direction: 'in', type: 'any', required: 'true' }) });
-    R('OUT.payload', 'is', 'arch-port'); R('OUT', 'has', 'OUT.payload');
+    R('OUT.payload', 'is', 'arch-port'); R('OUT', 'contains-port', 'OUT.payload');
     T('W', 'subject to payload', { fromPath: '', toPath: '', itemTransform: '', listTransform: '' });
-    R('W', 'is', 'arch-wire'); R('IN', 'has', 'W'); R('W', 'carries', 'OUT');
+    R('W', 'is', 'arch-wire'); R('IN', 'contains-wire', 'W'); R('W', 'carries', 'OUT');
     R('W', 'input-connector', 'IN.subject'); R('W', 'output-connector', 'OUT.payload');
 
     const loaded = loadPipeline('BP', new PipelineModel(...withRoles(things, relationships)))!;
@@ -783,7 +845,7 @@ describe('savePipeline — the first pipeline in a model with no wire yet', () =
   function modelWithNoWire(): PipelineModel {
     const { T, R, things, relationships } = graphWithVocabulary();
     T('svc', 'svc'); R('svc', 'is', 'arch-service');
-    T('conn', 'conn', { Subdomain: 'echo' }); R('conn', 'is', 'arch-connection'); R('conn', 'has', 'svc');
+    T('conn', 'conn', { Subdomain: 'echo' }); R('conn', 'is', 'arch-connection'); R('conn', 'served-by', 'svc');
     return new PipelineModel(...withRoles(things, relationships));
   }
 
@@ -887,13 +949,13 @@ describe('savePipeline / loadPipeline — a node\'s choices and the Output node\
     const { T, R, port, heldWire, things, relationships } = graphWithVocabulary();
     T('svc', 'svc'); R('svc', 'is', 'arch-service');
     port('svc.out', 'out', 'out', 'svc'); port('svc.in', 'in', 'in', 'svc');
-    T('conn', 'conn', { Subdomain: 'echo' }); R('conn', 'is', 'arch-connection'); R('conn', 'has', 'svc');
+    T('conn', 'conn', { Subdomain: 'echo' }); R('conn', 'is', 'arch-connection'); R('conn', 'served-by', 'svc');
     T('P', 'MyPipeline'); R('P', 'is', 'arch-pipeline');
-    T('N1', 'Node1'); R('N1', 'is', 'arch-node'); R('N1', 'has', 'conn'); R('P', 'has', 'N1');
-    T('N2', 'Node2'); R('N2', 'is', 'arch-node'); R('N2', 'has', 'conn'); R('P', 'has', 'N2');
-    T('C1', 'Large', { when: 'outputs.out > 10' }); R('C1', 'is', 'arch-choice'); R('N1', 'has', 'C1');
+    T('N1', 'Node1'); R('N1', 'is', 'arch-node'); R('N1', 'dials-through', 'conn'); R('P', 'contains-box', 'N1');
+    T('N2', 'Node2'); R('N2', 'is', 'arch-node'); R('N2', 'dials-through', 'conn'); R('P', 'contains-box', 'N2');
+    T('C1', 'Large', { when: 'outputs.out > 10' }); R('C1', 'is', 'arch-choice'); R('N1', 'contains-path', 'C1');
     heldWire('W0', 'N1', 'svc.out', 'N2', 'svc.in');
-    T('END', 'Finish', { when: '$count(failures) = 0' }); R('END', 'is', 'arch-output'); R('P', 'has', 'END');
+    T('END', 'Finish', { when: '$count(failures) = 0' }); R('END', 'is', 'arch-output'); R('P', 'contains-box', 'END');
     return new PipelineModel(...withRoles(things, relationships));
   }
 
@@ -919,7 +981,7 @@ describe('savePipeline / loadPipeline — a node\'s choices and the Output node\
     const written = fragment();
     expect(written.Things.find((t) => t.Id === 'C2')).toMatchObject({ Name: 'Small', Properties: { when: { value: 'outputs.out <= 10' } } });
     expect(written.Relationships).toContainEqual(expect.objectContaining({ Subject: 'C2', Predicate: 'is', Target: 'arch-choice' }));
-    expect(written.Relationships).toContainEqual(expect.objectContaining({ Subject: 'N1', Predicate: 'has', Target: 'C2' }));
+    expect(written.Relationships).toContainEqual(expect.objectContaining({ Subject: 'N1', Predicate: 'contains-path', Target: 'C2' }));
     expect(thingRemove).not.toHaveBeenCalledWith('C1');
   });
 
@@ -957,13 +1019,13 @@ describe('savePipeline / loadPipeline — what a choice compares with, and what 
     const { T, R, port, things, relationships } = graphWithVocabulary();
     T('svc', 'svc'); R('svc', 'is', 'arch-service');
     port('svc.out', 'out', 'out', 'svc'); port('svc.strategy', 'strategy', 'in', 'svc');
-    T('conn', 'conn', { Subdomain: 'decide' }); R('conn', 'is', 'arch-connection'); R('conn', 'has', 'svc');
+    T('conn', 'conn', { Subdomain: 'decide' }); R('conn', 'is', 'arch-connection'); R('conn', 'served-by', 'svc');
     T('S1', 'Nearest first'); T('S2', 'Cheapest first'); T('S3', 'Soonest first'); T('SITE', 'North field');
     for (const offered of ['S1', 'S2', 'S3']) R('svc.strategy', 'offers', offered);
     T('P', 'MyPipeline'); R('P', 'is', 'arch-pipeline');
-    T('N1', 'Node1'); R('N1', 'is', 'arch-node'); R('N1', 'has', 'conn'); R('P', 'has', 'N1');
+    T('N1', 'Node1'); R('N1', 'is', 'arch-node'); R('N1', 'dials-through', 'conn'); R('P', 'contains-box', 'N1');
     R('N1', 'offers', 'S2');
-    T('C1', 'Accept', { when: 'inputs.strategy.id in $things.id' }); R('C1', 'is', 'arch-choice'); R('N1', 'has', 'C1');
+    T('C1', 'Accept', { when: 'inputs.strategy.id in $things.id' }); R('C1', 'is', 'arch-choice'); R('N1', 'contains-path', 'C1');
     R('C1', 'compares-with', 'S1');
     return new PipelineModel(...withRoles(things, relationships));
   }
@@ -1051,11 +1113,11 @@ function modelWithNodesTheOrchestratorRuns(): PipelineModel {
   T('NEXT', 'Next pipeline'); R('NEXT', 'is', 'arch-pipeline');
 
   T('P', 'Hands on'); R('P', 'is', 'arch-pipeline');
-  T('TELL', 'The office is told'); R('TELL', 'is', 'arch-tell'); R('P', 'has', 'TELL'); R('TELL', 'stands-for', 'OFFICE');
+  T('TELL', 'The office is told'); R('TELL', 'is', 'arch-tell'); R('P', 'contains-box', 'TELL'); R('TELL', 'stands-for', 'OFFICE');
   port('TELL.in.payload', 'payload', 'in', 'TELL'); port('TELL.out.payload', 'payload', 'out', 'TELL');
-  T('FOLLOW', 'Next follows'); R('FOLLOW', 'is', 'arch-follow-on'); R('P', 'has', 'FOLLOW'); R('FOLLOW', 'stands-for', 'NEXT');
+  T('FOLLOW', 'Next follows'); R('FOLLOW', 'is', 'arch-follow-on'); R('P', 'contains-box', 'FOLLOW'); R('FOLLOW', 'stands-for', 'NEXT');
   port('FOLLOW.in.payload', 'payload', 'in', 'FOLLOW'); port('FOLLOW.out.payload', 'payload', 'out', 'FOLLOW');
-  T('STOP', 'Stop their runs'); R('STOP', 'is', 'arch-stop'); R('P', 'has', 'STOP');
+  T('STOP', 'Stop their runs'); R('STOP', 'is', 'arch-stop'); R('P', 'contains-box', 'STOP');
   heldWire('W', 'TELL', 'TELL.out.payload', 'FOLLOW', 'FOLLOW.in.payload');
 
   return new PipelineModel(...withRoles(things, relationships));
@@ -1086,7 +1148,7 @@ describe('nodes the orchestrator runs', () => {
     expect(kindOf('TELL')).toEqual(['arch-tell']);
     expect(kindOf('FOLLOW')).toEqual(['arch-follow-on']);
     expect(kindOf('STOP')).toEqual(['arch-stop']);
-    expect(frag.Relationships.filter((r) => ['TELL', 'FOLLOW', 'STOP'].includes(r.Subject) && r.Name === 'has').map((r) => r.Target).sort())
+    expect(frag.Relationships.filter((r) => ['TELL', 'FOLLOW', 'STOP'].includes(r.Subject) && r.Predicate === 'contains-port').map((r) => r.Target).sort())
       .toEqual(['FOLLOW.in.payload', 'FOLLOW.out.payload', 'TELL.in.payload', 'TELL.out.payload']);
     expect(frag.Things.some((t) => t.Id.startsWith('arch-stop.'))).toBe(false);
     expect(thingRemove).not.toHaveBeenCalled();
@@ -1108,7 +1170,7 @@ describe('nodes the orchestrator runs', () => {
     const frag: Frag = JSON.parse(applyFragment.mock.calls[0][0]);
     const id = frag.Things.find((t) => t.Name === 'Tell the office')!.Id;
     expect(frag.Relationships.filter((r) => r.Subject === id).map((r) => [r.Name, r.Target]).sort()).toEqual([
-      ['has', 'p.in'], ['has', 'p.out'], ['is', 'arch-tell'], ['standsFor', 'OFFICE'],
+      ['containsPort', 'p.in'], ['containsPort', 'p.out'], ['is', 'arch-tell'], ['standsFor', 'OFFICE'],
     ]);
     expect(frag.Things.find((t) => t.Id === 'p.in')!.Properties.required).toEqual({ typeInfo: 'vos.String', value: 'true' });
   });
@@ -1127,9 +1189,9 @@ function buildModelWithRetries(retry: Record<string, unknown>): PipelineModel {
   const { T, R, port, things, relationships } = graphWithVocabulary();
   T('svc', 'svc'); R('svc', 'is', 'arch-service');
   port('svc.in', 'in', 'in', 'svc');
-  T('conn', 'conn', { Subdomain: 'fetch' }); R('conn', 'is', 'arch-connection'); R('conn', 'has', 'svc');
+  T('conn', 'conn', { Subdomain: 'fetch' }); R('conn', 'is', 'arch-connection'); R('conn', 'served-by', 'svc');
   T('P', 'Fetch the forecast'); R('P', 'is', 'arch-pipeline');
-  T('FETCH', 'Fetch', retry); R('FETCH', 'is', 'arch-node'); R('FETCH', 'has', 'conn'); R('P', 'has', 'FETCH');
+  T('FETCH', 'Fetch', retry); R('FETCH', 'is', 'arch-node'); R('FETCH', 'dials-through', 'conn'); R('P', 'contains-box', 'FETCH');
   return new PipelineModel(...withRoles(things, relationships));
 }
 
@@ -1181,7 +1243,7 @@ describe('drafts of a live pipeline', () => {
     const { T, R, port, things, relationships } = graphWithVocabulary();
     if (bindsRevises) T('revises', 'reworks', playing(ROLE.Revises));
     T('L', 'Readings arrive', { published: true }); R('L', 'is', 'arch-pipeline');
-    T('S', 'A reading arrives'); R('S', 'is', 'arch-input'); R('L', 'has', 'S');
+    T('S', 'A reading arrives'); R('S', 'is', 'arch-input'); R('L', 'contains-box', 'S');
     port('S.seed', 'seed', 'out', 'S');
     return new PipelineModel(...withRoles(things, relationships));
   }

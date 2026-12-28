@@ -13,7 +13,9 @@ interface CatalystFixture {
   id: Record<
     | 'intakeConnection' | 'spareConnection' | 'weatherStation' | 'hourlyReading' | 'reportingOffice' | 'dailyDigest'
     | 'runningLow' | 'overdue' | 'reservoir' | 'feeds' | 'readingsArrive' | 'refill' | 'digest'
-    | 'readingsStart' | 'readingsEnd' | 'refillStart' | 'digestEnd' | 'standsFor' | 'is' | 'has' | 'runsOn' | 'binds'
+    | 'readingsStart' | 'readingsEnd' | 'refillStart' | 'digestEnd' | 'standsFor' | 'is' | 'binds'
+    | 'containsBox' | 'containsPort' | 'dialsThrough' | 'servedBy' | 'containsWire' | 'containsPath'
+    | 'logsStep' | 'logsTry' | 'runs' | 'runsBox'
     | 'watcher' | 'watchesRunningLow' | 'runningLowBinding' | 'conductor' | 'surplus' | 'drought' | 'storeSurplus'
     | 'dry' | 'watchesDry' | 'resumes' | 'everyHour' | 'readingsWire' | 'takenOn' | 'success' | 'fail'
     | 'offers' | 'comparesWith' | 'daily' | 'rhythm' | 'weekly' | 'tellKind' | 'followOnKind' | 'stopKind' | 'officeLine'
@@ -32,14 +34,10 @@ interface FixtureOptions {
   drawsTheCadence?: boolean;
   /** Also gives `overflows called` the one state that proves it, so the page can relate along `overflows`. */
   bindsRelate?: boolean;
-  /** The predicate each connection names its service along: `has` as every template has it, one of its own, or
-   *  `has` with the `runsOn` role bound to nothing. */
-  runsOnAlong?: 'has' | 'runsOn' | 'nothing';
 }
 
 export function catalystFixture({
   orchestrators = 1, bindsTellFollowOnAndStop = true, bindsRequestedBy = true, drawsTheCadence = true, bindsRelate = false,
-  runsOnAlong = 'has',
 }: FixtureOptions = {}): CatalystFixture {
   const things: VosThing[] = [];
   const relationships: VosRelationship[] = [];
@@ -54,8 +52,17 @@ export function catalystFixture({
     relationships.push({ Id: id, Name: '', SubjectId: subject, PredicateId: predicate, TargetId: target, Properties: properties });
     return id;
   };
-  const is = thing('is'), has = thing('has', runsOnAlong === 'has' ? playing(ROLE.RunsOn) : {});
-  const runsOn = runsOnAlong === 'runsOn' ? thing('runsOn', playing(ROLE.RunsOn)) : has;
+  const is = thing('is');
+  const containsBox = thing('containsBox', playing(ROLE.HoldsBox));
+  const containsPort = thing('containsPort', playing(ROLE.HoldsPort));
+  const dialsThrough = thing('dialsThrough', playing(ROLE.CallsThrough));
+  const servedBy = thing('servedBy', playing(ROLE.RunsOn));
+  const containsWire = thing('containsWire', playing(ROLE.HoldsWire));
+  const containsPath = thing('containsPath', playing(ROLE.HoldsPath));
+  const logsStep = thing('logsStep', playing(ROLE.HoldsNodeRun));
+  const logsTry = thing('logsTry', playing(ROLE.HoldsAttempt));
+  const runs = thing('runs', playing(ROLE.RunOf));
+  const runsBox = thing('runsBox', playing(ROLE.NodeRunOf));
 
   const triggeredBy = thing('triggeredBy', playing(ROLE.Trigger));
   const watches = thing('watches', playing(ROLE.StateWatch));
@@ -103,7 +110,7 @@ export function catalystFixture({
   const reader = service('Reader'), watcher = service('Watcher'), handler = service('Handler');
   const cadencePort = thing('Reader.in', { portName: 'cadence', direction: 'in', type: 'any', required: 'false' });
   relate(cadencePort, is, portArchetype);
-  relate(reader, has, cadencePort);
+  relate(reader, containsPort, cadencePort);
   // The port offers two of a kind; a third of that kind is offered by nothing, for the wider list to find.
   const rhythm = thing('Rhythm', {}, true);
   const daily = thing('Daily');
@@ -126,7 +133,7 @@ export function catalystFixture({
     const id = thing(name, properties);
     relate(id, is, connectionArchetype);
     relate(id, triggeredBy, trigger);
-    bindings.set(id, relate(id, runsOn, boundService));
+    bindings.set(id, relate(id, servedBy, boundService));
     return id;
   };
   const intakeConnection = connection('intake', http, reader, { Subdomain: 'intake' });
@@ -164,7 +171,7 @@ export function catalystFixture({
   for (const [portName, direction, type, required] of [['things', 'in', 'any', 'true'], ['reason', 'in', 'string', 'false'], ['requested', 'out', 'number', 'false']]) {
     const port = thing(`Halt.${portName}`, { portName, direction, type, required });
     relate(port, is, portArchetype);
-    relate(stopKind, has, port);
+    relate(stopKind, containsPort, port);
   }
   if (bindsRequestedBy) thing('askedBy', playing(ROLE.RequestedBy));
 
@@ -198,7 +205,7 @@ export function catalystFixture({
     for (const [portName, direction] of [['thing', 'in'], ['thing', 'out'], ['written', 'out']]) {
       const port = thing(`Tie.${portName}.${direction}`, { portName, direction, type: 'any', required: String(direction === 'in') });
       relate(port, is, portArchetype);
-      relate(relateKind, has, port);
+      relate(relateKind, containsPort, port);
     }
     relate(overflowsCalled, thing('provenBy', playing(ROLE.CompletionRange)), thing('overflowing'));
   }
@@ -219,7 +226,7 @@ export function catalystFixture({
   relate(watchesDry, is, connectionArchetype);
   relate(watchesDry, triggeredBy, state);
   relate(watchesDry, watches, dry);
-  relate(watchesDry, has, thing('a note on dry spells'));
+  relate(watchesDry, servedBy, thing('a note on dry spells'));
 
   const pipeline = (name: string) => {
     const id = thing(name);
@@ -231,12 +238,12 @@ export function catalystFixture({
     const id = thing(name, { x: 0, y: 0 });
     relate(id, is, nodeArchetype);
     relate(id, is, end === 'input' ? inputArchetype : outputArchetype);
-    relate(pipelineId, has, id);
+    relate(pipelineId, containsBox, id);
     if (standingFor) relate(id, standsFor, standingFor);
     const direction = end === 'input' ? 'out' : 'in';
     const port = thing(`${name}.${direction}`, { portName: end === 'input' ? 'payload' : 'value', direction, type: 'any', required: String(end === 'output') });
     relate(port, is, portArchetype);
-    relate(id, has, port);
+    relate(id, containsPort, port);
     portOf.set(id, port);
     return id;
   };
@@ -246,7 +253,7 @@ export function catalystFixture({
   const readingsEnd = boundary(readingsArrive, 'The answer', 'output');
   const readingsWire = thing('payload to value', { fromPath: '', toPath: '', itemTransform: '', listTransform: '' });
   relate(readingsWire, is, wireArchetype);
-  relate(readingsStart, has, readingsWire);
+  relate(readingsStart, containsWire, readingsWire);
   relate(readingsWire, carries, readingsEnd);
   relate(readingsWire, inputConnector, portOf.get(readingsStart)!);
   relate(readingsWire, outputConnector, portOf.get(readingsEnd)!);
@@ -268,7 +275,8 @@ export function catalystFixture({
     id: {
       intakeConnection, spareConnection, weatherStation, hourlyReading, reportingOffice, dailyDigest,
       runningLow, overdue, reservoir, feeds, readingsArrive, refill, digest,
-      readingsStart, readingsEnd, refillStart, digestEnd, standsFor, is, has, runsOn, binds: BINDS_ID,
+      readingsStart, readingsEnd, refillStart, digestEnd, standsFor, is, binds: BINDS_ID,
+      containsBox, containsPort, dialsThrough, servedBy, containsWire, containsPath, logsStep, logsTry, runs, runsBox,
       watcher, watchesRunningLow, runningLowBinding: bindings.get(watchesRunningLow)!, conductor, surplus, drought, storeSurplus,
       dry, watchesDry, resumes, everyHour, readingsWire, takenOn, success, fail,
       offers, comparesWith, daily, rhythm, weekly, tellKind, followOnKind, stopKind, officeLine, officeLineConnection, notifies,

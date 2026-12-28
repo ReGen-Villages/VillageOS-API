@@ -85,6 +85,17 @@ export const ROLE = {
   CompletesWhen: 'd508b5e4-6534-5e41-afbb-2eaa8ab08b29',
   // A predicate names the connection a relationship along it calls.
   NotifiedConnection: NOTIFIED_CONNECTION_ROLE_ID,
+  HoldsBox: '0051aae1-0884-5838-af9b-cae7451261d8',
+  HoldsPort: 'b0efc52b-ee5a-5192-9069-250423ad14d2',
+  CallsThrough: 'edf50757-fad6-5410-8c87-9f1462a720f6',
+  HoldsWire: '241800f1-71f5-5362-807a-cd34516d4c85',
+  HoldsPath: '21e54e9b-9943-5415-9168-d0d426a0e4f2',
+  HoldsRun: '922b3231-0e45-5d03-b28e-8c2f3a127af8',
+  HoldsNodeRun: 'c49135c3-826c-5b9a-9ec6-916d303000fd',
+  HoldsAttempt: 'a6c367fb-a84a-52af-b1f6-8363cd49f54a',
+  HoldsMessage: '5cd64796-d9ba-5f73-a871-529cc48fa1a8',
+  RunOf: 'ac3bb71f-b074-554a-a694-4b89dc0cd9e9',
+  NodeRunOf: '74f6a9ce-bd9d-5395-a857-679e0224e2ff',
 } as const;
 
 /** A node that calls no service: where a run comes from and what it leaves behind, or one the orchestrator runs

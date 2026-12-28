@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { catalystFixture } from './catalysts.test.fixture';
 import { catalystRail, type CatalystRow } from './catalysts';
 import { handStateToOrchestrator, type BindingWrites } from './handOver';
-import type { PipelineModel } from './model';
+import { PipelineModel, ROLE } from './model';
 
 function recordingWrites(): BindingWrites & { calls: string[] } {
   const calls: string[] = [];
@@ -24,27 +24,7 @@ describe('handing a state to the orchestrator', () => {
 
     await handStateToOrchestrator(model, row, writes);
 
-    expect(writes.calls).toEqual([`create ${id.watchesRunningLow} ${id.has} ${id.conductor}`, `remove ${id.runningLowBinding}`]);
-  });
-
-  it('binds the connection along the predicate the model names a connection\'s service by, then retracts the binding it had', async () => {
-    const { model, id } = catalystFixture({ runsOnAlong: 'runsOn' });
-    const row = rowFor(model, id.runningLow);
-    const writes = recordingWrites();
-
-    await handStateToOrchestrator(model, row, writes);
-
-    expect(writes.calls).toEqual([`create ${id.watchesRunningLow} ${id.runsOn} ${id.conductor}`, `remove ${id.runningLowBinding}`]);
-  });
-
-  it('writes nothing where the model binds no predicate for a connection\'s service', async () => {
-    const { model, id } = catalystFixture({ runsOnAlong: 'nothing' });
-    const row = rowFor(model, id.runningLow);
-    const writes = recordingWrites();
-
-    await handStateToOrchestrator(model, row, writes);
-
-    expect(writes.calls).toEqual([]);
+    expect(writes.calls).toEqual([`create ${id.watchesRunningLow} ${id.servedBy} ${id.conductor}`, `remove ${id.runningLowBinding}`]);
   });
 
   it('retracts nothing for a connection bound to no service', async () => {
@@ -55,7 +35,21 @@ describe('handing a state to the orchestrator', () => {
 
     await handStateToOrchestrator(model, unbound, writes);
 
-    expect(writes.calls).toEqual([`create ${id.watchesRunningLow} ${id.has} ${id.conductor}`]);
+    expect(writes.calls).toEqual([`create ${id.watchesRunningLow} ${id.servedBy} ${id.conductor}`]);
+  });
+
+  it('writes nothing where the model binds no predicate for a connection\'s service', async () => {
+    const { model, id, things, relationships } = catalystFixture();
+    const row = rowFor(model, id.runningLow);
+    const unbound = new PipelineModel(
+      things,
+      relationships.filter((relationship) => !(relationship.SubjectId === ROLE.RunsOn && relationship.TargetId === id.servedBy)),
+    );
+    const writes = recordingWrites();
+
+    await handStateToOrchestrator(unbound, row, writes);
+
+    expect(writes.calls).toEqual([]);
   });
 
   it('writes nothing for a row the orchestrator is not offered on', async () => {

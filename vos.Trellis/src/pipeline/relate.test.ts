@@ -15,8 +15,7 @@ function relateModel(
   const T = (id: string, name: string, props: Record<string, unknown> = {}, archetype = false) =>
     things.push({ Id: id, Name: name, Properties: props, ...(archetype ? { IsArchetype: true } : {}) });
   const R = (s: string, p: string, t: string) => relationships.push({ Id: `r${++n}`, Name: '', SubjectId: s, PredicateId: p, TargetId: t, Properties: {} });
-  T('is', 'is'); T('has', 'has', anotherService ? {} : playing(ROLE.RunsOn));
-  if (anotherService) T('runsOn', 'runsOn', playing(ROLE.RunsOn));
+  T('is', 'is'); T('servedBy', 'servedBy', playing(ROLE.RunsOn));
   T('CONNECTION', 'PlatformServiceConnection', playing(ROLE.Connection), true);
   T('SERVICE', 'Service', playing(ROLE.Service), true);
   T('notifies', 'notifies', playing(ROLE.NotifiedConnection));
@@ -24,10 +23,10 @@ function relateModel(
   T('worksOutService', 'works out service'); R('worksOutService', 'is', 'SERVICE');
   T('worksOutConnection', 'worksOut connection'); R('worksOutConnection', 'is', 'CONNECTION');
   if (anotherService) {
-    T('worksOutDisplay', 'works out display'); R('worksOutDisplay', 'is', 'SERVICE');
+    T('has', 'has'); T('worksOutDisplay', 'works out display'); R('worksOutDisplay', 'is', 'SERVICE');
     R('worksOutConnection', 'has', 'worksOutDisplay');
   }
-  R('worksOutConnection', anotherService ? 'runsOn' : 'has', 'worksOutService');
+  R('worksOutConnection', 'servedBy', 'worksOutService');
   T('WORKED_OUT', 'Worked out'); R('worksOutConnection', 'provenBy', 'WORKED_OUT');
   T('worksOut', 'worksOut', { wording: JSON.stringify({ en: 'works out', de: 'rechnet aus' }) }); R('worksOut', 'notifies', 'worksOutConnection');
   T('plain', 'sits beside');

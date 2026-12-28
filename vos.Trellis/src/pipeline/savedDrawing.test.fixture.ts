@@ -40,10 +40,16 @@ function theModel(): { model: PipelineModel; modelIds: Set<string> } {
     relationships.push({ Id: `r${++n}`, Name: '', SubjectId: s, PredicateId: p, TargetId: t, Properties: {} });
   const port = (id: string, portName: string, direction: 'in' | 'out', owner: string) => {
     T(id, id, { portName, direction, type: 'any', required: 'false' });
-    R(id, 'is', 'arch-port'); R(owner, 'has', id);
+    R(id, 'is', 'arch-port'); R(owner, 'contains-port', id);
   };
 
-  T('is', 'is'); T('has', 'has', playing(ROLE.RunsOn)); T('carries', 'carries', playing(ROLE.WirePredicate));
+  T('is', 'is'); T('carries', 'carries', playing(ROLE.WirePredicate));
+  T('contains-box', 'containsBox', playing(ROLE.HoldsBox));
+  T('contains-port', 'containsPort', playing(ROLE.HoldsPort));
+  T('dials-through', 'dialsThrough', playing(ROLE.CallsThrough));
+  T('served-by', 'servedBy', playing(ROLE.RunsOn));
+  T('contains-wire', 'containsWire', playing(ROLE.HoldsWire));
+  T('contains-path', 'containsPath', playing(ROLE.HoldsPath));
   T('arch-pipeline', 'Workflow', playing(ROLE.Pipeline));
   T('arch-node', 'Step', playing(ROLE.PipelineNode));
   T('arch-input', 'Start', playing(ROLE.PipelineInput)); R('arch-input', 'is', 'arch-node');
@@ -75,7 +81,7 @@ function theModel(): { model: PipelineModel; modelIds: Set<string> } {
   T('worked-out', 'WorkedOut');
   T('works-out-service', 'works out service'); R('works-out-service', 'is', 'arch-service');
   T('works-out-connection', 'worksOut connection'); R('works-out-connection', 'is', 'arch-connection');
-  R('works-out-connection', 'has', 'works-out-service'); R('works-out-connection', 'proven-by', 'worked-out');
+  R('works-out-connection', 'served-by', 'works-out-service'); R('works-out-connection', 'proven-by', 'worked-out');
   T('works-out', 'worksOut'); R('works-out', 'notifies', 'works-out-connection');
   const [held, related] = withRoles(things, relationships);
   return { model: new PipelineModel(held, related), modelIds: new Set(held.map((thing) => thing.Id)) };
@@ -91,7 +97,7 @@ function asPlaceholders(value: unknown, modelIds: Set<string>, referenced: Set<s
     return value;
   }
   if (Array.isArray(value)) return value.map((item) => asPlaceholders(item, modelIds, referenced));
-  // A name is never an id, though this model's `is` and `has` have ids that read the same as their names.
+  // A name is never an id, though this model's `is` has an id that reads the same as its name.
   if (value && typeof value === 'object')
     return Object.fromEntries(Object.entries(value).map(([key, item]) =>
       [key, key === 'Name' ? item : asPlaceholders(item, modelIds, referenced)]));
