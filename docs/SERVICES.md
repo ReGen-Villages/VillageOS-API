@@ -1689,10 +1689,13 @@ and to the range along the one the `StateWatch` role binds. The platform answers
 through the connection its archetype names along `notifies` (the template declares
 `NodeRun notifies ResumesRunConnection`); a call whose target is a node run resumes its run, and an answer that
 arrives while the placing sweep still holds the run resumes it once that sweep ends. Resuming is one
-write: the node run succeeds, both relationships are retracted and the run is running again. Any other
+write: the node run succeeds, both relationships are retracted and the run is running again. An answer
+that carries `__CallFailedWith` says that the service call meant to bring the Thing into the range
+failed for good: the node fails with that error, reads nothing along a predicate it follows, and takes
+its fail wires or fails the run. Any other
 status that ends the wait retracts both relationships in its own write. On start the orchestrator
-resumes a waiting node run whose call record is `Completed`, leaves one the platform is still answering,
-and writes both relationships again for one missing either, reading the awaited Thing from its port
+ends the wait of a node run whose call record is `Completed` the same way, as a failure where the record
+carries `__CallFailedWith`, leaves one the platform is still answering, and writes both relationships again for one missing either, reading the awaited Thing from its port
 when the `awaits` relationship is gone; a wait whose Thing or range is gone fails, saying which.
 
 **A wait may carry a limit.** A node that waits, a wait node or a relate node may hold

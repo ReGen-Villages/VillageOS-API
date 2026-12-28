@@ -1271,7 +1271,8 @@ reaches, so "wait until decided" hands on the decision; a read that fails fails 
 `notifies` the connection the platform calls. It relates the Thing reaching it along that predicate to
 the connection's service unless it is related already, so the platform calls the service, and waits
 until the state that connection is proven by holds. It then gives the Thing on, and says whether this
-run wrote the relationship. A wait or relate node may carry `waitsAtMostMinutes`, a whole number of
+run wrote the relationship. Both fail with the service's error when the platform says that the call
+meant to bring the Thing into the state failed for good. A wait or relate node may carry `waitsAtMostMinutes`, a whole number of
 model minutes above zero; once that passes without the Thing entering the state, the node fails with a
 reason naming the Thing, the state and the minutes. A node waiting for work done outside the model, such
 as a service that fetches readings, carries `waitsAtMostRealMinutes` instead: the same whole number,
