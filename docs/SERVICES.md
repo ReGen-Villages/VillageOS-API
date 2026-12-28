@@ -1517,8 +1517,10 @@ which Mycelium refuses once it expires; it never presents the service's own cred
 `whenTheServiceReportsCompletion`, so the state entry's call stays open while the run goes. A state
 entry is the call whose target is a connection; the request's `relationshipId` is then the call record,
 and the run keeps it as its `callRecordId` property. The orchestrator reports `received` once the run is
-recorded, then `completed` when the run succeeds, or `failed` with the run's reason when it fails, is
-refused at its start, or is stopped (the reason reads `Run stopped: <the stop's reason>`); a failed run
+recorded, then `completed` when the run succeeds, `failed` with the run's reason when it fails or is
+refused at its start, or `stopped` when a person stopped it (the reason reads `Run stopped: <the stop's
+reason>`). The platform starts a failed run again while its Thing stays in the state, within the
+connection's limits; a stopped one waits for a person's retry. A failed run
 also records its reason in its `error` property. A run started by hand, by a `runs` relationship, by a
 cadence or by another pipeline reports nothing, which is why `RunsPipelineConnection`, `StopsConnection` and
 `ResumesRunConnection` each declare `whenTheServiceAnswers`. Reports for one call record go in order. A report that does not

@@ -516,7 +516,7 @@ A service started by hand with neither an `ApiKey` nor a `Token` has nothing to 
 | `https://localhost:7243/api/things/{id}/properties/{propertyName}/decrements` | POST | Decrement a numeric property |
 | `https://localhost:7243/api/things/{id}/properties/by-path/{path}` | GET | Get property by path |
 | `https://localhost:7243/api/relationships/{id}/properties/{propertyName}/increments` | POST | Increment a relationship property |
-| `https://localhost:7243/api/relationships/{id}/report` | POST | Report how a service call went — `received`, `completed`, or `failed` with a reason — where the connection finishes its calls on the service's report (see [`SERVICE_CONTRACT.md`](SERVICE_CONTRACT.md)) |
+| `https://localhost:7243/api/relationships/{id}/report` | POST | Report how a service call went — `received`, `completed`, or `failed` or `stopped` with a reason — where the connection finishes its calls on the service's report (see [`SERVICE_CONTRACT.md`](SERVICE_CONTRACT.md)) |
 | `https://localhost:7243/api/mycelium/register` | POST | Register handler with Mycelium |
 | `https://localhost:7243/api/mycelium/services/{handlerId}` | DELETE | Remove a handler's registration: the service's own, or any for an administrator |
 

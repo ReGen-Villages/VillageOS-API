@@ -105,16 +105,18 @@ JSON, counts as done.
 service's archetype — reads a 2xx from `/handle` as accepted, and the call stays open. The service then
 reports on the call record named by `relationshipId`, with its own token:
 `POST /api/relationships/{relationshipId}/report` with `{"report":"received"}` once it has the work,
-then `{"report":"completed"}` or `{"report":"failed","reason":"…"}`. The answer is `200 { "state": … }`;
-`400` for an unknown report or a failure without a reason; `403` for anyone but the service that was
+then `{"report":"completed"}`, `{"report":"failed","reason":"…"}`, or `{"report":"stopped","reason":"…"}`
+for work a person stopped. The answer is `200 { "state": … }`;
+`400` for an unknown report, or a failed or stopped one without a reason; `403` for anyone but the service that was
 called or an administrator; `409` for a record not waiting for that report; `404` for an unknown
 relationship. `received` is taken on a `Sent` call finished by the done state or a report;
-`completed` and `failed` on a `Sent` or `Received` call finished by a report. A received call is not
-sent again whichever way it finishes, and a failed one is not sent again on its own: a person retries
-it. Past the connection's `done_within`, a call still waiting for its report is failed with "no
+the other three on a `Sent` or `Received` call finished by a report. A received call is not
+sent again whichever way it finishes. After a failed one, a connection that calls again makes a new
+call, with its own `relationshipId`, once its wait has passed and while the Thing stays in the state;
+on any other connection a person retries it. A stopped one always waits for a person's retry. Past the connection's `done_within`, a call still waiting for its report is failed with "no
 completion reported". In C#, `MyceliumClientBase.ReportCallAsync(callRecordId, report)` posts the
-report (`CallReport.Received`, `CallReport.Completed`, `CallReport.Failed(reason)`, the last refusing
-an empty reason before anything is sent); a `409` raises `CallRecordNoLongerWaitingException`, and any
+report (`CallReport.Received`, `CallReport.Completed`, `CallReport.Failed(reason)`,
+`CallReport.Stopped(reason)`, the last two refusing an empty reason before anything is sent); a `409` raises `CallRecordNoLongerWaitingException`, and any
 other answer outside 2xx raises `HttpRequestException` carrying the status.
 
 **Every call carries `Vos-Request-Id`**, naming the broker's request-log entry for that call, so a

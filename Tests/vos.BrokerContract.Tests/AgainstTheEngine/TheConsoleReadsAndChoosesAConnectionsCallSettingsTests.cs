@@ -12,7 +12,7 @@ namespace vos.BrokerContract.Tests.AgainstTheEngine;
 public class TheConsoleReadsAndChoosesAConnectionsCallSettingsTests : IClassFixture<TheEngine>
 {
     private static readonly string[] SettingsInOrder =
-        ["completesWhen", "callsAgainWhileItsThingStaysIn", "doesNotCallAgainForSeconds", "callsAgainForNoLongerThanSeconds", "callsAgainAtMost"];
+        ["completesWhen", "callsAgainWhileItsThingStaysIn", "doesNotCallAgainForSeconds", "callsAgainForNoLongerThanSeconds", "callsAgainAtMost", "attemptsAtMost"];
 
     private static Role RoleOf(string word) => new(word, RoleIdentity.Of(word));
 
