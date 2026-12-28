@@ -4,7 +4,9 @@ import { playing, withRoles } from './roles.test.fixture';
 
 /** A live pipeline with a draft of it, a live pipeline with none, and one never published. The live pipeline has
  *  one live run and the draft one rehearsal, each reaching the start node it ran. */
-export function liveAndDraft({ liveRetracted = false, bindsRevises = true, digestHoldsAStepAlongHas = false } = {}): PipelineModel {
+export function liveAndDraft(
+  { liveRetracted = false, bindsRevises = true, digestHoldsAStepAlongHas = false, checkStandsForRanges = false } = {},
+): PipelineModel {
   const things: VosThing[] = [];
   const relationships: VosRelationship[] = [];
   let n = 0;
@@ -41,6 +43,10 @@ export function liveAndDraft({ liveRetracted = false, bindsRevises = true, diges
     port('S.seed', 'seed', 'out', 'S');
     T('N', 'Check the reading'); R('N', 'is', 'arch-node'); R('L', 'containsBox', 'N');
     T('N.high', 'high', { when: 'value > 3' }); R('N.high', 'is', 'arch-choice'); R('N', 'containsPath', 'N.high');
+    if (checkStandsForRanges) {
+      T('worksBy', 'worksBy', playing(ROLE.StandsFor));
+      T('ranges', 'Accepted ranges'); R('N', 'worksBy', 'ranges');
+    }
   }
 
   T('D', 'Readings arrive', { published: false }); R('D', 'is', 'arch-pipeline'); R('D', 'revises', 'L');

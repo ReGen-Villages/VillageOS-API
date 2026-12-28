@@ -115,6 +115,25 @@ describe('NodeInspector', () => {
     expect(screen.getByRole('link', { name: 'Open in Field ledger' })).toHaveAttribute('href', '/fields/site');
   });
 
+  it('names each Thing a service step stands for, with a link under the one whose kind has an editing page', () => {
+    inspect('decide', decide({ standsForIds: ['site', 's1'] }), {
+      outsideEditorLinksOf: (thingId) => (thingId === 'site' ? linkTo(thingId) : []),
+    });
+
+    const worksBy = within(screen.getByRole('list', { name: 'Works by' }));
+    const [withAPage, withoutAPage] = worksBy.getAllByRole('listitem');
+    expect(withAPage).toHaveTextContent('North field');
+    expect(within(withAPage).getByRole('link', { name: 'Open in Field ledger' })).toHaveAttribute('href', '/fields/site');
+    expect(withoutAPage).toHaveTextContent('Nearest first');
+    expect(within(withoutAPage).queryByRole('link')).toBeNull();
+  });
+
+  it('says nothing of what a service step stands for where it stands for nothing', () => {
+    inspect('decide', decide(), { outsideEditorLinksOf: linkTo });
+
+    expect(screen.queryByText('Works by')).toBeNull();
+  });
+
   it('links each Thing the node chose to the page that edits its kind, and nothing where it chose none', () => {
     inspect('decide', decide({ chosen: { 'decide.strategy': 's2' } }), {
       offeredByPort: { 'decide.strategy': [nearest, cheapest], 'decide.limit': [site] },

@@ -20,6 +20,7 @@ import type { VosThing, VosRelationship } from '@tendril-ui/tendril';
 import { PipelineModel, ROLE } from './model';
 import { playing, withRoles } from './roles.test.fixture';
 import { savePipeline, loadPipeline, publishPipeline, retractPipeline, type EditorNode } from './serialize';
+import { draftCopy, onToTheLivePipeline } from './drafts';
 import { liveAndDraft } from './drafts.test.fixture';
 import { modelApi } from '../api/modelApi';
 import { thingApi } from '../api/thingApi';
@@ -1235,6 +1236,82 @@ describe('the retry settings of a node that calls a service', () => {
     expect(loaded.nodes[0].retry).toBeUndefined();
     const frag: Frag = JSON.parse(applyFragment.mock.calls[0][0]);
     expect(Object.keys(frag.Things.find((t) => t.Id === 'FETCH')!.Properties).sort()).toEqual(['x', 'y']);
+  });
+});
+
+describe('what a step that calls a service stands for', () => {
+  function liveCheck({ copied = false, standingFor = ['RANGES', 'LIMITS'] } = {}): PipelineModel {
+    const { T, R, things, relationships } = graphWithVocabulary();
+    T('revises', 'reworks', playing(ROLE.Revises));
+    T('reads', 'reads');
+    for (const table of ['RANGES', 'LIMITS', 'HISTORY']) T(table, table);
+    T('L', 'Readings arrive', { published: true }); R('L', 'is', 'arch-pipeline');
+    T('CHECK', 'Check the reading'); R('CHECK', 'is', 'arch-node'); R('L', 'contains-box', 'CHECK');
+    for (const table of standingFor) R('CHECK', 'stands-for', table);
+    R('CHECK', 'reads', 'HISTORY');
+    if (copied) {
+      T('D', 'Readings arrive', { published: false }); R('D', 'is', 'arch-pipeline'); R('D', 'revises', 'L');
+      T('D.CHECK', 'Check the reading'); R('D.CHECK', 'is', 'arch-node'); R('D', 'contains-box', 'D.CHECK');
+      R('D.CHECK', 'revises', 'CHECK');
+    }
+    return new PipelineModel(...withRoles(things, relationships));
+  }
+  const written = () => {
+    const frag: Frag = JSON.parse(applyFragment.mock.calls[0][0]);
+    return frag.Relationships.filter((r) => r.Predicate === 'stands-for').map((r) => [r.Subject, r.Target]);
+  };
+
+  it('is loaded whole, along the predicate the role binds alone', () => {
+    expect(loadPipeline('L', liveCheck())!.nodes[0].standsForIds).toEqual(['RANGES', 'LIMITS']);
+    expect(loadPipeline('L', liveCheck({ standingFor: [] }))!.nodes[0].standsForIds).toBeUndefined();
+  });
+
+  it('is loaded once for a Thing the step is related to twice', () => {
+    expect(loadPipeline('L', liveCheck({ standingFor: ['RANGES', 'RANGES'] }))!.nodes[0].standsForIds).toEqual(['RANGES']);
+  });
+
+  it('is written on the draft\'s own step', async () => {
+    const model = liveCheck();
+    const loaded = loadPipeline('L', model)!;
+    const draft = draftCopy(loaded, (canvasId) => canvasId);
+
+    const saved = await savePipeline(loaded.name, draft.nodes, draft.edges, model, undefined, { revises: 'L' });
+
+    const step = saved.nodeIdMap[draft.nodes[0].id];
+    expect(step).not.toBe('CHECK');
+    expect(written()).toEqual([[step, 'RANGES'], [step, 'LIMITS']]);
+  });
+
+  it('is neither added nor removed by saving a live drawing without a change', async () => {
+    const model = liveCheck();
+    const loaded = loadPipeline('L', model)!;
+
+    await savePipeline(loaded.name, loaded.nodes, loaded.edges, model, 'L');
+
+    expect(written()).toEqual([]);
+    expect(vi.mocked(relationshipApi.remove)).not.toHaveBeenCalled();
+  });
+
+  it('stays on the live step when a draft whose step stands for nothing is published', async () => {
+    const model = liveCheck({ copied: true });
+    const loaded = loadPipeline('D', model)!;
+    const live = onToTheLivePipeline(loaded, model);
+
+    await savePipeline(loaded.name, live.nodes, live.edges, model, 'L');
+
+    expect(live.nodes.map((n) => n.id)).toEqual(['CHECK']);
+    expect(written()).toEqual([]);
+    expect(vi.mocked(relationshipApi.remove)).not.toHaveBeenCalled();
+  });
+
+  it('is written once each where the live step holds only a part of it', async () => {
+    const model = liveCheck({ standingFor: ['RANGES'] });
+    const loaded = loadPipeline('L', model)!;
+    const nodes = loaded.nodes.map((n) => ({ ...n, standsForIds: ['RANGES', 'LIMITS'] }));
+
+    await savePipeline(loaded.name, nodes, loaded.edges, model, 'L');
+
+    expect(written()).toEqual([['CHECK', 'LIMITS']]);
   });
 });
 

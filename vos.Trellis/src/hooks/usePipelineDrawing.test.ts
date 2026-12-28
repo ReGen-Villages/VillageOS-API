@@ -197,6 +197,18 @@ describe('usePipelineDrawing — drafts', () => {
     expect(result.current.nodes.map((n) => n.id)).toEqual(nodes.map((n) => n.id));
   });
 
+  it('saves a draft\'s service step with what the live step stands for', async () => {
+    vi.mocked(savePipeline).mockResolvedValue({ pipelineId: 'new-draft', nodeIdMap: {} });
+    const model = liveAndDraft({ checkStandsForRanges: true });
+    const { result } = renderHook(() => usePipelineDrawing({ model, connections: [], setError: vi.fn() }));
+    act(() => { result.current.load('L'); });
+
+    await act(async () => { await result.current.save(); });
+
+    const [, nodes] = vi.mocked(savePipeline).mock.calls[0];
+    expect(nodes.map((n) => [n.revises, n.standsForIds])).toEqual([['S', undefined], ['N', ['ranges']]]);
+  });
+
   it('saves a new draft a second time into the Things its first save wrote', async () => {
     vi.mocked(savePipeline).mockImplementation(async (_name, nodes) =>
       ({ pipelineId: 'new-draft', nodeIdMap: Object.fromEntries(nodes.map((n) => [n.id, `thing-${n.id}`])) }));
