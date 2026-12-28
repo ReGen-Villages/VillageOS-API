@@ -49,7 +49,7 @@ public class MetabolismHearsAnEditOnARunningSimulationsRelationshipTests : IClas
             new SubscriptionClient(_engine.ClientFactory, NullLogger<SubscriptionClient>.Instance, TheEngine.Url, new LaunchToken(_engine.AdminToken)),
             engine, new DevelopmentEnvironment(), log);
         engine.Register(new SimulationConfig(
-            relationshipId.ToString(), building.ToString(), reservoir.ToString(), "Building", 5m, "m3", "quantity", 60,
+            relationshipId.ToString(), building.ToString(), reservoir.ToString(), 5m, "m3", "quantity", 60,
             DateTime.UtcNow, DateTime.UtcNow.AddYears(1), StartDelaySeconds: 99999m), HeldModelToken.None);
         await service.StartAsync(CancellationToken.None);
         await log.UntilLoggedAsync("subscribed to Mycelium");

@@ -52,7 +52,6 @@ public class HandleRequestProcessorTests
         config.FrequencySeconds.Should().Be(30);
         config.StartUtc.Year.Should().Be(2024);
         config.EndUtc.Year.Should().Be(2024);
-        config.SubjectName.Should().Be("TestSubject");
         config.StartDelaySeconds.Should().Be(0m); // default when not specified
     }
 
@@ -66,7 +65,6 @@ public class HandleRequestProcessorTests
         config.PropertyPath.Should().Be("quantity");
         config.Unit.Should().BeEmpty();
         config.FrequencySeconds.Should().Be(60);
-        config.SubjectName.Should().BeEmpty();
         config.StartDelaySeconds.Should().Be(0m);
     }
 

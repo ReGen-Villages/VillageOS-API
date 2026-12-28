@@ -1,0 +1,5 @@
+{
+  "entries": [
+    { "thingId": "reservoir-1", "propertyName": "quantity", "decrement": true }
+  ]
+}

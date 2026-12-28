@@ -6,14 +6,14 @@ namespace vos.Service.Metabolism.Configuration;
 public sealed record ResourceDirection(
     string LaunchArgument,
     string ProgressVerb,
-    string PoolAction,
+    bool LowersTheTarget,
     string TrackingPropertyName)
 {
     public static readonly ResourceDirection Consumes =
-        new("consumes", "decrementing", "decrements", "total_consumed");
+        new("consumes", "decrementing", LowersTheTarget: true, "total_consumed");
 
     public static readonly ResourceDirection Produces =
-        new("produces", "incrementing", "increments", "total_produced");
+        new("produces", "incrementing", LowersTheTarget: false, "total_produced");
 
     public static readonly IReadOnlyList<ResourceDirection> All = [Consumes, Produces];
 

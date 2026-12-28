@@ -105,7 +105,7 @@
   {"route": "POST /api/things/{thingId:guid}/properties/{propertyName}/increments", "kind": "Called by a service"},
   {"route": "POST /api/things/{thingId:guid}/properties/{propertyName}/decrements", "kind": "Called by a service"},
   {"route": "POST /api/relationships/{id:guid}/properties/{propertyName}/increments", "kind": "Called by a service"},
-  {"route": "POST /api/adjustments", "kind": "Called by a service", "notOnMyceliumYet": 9949},
+  {"route": "POST /api/adjustments", "kind": "Called by a service"},
   {"route": "POST /api/holds", "kind": "Called by a service"},
   {"route": "PUT /api/holds", "kind": "Called by a service"},
   {"route": "DELETE /api/holds", "kind": "Called by a service"},
