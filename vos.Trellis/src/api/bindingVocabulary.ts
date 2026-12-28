@@ -22,7 +22,7 @@ export const BINDING_FIELDS: BindingFields = {
   thingList: ['archetype', 'scope', 'via', 'limit', 'computed', 'inState', 'where'],
   aggregate: ['archetype', 'reduction', 'property', 'where', 'scope'],
   property: ['thing', 'property'],
-  related: ['via', 'thing', 'property'],
+  related: ['via', 'thing', 'property', 'identifier'],
   value: ['thing', 'via', 'property'],
   stateOf: ['states', 'thing'],
   verdict: ['states', 'thing', 'via'],

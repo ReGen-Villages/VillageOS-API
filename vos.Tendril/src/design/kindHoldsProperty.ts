@@ -1,10 +1,12 @@
 import type { ModelIndex } from '../api/dashboardApi';
+import { propertyReference } from '../utils/propertyMapper';
 
-/** Undefined where the name is no kind; a name carried by several kinds holds what any of them holds. */
-export function kindHoldsProperty(kind: string, property: string, modelIndex: ModelIndex): boolean | undefined {
-  const first = modelIndex.byName.get(kind);
-  const waiting = [...(first ? [first.Id] : []), ...(modelIndex.otherTypesByName.get(kind) ?? [])].filter((id) => modelIndex.archetypeIds.has(id));
-  if (waiting.length === 0) return undefined;
+/** Undefined where the identifier is no kind. A full path holds only through the kind it names, which
+ *  must be this kind or one above it. */
+export function kindHoldsProperty(kindId: string, property: string, modelIndex: ModelIndex): boolean | undefined {
+  if (!modelIndex.archetypeIds.has(kindId)) return undefined;
+  const { source, name } = propertyReference(property);
+  const waiting = [kindId];
   const seen = new Set<string>();
   while (waiting.length > 0) {
     const id = waiting.pop()!;
@@ -12,7 +14,8 @@ export function kindHoldsProperty(kind: string, property: string, modelIndex: Mo
     seen.add(id);
     const declaring = modelIndex.byId.get(id);
     if (!declaring) continue;
-    if (Object.hasOwn(declaring.Properties, property) || (declaring.DerivedProperties && Object.hasOwn(declaring.DerivedProperties, property))) return true;
+    const declares = Object.hasOwn(declaring.Properties, name) || (declaring.DerivedProperties !== undefined && Object.hasOwn(declaring.DerivedProperties, name));
+    if (declares && (source === undefined || source === id)) return true;
     waiting.push(...(modelIndex.isParents.get(id) ?? []));
   }
   return false;

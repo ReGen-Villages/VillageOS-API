@@ -19,6 +19,17 @@ public class EndpointTemplateTreeTests
         Thing("endpoint role", id: EndpointTemplateTree.EndpointRoleId);
     }
 
+    [Theory]
+    [InlineData(null)]
+    [InlineData("sensor")]
+    public void The_read_follows_and_carries_the_shared_rules_for_binds(string? templateName)
+    {
+        var selector = EndpointTemplateTree.Selector(templateName);
+
+        selector.Traverse.Should().Equal(RoleBindings.FollowBindings);
+        selector.Relationships.Should().Contain(RoleBindings.CarryBindings);
+    }
+
     [Fact]
     public void A_registration_naming_no_template_descends_from_the_bound_root()
     {

@@ -27,6 +27,8 @@ const ALLOWED = new Map<string, string>([
   ['e.g. user.id', 'A field path, the same in every language.'],
   ['e.g. {"name": firstName & " " & lastName}', 'A JSONata expression, the same in every language.'],
   ['e.g. {"count": $count($)}', 'A JSONata expression, the same in every language.'],
+  ['MapLibre GL JS', "A shipped library's name, credited as its authors write it in every language."],
+  ['Tailwind CSS', "A shipped library's name, credited as its authors write it in every language."],
   ['ReGen Villages', "The company's name. It is the mark's accessible name, and a proper noun is the same in every language."],
   ['Aa', 'The match-case switch, drawn as the two letters it compares rather than written as a word.'],
   ['العربية (السعودية)', 'A language is offered under its own name, so a reader finds it whatever language the page is in.'],
@@ -38,6 +40,7 @@ const ALLOWED = new Map<string, string>([
   ['The subscription refused the addition: {}', 'The wider list writes it to the console and shows the list it already has; never shown on the page.'],
   ['The subscription refused the removal: {}', 'Taking objects out of a subscription is best effort; the failure is swallowed and never shown.'],
   ['A findings page reduces no Things by time bucket.', 'A findings page is built without that reading; this names a programming mistake.'],
+  ['React updated after the test stopped waiting, so it asserted too early: {}', "A failing test's message, thrown by the test setup; no page shows it."],
   ['A findings page calls no service.', 'A findings page is built without that reading; this names a programming mistake.'],
   ['<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>', "The report panel's speech-bubble icon: drawing instructions, hidden from screen readers."],
   ['<button type="button" class="open" data-part="open" data-word-label="openButton">{}</button>', "The report panel's own button; its name is set from the panel's words, which carry every language the console speaks."],
@@ -51,7 +54,7 @@ const VISIBLE_ATTRIBUTES = new Set([
 ]);
 
 /** Attributes whose value is read by the browser, not by a person. */
-const MACHINE_ATTRIBUTES = new Set(['className', 'key', 'i18nKey', 'data-testid', 'style', 'rel', 'target', 'href', 'media', 'type', 'name', 'id', 'role', 'autoComplete', 'inputMode']);
+const MACHINE_ATTRIBUTES = new Set(['className', 'key', 'i18nKey', 'data-testid', 'style', 'rel', 'target', 'href', 'media', 'type', 'name', 'id', 'role', 'autoComplete', 'inputMode', 'preserveAspectRatio']);
 
 /** Calls whose string arguments are keys, class names or log lines rather than words on a page. An
  *  action's description is one of those: it is reported to the broker as the record of what a person

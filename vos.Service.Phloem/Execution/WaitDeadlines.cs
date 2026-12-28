@@ -1,6 +1,6 @@
 namespace vos.Service.Phloem.Execution;
 
-// The model instants the waits held now fail at, kept in deadline order so finding what is due costs the earliest
+// The instants on one clock that the waits held now fail at, kept in deadline order so finding what is due costs the earliest
 // entries and not the whole list. An entry leaves when its wait ends, however it ends.
 public sealed class WaitDeadlines
 {

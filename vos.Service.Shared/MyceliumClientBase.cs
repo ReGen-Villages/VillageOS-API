@@ -78,10 +78,14 @@ public abstract class MyceliumClientBase
 
     protected async Task<HttpClient> CreateAuthenticatedClientAsync(TimeSpan? timeout = null)
     {
+        if (!HoldsACredential)
+            throw new InvalidOperationException($"{NoCredential}, so there is no credential to present to Mycelium");
+
+        // A credential held but not yet exchanged is the broker not ready for it, which every caller
+        // already answers as a broker it cannot reach.
         var token = await GetTokenAsync()
-            ?? throw new InvalidOperationException(HoldsACredential
-                ? "Failed to get authentication token"
-                : $"{NoCredential}, so there is no credential to present to Mycelium");
+            ?? throw new HttpRequestException(
+                "Mycelium gave no token for the credential this service holds", null, HttpStatusCode.ServiceUnavailable);
 
         var client = HttpClientFactory.CreateClient();
         client.Timeout = timeout ?? TimeSpan.FromSeconds(5);
@@ -149,10 +153,6 @@ public abstract class MyceliumClientBase
                 Logger.LogError("Mycelium refused the registration and would refuse it again: {StatusCode}", response.StatusCode);
             return answer;
         }
-        catch (InvalidOperationException)
-        {
-            return RegistrationAnswer.AskAgainBecause("no token could be had");
-        }
         catch (Exception exception)
         {
             return RegistrationAnswer.AskAgainBecause(exception.Message);
@@ -186,35 +186,36 @@ public abstract class MyceliumClientBase
     private const string ObservationBatchRequestSchemaId = "https://villageos/contracts/observation-batch-request.schema.json";
     private const string SedimentDepositRequestSchemaId = "https://villageos/contracts/sediment-deposit-request.schema.json";
 
-    // A cancellation the caller asked for is not a fault, so it is not logged as one.
-    protected async Task<bool> PostRelationshipAsync(
+    protected async Task PostRelationshipAsync(
         Guid subjectId, Guid predicateId, Guid targetId, TimeSpan timeout, CancellationToken cancellationToken)
     {
-        try
-        {
-            var client = await CreateAuthenticatedClientAsync(timeout);
-            var response = await client.PostAsJsonAsync(
-                $"{MyceliumUrl}/api/relationships", new { subjectId, predicateId, targetId }, cancellationToken);
-            if (response.IsSuccessStatusCode)
-                return true;
+        var client = await CreateAuthenticatedClientAsync(timeout);
+        using var response = await client.PostAsJsonAsync(
+            $"{MyceliumUrl}/api/relationships", new { subjectId, predicateId, targetId }, cancellationToken);
+        if (response.IsSuccessStatusCode)
+            return;
 
-            var error = await response.Content.ReadAsStringAsync(cancellationToken);
-            Logger.LogWarning(
-                "Failed to create relationship {Subject} -[{Predicate}]-> {Target}. Status: {Status}. Error: {Error}",
-                subjectId, predicateId, targetId, response.StatusCode, error);
-            return false;
-        }
-        catch (Exception exception)
-        {
-            if (!(exception is OperationCanceledException && cancellationToken.IsCancellationRequested))
-                Logger.LogError(exception, "Error creating relationship {Subject} -[{Predicate}]-> {Target}",
-                    subjectId, predicateId, targetId);
-            return false;
-        }
+        var answerBody = await response.Content.ReadAsStringAsync(cancellationToken);
+        throw new HttpRequestException(
+            $"Relating {subjectId} -[{predicateId}]-> {targetId} was refused: {PlatformAnswer.RefusalOf(response.StatusCode, answerBody)}",
+            null, response.StatusCode);
     }
 
     protected Task<PlatformAnswer> AskForThingNamedAsync(string name, TimeSpan? timeout, CancellationToken cancellationToken) =>
         AskAsync(HttpMethod.Get, $"/api/things?name={Uri.EscapeDataString(name)}", null, timeout, cancellationToken);
+
+    // Each member arrives with the named values alone, and only those holding the one value where one is given.
+    protected Task<PlatformAnswer> AskForMembersAsync(
+        Guid archetypeId, IEnumerable<string> properties, KeyValuePair<string, string>? holding, TimeSpan? timeout,
+        CancellationToken cancellationToken) =>
+        AskAsync(
+            HttpMethod.Get,
+            $"/api/things?type={archetypeId}&properties={Uri.EscapeDataString(string.Join(',', properties))}"
+            + (holding is { } held ? $"&propertyName={Uri.EscapeDataString(held.Key)}&propertyValue={Uri.EscapeDataString(held.Value)}" : ""),
+            null, timeout, cancellationToken);
+
+    protected Task<PlatformAnswer> AskForThingAsync(Guid thingId, TimeSpan? timeout, CancellationToken cancellationToken) =>
+        AskAsync(HttpMethod.Get, $"/api/things/{thingId}", null, timeout, cancellationToken);
 
     protected Task<PlatformAnswer> AskToCreateThingAsync(HttpContent thing, TimeSpan? timeout, CancellationToken cancellationToken) =>
         AskAsync(HttpMethod.Post, "/api/things", thing, timeout, cancellationToken);
@@ -278,9 +279,9 @@ public abstract class MyceliumClientBase
             if (response.IsSuccessStatusCode) return BrokerAnswer.Done;
 
             var answerBody = await response.Content.ReadAsStringAsync(cancellationToken);
-            var refusal = $"{(int)response.StatusCode}: {PlatformAnswer.ErrorWordsIn(answerBody) ?? answerBody}";
-            Logger.LogWarning("The broker refused {Path}: {Refusal}", path, refusal);
-            return new BrokerAnswer(false, refusal, CanBeTriedAgain: (int)response.StatusCode >= 500, response.Headers.RetryAfter?.Delta);
+            var refusal = PlatformAnswer.RefusalOf(response.StatusCode, answerBody);
+            Logger.LogWarning("The broker refused {Path} with {Status}: {Answer}", path, (int)response.StatusCode, answerBody);
+            return new BrokerAnswer(false, refusal, CanBeTriedAgain: RegistrationAnswer.MaySucceedLater(response.StatusCode), response.Headers.RetryAfter?.Delta);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {

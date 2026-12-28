@@ -4,6 +4,7 @@ import type { DepthProfileWidget } from '@tendril-ui/tendril';
 import type { ResolveContext } from '@tendril-ui/tendril';
 import { asRows, nullableNumber } from '@tendril-ui/tendril';
 import { useChartBindings } from './useChartBindings';
+import { useReportDrawsNothing } from './smallPicture';
 import { useElementWidth } from '../../../hooks/useElementWidth';
 import { WidgetCard } from './WidgetCard';
 import { AxisLabel, ChartLegend, ChartTooltip, SeriesTable } from './chartChrome';
@@ -38,6 +39,7 @@ export function DepthProfile({ widget, context }: { widget: DepthProfileWidget; 
     }))
     .filter((layer) => layer.values.some((value) => value !== null))
     .sort((one, other) => one.order - other.order);
+  useReportDrawsNothing(layers.length === 0);
 
   const single = widget.parts.length === 1;
   const totals = layers.map((layer) => layer.values.reduce<number>((sum, value) => sum + (value ?? 0), 0));

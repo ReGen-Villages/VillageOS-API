@@ -24,6 +24,7 @@ public class PhloemRecordsARunWhoseKindDeclaresItsStatusTests : IClassFixture<Th
     {
         foreach (var predicate in new[] { PlatformPredicates.Is, ModelNames.Has, ModelNames.Of, ModelNames.Binds })
             await _engine.DeclareOnceAsync(predicate);
+        await _engine.BindOnceAsync(PlatformRoles.Holding, await _engine.TheOnlyThingNamedAsync(ModelNames.Has));
 
         await _engine.PlayingAsync(PipelineRoles.PipelineRun, "RunKind", isArchetype: true, DeclaresStatus);
         await _engine.PlayingAsync(PipelineRoles.NodeRun, "NodeRunKind", isArchetype: true, DeclaresStatus);

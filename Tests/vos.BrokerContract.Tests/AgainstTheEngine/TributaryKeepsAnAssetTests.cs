@@ -91,8 +91,8 @@ public class TributaryKeepsAnAssetTests : IClassFixture<TheEngine>
 
         var found = await Tributary().FindThingByNameAsync(name);
 
-        found.Should().NotBeNull();
-        found!.Value.Id.Should().Be(declared);
+        found.Failure.Should().BeNull();
+        found.Thing!.Value.Id.Should().Be(declared);
     }
 
     // The worked shape of the feature: a blank string property sampled by time, and a ticket landing on it
@@ -103,12 +103,12 @@ public class TributaryKeepsAnAssetTests : IClassFixture<TheEngine>
         var client = Tributary();
         var subject = await _engine.DeclareAsync($"KeepSubject_{Guid.NewGuid():N}",
             properties: new Dictionary<string, object?> { ["surfaceMap"] = "" });
-        (await client.SetPropertyModeAsync(subject, "surfaceMap", "SampledByTime", sampleSeconds: 60)).Should().BeTrue();
+        await client.SetPropertyModeAsync(subject, "surfaceMap", "SampledByTime", sampleSeconds: 60);
 
         var ticket = await client.DepositAssetAsync(OwnBytes(), "image/png");
         var landed = await client.SubmitObservationsAsync(
             subject, new[] { new ObservationSample("surfaceMap", ticket) });
 
-        landed.Should().BeTrue();
+        landed.Accepted.Should().BeTrue();
     }
 }

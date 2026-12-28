@@ -83,6 +83,33 @@ public class WatershedNodeTests
     }
 
     [Fact]
+    public async Task The_hollow_area_is_counted_from_the_least_depth_the_study_states_or_else_the_one_its_kind_states()
+    {
+        var kindsDepth = ABowlWithRunoffVocabulary();
+        await RunAsync(kindsDepth);
+        var correctedDepth = ABowlWithRunoffVocabulary();
+        correctedDepth.States(WatershedModel.Study, WatershedModel.HollowLeastDepth, 12);
+        await RunAsync(correctedDepth);
+
+        var fromTheKind = SiteBatch(kindsDepth)["hollowHectares"].GetDouble();
+        var fromTheStudy = SiteBatch(correctedDepth)["hollowHectares"].GetDouble();
+        fromTheKind.Should().BeApproximately(Expected(kindsDepth).HollowHectaresFrom(0.5), 1e-9);
+        fromTheStudy.Should().BeApproximately(Expected(correctedDepth).HollowHectaresFrom(12), 1e-9).And.BeLessThan(fromTheKind);
+    }
+
+    [Fact]
+    public async Task A_study_with_no_least_hollow_depth_has_its_hollow_depths_written_and_no_hollow_area()
+    {
+        var model = new WatershedModel(Border);
+        model.Unstates(WatershedModel.SiteStudyArchetype, WatershedModel.HollowLeastDepth);
+
+        var response = await RunAsync(model);
+
+        response.Result.Should().Be(NodeResponse.Succeeded, response.Error);
+        SiteBatch(model).Keys.Should().Contain("hollowDepthGrid").And.NotContain("hollowHectares");
+    }
+
+    [Fact]
     public async Task A_height_grid_is_written_from_the_south_west_with_its_layout_and_one_value_a_point()
     {
         var model = new WatershedModel(Border);
@@ -621,6 +648,19 @@ public class WatershedNodeTests
             .And.Contain(value => value != null);
     }
 
+    [Fact]
+    public async Task A_runoff_class_declared_beneath_a_narrower_kind_of_runoff_class_is_used()
+    {
+        var model = ABowlWithRunoffVocabulary();
+        model.HoldsRainTable(500);
+        model.DeclaresBeneathANarrowerKind(model.StandingWaterClass, WatershedModel.RunoffClassArchetype);
+
+        var response = await RunAsync(model);
+
+        response.Result.Should().Be(NodeResponse.Succeeded, response.Error);
+        Values(SiteBatch(model)["runoffClassOneInHundredGrid"]).Should().Contain(WatershedModel.StandingWaterGridCode);
+    }
+
     public static TheoryData<string> EachRunoffInput { get; } = new(WatershedModel.RunoffInputs.Keys);
 
     [Theory]
@@ -648,6 +688,58 @@ public class WatershedNodeTests
         await RunAsync(model);
 
         Values(SiteBatch(model)["runoffClassOneInHundredGrid"]).Should().NotContain(WatershedModel.StandingWaterGridCode);
+    }
+
+    [Fact]
+    public async Task A_study_whose_runoff_inputs_its_kind_states_has_its_three_runoff_grids_written()
+    {
+        var model = ABowlWithRunoffVocabulary();
+        model.HoldsRainTable(500);
+        model.StatesTheRunoffInputsOnTheSiteStudyKindOnly();
+
+        var response = await RunAsync(model);
+
+        response.Result.Should().Be(NodeResponse.Succeeded, response.Error);
+        SiteBatch(model).Keys.Should().Contain(RunoffGrids);
+        Values(SiteBatch(model)["runoffClassOneInHundredGrid"]).Should().Contain(WatershedModel.StandingWaterGridCode);
+    }
+
+    [Fact]
+    public async Task A_runoff_input_the_study_states_wins_over_the_one_its_kind_states()
+    {
+        var model = ABowlWithRunoffVocabulary();
+        model.HoldsRainTable(500);
+        model.StatesTheRunoffInputsOnTheSiteStudyKindOnly();
+        model.States(WatershedModel.Study, "openGroundRunoffCoefficient", 1e-9);
+
+        await RunAsync(model);
+
+        Values(SiteBatch(model)["runoffClassOneInHundredGrid"]).Should().NotContain(WatershedModel.StandingWaterGridCode);
+    }
+
+    [Theory]
+    [MemberData(nameof(EachRunoffInput))]
+    public async Task A_runoff_input_neither_the_study_nor_its_kind_states_leaves_every_runoff_grid_unwritten(string input)
+    {
+        var model = ABowlWithRunoffVocabulary();
+        model.HoldsRainTable(100);
+        model.StatesTheRunoffInputsOnTheSiteStudyKindOnly();
+        model.Unstates(WatershedModel.SiteStudyArchetype, input);
+
+        var response = await RunAsync(model);
+
+        response.Result.Should().Be(NodeResponse.Succeeded, response.Error);
+        SiteBatch(model).Keys.Should().Contain("terrainHeightGrid").And.NotContain(RunoffGrids);
+    }
+
+    [Fact]
+    public async Task The_ground_read_asks_for_the_site_study_kind()
+    {
+        var model = ABowlWithRunoffVocabulary();
+
+        await RunAsync(model);
+
+        model.AskedForTheSiteStudyKind.Should().BeTrue();
     }
 
     [Theory]

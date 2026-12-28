@@ -67,10 +67,25 @@ try
     {
         options.AddPolicy(SubmissionRate.PolicyName, context =>
         {
-            var (key, budget) = RequestPartition.For(
-                context.Request.Headers[SubmissionTicket.HeaderName],
+            var budgets = context.RequestServices.GetRequiredService<RequestBudgets>().Current;
+            var assisted = context.RequestServices.GetRequiredService<AssistedSubmissions>()
+                .WithHandle(context.Request.Headers[AssistedSubmissions.HandleHeaderName]);
+            var (key, budget) = assisted is { State: not AssistedState.Ended }
+                ? RequestPartition.ForHandle(assisted, budgets)
+                : RequestPartition.For(
+                    context.Request.Headers[SubmissionTicket.HeaderName],
+                    context.Connection.RemoteIpAddress?.ToString(),
+                    context.RequestServices.GetRequiredService<SubmissionTicket>(),
+                    budgets);
+            return RateLimitPartition.GetFixedWindowLimiter(
+                key, _ => new FixedWindowRateLimiterOptions { PermitLimit = budget.RequestCount, Window = budget.Window });
+        });
+        options.AddPolicy(SubmissionRate.SignedInPolicyName, context =>
+        {
+            var (key, budget) = RequestPartition.ForSignIn(
+                context.RequestServices.GetRequiredService<SignedInEditors>()
+                    .AccountOf(MyceliumModelTokenExtensions.Bearer(context.Request.Headers.Authorization.ToString())),
                 context.Connection.RemoteIpAddress?.ToString(),
-                context.RequestServices.GetRequiredService<SubmissionTicket>(),
                 context.RequestServices.GetRequiredService<RequestBudgets>().Current);
             return RateLimitPartition.GetFixedWindowLimiter(
                 key, _ => new FixedWindowRateLimiterOptions { PermitLimit = budget.RequestCount, Window = budget.Window });
@@ -121,6 +136,7 @@ try
 
     builder.Services.AddSingleton<HeldDeclarations>();
     builder.Services.AddSingleton<RequestBudgets>();
+    builder.Services.AddSingleton<SubmissionsPerAddress>();
     builder.Services.AddHostedService<RequestBudgetRefresher>();
 
     builder.Services.AddSingleton(TimeProvider.System);
@@ -140,13 +156,24 @@ try
     }
     builder.Services.AddSingleton<AddressVerification>();
     builder.Services.AddSingleton<SubmissionTicket>();
+    builder.Services.AddSingleton<AssistedSubmissions>();
+    builder.Services.AddSingleton<AssistedBoundaryFiles>();
+    builder.Services.AddSingleton(provider => new UnsentFiles(
+        Path.Combine(AppContext.BaseDirectory, launchSettings.UnsentFileDirectory),
+        launchSettings.MostUnsentFileMegabytes * 1024L * 1024L,
+        provider.GetRequiredService<ILogger<UnsentFiles>>()));
     builder.Services.AddSingleton<SubmissionIntakeService>();
     builder.Services.AddSingleton<SubmissionFindingsService>();
+    builder.Services.AddSingleton<StudyChangeService>();
+    builder.Services.AddSingleton(provider => new PlatformCallers(provider.GetRequiredService<IHttpClientFactory>(), myceliumUrl));
+    builder.Services.AddSingleton<SignedInEditors>();
+    builder.Services.AddSingleton<StudyStepsService>();
     builder.Services.AddSingleton(new DocumentStore(
         Path.IsPathRooted(launchSettings.DocumentDirectory)
             ? launchSettings.DocumentDirectory
             : Path.Combine(AppContext.BaseDirectory, launchSettings.DocumentDirectory)));
     builder.Services.AddSingleton<SharedDocumentService>();
+    builder.Services.AddSingleton<AssistedSending>();
     builder.Services.AddHostedService<DocumentReclaimService>();
     builder.Services.AddSingleton(provider => new BasemapTileService(
         provider.GetRequiredService<IntakeMyceliumClient>(),
@@ -161,6 +188,8 @@ try
 
     var app = builder.Build();
 
+    if (launchSettings.PathPrefix is { } pathPrefix)
+        app.UsePathBase(pathPrefix);
     app.UseForwardedHeaders();
 
     if (publicFormOrigins.Length > 0)
@@ -171,6 +200,8 @@ try
     app.MapIntakeEndpoints();
 
     app.MapHealth("Intake");
+
+    app.Services.GetRequiredService<UnsentFiles>().RemoveEveryFileOfAnEarlierRun();
 
     app.Run();
 }
@@ -189,7 +220,9 @@ public sealed record VerificationAsked(string? EmailAddress);
 
 public sealed record VerificationAnswered(string? EmailAddress, string? Code);
 
-public sealed record FindingsAsked(string? SubmissionId, string? EmailAddress, Guid? Page);
+public sealed record FindingsAsked(string? SubmissionId, string? EmailAddress, Guid? Page, bool NamesHeld = false);
+
+public sealed record StudyStepsAsked(Guid? Edition, string? EmailAddress, string? SubmissionId);
 
 // Exposed to WebApplicationFactory<Program> in the test project per docs/SERVICES.md.
 public partial class Program { }

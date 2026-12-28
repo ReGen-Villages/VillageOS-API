@@ -30,6 +30,11 @@ internal static class MyceliumStub
     // that has ever been ingested into holds one, so every stubbed snapshot carries it.
     private static readonly Guid ObservedPredicateId = Guid.NewGuid();
 
+    // Every stubbed registration names the kind of the entities it creates, as a registration must before a bulk fetch writes.
+    private static readonly Guid IsPredicateId = Guid.NewGuid();
+    private static readonly Guid EntityKindPredicateId = Guid.NewGuid();
+    private static readonly Guid KindOfEveryEntity = Guid.NewGuid();
+
     internal static HttpResponseMessage? RouteRelationshipWrite(HttpRequestMessage request)
     {
         if (request.Method == HttpMethod.Post && request.RequestUri!.AbsolutePath == "/api/model/fragment")
@@ -55,6 +60,16 @@ internal static class MyceliumStub
         if (request.Method == HttpMethod.Get
             && request.RequestUri!.AbsolutePath == "/api/things"
             && request.RequestUri.Query.Contains($"name={name}"))
+            return Json($$"""{"Id":"{{id}}","Name":"{{name}}"}""");
+        return null;
+    }
+
+    internal static Guid EntityNamed(string name) => RelatedThings.IdentifierOf(KindOfEveryEntity, name);
+
+    internal static HttpResponseMessage? RouteHeldEntity(HttpRequestMessage request, string name)
+    {
+        var id = EntityNamed(name);
+        if (request.Method == HttpMethod.Get && request.RequestUri!.AbsolutePath == $"/api/things/{id}")
             return Json($$"""{"Id":"{{id}}","Name":"{{name}}"}""");
         return null;
     }
@@ -149,10 +164,11 @@ internal static class MyceliumStub
         ("responseKind", "json", EndpointKindRoles.ResponseBody, "JsonResponse"),
         ("authKind", "tokenexchange", EndpointKindRoles.Authentication, "TokenExchangeAuthentication"),
         ("pagingKind", "offset", EndpointKindRoles.Paging, "OffsetPaging"),
+        ("cachingKind", "disk", EndpointKindRoles.Caching, "DiskCache"),
     ];
 
     // The identifier is the test's own, not made per read, so one test's calls spend one count.
-    internal readonly record struct Budget(Guid Id, string Name, string RequestCount, string WindowSeconds, string? ArrivalMarginSeconds = "0.8");
+    internal readonly record struct Budget(Guid Id, string Name, string RequestCount, string WindowSeconds);
 
     internal static HttpResponseMessage? RouteKindsFromProperties(
         HttpRequestMessage request, Guid endpointId, string effectiveProperties,
@@ -194,15 +210,22 @@ internal static class MyceliumStub
             Thing(ObservedPredicateId, ObservedEdges.PredicateName),
             Thing(LandIntakeRoles.Observed.Id, "Observed"),
             Thing(bindsId, RoleBindings.BindsPredicateName),
+            Thing(IsPredicateId, "is"),
+            Thing(EntityKindPredicateId, LandIntakeRoles.EntityKind.Word),
+            Thing(LandIntakeRoles.EntityKind.Id, "EntityKind"),
+            Thing(KindOfEveryEntity, "ReadingPoint"),
         };
-        var edges = new List<string> { Edge(LandIntakeRoles.Observed.Id, bindsId, ObservedPredicateId) };
+        var edges = new List<string>
+        {
+            Edge(LandIntakeRoles.Observed.Id, bindsId, ObservedPredicateId),
+            Edge(LandIntakeRoles.EntityKind.Id, bindsId, EntityKindPredicateId),
+            Edge(endpointId, EntityKindPredicateId, KindOfEveryEntity),
+        };
         if (historySource)
         {
-            var isId = Guid.NewGuid();
             var historyKind = Guid.NewGuid();
-            things.AddRange([
-                Thing(isId, "is"), Thing(historyKind, "HistoryEndpoint"), Thing(LandIntakeRoles.HistorySource.Id, "HistorySource")]);
-            edges.AddRange([Edge(endpointId, isId, historyKind), Edge(LandIntakeRoles.HistorySource.Id, bindsId, historyKind)]);
+            things.AddRange([Thing(historyKind, "HistoryEndpoint"), Thing(LandIntakeRoles.HistorySource.Id, "HistorySource")]);
+            edges.AddRange([Edge(endpointId, IsPredicateId, historyKind), Edge(LandIntakeRoles.HistorySource.Id, bindsId, historyKind)]);
         }
         foreach (var kind in kinds)
         {
@@ -229,12 +252,7 @@ internal static class MyceliumStub
                 Edge(endpointId, needs, licence)]);
             foreach (var budget in budgets)
             {
-                (string Name, string Json)[] stated =
-                [
-                    ("requestCount", budget.RequestCount), ("windowSeconds", budget.WindowSeconds),
-                    .. budget.ArrivalMarginSeconds is { } margin ? [("arrivalMarginSeconds", margin)] : Array.Empty<(string, string)>(),
-                ];
-                things.Add(ThingStating(budget.Id, budget.Name, stated));
+                things.Add(ThingStating(budget.Id, budget.Name, [("requestCount", budget.RequestCount), ("windowSeconds", budget.WindowSeconds)]));
                 edges.Add(Edge(licence, has, budget.Id));
             }
         }

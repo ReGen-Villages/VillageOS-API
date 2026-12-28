@@ -146,9 +146,12 @@ internal sealed class FakeGateway : IMyceliumGateway
 
     public Queue<Exception> ListingFailures { get; } = new();
 
+    public ConcurrentQueue<string?> ListedUnder { get; } = new();
+
     public async Task<HeldRunsListing> ListHeldRunsAsync(CancellationToken ct)
     {
         Interlocked.Increment(ref _listingsRead);
+        ListedUnder.Enqueue(MyceliumModelToken.Current);
         if (ListingFailures.TryDequeue(out var failure)) throw failure;
         HeldRunsListing listing;
         lock (_model)
@@ -183,7 +186,7 @@ internal sealed class FakeGateway : IMyceliumGateway
     }
 
     public Task SetNodeRunStatusAsync(Guid runId, Guid nodeId, string nodeName, string status, string? error, CancellationToken ct, int? index = null, int total = 0,
-        IReadOnlyDictionary<string, JsonElement>? outputs = null, Guid? decision = null, Watch? watch = null)
+        IReadOnlyDictionary<string, JsonElement>? outputs = null, Guid? decision = null, Watch? watch = null, bool ranOverNoItems = false)
     {
         if (HonoursCancellation) ct.ThrowIfCancellationRequested();
         RecordToken(runId);
@@ -206,7 +209,8 @@ internal sealed class FakeGateway : IMyceliumGateway
                 if (status == RunStatus.Waiting)
                 {
                     var held = Watches.GetValueOrDefault((runId, nodeId));
-                    Watches[(runId, nodeId)] = new Watch(watch.AwaitedId ?? held?.AwaitedId, watch.RangeId ?? held?.RangeId, watch.Until ?? held?.Until);
+                    Watches[(runId, nodeId)] = new Watch(watch.AwaitedId ?? held?.AwaitedId, watch.RangeId ?? held?.RangeId, watch.Until ?? held?.Until,
+                        watch.RealUntil ?? held?.RealUntil);
                 }
                 else
                 {
@@ -229,7 +233,7 @@ internal sealed class FakeGateway : IMyceliumGateway
             {
                 var before = Records.TryGetValue((runId, nodeId), out var kept) ? kept : null;
                 Records[(runId, nodeId)] = new NodeRecord(status, outputs ?? before?.Outputs ?? new Dictionary<string, JsonElement>(), before?.Attempts,
-                    error ?? before?.Error, Decision: decision ?? before?.Decision);
+                    error ?? before?.Error, Items: ranOverNoItems ? [] : null, Decision: decision ?? before?.Decision);
             }
         }
         return Task.CompletedTask;
@@ -266,20 +270,30 @@ internal sealed class FakeGateway : IMyceliumGateway
 
     public Exception? CadencesFailure { get; set; }
 
+    public ConcurrentDictionary<Guid, List<Cadence>> CadencesOfModelsHandedOver { get; } = new();
+
+    private List<Cadence> CadencesOfTheModelInHand() =>
+        ModelScopedBearer.Read(MyceliumModelToken.Current) is { } bearer
+        && CadencesOfModelsHandedOver.TryGetValue(bearer.ModelId, out var held)
+            ? held
+            : Cadences;
+
     public Task<IReadOnlyList<Cadence>> CadencesAsync(CancellationToken ct)
     {
         if (CadencesFailure is { } failure) return Task.FromException<IReadOnlyList<Cadence>>(failure);
-        lock (Cadences) return Task.FromResult<IReadOnlyList<Cadence>>(Cadences.ToList());
+        var cadences = CadencesOfTheModelInHand();
+        lock (cadences) return Task.FromResult<IReadOnlyList<Cadence>>(cadences.ToList());
     }
 
     public Task SetLastDueAsync(Guid cadenceId, DateTimeOffset due, CancellationToken ct)
     {
         if (LastDueFailure is { } failure) return Task.FromException(failure);
-        lock (Cadences)
+        var cadences = CadencesOfTheModelInHand();
+        lock (cadences)
         {
-            LastDueWritten.Add((cadenceId, due));
-            var index = Cadences.FindIndex(cadence => cadence.Id == cadenceId);
-            if (index >= 0) Cadences[index] = Cadences[index] with { LastDue = due };
+            lock (LastDueWritten) LastDueWritten.Add((cadenceId, due));
+            var index = cadences.FindIndex(cadence => cadence.Id == cadenceId);
+            if (index >= 0) cadences[index] = cadences[index] with { LastDue = due };
         }
         return Task.CompletedTask;
     }

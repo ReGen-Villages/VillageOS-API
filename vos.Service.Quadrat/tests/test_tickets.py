@@ -54,10 +54,10 @@ def store(degrees_grid):
 
 
 @pytest.fixture
-def client(store):
+def client(store, signed_in):
     with patch.object(host.mycelium, "register", new=AsyncMock(return_value=True)), \
             patch.object(host.mycelium, "fetch_asset", new=store.fetch_asset):
-        with TestClient(app) as c:
+        with TestClient(app, headers=signed_in) as c:
             yield c
 
 
@@ -78,11 +78,11 @@ def test_a_zone_and_a_description_are_read_from_a_ticket_too(client):
     assert zonal["outputs"]["result"]["count"] == 4
 
 
-def test_a_terrain_tile_is_read_from_a_ticket(tmp_path, monkeypatch):
+def test_a_terrain_tile_is_read_from_a_ticket(tmp_path, monkeypatch, signed_in):
     png = write_png(tmp_path / "tile.png", [[(135, 170, 128), (128, 10, 0)], [(128, 20, 0), (128, 30, 0)]])
     held = Store(holds=png)
     with patch.object(host.mycelium, "register", new=AsyncMock(return_value=True)), \
-            patch.object(host.mycelium, "fetch_asset", new=held.fetch_asset), TestClient(app) as c:
+            patch.object(host.mycelium, "fetch_asset", new=held.fetch_asset), TestClient(app, headers=signed_in) as c:
         body = run_node(c, {"operation": "point", "encoding": "terrarium"}, {"raster": TICKET, "tile": {"z": 1, "x": 1, "y": 0}, "lon": 10, "lat": 80})
     assert body["outputs"]["result"]["value"] == 1962.5
 
@@ -112,10 +112,10 @@ def test_something_that_looks_like_a_ticket_but_is_not_one_is_refused_without_as
     (AssetUnavailable(500, TICKET), "ticket_unreadable"),
     (AssetTooLarge(TICKET, 10, 99), "ticket_too_large"),
 ])
-def test_a_ticket_the_store_will_not_give_is_a_stated_refusal(raises, code, degrees_grid):
+def test_a_ticket_the_store_will_not_give_is_a_stated_refusal(raises, code, degrees_grid, signed_in):
     refused = Store(holds=degrees_grid, raises=raises)
     with patch.object(host.mycelium, "register", new=AsyncMock(return_value=True)), \
-            patch.object(host.mycelium, "fetch_asset", new=refused.fetch_asset), TestClient(app) as c:
+            patch.object(host.mycelium, "fetch_asset", new=refused.fetch_asset), TestClient(app, headers=signed_in) as c:
         body = run_node(c, {"operation": "metadata"}, {"raster": TICKET})
     assert body["result"] == "fail" and body["error"].startswith(f"{code}:"), body
 

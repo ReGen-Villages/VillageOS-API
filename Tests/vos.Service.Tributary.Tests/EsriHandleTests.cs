@@ -216,7 +216,7 @@ public class EsriHandleTests
         // exceeded. The reshape counts items onto the site, so correct aggregation observes 3 — a
         // single (non-paginated) fetch would see only the first page (2).
         var thingId = Guid.NewGuid();
-        var siteId = Guid.NewGuid();
+        var siteId = EntityNamed("ExampleSite");
         var props = """
         {
           "Endpoint.url":               {"Value":"https://features.test/query"},
@@ -247,7 +247,7 @@ public class EsriHandleTests
                 return Json("""{"accepted":1}""");
             }
             return RouteFindThing(req, thingId, "EP")
-                ?? RouteFindThing(req, siteId, "ExampleSite")
+                ?? RouteHeldEntity(req, "ExampleSite")
                 ?? RouteEffectiveProperties(req, thingId, props)
                 ?? RouteKindsFromProperties(req, thingId, props)
                 ?? RouteRelationshipWrite(req)
@@ -271,7 +271,7 @@ public class EsriHandleTests
         HttpStatusCode refused, string providerWords)
     {
         var thingId = Guid.NewGuid();
-        var siteId = Guid.NewGuid();
+        var siteId = EntityNamed("ExampleSite");
         var props = """
         {
           "Endpoint.url":               {"Value":"https://features.test/query"},
@@ -305,7 +305,7 @@ public class EsriHandleTests
                 return Json("""{"accepted":1}""");
             }
             return RouteFindThing(req, thingId, "EP")
-                ?? RouteFindThing(req, siteId, "ExampleSite")
+                ?? RouteHeldEntity(req, "ExampleSite")
                 ?? RouteEffectiveProperties(req, thingId, props)
                 ?? RouteKindsFromProperties(req, thingId, props)
                 ?? RouteRelationshipWrite(req)

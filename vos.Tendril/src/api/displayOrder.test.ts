@@ -10,7 +10,7 @@ const thing = (Id: string, Name: string, Properties: Record<string, unknown> = {
 const edge = (SubjectId: string, PredicateId: string, TargetId: string): VosRelationship =>
   ({ Id: `${SubjectId}-${PredicateId}-${TargetId}`, SubjectId, PredicateId, TargetId, Properties: {} }) as VosRelationship;
 
-const page = (title: string) => JSON.stringify({ title, compare: { label: 'Reservoir', archetype: 'Reservoir' }, sections: [] });
+const page = (title: string) => JSON.stringify({ title, compare: { label: 'Reservoir', archetype: 'reservoir-kind' }, sections: [] });
 
 // English orders Å with A, ahead of Z. Swedish orders Å after Z.
 const index = () => buildModelIndex(
@@ -68,7 +68,7 @@ describe('the order a reader sees names in', () => {
   });
 
   it('orders the rows of a list of Things by the language of the context', async () => {
-    const binding = { kind: 'thingList', archetype: 'Reservoir' } as const;
+    const binding = { kind: 'thingList', archetype: 'reservoir-kind' } as const;
     expect(names(await resolveBinding(binding, context('en')))).toEqual(['Åsen reservoir', 'Zone reservoir']);
     expect(names(await resolveBinding(binding, context('sv')))).toEqual(['Zone reservoir', 'Åsen reservoir']);
   });
@@ -85,17 +85,17 @@ describe('the order a reader sees names in', () => {
       const held = index();
       return {
         ...context(language),
-        compareArchetype: 'Reservoir',
+        compareArchetype: 'reservoir-kind',
         index: buildModelIndex([...held.byId.values()].reverse(), held.relationships),
       };
     };
 
-    expect(names(await resolveBinding(binding, { ...context('en'), compareArchetype: 'Reservoir' }))).toEqual(['Åsen reservoir', 'Zone reservoir']);
+    expect(names(await resolveBinding(binding, { ...context('en'), compareArchetype: 'reservoir-kind' }))).toEqual(['Åsen reservoir', 'Zone reservoir']);
     expect(names(await resolveBinding(binding, loadedInTheOtherOrder('en')))).toEqual(['Åsen reservoir', 'Zone reservoir']);
     expect(names(await resolveBinding(binding, loadedInTheOtherOrder('sv')))).toEqual(['Zone reservoir', 'Åsen reservoir']);
   });
 
   it('orders as English does where no language is given', async () => {
-    expect(names(await resolveBinding({ kind: 'thingList', archetype: 'Reservoir' }, context()))).toEqual(['Åsen reservoir', 'Zone reservoir']);
+    expect(names(await resolveBinding({ kind: 'thingList', archetype: 'reservoir-kind' }, context()))).toEqual(['Åsen reservoir', 'Zone reservoir']);
   });
 });

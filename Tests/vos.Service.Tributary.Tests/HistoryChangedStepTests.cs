@@ -132,4 +132,20 @@ public class HistoryChangedStepTests
         manifest.TryGetProperty("settings", out _).Should().BeFalse("the step comes from the callParameters its service holds, and a box may not set it");
         (await client.GetAsync("/manifest/judgeEverything")).StatusCode.Should().Be(HttpStatusCode.NotFound);
     }
+
+    [Theory]
+    [InlineData("historyChanged", true)]
+    [InlineData("fetch", false)]
+    public async Task Only_the_history_step_takes_each_item_of_its_list_once(string step, bool eachItemOnce)
+    {
+        await using var factory = new TributaryWebApplicationFactory();
+        await factory.InitializeAsync();
+        using var client = factory.CreateClient();
+
+        var manifest = await client.GetFromJsonAsync<JsonElement>($"/manifest/{step}");
+
+        var input = manifest.GetProperty("ports").EnumerateArray().Single(port => port.GetProperty("direction").GetString() == "in");
+        input.TryGetProperty("eachItemOnce", out var mark).Should().Be(eachItemOnce);
+        if (eachItemOnce) mark.GetBoolean().Should().BeTrue();
+    }
 }

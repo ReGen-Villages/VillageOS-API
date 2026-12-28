@@ -15,5 +15,10 @@ public static class MyceliumRoutes
     public static string ThingPropertyFacts(Guid thingId, string property) =>
         $"/api/things/{thingId}/properties/{Uri.EscapeDataString(property)}/facts";
 
+    public static string ThingPropertyByPath(Guid thingId, string property) =>
+        $"/api/things/{thingId}/properties/by-path/{Uri.EscapeDataString(property)}";
+
+    public static string HistoryCopy(Guid thingId) => $"/api/things/{thingId}/history/copy";
+
     public static string CallReport(Guid callRecordId) => $"/api/relationships/{callRecordId}/report";
 }

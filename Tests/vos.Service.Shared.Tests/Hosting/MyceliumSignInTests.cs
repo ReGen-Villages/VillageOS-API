@@ -31,13 +31,16 @@ public class MyceliumSignInTests
     private static bool SignsIn(WebApplicationBuilder builder) =>
         builder.Services.Any(service => service.ServiceType == typeof(IAuthenticationService));
 
-    [Fact]
-    public void A_service_started_without_a_verification_key_turns_no_sign_in_on()
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    public void A_service_started_without_a_verification_key_refuses_to_start_and_names_the_setting(string? verificationKey)
     {
         var builder = NewBuilder();
 
-        builder.AddMyceliumTokenAuthWhenKeyed(verificationKey: null, "VillageOS", "Delta").Should().BeFalse();
-        builder.AddMyceliumTokenAuthWhenKeyed(verificationKey: "", "VillageOS", "Delta").Should().BeFalse();
+        var start = () => builder.AddMyceliumSignIn(verificationKey, "VillageOS", "Delta");
+
+        start.Should().Throw<InvalidOperationException>().WithMessage("*VerificationKey*");
         SignsIn(builder).Should().BeFalse();
     }
 
@@ -51,7 +54,7 @@ public class MyceliumSignInTests
         {
             var builder = NewBuilder();
 
-            builder.AddMyceliumTokenAuthWhenKeyed(VerificationKey, "VillageOS", "Delta").Should().BeTrue();
+            builder.AddMyceliumSignIn(VerificationKey, "VillageOS", "Delta");
 
             SignsIn(builder).Should().BeTrue();
             sink.Messages.Should().Contain(

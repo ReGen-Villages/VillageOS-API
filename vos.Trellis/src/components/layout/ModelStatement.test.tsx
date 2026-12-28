@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { act, render, screen } from '@testing-library/react';
 import type { ConnectionState } from '../../types/connection';
 
 const stream: { connection: ConnectionState } = { connection: 'live' };
@@ -20,11 +20,10 @@ describe('ModelStatement', () => {
   });
 
   it('says the model is still being read until it is loaded, then how much it holds', () => {
-    const { rerender } = render(<ModelStatement isCollapsed={false} />);
+    render(<ModelStatement isCollapsed={false} />);
     expect(screen.getByText('Reading the model…')).toBeInTheDocument();
 
-    useModelStore.setState({ things: [thing('a'), thing('b'), thing('c')], relationships: [edge('r1')], loaded: true, holdsWholeModel: true });
-    rerender(<ModelStatement isCollapsed={false} />);
+    act(() => useModelStore.setState({ things: [thing('a'), thing('b'), thing('c')], relationships: [edge('r1')], loaded: true, holdsWholeModel: true }));
     expect(screen.getByText('3 Things · 1 relationship')).toBeInTheDocument();
   });
 
@@ -46,15 +45,14 @@ describe('ModelStatement', () => {
   });
 
   it('shows when the newest event arrived, and that nothing has yet', () => {
-    const { rerender } = render(<ModelStatement isCollapsed={false} />);
+    render(<ModelStatement isCollapsed={false} />);
     expect(screen.getByText('Nothing has moved yet')).toBeInTheDocument();
 
     const at = new Date(2026, 8, 19, 14, 5, 0);
-    useActivityStore.setState({ events: [
+    act(() => useActivityStore.setState({ events: [
       { Type: 'PropertyChanged', Timestamp: new Date(2026, 8, 19, 13, 0, 0).toISOString(), Description: 'earlier' },
       { Type: 'PropertyChanged', Timestamp: at.toISOString(), Description: 'newest' },
-    ] });
-    rerender(<ModelStatement isCollapsed={false} />);
+    ] }));
     expect(screen.getByText(`Last moved ${at.toLocaleTimeString('en')}`)).toBeInTheDocument();
   });
 

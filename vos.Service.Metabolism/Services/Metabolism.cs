@@ -138,22 +138,12 @@ public class Metabolism
     private async Task TickAsync(SimulationEntry entry)
     {
         var config = entry.Config;
-        await _myceliumClient.ApplyQuantityAsync(config.TargetId, config.PropertyPath, config.Quantity, config.SubjectName, config.Unit);
+        // Mycelium refuses an amount of zero, which is how a flow is paused.
+        if (config.Quantity > 0m)
+            await _myceliumClient.MoveQuantityAsync(config.TargetId, config.PropertyPath, config.RelationshipId, config.Quantity);
         entry.TickCount++;
         entry.LastTickUtc = DateTime.UtcNow;
         entry.LastError = null;
-
-        // Track per-relationship cumulative total (best-effort — pool operation already succeeded)
-        try
-        {
-            await _myceliumClient.IncrementRelationshipPropertyAsync(
-                config.RelationshipId, _direction.TrackingPropertyName, config.Quantity);
-        }
-        catch (Exception relEx)
-        {
-            _logger.LogWarning("Simulation {RelId}: relationship tracking failed: {Error}",
-                config.RelationshipId, relEx.Message);
-        }
     }
 
     public virtual void UpdateProperty(string relationshipId, string propertyName, object? newValue)
@@ -189,10 +179,10 @@ public class Metabolism
 
             if (updated == null || updated == old) return; // a restart ticks at once, so a value already held must not cause one
 
-            if (SimulationConfig.RefusalOfFrequency(updated.FrequencySeconds) is { } refusal)
+            if (updated.Refusal is { } refusal)
             {
-                _logger.LogWarning("Simulation {RelId}: {Refusal}; it keeps ticking every {Freq}s",
-                    relationshipId, refusal, old.FrequencySeconds);
+                _logger.LogWarning("Simulation {RelId}: {Refusal}; it keeps moving {Quantity} every {Freq}s",
+                    relationshipId, refusal, old.Quantity, old.FrequencySeconds);
                 return;
             }
 

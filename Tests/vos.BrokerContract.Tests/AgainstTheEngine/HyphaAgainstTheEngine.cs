@@ -25,7 +25,7 @@ public sealed class HyphaAgainstTheEngine : IAsyncDisposable
         _chatApplication = chatApplication;
     }
 
-    public static async Task<HyphaAgainstTheEngine> StartAsync(TheEngine engine, string role, params Type[] toolsOfTheTest)
+    public static async Task<HyphaAgainstTheEngine> StartAsync(TheEngine engine, string role, HttpMessageHandler? transport = null)
     {
         var made = await engine.Admin.PostAsJsonAsync(
             "/api/auth/keys", new { Name = $"hypha {role} {Guid.NewGuid():N}", Role = role });
@@ -36,8 +36,7 @@ public sealed class HyphaAgainstTheEngine : IAsyncDisposable
         var toChatApplication = new Pipe();
         var builder = Host.CreateApplicationBuilder();
         builder.Services
-            .AddPlatformServer(ServerProgram.ClientFor(TheEngine.Url, key, engine.Transport))
-            .WithTools(toolsOfTheTest.AsEnumerable())
+            .AddPlatformServer(ServerProgram.ClientFor(TheEngine.Url, key, transport ?? engine.Transport))
             .WithStreamServerTransport(toServer.Reader.AsStream(), toChatApplication.Writer.AsStream());
 
         var host = builder.Build();
@@ -55,6 +54,9 @@ public sealed class HyphaAgainstTheEngine : IAsyncDisposable
             string.Join("\n", answer.Content.OfType<TextContentBlock>().Select(block => block.Text)),
             JsonSerializer.SerializeToElement(answer.StructuredContent));
     }
+
+    public async Task<IReadOnlyList<Prompt>> PromptsAsync() =>
+        [.. (await _chatApplication.ListPromptsAsync()).Select(prompt => prompt.ProtocolPrompt)];
 
     public async ValueTask DisposeAsync()
     {

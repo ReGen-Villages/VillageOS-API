@@ -130,8 +130,9 @@ describe('formatPropertyValue by declared type', () => {
   });
 
   it('names a shape by its own type word', () => {
-    const shape = { Json: JSON.stringify({ type: 'Polygon', coordinates: [[[0, 0]]] }) };
+    const shape = JSON.stringify({ type: 'Polygon', coordinates: [[[0, 0]]] });
     expect(formatPropertyValue(shape, 'vos.GeoJson')).toBe('Polygon');
+    expect(formatPropertyValue(shape, 'vos.ChartShape')).toBe('Polygon');
   });
 
   it('keeps text as text, however numeric it looks', () => {
@@ -152,8 +153,9 @@ describe('formatPropertyValue by declared type', () => {
   });
 
   it('names a shape it cannot read, rather than throwing on it', () => {
-    expect(formatPropertyValue({ Json: 'not json at all' }, 'vos.GeoJson')).toBe('GeoJson');
-    expect(formatPropertyValue({ Json: '{"coordinates":[]}' }, 'vos.GeoJson')).toBe('GeoJson');
+    expect(formatPropertyValue('not json at all', 'vos.GeoJson')).toBe('GeoJson');
+    expect(formatPropertyValue('not json at all', 'vos.ChartShape')).toBe('ChartShape');
+    expect(formatPropertyValue('{"coordinates":[]}', 'vos.GeoJson')).toBe('GeoJson');
   });
 
   it('takes a type only from the value, never from the type name alone', () => {

@@ -27,10 +27,11 @@ function rememberAddress(emailAddress: string): void {
   }
 }
 
-export function SignIn({ onSignedIn }: { onSignedIn: (session: StudySession) => void }) {
+/** A lapsed session is signed in again under its own address and project, since the study it holds is theirs. */
+export function SignIn({ onSignedIn, lapsed }: { onSignedIn: (session: StudySession) => void; lapsed?: StudySession }) {
   const { t } = useTranslation();
-  const [emailAddress, setEmailAddress] = useState(lastAddress);
-  const [projectName, setProjectName] = useState('');
+  const [emailAddress, setEmailAddress] = useState(() => lapsed?.emailAddress ?? lastAddress());
+  const [projectName, setProjectName] = useState(lapsed?.projectName ?? '');
   const [code, setCode] = useState('');
   const [codeSentTo, setCodeSentTo] = useState<string | null>(null);
   const [checked, setChecked] = useState(false);
@@ -73,8 +74,13 @@ export function SignIn({ onSignedIn }: { onSignedIn: (session: StudySession) => 
   const fieldClass = 'w-full rounded-md border border-zinc-300 px-3 py-2 text-base dark:border-zinc-700 dark:bg-zinc-900';
 
   return (
-    <main className="mx-auto mt-16 w-full max-w-sm px-6">
+    <main className="mx-auto w-full max-w-sm px-6 pt-16">
       <h1 className="mb-6 text-2xl font-bold">{t('study.signIn.title')}</h1>
+      {lapsed !== undefined && (
+        <p role="status" className="mb-4 text-sm">
+          {t('study.signIn.ranOut')}
+        </p>
+      )}
       {codeSentTo === null ? (
         <form onSubmit={sendCode} noValidate className="space-y-4">
           <div>
@@ -86,12 +92,13 @@ export function SignIn({ onSignedIn }: { onSignedIn: (session: StudySession) => 
               type="email"
               autoComplete="email"
               value={emailAddress}
+              readOnly={lapsed !== undefined}
               onChange={(event) => setEmailAddress(event.target.value)}
               aria-invalid={checked && problems.emailAddress !== null}
               className={fieldClass}
             />
-            {checked && problems.emailAddress === 'missing' && <p className="mt-1 text-sm text-red-700">{t('study.signIn.emailMissing')}</p>}
-            {checked && problems.emailAddress === 'invalid' && <p className="mt-1 text-sm text-red-700">{t('study.signIn.emailInvalid')}</p>}
+            {checked && problems.emailAddress === 'missing' && <p className="mt-1 text-sm text-red-700 dark:text-red-400">{t('study.signIn.emailMissing')}</p>}
+            {checked && problems.emailAddress === 'invalid' && <p className="mt-1 text-sm text-red-700 dark:text-red-400">{t('study.signIn.emailInvalid')}</p>}
           </div>
           <div>
             <label htmlFor="study-project" className="mb-1 block text-sm font-medium">
@@ -101,11 +108,12 @@ export function SignIn({ onSignedIn }: { onSignedIn: (session: StudySession) => 
               id="study-project"
               type="text"
               value={projectName}
+              readOnly={lapsed !== undefined}
               onChange={(event) => setProjectName(event.target.value)}
               aria-invalid={checked && problems.projectName !== null}
               className={fieldClass}
             />
-            {checked && problems.projectName === 'missing' && <p className="mt-1 text-sm text-red-700">{t('study.signIn.projectMissing')}</p>}
+            {checked && problems.projectName === 'missing' && <p className="mt-1 text-sm text-red-700 dark:text-red-400">{t('study.signIn.projectMissing')}</p>}
           </div>
           <button type="submit" disabled={waiting} className="w-full rounded-md bg-zinc-800 px-4 py-2 text-white disabled:opacity-50">
             {waiting ? t('study.signIn.sending') : t('study.signIn.continue')}
@@ -134,7 +142,7 @@ export function SignIn({ onSignedIn }: { onSignedIn: (session: StudySession) => 
         </form>
       )}
       {refusal !== null && (
-        <p role="alert" className="mt-4 text-sm text-red-700">
+        <p role="alert" className="mt-4 text-sm text-red-700 dark:text-red-400">
           {refusal}
         </p>
       )}

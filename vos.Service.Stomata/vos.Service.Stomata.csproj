@@ -15,4 +15,8 @@
     <ProjectReference Include="..\vos.Service.Shared\vos.Service.Shared.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <InternalsVisibleTo Include="vos.Service.Stomata.Tests" />
+  </ItemGroup>
+
 </Project>

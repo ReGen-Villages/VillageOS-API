@@ -202,6 +202,8 @@ public class EndpointMapperTests : IAsyncLifetime
     [Fact]
     public async Task Shutdown_ReturnsMessage_AndSchedulesAppStop()
     {
+        _factory.SignInForTheStopRoute(_client);
+
         var response = await _client.PostAsync("/shutdown", content: null);
 
         response.StatusCode.Should().Be(HttpStatusCode.OK);

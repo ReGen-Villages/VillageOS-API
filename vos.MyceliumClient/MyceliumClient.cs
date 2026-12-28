@@ -12,6 +12,12 @@ public readonly record struct LogDownload(string FileName, Stream Content);
 
 public class KeyRefusedException(string message) : InvalidOperationException(message);
 
+public sealed class RequestRefusedException(string message, System.Net.HttpStatusCode status, string body)
+    : HttpRequestException(message, inner: null, status)
+{
+    public string Body { get; } = body;
+}
+
 public sealed record ReachableModel(Guid Id, string Name);
 
 // The platform refuses a token to a key that names no model while it holds several, listing the models the key may enter.
@@ -498,12 +504,18 @@ public partial class MyceliumClient
         return await response.Content.ReadFromJsonAsync<JsonElement>();
     }
 
-    public virtual async Task<string> RequestAsync(HttpMethod method, string path, string? bodyJson = null)
+    public virtual Task<string> RequestAsync(HttpMethod method, string path, string? bodyJson = null) =>
+        RequestThroughAsync(_httpClient, method, path, bodyJson);
+
+    public virtual Task<string> RequestWithNoTimeLimitAsync(HttpMethod method, string path, string? bodyJson = null) =>
+        RequestThroughAsync(_clientWithNoTimeLimit, method, path, bodyJson);
+
+    private async Task<string> RequestThroughAsync(HttpClient client, HttpMethod method, string path, string? bodyJson)
     {
         var request = new HttpRequestMessage(method, PlatformRoute.AddressOf(_myceliumUrl, path));
         if (bodyJson is not null)
             request.Content = new StringContent(bodyJson, Encoding.UTF8, "application/json");
-        var response = await _httpClient.SendAsync(request);
+        var response = await client.SendAsync(request);
         await EnsureSuccessCarryingTheReasonAsync(response);
         return await response.Content.ReadAsStringAsync();
     }
@@ -731,7 +743,8 @@ public partial class MyceliumClient
             ProjectName = projectName,
         });
         var content = new StringContent(body, Encoding.UTF8, "application/json");
-        var response = await _httpClient.PostAsync($"{_myceliumUrl}/api/model/promote", content);
+        // The platform answers once every reading is copied, and stops the copy when its caller leaves.
+        var response = await _clientWithNoTimeLimit.PostAsync($"{_myceliumUrl}/api/model/promote", content);
         await EnsureSuccessCarryingTheReasonAsync(response);
         return await response.Content.ReadFromJsonAsync<JsonElement>();
     }
@@ -972,7 +985,7 @@ public partial class MyceliumClient
         var reason = body.Length == 0
             ? $"{(int)response.StatusCode} {response.ReasonPhrase}"
             : $"{(int)response.StatusCode} {response.ReasonPhrase}: {body}";
-        throw new HttpRequestException(reason, inner: null, response.StatusCode);
+        throw new RequestRefusedException(reason, response.StatusCode, body);
     }
 
     // False says the platform does not hold what was named. Any other refusal has a reason of its

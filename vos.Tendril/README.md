@@ -20,16 +20,24 @@ copy of its own.**
   and `sendPress` sends them and stops at a refusal. `choiceLabelOf` words a drawn choice or an
   asked field's option in a language, the one wording the console's widgets and the server share.
 - **Words a figure**: a number in the format and the language asked for, a verdict's sentence, the
-  line saying where a value came from, and what a figure was worked out from. The console's KPI
+  line saying where a value came from, and what a figure was worked out from. The console's figure
   card, verdict list and working list take their text from these, and `readWidget` reads a whole
-  widget out for a program with no screen. It reads a profile line as its span, its lowest, highest
-  and difference, and those in words, from the same function the chart uses.
-- **Reads a grid**: `gridOf` reads a `vos.Grid` value, or nothing for a value that is not one, and
-  `cellsIn` counts its cells.
+  widget out for a program with no screen. A widget written without a part its kind requires is
+  read out with no slots and a `missingParts` list naming the parts. It reads a profile line as its
+  span, its lowest, highest and difference, and those in words, from the same function the chart
+  uses. It reads a grid map as how many cells it holds, whether it is drawn and its legend's ends,
+  and a raised surface as how many cells it holds and its lowest and highest values, each in words,
+  from the same functions the console's two widgets draw them with.
+- **Reads a grid**: `gridOf` reads a `vos.Grid` value, or nothing for a value that is not one,
+  `cellsIn` counts its cells, `gridLegend` gives a grid map's legend ends (none for a map drawn in
+  classes) and `raisedSurfaceRange` a raised surface's lowest and highest known values.
 - **Says which Things a page needs**: `subscriptionForSpecification` turns a page description into
   the selector the platform reads.
 - **Names a figure's inputs**: `inputsOf` walks a Thing's derived figures to the inputs at the
   bottom, says which way each moves the figure, and names the ones it leaves out with the reason.
+- **Checks a page**: `checkDesign` takes a page description and a context and returns findings; a
+  finding either refuses the page or warns. `kindHoldsProperty` answers from the model index whether a
+  kind holds a property: the kind or a kind above it on its `is` chain declares it, stored or derived.
 
 ## Two entries
 
@@ -79,7 +87,7 @@ hook or a test does not reach the entry and needs no rebuild.
   binding to nothing.
 - **Colours.** Tendril reads them from CSS custom properties, one per role: `--tendril-text`,
   `--tendril-muted`, `--tendril-refusal`, `--tendril-action`, `--tendril-action-hover`,
-  `--tendril-action-text`, `--tendril-field-border` and `--tendril-field`. Each class falls back to
+  `--tendril-action-text`, `--tendril-field-border` and `--tendril-field`. Each one falls back to
   the console's colour in light and in dark mode. A property is the same in both modes, so an
   application sets it again under its own dark-mode rule where the dark colour differs.
 - **Where each widget sits on the page.**
@@ -97,11 +105,13 @@ Tendril holds platform vocabulary only. Every noun a reader sees comes from the 
 ## Translations
 
 Tendril carries its own words under the i18next namespace `tendril`, in every language the console
-offers. An application registers the namespace at start-up and can override any word in it.
+offers. An application registers the namespace at start-up and can override any word in it. Tendril's
+words hold the names they carry as written, with no escaping, and fall back to English, whatever the
+application's own i18next setup says.
 
 ## Versions and where it is published
 
-Versions are semantic. While the version starts with `0.`, a minor version may still change a
+A version is three numbers: major, minor and patch. While the version starts with `0.`, a minor version may still change a
 declaration. Tendril has a version of its own rather than the platform's, because the feed refuses a
 version it already holds and each fix needs a version to be published under.
 

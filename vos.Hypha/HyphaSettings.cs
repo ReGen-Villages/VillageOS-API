@@ -6,14 +6,21 @@ public enum HyphaTransport
     Https,
 }
 
-public sealed record HyphaSettings(HyphaTransport Transport, string? HyphaUrl, int HeldCallers)
+public sealed record HyphaSettings(
+    HyphaTransport Transport, string? HyphaUrl, string? SignInServerUrl, int HeldCallers, string? IntakeUrl, string? PublicFormUrl)
 {
     public const int DefaultHeldCallers = 1000;
 
     private const string TransportArgument = "--transport=";
     private const string HyphaUrlArgument = "--hypha-url=";
     private const string HyphaUrlVariable = "VOS_HYPHA_URL";
+    private const string SignInServerUrlArgument = "--sign-in-server-url=";
+    private const string SignInServerUrlVariable = "VOS_SIGN_IN_SERVER_URL";
     private const string HeldCallersVariable = "VOS_HYPHA_HELD_CALLERS";
+    private const string IntakeUrlArgument = "--intake-url=";
+    private const string IntakeUrlVariable = "VOS_INTAKE_URL";
+    private const string PublicFormUrlArgument = "--public-form-url=";
+    private const string PublicFormUrlVariable = "VOS_PUBLIC_FORM_URL";
 
     public static HyphaSettings Parse(string[] args, Func<string, string?> environment)
     {
@@ -23,7 +30,15 @@ public sealed record HyphaSettings(HyphaTransport Transport, string? HyphaUrl, i
             throw new ArgumentException(
                 $"Hypha answers over HTTPS only at its own address: set {HyphaUrlVariable} or {HyphaUrlArgument}.");
 
-        return new HyphaSettings(transport, hyphaUrl, HeldCallersIn(environment(HeldCallersVariable)));
+        var signInServerUrl = ArgumentValue(args, SignInServerUrlArgument) ?? NonEmpty(environment(SignInServerUrlVariable));
+        if (transport == HyphaTransport.Https && signInServerUrl is null)
+            throw new ArgumentException(
+                $"Hypha over HTTPS names the public address where a chat application signs in: set {SignInServerUrlVariable} or {SignInServerUrlArgument}.");
+
+        return new HyphaSettings(
+            transport, hyphaUrl, signInServerUrl, HeldCallersIn(environment(HeldCallersVariable)),
+            ArgumentValue(args, IntakeUrlArgument) ?? NonEmpty(environment(IntakeUrlVariable)),
+            ArgumentValue(args, PublicFormUrlArgument) ?? NonEmpty(environment(PublicFormUrlVariable)));
     }
 
     private static int HeldCallersIn(string? set) =>

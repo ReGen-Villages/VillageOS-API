@@ -45,14 +45,14 @@ public sealed class GroundHeightReader : MyceliumClientBase
                 throw new FailureCanBeTriedAgainException(string.Create(CultureInfo.InvariantCulture,
                     $"The height line is full: {ahead} calls are ahead of this step's {calls}, about {needed.TotalSeconds:0.#} s " +
                     $"under the heights source's request budgets, past the {left.TotalSeconds:0.#} s left of the time the broker allows, " +
-                    $"so the ground is worked out after {wait.TotalSeconds:0} s."), wait);
+                    $"so the ground is worked out after {wait.TotalSeconds:0} s."), wait, nothingSent: true);
             }
             _callsInLine += calls;
             return new HeightLinePlace(this, calls);
         }
     }
 
-    // The fetcher spaces the calls' starts by the budgets and this reader sends one call at a time, so a run takes the longer of the two.
+    // A call is timed with its wait for its turn at the fetcher; until one is timed, the budgets give the least a run can take.
     private TimeSpan TimeFor(int calls, IReadOnlyList<ProviderBudget> budgets) =>
         Longer(calls * _lastCallTook, StartAfter(calls - 1, budgets) + _lastCallTook);
 
@@ -60,7 +60,7 @@ public sealed class GroundHeightReader : MyceliumClientBase
         Longer(calls * _lastCallTook, StartAfter(calls, budgets));
 
     private static TimeSpan StartAfter(int callsBefore, IReadOnlyList<ProviderBudget> budgets) =>
-        budgets.Select(budget => callsBefore / budget.RequestCount * budget.WindowWithMargin).DefaultIfEmpty(TimeSpan.Zero).Max();
+        budgets.Select(budget => callsBefore / budget.RequestCount * budget.Window).DefaultIfEmpty(TimeSpan.Zero).Max();
 
     private static TimeSpan Longer(TimeSpan first, TimeSpan second) => first > second ? first : second;
 

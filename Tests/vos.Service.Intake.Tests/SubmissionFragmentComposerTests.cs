@@ -3,6 +3,7 @@ using FluentAssertions;
 using vos.Service.Intake.Models;
 using vos.Service.Intake.Services;
 using vos.Service.Shared;
+using vos.StableIdentifiers;
 using Xunit;
 
 namespace vos.Service.Intake.Tests;
@@ -865,6 +866,19 @@ public class SubmissionFragmentComposerTests
         var demandKinds = WillowBend.KnownVocabulary.WaterDemands.Select(demand => demand.Id).ToHashSet();
         composed.Fragment.Relationships.Should()
             .NotContain(edge => edge.Predicate == WillowBend.IsPredicateId && demandKinds.Contains(edge.Target));
+    }
+
+    [Fact]
+    public void The_study_holds_one_Thing_of_each_kind_every_study_holds_under_the_identifier_an_import_derives()
+    {
+        var park = new KindEachStudyHolds("Park", WillowBend.TermId("Park"), "element");
+        var composed = Compose(WillowBend.Submission(), WillowBend.KnownVocabulary with { KindsEachStudyHolds = [park] });
+
+        var held = Named(composed, "Willow Bend Site Study Park");
+        held.Id.Should().Be(StableIdentifier.DeriveVersion5(composed.StudyId, $"element:{park.Id}"));
+        held.Properties.Should().BeEmpty("everything the element holds is declared on its kind");
+        Holds(composed, composed.StudyId, held.Id).Should().BeTrue();
+        IsEdgeTo(composed, held.Id, park.Id).Should().BeTrue();
     }
 
     public enum DeclaredKind { WaterDemand, AllocationCategory, HazardType, SoilDepth }

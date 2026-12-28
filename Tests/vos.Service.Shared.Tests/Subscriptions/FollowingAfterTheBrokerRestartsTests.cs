@@ -241,8 +241,8 @@ public sealed class FollowingAfterTheBrokerRestartsTests : IAsyncLifetime
 
     private sealed class ExchangesNothing : IServiceTokenExchange
     {
-        public Task<ModelScopedBearer?> ExchangeAsync(string bearer, CancellationToken cancellationToken = default) =>
-            Task.FromResult<ModelScopedBearer?>(null);
+        public Task<ServiceTokenExchangeAnswer> ExchangeAsync(string bearer, CancellationToken cancellationToken = default) =>
+            Task.FromResult(ServiceTokenExchangeAnswer.NotAnswered);
     }
 
     // Named anything but Testing, under which no subscription is opened.

@@ -14,7 +14,7 @@ const BASE_URL = import.meta.env.VITE_BROKER_URL || '';
  *  need not be a connection itself. */
 export function serviceWiringOf(thingId: string): SubscriptionSelector {
   return {
-    ids: [thingId, ROLE.Connection, ROLE.Service, AWAITED_THING_ROLE_ID, NOTIFIED_CONNECTION_ROLE_ID, CALL_RECORD_ROLE_ID],
+    ids: [thingId, ROLE.Connection, ROLE.Service, ROLE.RunsOn, AWAITED_THING_ROLE_ID, NOTIFIED_CONNECTION_ROLE_ID, CALL_RECORD_ROLE_ID],
     boundTypes: [ROLE.Connection, ROLE.Service],
     names: [IS_PREDICATE, BINDS_PREDICATE_NAME],
     traverse: [

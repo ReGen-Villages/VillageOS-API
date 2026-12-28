@@ -1,10 +1,10 @@
-import { useContext, useState, type ReactNode, type SVGAttributes } from 'react';
+import { useContext, useState, type KeyboardEvent, type ReactNode, type SVGAttributes } from 'react';
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 import { SmallPicture } from './smallPicture';
 import { TableInPlace, TableSlot } from './tableInPlace';
-import type { NumberFormat } from '@tendril-ui/tendril';
-import type { windowOf } from './historySeries';
+import { asSeries, useBindings, type Binding, type NumberFormat, type ResolveContext } from '@tendril-ui/tendril';
+import { countedYearsOf, windowOf } from './historySeries';
 import { formatNumber } from './format';
 
 const TOOLTIP_OFFSET = 10;
@@ -13,18 +13,27 @@ const TOOLTIP_OFFSET = 10;
 const FLIP_PAST = 0.6;
 
 /** The window a history chart draws, in words: "last year", "last 10 years", "last 90 days". */
-export function HistoryWindow({ window }: { window: ReturnType<typeof windowOf> }) {
+export function HistoryWindow({ binding, context }: { binding: Binding | undefined; context: ResolveContext }) {
   const { t } = useTranslation();
+  const [countedYears] = useBindings([countedYearsOf(binding)], context);
+  const window = windowOf(binding);
   if (!window) return null;
+  const words = window.unit === 'calendarYears'
+    ? t('widgets.history.lastCalendarYears', { count: window.count })
+    : window.unit === 'years'
+      ? t('widgets.history.lastYears', { count: window.count })
+      : t('widgets.history.lastDays', { count: window.count });
+  const years = asSeries(countedYears.value);
   return (
     <span className="text-[11px] font-normal normal-case tracking-normal text-zinc-400 dark:text-zinc-500">
-      {window.unit === 'calendarYears'
-        ? t('widgets.history.lastCalendarYears', { count: window.count })
-        : window.unit === 'years'
-          ? t('widgets.history.lastYears', { count: window.count })
-          : t('widgets.history.lastDays', { count: window.count })}
+      {years.length > 0 ? `${words} · ${firstToLast(years)}` : words}
     </span>
   );
+}
+
+function firstToLast(years: number[]): string {
+  const [first, last] = [years[0], years[years.length - 1]];
+  return first === last ? String(first) : `${first}–${last}`;
 }
 
 export function AxisLabel(label: SVGAttributes<SVGTextElement>) {
@@ -67,6 +76,34 @@ export function ChartTooltip({
   );
 }
 
+interface Figures {
+  caption: string;
+  columns: string[];
+  rows: { name: string; cells: string[] }[];
+}
+
+export function FigureTable({ caption, columns, rows, isCaptionHidden }: Figures & { isCaptionHidden: boolean }) {
+  return (
+    <table className="w-full tabular-nums">
+      <caption className={isCaptionHidden ? 'sr-only' : undefined}>{caption}</caption>
+      <thead>
+        <tr>
+          <th scope="col" />
+          {columns.map((column) => <th key={column} scope="col" className="px-1.5 py-1 text-right font-medium">{column}</th>)}
+        </tr>
+      </thead>
+      <tbody>
+        {rows.map((row) => (
+          <tr key={row.name} className="border-t border-zinc-200 dark:border-zinc-700">
+            <th scope="row" className="px-1.5 py-1 text-left font-medium">{row.name}</th>
+            {row.cells.map((cell, at) => <td key={at} className="px-1.5 py-1 text-right">{cell}</td>)}
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  );
+}
+
 /** Every value the chart draws, as a table a screen reader walks and a search finds, which its button
  *  shows to every reader. Visually hidden until then, never absent: a chart whose values can only be
  *  seen is a chart some readers cannot read. `hiddenUntilShown` leaves a table of thousands of cells
@@ -76,12 +113,7 @@ export function SeriesTable({
   columns,
   rows,
   hiddenUntilShown = false,
-}: {
-  caption: string;
-  columns: string[];
-  rows: { name: string; cells: string[] }[];
-  hiddenUntilShown?: boolean;
-}) {
+}: Figures & { hiddenUntilShown?: boolean }) {
   const { t } = useTranslation();
   const place = useContext(TableInPlace);
   const slot = useContext(TableSlot);
@@ -105,23 +137,7 @@ export function SeriesTable({
       </div>
       {(shown || !hiddenUntilShown) && (
         <div className={shown ? 'mt-2 max-h-80 overflow-auto text-[11px] text-zinc-700 dark:text-zinc-300' : 'sr-only'}>
-          <table className="w-full tabular-nums">
-            <caption className={shown ? 'sr-only' : undefined}>{caption}</caption>
-            <thead>
-              <tr>
-                <th scope="col" />
-                {columns.map((column) => <th key={column} scope="col" className="px-1.5 py-1 text-right font-medium">{column}</th>)}
-              </tr>
-            </thead>
-            <tbody>
-              {rows.map((row) => (
-                <tr key={row.name} className="border-t border-zinc-200 dark:border-zinc-700">
-                  <th scope="row" className="px-1.5 py-1 text-left font-medium">{row.name}</th>
-                  {row.cells.map((cell, at) => <td key={at} className="px-1.5 py-1 text-right">{cell}</td>)}
-                </tr>
-              ))}
-            </tbody>
-          </table>
+          <FigureTable caption={caption} isCaptionHidden={shown} columns={columns} rows={rows} />
         </div>
       )}
     </>
@@ -164,6 +180,8 @@ export function MonthColumn({
   readOut,
   active,
   onActive,
+  pressed,
+  onPress,
   children,
 }: {
   monthKey: string;
@@ -175,23 +193,34 @@ export function MonthColumn({
   readOut: string;
   active: boolean;
   onActive: (active: boolean) => void;
+  pressed?: boolean;
+  onPress?: () => void;
   children: ReactNode;
 }) {
   const left = centre - markWidth / 2;
   const plotHeight = plotBottom - plotTop;
+  const pressOnKey = (event: KeyboardEvent<SVGGElement>) => {
+    if (event.key !== 'Enter' && event.key !== ' ') return;
+    event.preventDefault();
+    onPress?.();
+  };
   return (
     <g
       data-month={monthKey}
-      role="img"
+      role={onPress ? 'button' : 'img'}
+      aria-pressed={onPress ? pressed === true : undefined}
       tabIndex={0}
       aria-label={readOut}
       onFocus={() => onActive(true)}
       onBlur={() => onActive(false)}
       onMouseEnter={() => onActive(true)}
       onMouseLeave={() => onActive(false)}
-      className="outline-none"
+      onClick={onPress}
+      onKeyDown={onPress ? pressOnKey : undefined}
+      className={onPress ? 'cursor-pointer outline-none' : 'outline-none'}
     >
       <rect x={left - 6} y={plotTop} width={markWidth + 12} height={plotHeight} fill="transparent" />
+      {pressed && <rect x={left - 3} y={plotTop} width={markWidth + 6} height={plotHeight} fill="var(--chart-ink-muted)" fillOpacity={0.14} rx={3} />}
       {children}
       <AxisLabel x={centre} y={plotBottom + 15} fontSize={10} textAnchor="middle" fill="var(--chart-ink-muted)">
         {name}

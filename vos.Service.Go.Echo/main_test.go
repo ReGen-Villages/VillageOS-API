@@ -9,12 +9,17 @@ import (
 	"crypto/x509"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"strconv"
 	"strings"
+	"sync/atomic"
+	"syscall"
 	"testing"
 	"time"
 )
@@ -99,6 +104,24 @@ func TestParseArgs(t *testing.T) {
 	}
 	if _, err := parseArgs([]string{"--port=0", "--myceliumUrl=x"}, emptyEnvironment); err == nil {
 		t.Fatal("expected error for out-of-range port")
+	}
+}
+
+func TestAServiceGivenNoVerificationKeyRefusesToStartAndNamesTheSetting(t *testing.T) {
+	cfg, err := parseArgs([]string{"--port=5101", "--myceliumUrl=https://x"}, emptyEnvironment)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	refusal := refusalToStart(cfg)
+	if refusal == nil || !strings.Contains(refusal.Error(), "VerificationKey") {
+		t.Fatalf("expected a refusal naming VerificationKey, got %v", refusal)
+	}
+}
+
+func TestAServiceGivenItsVerificationKeyStarts(t *testing.T) {
+	cfg := config{Port: 5101, MyceliumURL: "https://x", VerificationKey: "a-key", Issuer: "VillageOS", Audience: "go-echo-handler"}
+	if refusal := refusalToStart(cfg); refusal != nil {
+		t.Fatalf("expected no refusal, got %v", refusal)
 	}
 }
 
@@ -253,6 +276,42 @@ func TestRequireAuth(t *testing.T) {
 	guarded(rec, req)
 	if rec.Code != http.StatusOK {
 		t.Fatalf("valid token: status = %d", rec.Code)
+	}
+}
+
+func postWithTokenType(t *testing.T, pair *ecdsa.PrivateKey, route, tokenType string) int {
+	s := &service{cfg: config{
+		VerificationKey: verificationKey(t, pair),
+		Issuer:          "VillageOS", Audience: thisHandler,
+		MyceliumURL:     "http://127.0.0.1:1",
+	}, client: &http.Client{Timeout: time.Second}}
+	claims := validClaims()
+	claims["vos:token_type"] = tokenType
+	req := httptest.NewRequest(http.MethodPost, route, strings.NewReader("{}"))
+	req.Header.Set("Authorization", "Bearer "+makeToken(t, pair, claims))
+	rec := httptest.NewRecorder()
+	s.routes(&http.Server{}).ServeHTTP(rec, req)
+	return rec.Code
+}
+
+func TestTheStopRouteRefusesACallToken(t *testing.T) {
+	if status := postWithTokenType(t, myceliumKeyPair(t), "/shutdown", "service"); status != http.StatusForbidden {
+		t.Fatalf("status = %d", status)
+	}
+}
+
+func TestEachOtherGuardedRouteRefusesAStopToken(t *testing.T) {
+	pair := myceliumKeyPair(t)
+	for _, route := range []string{"/handle", "/demo/write-kinds", "/demo/subscribe"} {
+		if status := postWithTokenType(t, pair, route, "service_stop"); status != http.StatusForbidden {
+			t.Errorf("%s: status = %d", route, status)
+		}
+	}
+}
+
+func TestTheStopRouteAcceptsAStopToken(t *testing.T) {
+	if status := postWithTokenType(t, myceliumKeyPair(t), "/shutdown", "service_stop"); status != http.StatusOK {
+		t.Fatalf("status = %d", status)
 	}
 }
 
@@ -653,5 +712,167 @@ func TestWithNeitherAKeyNorATokenNoCallIsMadeAndTheServiceSaysSo(t *testing.T) {
 func TestUsageNamesTheKeyAmongTheCredentials(t *testing.T) {
 	if !strings.Contains(usage, "ApiKey") {
 		t.Fatal("the usage text does not name ApiKey")
+	}
+}
+
+type brokerAnswer struct {
+	status     int
+	retryAfter string
+}
+
+// brokerRefusing answers the calls to path with the refusals in turn and takes every call after them.
+func brokerRefusing(t *testing.T, path string, refusals ...brokerAnswer) (*httptest.Server, *atomic.Int32) {
+	t.Helper()
+	var asked atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == path {
+			if n := int(asked.Add(1)); n <= len(refusals) {
+				if refusals[n-1].retryAfter != "" {
+					w.Header().Set("Retry-After", refusals[n-1].retryAfter)
+				}
+				w.WriteHeader(refusals[n-1].status)
+				return
+			}
+		}
+		if r.URL.Path == "/oauth/token" {
+			_, _ = fmt.Fprint(w, `{"access_token":"a-token","token_type":"Bearer","expires_in":300}`)
+		}
+	}))
+	t.Cleanup(srv.Close)
+	return srv, &asked
+}
+
+func registering(srv *httptest.Server, waited *[]time.Duration) *service {
+	return &service{cfg: config{Port: 5101, MyceliumURL: srv.URL, Token: "a-launch-token"}, handlerID: thisHandler,
+		client: srv.Client(), wait: func(pause time.Duration) { *waited = append(*waited, pause) }}
+}
+
+type failingFirst struct {
+	failure error
+	then    http.RoundTripper
+	failed  bool
+}
+
+func (f *failingFirst) RoundTrip(r *http.Request) (*http.Response, error) {
+	if !f.failed {
+		f.failed = true
+		return nil, f.failure
+	}
+	return f.then.RoundTrip(r)
+}
+
+func TestBug8768_ARegistrationRefusedWith503IsAskedAgainAndTheSecondIsTaken(t *testing.T) {
+	srv, asked := brokerRefusing(t, "/api/mycelium/register", brokerAnswer{status: http.StatusServiceUnavailable})
+	var waited []time.Duration
+
+	said := registering(srv, &waited).registration()
+
+	if asked.Load() != 2 || !strings.HasPrefix(said, "registered with mycelium") {
+		t.Fatalf("asked %d times and said %q; want the second registration taken", asked.Load(), said)
+	}
+	if want := []time.Duration{time.Second}; fmt.Sprint(waited) != fmt.Sprint(want) {
+		t.Fatalf("waited %v, want %v", waited, want)
+	}
+}
+
+func TestBug8768_TheWaitIsTheRetryAfterTheBrokerNamesCappedAtFiveMinutes(t *testing.T) {
+	srv, _ := brokerRefusing(t, "/api/mycelium/register",
+		brokerAnswer{http.StatusServiceUnavailable, "7"}, brokerAnswer{http.StatusServiceUnavailable, "3600"})
+	var waited []time.Duration
+
+	registering(srv, &waited).registration()
+
+	if want := []time.Duration{7 * time.Second, 5 * time.Minute}; fmt.Sprint(waited) != fmt.Sprint(want) {
+		t.Fatalf("waited %v, want %v", waited, want)
+	}
+}
+
+func TestBug8768_WithNoRetryAfterTheWaitDoublesFromOneSecondUpToFiveMinutes(t *testing.T) {
+	refusals := make([]brokerAnswer, 10)
+	for i := range refusals {
+		refusals[i] = brokerAnswer{status: http.StatusServiceUnavailable}
+	}
+	srv, _ := brokerRefusing(t, "/api/mycelium/register", refusals...)
+	var waited []time.Duration
+
+	registering(srv, &waited).registration()
+
+	want := []time.Duration{}
+	for _, seconds := range []int{1, 2, 4, 8, 16, 32, 64, 128, 256, 300} {
+		want = append(want, time.Duration(seconds)*time.Second)
+	}
+	if fmt.Sprint(waited) != fmt.Sprint(want) {
+		t.Fatalf("waited %v, want %v", waited, want)
+	}
+}
+
+func TestBug8768_A408AndA429AreAskedAgainLikeA503(t *testing.T) {
+	for _, status := range []int{http.StatusRequestTimeout, http.StatusTooManyRequests, http.StatusBadGateway} {
+		t.Run(strconv.Itoa(status), func(t *testing.T) {
+			srv, asked := brokerRefusing(t, "/api/mycelium/register", brokerAnswer{status: status})
+			var waited []time.Duration
+
+			said := registering(srv, &waited).registration()
+
+			if asked.Load() != 2 || !strings.HasPrefix(said, "registered with mycelium") {
+				t.Fatalf("asked %d times and said %q; want the second registration taken", asked.Load(), said)
+			}
+		})
+	}
+}
+
+func TestBug8768_AKeyExchangeRefusedWith503IsAskedAgain(t *testing.T) {
+	srv, asked := brokerRefusing(t, "/oauth/token", brokerAnswer{status: http.StatusServiceUnavailable})
+	var waited []time.Duration
+	s := registering(srv, &waited)
+	s.cfg.APIKey = aKey
+
+	said := s.registration()
+
+	if asked.Load() != 2 || !strings.HasPrefix(said, "registered with mycelium") {
+		t.Fatalf("the key was exchanged %d times and the service said %q; want the second exchange taken", asked.Load(), said)
+	}
+}
+
+func TestBug8768_ARefusedConnectionIsAskedAgain(t *testing.T) {
+	srv, asked := brokerRefusing(t, "/api/mycelium/register")
+	var waited []time.Duration
+	s := registering(srv, &waited)
+	refused := &net.OpError{Op: "dial", Net: "tcp", Err: os.NewSyscallError("connect", syscall.ECONNREFUSED)}
+	s.client = &http.Client{Transport: &failingFirst{failure: refused, then: srv.Client().Transport}}
+
+	said := s.registration()
+
+	if asked.Load() != 1 || !strings.HasPrefix(said, "registered with mycelium") {
+		t.Fatalf("the broker was reached %d times and the service said %q; want the second ask taken", asked.Load(), said)
+	}
+}
+
+func TestBug8768_A4xxTheBrokerWouldGiveAgainIsReportedAndNotAskedAgain(t *testing.T) {
+	for _, status := range []int{http.StatusBadRequest, http.StatusUnauthorized, http.StatusForbidden, http.StatusNotFound} {
+		t.Run(strconv.Itoa(status), func(t *testing.T) {
+			srv, asked := brokerRefusing(t, "/api/mycelium/register", brokerAnswer{status: status})
+			var waited []time.Duration
+
+			said := registering(srv, &waited).registration()
+
+			if asked.Load() != 1 || !strings.HasPrefix(said, "registration failed") || len(waited) != 0 {
+				t.Fatalf("asked %d times, waited %v and said %q; want one ask, reported", asked.Load(), waited, said)
+			}
+		})
+	}
+}
+
+func TestBug8768_ARefusedCertificateIsReportedAndNotAskedAgain(t *testing.T) {
+	srv, asked := brokerRefusing(t, "/api/mycelium/register")
+	var waited []time.Duration
+	s := registering(srv, &waited)
+	certificate := errors.New("tls: failed to verify certificate: x509: certificate signed by unknown authority")
+	s.client = &http.Client{Transport: &failingFirst{failure: certificate, then: srv.Client().Transport}}
+
+	said := s.registration()
+
+	if asked.Load() != 0 || !strings.Contains(said, "certificate") || len(waited) != 0 {
+		t.Fatalf("the broker was reached %d times, waited %v and said %q; want the certificate reported", asked.Load(), waited, said)
 	}
 }

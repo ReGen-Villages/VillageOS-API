@@ -24,13 +24,13 @@ public class DeltaWritesARegistrationsPropertiesTests : IClassFixture<TheEngine>
         var template = await _engine.DeclareAsync($"Endpoint_{Guid.NewGuid():N}", isArchetype: true,
             new Dictionary<string, object?> { ["url"] = "", ["pageSize"] = 0, ["paged"] = false });
         var registered = await delta.CreateThingAsync(new RegisterEndpointRequest { Name = $"source_{Guid.NewGuid():N}" });
-        await _engine.RelateAsync(registered!.Value.Id, isPredicate, template);
+        await _engine.RelateAsync(registered.Id, isPredicate, template);
         var stated = JsonDocument.Parse("""{ "url": "https://source.example/data", "pageSize": 500, "paged": true }""").RootElement;
 
         foreach (var value in stated.EnumerateObject())
-            (await delta.SetThingPropertyAsync(registered.Value.Id, value.Name, value.Value)).Should().BeTrue(value.Name);
+            await delta.SetThingPropertyAsync(registered.Id, value.Name, value.Value);
 
-        var read = await _engine.Admin.GetFromJsonAsync<JsonElement>($"/api/things/{registered.Value.Id}/properties");
+        var read = await _engine.Admin.GetFromJsonAsync<JsonElement>($"/api/things/{registered.Id}/properties");
         Value(read, "url").GetString().Should().Be("https://source.example/data");
         Value(read, "pageSize").GetDouble().Should().Be(500);
         Value(read, "paged").GetBoolean().Should().BeTrue();

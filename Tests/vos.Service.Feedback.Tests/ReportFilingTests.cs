@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging.Abstractions;
 using vos.Service.Feedback.Configuration;
+using vos.Service.Shared;
 using vos.Tests.Shared;
 using Xunit;
 

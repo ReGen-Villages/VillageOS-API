@@ -391,6 +391,45 @@ public class ModelAssetHandleTests : IDisposable
     }
 
     [Fact]
+    public async Task Bug9948_a_refused_lookup_of_the_asset_subject_fails_the_call_with_the_brokers_reason()
+    {
+        var thingId = Guid.NewGuid();
+        var props = """
+        {
+          "Endpoint.url":           {"Value":"https://tiles.test/tile/1/0/1"},
+          "Endpoint.httpMethod":    {"Value":"GET"},
+          "Endpoint.assetProperty": {"Value":"surfaceMap"},
+          "Endpoint.assetSubject":  {"Value":"SiteAlpha"}
+        }
+        """;
+        var observationWrites = new List<string>();
+        await using var factory = new TributaryWebApplicationFactory();
+        await factory.InitializeAsync();
+        factory.HandlerCallback = req =>
+        {
+            if (req.RequestUri!.Host == "tiles.test") return MyceliumStub.Binary(PngBytes, "image/png");
+            if (req.RequestUri.AbsolutePath == "/api/things" && req.RequestUri.Query.Contains("name=SiteAlpha"))
+                return new HttpResponseMessage(HttpStatusCode.Conflict)
+                {
+                    Content = new StringContent("""{"error":"Two Things are named SiteAlpha."}""", Encoding.UTF8, "application/json")
+                };
+            if (req.Method == HttpMethod.Post && req.RequestUri.AbsolutePath.EndsWith("/observations"))
+                observationWrites.Add(req.RequestUri.AbsolutePath);
+            return RouteFindThing(req, thingId, "EP") ?? RouteEffectiveProperties(req, thingId, props)
+                ?? RouteKinds(req, thingId, Binary(), ModelAsset())
+                ?? RouteAssetDeposit(req, Ticket)
+                ?? new HttpResponseMessage(HttpStatusCode.NotFound);
+        };
+        using var client = factory.CreateClient();
+
+        var response = await client.PostAsJsonAsync("/handle", new { endpointName = "EP" });
+
+        response.StatusCode.Should().Be(HttpStatusCode.BadGateway);
+        (await response.Content.ReadAsStringAsync()).Should().Contain("409: Two Things are named SiteAlpha.");
+        observationWrites.Should().BeEmpty();
+    }
+
+    [Fact]
     public async Task Handle_ModelAsset_ProviderAnswers404_DepositsNothing()
     {
         var thingId = Guid.NewGuid();
@@ -486,7 +525,7 @@ public class ModelAssetHandleTests : IDisposable
         {
             if (req.RequestUri!.Host == "api.test") return Json("""{"n":1}""");
             if (req.Method == HttpMethod.Post && req.RequestUri.AbsolutePath == "/api/assets")
-                return new HttpResponseMessage(HttpStatusCode.InternalServerError);
+                return new HttpResponseMessage(HttpStatusCode.InternalServerError) { Content = new StringContent("""{"error":"the asset store is full"}""") };
             return RouteFindThing(req, thingId, "EP") ?? RouteFindThing(req, subjectId, "SiteAlpha")
                 ?? RouteEffectiveProperties(req, thingId, props)
                 ?? RouteKinds(req, thingId, ModelAsset())
@@ -498,7 +537,7 @@ public class ModelAssetHandleTests : IDisposable
         var response = await client.PostAsJsonAsync("/handle", new { endpointName = "EP" });
 
         response.StatusCode.Should().Be(HttpStatusCode.BadGateway);
-        (await response.Content.ReadAsStringAsync()).Should().Contain("Asset keeping failed");
+        (await response.Content.ReadAsStringAsync()).Should().Contain("Asset keeping failed").And.Contain("the asset store is full");
         tickets.Should().BeEmpty();
     }
 }

@@ -2,6 +2,7 @@ using System.ComponentModel;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using ModelContextProtocol;
+using ModelContextProtocol.Protocol;
 using ModelContextProtocol.Server;
 using vos.Hypha.Registry;
 using vos.Pages;
@@ -10,7 +11,7 @@ using vos.PlatformClient;
 namespace vos.Hypha.Tools.Pages;
 
 [McpServerToolType]
-public sealed class PageTools(ModelClients clients, PageReader reader)
+public sealed class PageTools(ModelClients clients, PageReader reader, DeclaredInTheFirstRequest? earlier = null)
 {
     private const string DefaultLanguage = "en";
 
@@ -19,6 +20,14 @@ public sealed class PageTools(ModelClients clients, PageReader reader)
         "Lists the pages the model publishes: each page's identifier and name, whether its description could be read, "
         + "and the Things it compares, any of which read_page can be asked to read it for.")]
     [RequiresPolicy(MyceliumPolicy.ReadModel)]
+    [ReachesRoute("GET /api/models")]
+    [ReachesRoute("GET /api/things")]
+    [ReachesRoute("POST /api/snapshots")]
+    [ReachesRoute(PageReadRoutes.ThingsInAStateRoute)]
+    [ReachesRoute(PageReadRoutes.RangesOfAThingRoute)]
+    [ReachesRoute(PageReadRoutes.AggregateRoute)]
+    [ReachesRoute(PageReadRoutes.ReduceRoute)]
+    [ReachesRoute(PageReadRoutes.ServiceEndpointRoute)]
     public Task<JsonElement> ListPagesAsync(
         [Description("The language names are ordered in, as a language tag such as en or de. English where none is given.")]
         string? language = null,
@@ -27,7 +36,7 @@ public sealed class PageTools(ModelClients clients, PageReader reader)
         CancellationToken cancellation = default) =>
         InWordsAsync(async () =>
         {
-            var reads = new MyceliumPageReads(await clients.ForAsync(model));
+            var reads = await MyceliumPageReads.WithholdingPersonalDetailsAsync(await clients.ForAsync(model));
             var asked = language ?? DefaultLanguage;
             var pages = new JsonArray();
             foreach (var page in await reader.ListPagesAsync(asked, reads, cancellation))
@@ -49,9 +58,24 @@ public sealed class PageTools(ModelClients clients, PageReader reader)
         "Reads one page the model publishes, in words. Each widget comes back in order: a figure with its value, its value as "
         + "the page writes it, its unit and where it came from; a verdict as the model's own sentences and the inputs it offers "
         + "to change; a worked figure with its formula and inputs. A chart or a table comes back as its rows, with no sentence. "
-        + "The sentences are the model's own wording, which only a page holds.")]
+        + "The sentences are the model's own wording, which only a page holds. Where the page reads a property by a name that two "
+        + "kinds of the Thing declare, the value is absent, and the widget's propertiesTwoKindsDeclare names each kind's full "
+        + "path, which the page should write instead.")]
     [RequiresPolicy(MyceliumPolicy.ReadModel)]
-    public Task<JsonElement> ReadPageAsync(
+    [ReachesRoute("GET /api/models")]
+    [ReachesRoute("GET /api/things")]
+    [ReachesRoute("POST /api/snapshots")]
+    [ReachesRoute(PageReadRoutes.ThingsInAStateRoute)]
+    [ReachesRoute(PageReadRoutes.RangesOfAThingRoute)]
+    [ReachesRoute(PageReadRoutes.AggregateRoute)]
+    [ReachesRoute(PageReadRoutes.ReduceRoute)]
+    [ReachesRoute(PageReadRoutes.ServiceEndpointRoute)]
+    [ReachesRoute("GET /api/things/{id:guid}/properties/by-path/{*path}")]
+#if VOS_PAGE_VIEW_IS_BUILT
+    [McpMeta("ui", JsonValue = PageView.NamedInAToolsMetadata)]
+#endif
+    public Task<CallToolResult> ReadPageAsync(
+        McpServer connected,
         [Description("The page, by its identifier or its name, as list_pages gives them.")]
         string page,
         [Description(
@@ -65,12 +89,30 @@ public sealed class PageTools(ModelClients clients, PageReader reader)
         CancellationToken cancellation = default) =>
         InWordsAsync(async () =>
         {
-            var reads = new MyceliumPageReads(await clients.ForAsync(model));
+            var mycelium = await clients.ForAsync(model);
+            var reads = await MyceliumPageReads.WithholdingPersonalDetailsAsync(mycelium);
             var asked = language ?? DefaultLanguage;
             var (pageId, scopeIds) = await PageAndScopesAsync(reader, page, scopes ?? [], asked, reads, cancellation);
             var readings = await reader.ReadPageAsync(pageId, scopeIds, asked, reads, cancellation);
-            return Answered(new JsonObject { ["readings"] = new JsonArray(readings.Select(reading => JsonNode.Parse(reading)).ToArray()) }, reads);
+            var answer = new JsonObject { ["readings"] = new JsonArray(readings.Select(reading => JsonNode.Parse(reading)).ToArray()) };
+            if (!PageView.IsDrawnBy(connected, earlier)) return InText(Answered(answer, reads));
+
+            var handed = JsonSerializer.SerializeToUtf8Bytes(
+                await reads.HandedToAViewAsync(pageId, scopeIds, asked), ServerProgram.AnswersAsDescribed);
+            var most = await AssistantSettings.MostBytesHandedToAViewAsync(mycelium);
+            if (handed.Length > most)
+            {
+                answer["notDrawn"] = $"This page is too large to draw in the chat: it takes {handed.Length} bytes, and the model lets at most {most} be handed over.";
+                return InText(Answered(answer, reads));
+            }
+
+            var drawn = InText(Answered(answer, reads));
+            drawn.StructuredContent = JsonElement.Parse(handed);
+            return drawn;
         });
+
+    private static CallToolResult InText(JsonElement answer) =>
+        new() { Content = [new TextContentBlock { Text = JsonSerializer.Serialize(answer, ServerProgram.AnswersAsDescribed) }] };
 
     [McpServerTool(Name = "explain", Title = "Explain a figure", ReadOnly = true, Idempotent = true, OpenWorld = false)]
     [Description(
@@ -79,6 +121,14 @@ public sealed class PageTools(ModelClients clients, PageReader reader)
         + "is held and which way the figure moves with it. It gives no sentence: the model's own wording for a figure is "
         + "written in a page, which read_page reads.")]
     [RequiresPolicy(MyceliumPolicy.ReadModel)]
+    [ReachesRoute("GET /api/models")]
+    [ReachesRoute("GET /api/things")]
+    [ReachesRoute("POST /api/snapshots")]
+    [ReachesRoute(PageReadRoutes.ThingsInAStateRoute)]
+    [ReachesRoute(PageReadRoutes.RangesOfAThingRoute)]
+    [ReachesRoute(PageReadRoutes.AggregateRoute)]
+    [ReachesRoute(PageReadRoutes.ReduceRoute)]
+    [ReachesRoute(PageReadRoutes.ServiceEndpointRoute)]
     public Task<JsonElement> ExplainAsync(
         [Description("The Thing, by its identifier or its name.")]
         string thing,
@@ -92,19 +142,12 @@ public sealed class PageTools(ModelClients clients, PageReader reader)
         InWordsAsync(async () =>
         {
             var mycelium = await clients.ForAsync(model);
-            var thingId = await ThingAskedAsync(mycelium, thing);
-            var reads = new MyceliumPageReads(mycelium);
-            var explained = await reader.ExplainAsync(thingId, figure, language ?? DefaultLanguage, reads, cancellation);
+            var reads = await MyceliumPageReads.WithholdingPersonalDetailsAsync(mycelium);
+            var explained = await reader.ExplainAsync(await reads.ThingAskedAsync(thing), figure, language ?? DefaultLanguage, reads, cancellation);
             return Answered(JsonNode.Parse(explained)!.AsObject(), reads);
         });
 
-    internal static async Task<string> ThingAskedAsync(MyceliumClient mycelium, string thing)
-    {
-        var resolved = await new NameResolver(mycelium).FindThingAsync(thing);
-        return resolved.IsSuccess ? resolved.Id.ToString() : throw new McpException(resolved.ErrorMessage ?? $"No Thing is named \"{thing}\".");
-    }
-
-    internal static async Task<JsonElement> InWordsAsync(Func<Task<JsonElement>> read)
+    internal static async Task<T> InWordsAsync<T>(Func<Task<T>> read)
     {
         try
         {
@@ -145,7 +188,7 @@ public sealed class PageTools(ModelClients clients, PageReader reader)
 
     internal static JsonElement Answered(JsonObject answer, MyceliumPageReads reads)
     {
-        if (!reads.Refused.IsEmpty) answer["notAsked"] = new JsonArray(reads.Refused.Distinct().Select(refusal => (JsonNode)refusal).ToArray());
+        if (reads.Refused is { Count: > 0 } refused) answer["notAsked"] = new JsonArray(refused.Select(refusal => (JsonNode)refusal).ToArray());
         return JsonSerializer.SerializeToElement(answer);
     }
 }

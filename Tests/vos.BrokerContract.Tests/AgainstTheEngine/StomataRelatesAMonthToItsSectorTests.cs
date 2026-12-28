@@ -61,7 +61,7 @@ public class StomataRelatesAMonthToItsSectorTests : IClassFixture<TheEngine>
         var monthKind = await _engine.PlayingAsync(StomataRoles.MonthOfTheYear, "MonthOfTheYear", isArchetype: true);
         var months = new List<Guid>();
         foreach (var (name, order) in MonthNames.Select((name, at) => (name, at + 1L)))
-            months.Add(await MemberAsync(monthKind, name, MonthlyPrevailingWinds.OrderProperty, order));
+            months.Add(await MemberAsync(monthKind, name, MonthsOfTheYear.OrderProperty, order));
         var january = months[0];
         var sectorKind = await _engine.PlayingAsync(StomataRoles.WindDirectionSector, "WindDirectionSector", isArchetype: true);
         var east = await MemberAsync(sectorKind, "East", WindRose.CentreDegreesProperty, 90.0);

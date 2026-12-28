@@ -1,14 +1,18 @@
-import { asNumber, asRows, resolveBinding, type BindingResult, type ResolveContext } from '../api/dashboardApi';
+import { asNumber, asRows, nullableNumber, resolveBinding, type BindingResult, type ResolveContext } from '../api/dashboardApi';
 import { missingPartsOf, slotsOf } from '../api/pageSelector';
 import { BASE_LANGUAGE } from '../i18n/languages';
 import type { TableColumn, Widget } from '../types/dashboard';
 import { figureText, originLines, leverSentence, verdictReadings, workingRuns, type OriginLine, type WorkingRun } from './figureReadings';
+import { MOST_CELLS_A_MAP_DRAWS, cellsIn, gridOf } from '../utils/gridValue';
 import { formatNumberIn } from './formatNumber';
+import { cellCountWords, cellWords, gridLegend, raisedSurfaceRange, type GridLegend, type SurfaceRange } from './gridReading';
 import { profileFigures, profilePoints, profileSpanOf, profileWords, type ProfileFigures } from './profileReading';
 
 interface Titled {
   title?: string;
 }
+
+type Slot = { kind: string; result: BindingResult };
 
 type WidgetReading =
   | (Titled & { type: 'kpi'; value: BindingResult; worded: string; unit?: string; origin: OriginLine[] })
@@ -26,13 +30,39 @@ type WidgetReading =
       figures: ProfileFigures | null;
       worded: Record<keyof ProfileFigures, string> | null;
     })
-  | (Titled & { type: Widget['type']; columns?: TableColumn[]; slots: { kind: string; result: BindingResult }[]; missingParts?: string[] });
+  | (Titled & {
+      type: 'historyTable';
+      columns: { label: string; unit?: string; periods: { key: string; value: number | null; worded: string }[] }[];
+    })
+  | (Titled & {
+      type: 'gridMap';
+      slots: Slot[];
+      cells: number | null;
+      drawn: boolean;
+      legend: GridLegend | null;
+      worded: { cells: string; most: string; legend: Record<keyof GridLegend, string> | null } | null;
+    })
+  | (Titled & {
+      type: 'raisedSurface';
+      slots: Slot[];
+      cells: number | null;
+      tabled: boolean;
+      range: SurfaceRange | null;
+      worded: { cells: string; most: string; range: Record<keyof SurfaceRange, string> | null } | null;
+    })
+  | (Titled & { type: Widget['type']; columns?: TableColumn[]; slots: Slot[]; missingParts?: string[] });
+
+async function slotsRead(widget: Widget, context: ResolveContext): Promise<Slot[]> {
+  const slots = [];
+  for (const binding of slotsOf(widget)) slots.push({ kind: binding.kind, result: await resolveBinding(binding, context) });
+  return slots;
+}
 
 /**
  * One widget read out for a reader with no screen. A widget that shows a figure comes back worded as
- * the console words it, from the same functions. Any other widget draws a chart or a table, which no
- * sentence stands for, so it comes back as what each of its bindings resolved to, with the columns a
- * table declares.
+ * the console words it, from the same functions, and so does each period of a table of history questions.
+ * Any other widget draws a chart or a table, which no sentence stands for, so it comes back as what each of
+ * its bindings resolved to, with the columns a table declares.
  */
 export async function readWidget(widget: Widget, context: ResolveContext): Promise<WidgetReading> {
   const language = context.language ?? BASE_LANGUAGE;
@@ -78,6 +108,17 @@ export async function readWidget(widget: Widget, context: ResolveContext): Promi
       }
       return { ...titled, type: 'working', rows };
     }
+    case 'historyTable': {
+      const columns = [];
+      for (const { label, value, format, unit } of widget.series) {
+        const periods = asRows(await resolveBinding(value, context)).map((row) => {
+          const figure = nullableNumber(row.value);
+          return { key: String(row.key), value: figure, worded: formatNumberIn(figure, format, language) };
+        });
+        columns.push({ label, ...(unit ? { unit } : {}), periods });
+      }
+      return { ...titled, type: 'historyTable', columns };
+    }
     case 'profileLine': {
       const points = profilePoints(await resolveBinding(widget.profile, context));
       const span = widget.span
@@ -92,9 +133,42 @@ export async function readWidget(widget: Widget, context: ResolveContext): Promi
         worded: figures ? profileWords(figures, widget.format, widget.unit, language) : null,
       };
     }
+    case 'gridMap': {
+      const slots = await slotsRead(widget, context);
+      const grid = gridOf(slots[0]?.result);
+      const legend = grid ? gridLegend(grid, widget) : null;
+      const worded = (value: number) => cellWords(value, widget.format, widget.unit, language);
+      return {
+        ...titled,
+        type: 'gridMap',
+        slots,
+        cells: grid ? cellsIn(grid) : null,
+        drawn: grid !== null && cellsIn(grid) <= MOST_CELLS_A_MAP_DRAWS,
+        legend,
+        worded: grid
+          ? { ...cellCountWords(grid, language), legend: legend ? { floor: worded(legend.floor), ceiling: worded(legend.ceiling) } : null }
+          : null,
+      };
+    }
+    case 'raisedSurface': {
+      const slots = await slotsRead(widget, context);
+      const grid = gridOf(slots[0]?.result);
+      const range = grid ? raisedSurfaceRange(grid) : null;
+      const worded = (value: number) => cellWords(value, widget.format, widget.unit, language);
+      return {
+        ...titled,
+        type: 'raisedSurface',
+        slots,
+        cells: grid ? cellsIn(grid) : null,
+        tabled: grid !== null && cellsIn(grid) <= MOST_CELLS_A_MAP_DRAWS,
+        range,
+        worded: grid
+          ? { ...cellCountWords(grid, language), range: range ? { lowest: worded(range.lowest), highest: worded(range.highest) } : null }
+          : null,
+      };
+    }
     default: {
-      const slots = [];
-      for (const binding of slotsOf(widget)) slots.push({ kind: binding.kind, result: await resolveBinding(binding, context) });
+      const slots = await slotsRead(widget, context);
       return { ...titled, type: widget.type, ...('columns' in widget && widget.columns ? { columns: widget.columns } : {}), slots };
     }
   }

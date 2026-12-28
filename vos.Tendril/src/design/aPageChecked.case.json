@@ -1,8 +1,8 @@
 {
   "name": "Springs by catchment",
   "model": {
-    "kinds": ["Site", "Catchment", "Spring", "Reservoir"],
-    "predicates": ["has", "feeds"]
+    "kinds": ["00000000-0000-4000-8000-0000000000a1", "00000000-0000-4000-8000-0000000000a2", "00000000-0000-4000-8000-0000000000a3", "00000000-0000-4000-8000-0000000000a4"],
+    "predicates": ["00000000-0000-4000-8000-0000000000b1", "00000000-0000-4000-8000-0000000000b2"]
   },
   "specification": {
     "title": "Springs by catchment",
@@ -23,7 +23,7 @@
             "rows": {
               "kind": "thingList",
               "archetype": "Sprung",
-              "computed": [{ "key": "feeds", "value": { "kind": "related", "via": [{ "predicate": "feeds" }] } }]
+              "computed": [{ "key": "feeds", "value": { "kind": "related", "via": [{ "predicate": "00000000-0000-4000-8000-0000000000b2" }] } }]
             }
           },
           { "type": "kpi", "title": "Springs flowing" }

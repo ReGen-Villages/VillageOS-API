@@ -35,23 +35,16 @@ public sealed record RunoffReading(IReadOnlyList<RunoffClassRule> Classes, IRead
 
     public static RunoffReading? Read(SnapshotDocument snapshot, Guid site, double longitude)
     {
-        var things = snapshot.Things.DistinctBy(thing => thing.Id).ToDictionary(thing => thing.Id);
         Guid? Only(Role role) => snapshot.Bound(role) is [var bound] ? bound.Id : null;
-        Guid? Named(string name) => snapshot.Things.FirstOrDefault(thing => thing.Name == name)?.Id;
         IEnumerable<Guid> Along(Guid subject, Guid? predicate) => snapshot.Relationships
             .Where(edge => edge.SubjectId == subject && edge.PredicateId == predicate).Select(edge => edge.TargetId);
-        IEnumerable<Guid> Into(Guid target, Guid? predicate) => snapshot.Relationships
-            .Where(edge => edge.TargetId == target && edge.PredicateId == predicate).Select(edge => edge.SubjectId);
-        SnapshotThing[] MembersOf(Role role) => Only(role) is { } kind
-            ? [.. Into(kind, Named(PlatformPredicates.Is)).Select(id => things.GetValueOrDefault(id)).OfType<SnapshotThing>().Where(thing => !thing.IsArchetype)]
-            : [];
         IReadOnlyDictionary<string, double> ConditionsOf(SnapshotThing thing) => RunoffClassRules.Known.Keys
             .Where(condition => thing.StatedNumber(condition) is not null)
             .ToDictionary(condition => condition, condition => thing.StatedNumber(condition)!.Value);
 
         var alternativeOf = Only(LandIntakeRoles.AlternativeOf);
-        var alternatives = MembersOf(LandIntakeRoles.RunoffClassAlternative);
-        var classes = MembersOf(LandIntakeRoles.RunoffClass)
+        var alternatives = RoleMembers.Of(snapshot, LandIntakeRoles.RunoffClassAlternative);
+        var classes = RoleMembers.Of(snapshot, LandIntakeRoles.RunoffClass)
             .Where(runoffClass => runoffClass.StatedWholeNumber("order") is not null && runoffClass.StatedWholeNumber("gridCode") is not null)
             .Select(runoffClass => new RunoffClassRule(
                 runoffClass.StatedWholeNumber("order")!.Value, runoffClass.StatedWholeNumber("gridCode")!.Value, ConditionsOf(runoffClass),
@@ -60,14 +53,14 @@ public sealed record RunoffReading(IReadOnlyList<RunoffClassRule> Classes, IRead
         if (classes.Count == 0) return null;
 
         var table = TableNearest(site, longitude, Only(LandIntakeRoles.PlaceNesting), Only(LandIntakeRoles.AppliesIn),
-            MembersOf(LandIntakeRoles.RainfallTable), Along);
+            RoleMembers.Of(snapshot, LandIntakeRoles.RainfallTable), Along);
         if (table is null) return null;
 
         var forStorm = Only(LandIntakeRoles.ForStorm);
-        var intensities = MembersOf(LandIntakeRoles.RainfallIntensity).ToDictionary(intensity => intensity.Id);
+        var intensities = RoleMembers.Of(snapshot, LandIntakeRoles.RainfallIntensity).ToDictionary(intensity => intensity.Id);
         var held = Along(table.Id, Only(PlatformRoles.Holding)).Select(id => intensities.GetValueOrDefault(id)).OfType<SnapshotThing>().ToList();
         var storms = new Dictionary<long, DesignStormRain>();
-        foreach (var storm in MembersOf(LandIntakeRoles.DesignStorm))
+        foreach (var storm in RoleMembers.Of(snapshot, LandIntakeRoles.DesignStorm))
         {
             if (storm.StatedWholeNumber(ReturnPeriodYears) is not { } years || storm.StatedNumber("runoffCoefficientMultiplier") is not { } multiplier)
                 continue;
@@ -90,7 +83,7 @@ public sealed record RunoffReading(IReadOnlyList<RunoffClassRule> Classes, IRead
                 + "both must be above 0, so the ground is not worked out until the model is corrected.");
 
     private static SnapshotThing? TableNearest(
-        Guid site, double longitude, Guid? isIn, Guid? appliesIn, SnapshotThing[] tables, Func<Guid, Guid?, IEnumerable<Guid>> along)
+        Guid site, double longitude, Guid? isIn, Guid? appliesIn, IReadOnlyList<SnapshotThing> tables, Func<Guid, Guid?, IEnumerable<Guid>> along)
     {
         var seen = new HashSet<Guid> { site };
         var places = along(site, isIn).Where(seen.Add).ToList();

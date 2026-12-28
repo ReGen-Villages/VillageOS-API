@@ -71,6 +71,20 @@ server. Adding a person later is adding one email to this list.
 **Not on `intake.` or `submit.`** — the form is for people without an account, and it posts to the
 intake service; a gate on either breaks every submission.
 
+**Leave the chat application paths outside the gate** where the main host also serves Hypha, the
+server assistants in chat applications connect to. A chat application calls these addresses itself,
+not through a person's browser, so it cannot pass the gate's email code. Add one more self-hosted
+application on `app.example.org` for each path below, each with one policy: action **Bypass**,
+include **Everyone**.
+
+- `/mcp`
+- `/.well-known/oauth-protected-resource/mcp`
+- `/.well-known/oauth-authorization-server`
+- `/oauth/token`
+
+The sign-in and **An application asks to connect** pages open in the person's browser, so the gate
+may stay in front of them.
+
 ## What not to touch
 
 - Any website already on the domain and its records.

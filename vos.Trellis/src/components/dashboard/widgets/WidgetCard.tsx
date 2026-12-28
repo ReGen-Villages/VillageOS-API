@@ -25,7 +25,7 @@ export function WidgetCard({
   if (picture !== null) {
     return (
       <div className="min-w-0">
-        <div className="overflow-hidden" style={{ height: PICTURE_HEIGHT }} hidden={picture.answers !== 'arrived'}>
+        <div className="overflow-hidden" style={{ height: PICTURE_HEIGHT }} hidden={picture.answers !== 'arrived' || picture.drawsNothing}>
           <div inert style={{ width: `${100 / PICTURE_SCALE}%`, transform: `scale(${PICTURE_SCALE})`, transformOrigin: 'top left' }}>
             {children}
           </div>

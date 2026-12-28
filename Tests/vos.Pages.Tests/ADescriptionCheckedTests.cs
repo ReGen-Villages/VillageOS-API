@@ -17,8 +17,8 @@ public class ADescriptionCheckedTests
         using var reader = new PageReader();
         var description = Described(
             new { type = "table", title = "Every basin", visibleRows = 5, columns = new object[] { new { key = "name", label = "Basin" } }, rows = new { kind = "thingList", archetype = "Basin" } },
-            new { type = "kpi", title = "Silt", value = new { kind = "aggregate", archetype = "Reservoir", reduction = "sum", property = "siltDepthMetres" } },
-            new { type = "kpi", title = "Usable", value = new { kind = "aggregate", archetype = "Reservoir", reduction = "sum", property = HandBuiltModel.UsableCapacity } });
+            new { type = "kpi", title = "Silt", value = new { kind = "aggregate", archetype = HandBuiltModel.ReservoirKindId, reduction = "sum", property = "siltDepthMetres" } },
+            new { type = "kpi", title = "Usable", value = new { kind = "aggregate", archetype = HandBuiltModel.ReservoirKindId, reduction = "sum", property = HandBuiltModel.UsableCapacity } });
 
         var answer = await CheckedAsync(reader, description, new ReadsAnsweredFromMemory());
 
@@ -34,9 +34,9 @@ public class ADescriptionCheckedTests
         using var reader = new PageReader();
         var reads = new ReadsAnsweredFromMemory();
         var description = Described(
-            new { type = "kpi", title = "Running dry", value = new { kind = "stateCount", state = "RunningDry", archetype = "Reservoir" } },
-            new { type = "kpi", title = "Running low", value = new { kind = "stateCount", state = HandBuiltModel.RunningLow, archetype = "Reservoir" } },
-            new { type = "kpi", title = "Draining", value = new { kind = "aggregate", archetype = "Reservoir", reduction = "count", scope = new { viaPredicate = "drainsInto" } } });
+            new { type = "kpi", title = "Running dry", value = new { kind = "stateCount", state = "RunningDry", archetype = HandBuiltModel.ReservoirKindId } },
+            new { type = "kpi", title = "Running low", value = new { kind = "stateCount", state = HandBuiltModel.RunningLow, archetype = HandBuiltModel.ReservoirKindId } },
+            new { type = "kpi", title = "Draining", value = new { kind = "aggregate", archetype = HandBuiltModel.ReservoirKindId, reduction = "count", scope = new { viaPredicate = "drainsInto" } } });
 
         var answer = await CheckedAsync(reader, description, reads);
 
@@ -47,20 +47,27 @@ public class ADescriptionCheckedTests
     }
 
     [Fact]
-    public async Task Only_the_pages_and_the_names_a_description_holds_are_asked_for_and_no_Thing_of_a_kind()
+    public async Task Only_the_pages_and_the_kinds_and_relationship_types_a_description_names_are_asked_for_by_identifier_and_no_Thing_of_a_kind()
     {
+        const string DrainsIntoId = "00000000-0000-4000-8000-0000000000d1";
+        const string StoreKindId = "00000000-0000-4000-8000-0000000000d2";
         using var reader = new PageReader();
         var reads = new ReadsAnsweredFromMemory();
         var description = Described(
-            new { type = "table", title = "Every reservoir", visibleRows = 5, columns = new object[] { new { key = "name", label = "Reservoir" } }, rows = new { kind = "thingList", archetype = "Reservoir" } },
-            new { type = "kpi", title = "Draining", value = new { kind = "aggregate", archetype = "Reservoir", reduction = "count", scope = new { viaPredicate = "drainsInto" } } });
+            new { type = "table", title = "Every reservoir", visibleRows = 5, columns = new object[] { new { key = "name", label = "Reservoir" } }, rows = new { kind = "thingList", archetype = HandBuiltModel.ReservoirKindId } },
+            new { type = "kpi", title = "Draining", value = new { kind = "aggregate", archetype = HandBuiltModel.ReservoirKindId, reduction = "count", scope = new { viaPredicate = DrainsIntoId } } },
+            new { type = "kpi", title = "Stored", value = new { kind = "aggregate", archetype = HandBuiltModel.ReservoirKindId, reduction = "sum", property = $"{{{StoreKindId}}}.{HandBuiltModel.Capacity}" } },
+            new { type = "kpi", title = "Every basin", value = new { kind = "aggregate", archetype = "Basin", reduction = "count" } });
 
         await CheckedAsync(reader, description, reads);
 
         var selector = JsonDocument.Parse(Assert.Single(reads.Selectors)).RootElement;
-        var names = selector.GetProperty("names").EnumerateArray().Select(name => name.GetString()).ToArray();
-        Assert.Contains("Reservoir", names);
-        Assert.Contains("drainsInto", names);
+        var ids = selector.GetProperty("ids").EnumerateArray().Select(id => id.GetString()).ToArray();
+        Assert.Contains(HandBuiltModel.ReservoirKindId, ids);
+        Assert.Contains(DrainsIntoId, ids);
+        Assert.Contains(StoreKindId, ids);
+        Assert.DoesNotContain("Basin", ids);
+        Assert.Equal(["is", "binds"], selector.GetProperty("names").EnumerateArray().Select(name => name.GetString()));
         Assert.Equal([HandBuiltModel.PageRoleId], selector.GetProperty("boundTypes").EnumerateArray().Select(role => role.GetString()));
         Assert.False(selector.TryGetProperty("types", out _));
         Assert.False(selector.TryGetProperty("typeIds", out _));
@@ -78,9 +85,9 @@ public class ADescriptionCheckedTests
 
         var notJson = await RefusedAsync("{ this is not a page description");
         var unknownWidget = await RefusedAsync(Described(new { type = "gauge", title = "Level" }));
-        var unknownBinding = await RefusedAsync(Described(new { type = "kpi", title = "Level", value = new { kind = "thingsList", archetype = "Reservoir" } }));
+        var unknownBinding = await RefusedAsync(Described(new { type = "kpi", title = "Level", value = new { kind = "thingsList", archetype = HandBuiltModel.ReservoirKindId } }));
         var tableWithoutColumns = await RefusedAsync(
-            Described(new { type = "table", title = "Every reservoir", visibleRows = 5, rows = new { kind = "thingList", archetype = "Reservoir" } }));
+            Described(new { type = "table", title = "Every reservoir", visibleRows = 5, rows = new { kind = "thingList", archetype = HandBuiltModel.ReservoirKindId } }));
         var withoutATitle = await RefusedAsync("""{ "icon": "droplet", "sections": [] }""");
         var sectionWithoutWidgets = await RefusedAsync($$"""{ "title": "{{PageName}}", "sections": [{ "title": "Watch" }] }""");
         var sectionThatIsNothing = await RefusedAsync($$"""{ "title": "{{PageName}}", "sections": [null] }""");
@@ -101,7 +108,7 @@ public class ADescriptionCheckedTests
     public async Task A_description_is_not_checked_where_the_states_of_a_kind_it_names_cannot_be_read()
     {
         using var reader = new PageReader();
-        var description = Described(new { type = "kpi", title = "Bound", value = new { kind = "stateCount", state = "Bound", archetype = "Role" } });
+        var description = Described(new { type = "kpi", title = "Bound", value = new { kind = "stateCount", state = "Bound", archetype = HandBuiltModel.RoleKindId } });
 
         var refused = await Assert.ThrowsAsync<PageNotReadException>(() => reader.CheckDescriptionAsync(PageName, description, null, English, new ReadsAnsweredFromMemory(), s_none));
 
@@ -124,7 +131,7 @@ public class ADescriptionCheckedTests
     public async Task The_description_answered_for_a_new_page_carries_the_designers_mark_and_everything_it_was_sent()
     {
         using var reader = new PageReader();
-        var sent = Described(new { type = "kpi", title = "Reservoirs", value = new { kind = "aggregate", archetype = "Reservoir", reduction = "count" } });
+        var sent = Described(new { type = "kpi", title = "Reservoirs", value = new { kind = "aggregate", archetype = HandBuiltModel.ReservoirKindId, reduction = "count" } });
 
         var answer = await CheckedAsync(reader, sent, new ReadsAnsweredFromMemory());
 
@@ -203,12 +210,12 @@ public class ADescriptionCheckedTests
     }
 
     [Fact]
-    public async Task A_kind_whose_role_of_the_same_name_comes_first_is_checked_as_that_kind()
+    public async Task A_kind_is_checked_by_its_identifier_where_a_role_of_the_same_name_comes_first()
     {
         using var reader = new PageReader();
         var description = Described(
-            new { type = "table", title = "Every reservoir", visibleRows = 5, columns = new object[] { new { key = "name", label = "Reservoir" } }, rows = new { kind = "thingList", archetype = "Reservoir" } },
-            new { type = "kpi", title = "Usable", value = new { kind = "aggregate", archetype = "Reservoir", reduction = "sum", property = HandBuiltModel.UsableCapacity } });
+            new { type = "table", title = "Every reservoir", visibleRows = 5, columns = new object[] { new { key = "name", label = "Reservoir" } }, rows = new { kind = "thingList", archetype = HandBuiltModel.ReservoirKindId } },
+            new { type = "kpi", title = "Usable", value = new { kind = "aggregate", archetype = HandBuiltModel.ReservoirKindId, reduction = "sum", property = HandBuiltModel.UsableCapacity } });
 
         var answer = await CheckedAsync(reader, description, new ReadsAnsweredFromMemory(WithARoleNamedReservoirFirst()));
 
@@ -230,7 +237,7 @@ public class ADescriptionCheckedTests
     {
         title = PageName,
         icon = "droplet",
-        compare = new { label = "Reservoir", archetype = "Reservoir" },
+        compare = new { label = "Reservoir", archetype = HandBuiltModel.ReservoirKindId },
         sections = new object[]
         {
             new

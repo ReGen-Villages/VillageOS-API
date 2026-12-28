@@ -29,8 +29,10 @@ export const findingsApi = {
     emailAddress: string,
     page: string,
     ticket: string,
+    namesHeld = false,
   ): Promise<{ findings: FindingsAnswer; ticket: string }> => {
-    const response = await intakeRequest('/submissions/findings', { body: { submissionId, emailAddress, page }, ticket });
+    const body = { submissionId, emailAddress, page, ...(namesHeld && { namesHeld }) };
+    const response = await intakeRequest('/submissions/findings', { body, ticket });
     return { findings: await response.json(), ticket: renewedTicket(response, ticket) };
   },
 

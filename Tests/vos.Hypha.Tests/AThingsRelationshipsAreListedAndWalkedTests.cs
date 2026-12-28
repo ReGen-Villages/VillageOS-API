@@ -19,6 +19,7 @@ public class AThingsRelationshipsAreListedAndWalkedTests
     {
         private readonly Dictionary<Guid, string> _things = [];
         private readonly List<(Guid Id, Guid Subject, Guid Predicate, Guid Target)> _relationships = [];
+        private readonly Dictionary<Guid, Dictionary<string, string>> _texts = [];
         private readonly Guid _settings = Guid.NewGuid();
 
         public List<JsonNode> Selectors { get; } = [];
@@ -29,11 +30,17 @@ public class AThingsRelationshipsAreListedAndWalkedTests
 
         public AModelHeld() => Is = Thing("is");
 
-        public Guid Thing(string name)
+        public Guid Thing(string name, Guid? identifier = null)
         {
-            var id = Guid.NewGuid();
+            var id = identifier ?? Guid.NewGuid();
             _things[id] = name;
             return id;
+        }
+
+        public void Hold(Guid thing, string property, string text)
+        {
+            if (!_texts.ContainsKey(thing)) _texts[thing] = [];
+            _texts[thing][property] = text;
         }
 
         public Guid Relate(Guid subject, Guid predicate, Guid target)
@@ -50,17 +57,56 @@ public class AThingsRelationshipsAreListedAndWalkedTests
             if (path == "/api/snapshots") return Json(Selected(JsonNode.Parse(request.Content!.ReadAsStringAsync().Result)!));
             if (path == $"/api/things/{_settings}/properties/by-path/{AssistantSettings.MostWalkSteps}")
                 return Json($$"""{"Path":"{{AssistantSettings.MostWalkSteps}}","Value":{{MostWalkStepsStated}},"Type":"vos.Integer","IsInherited":true}""");
-            if (path == "/api/things" && asked["boundBy"] is not null)
-                return asked["boundBy"] == AssistantSettings.Role.ToString() && MostWalkStepsStated is not null
+            if (path == "/api/things" && asked["boundBy"] == AssistantSettings.Role.ToString())
+                return MostWalkStepsStated is not null
                     ? Json(AsAnswered(_settings, "Assistant performance settings").ToJsonString())
                     : null;
+            if (path == "/api/things" && asked["boundBy"] is { } role)
+                return BoundBy(Guid.Parse(role)) is [var bound] ? Json(AsAnswered(bound, _things[bound]).ToJsonString()) : null;
             if (path == "/api/things" && asked["name"] is { } name)
-                return _things.Where(thing => thing.Value == name).Select(thing => thing.Key).ToList() is [var only]
-                    ? Json(AsAnswered(only, name).ToJsonString())
-                    : null;
-            if (path.StartsWith("/api/things/") && Guid.TryParse(path["/api/things/".Length..], out var id))
-                return _things.TryGetValue(id, out var held) ? Json(AsAnswered(id, held).ToJsonString()) : null;
-            return null;
+                return _things.Where(thing => thing.Value == name).Select(thing => thing.Key).ToList() switch
+                {
+                    [] => null,
+                    [var only] => Json(AsAnswered(only, name).ToJsonString()),
+                    var several => Json(new JsonObject
+                    {
+                        ["error"] = $"More than one Thing is named '{name}'.",
+                        ["matchingIds"] = new JsonArray([.. several.Select(id => (JsonNode)id.ToString())]),
+                    }.ToJsonString(), HttpStatusCode.Conflict),
+                };
+            if (path == "/api/things" && asked["type"] is { } kind && asked["nameContains"] is null)
+                return Json(new JsonArray([.. _things
+                    .Where(thing => OfKind(thing.Key, kind) && HoldsTheTextAsked(thing.Key, asked["propertyName"], asked["propertyValue"]))
+                    .Select(thing => AsAnswered(thing.Key, thing.Value))]).ToJsonString());
+            if (path == "/api/things" && asked["nameContains"] is { } part)
+            {
+                var matched = _things.Where(thing => thing.Value.Contains(part, StringComparison.OrdinalIgnoreCase)).ToList();
+                var listed = Json(new JsonArray([.. matched.Select(thing => AsAnswered(thing.Key, thing.Value))]).ToJsonString());
+                listed.Headers.Add("X-Total-Count", matched.Count.ToString());
+                return listed;
+            }
+            if (!path.StartsWith("/api/things/")) return null;
+
+            var segments = path["/api/things/".Length..].Split('/', 2);
+            if (!Guid.TryParse(segments[0], out var id) || !_things.TryGetValue(id, out var held)) return null;
+            var texts = _texts.GetValueOrDefault(id) ?? [];
+            return segments switch
+            {
+                [_] => Json(AsAnswered(id, held).ToJsonString()),
+                [_, "properties"] => Json(new JsonObject([.. texts.Select(text => KeyValuePair.Create(
+                    text.Key, (JsonNode?)new JsonObject { ["Value"] = text.Value, ["Type"] = "vos.String", ["IsInherited"] = false }))]).ToJsonString()),
+                [_, "inherited-properties"] => Json("[]"),
+                [_, "states"] => Json($$"""{"ObjectId":"{{id}}","ObjectName":"{{held}}","CurrentStates":[],"RangeEvaluations":[],"OutOfBoundsCount":0}"""),
+                [_, var rest] when rest.StartsWith("properties/by-path/") && texts.TryGetValue(rest["properties/by-path/".Length..], out var text) =>
+                    Json(new JsonObject { ["Path"] = rest["properties/by-path/".Length..], ["Value"] = text, ["Type"] = "vos.String", ["IsInherited"] = false }.ToJsonString()),
+                _ => null,
+            };
+        }
+
+        private List<Guid> BoundBy(Guid role)
+        {
+            var binds = Named("binds").ToHashSet();
+            return [.. _relationships.Where(each => each.Subject == role && binds.Contains(each.Predicate)).Select(each => each.Target)];
         }
 
         private static JsonObject AsAnswered(Guid id, string name) => new() { ["Id"] = id.ToString(), ["Name"] = name };
@@ -108,9 +154,13 @@ public class AThingsRelationshipsAreListedAndWalkedTests
         }
 
         private bool IsOfTheKindAsked(JsonNode rule, Guid farEnd) =>
-            Texts(rule["farEndType"]).ToList() is not { Count: > 0 } kinds
-            || kinds.SelectMany(Named).Any(kind =>
-                _relationships.Any(each => each.Subject == farEnd && each.Predicate == Is && each.Target == kind));
+            Texts(rule["farEndType"]).ToList() is not { Count: > 0 } kinds || kinds.Any(kind => OfKind(farEnd, kind));
+
+        private bool OfKind(Guid thing, string kind) =>
+            Named(kind).Any(named => _relationships.Any(each => each.Subject == thing && each.Predicate == Is && each.Target == named));
+
+        private bool HoldsTheTextAsked(Guid thing, string? property, string? text) =>
+            property is null || _texts.GetValueOrDefault(thing)?.GetValueOrDefault(property) == text;
     }
 
     internal sealed record Hillside(
@@ -196,7 +246,8 @@ public class AThingsRelationshipsAreListedAndWalkedTests
         }.Select(id => id.ToString()));
         named["includeRelationships"]!.GetValue<bool>().Should().BeFalse();
         named["includeIsAncestors"]!.GetValue<bool>().Should().BeFalse();
-        server.Mycelium.Requests.Select(request => request.RequestUri!.AbsolutePath)
+        server.Mycelium.Requests.Where(request => !ServerUnderTest.AsksWhatTheModelMarksAsPersonal(request))
+            .Select(request => request.RequestUri!.AbsolutePath)
             .Should().NotContain(["/api/relationships", "/api/things"]);
     }
 
@@ -435,7 +486,8 @@ public class AThingsRelationshipsAreListedAndWalkedTests
             ["thing"] = hillside.Reservoir.ToString(), ["predicate"] = awkward,
         });
 
-        server.Mycelium.Requests.Where(request => request.RequestUri!.AbsolutePath == "/api/things")
+        server.Mycelium.Requests
+            .Where(request => request.RequestUri!.AbsolutePath == "/api/things" && !ServerUnderTest.AsksWhatTheModelMarksAsPersonal(request))
             .Select(request => request.RequestUri!.Query).Should().Equal("?name=..%2Fx%3Fall%3Dtrue");
         hillside.Model.Selectors.Should().ContainSingle()
             .Which["relationships"]!.AsArray().Single()!["predicate"]!.GetValue<string>().Should().Be(awkward);

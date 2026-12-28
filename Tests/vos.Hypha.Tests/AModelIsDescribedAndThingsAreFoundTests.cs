@@ -37,7 +37,6 @@ public class AModelIsDescribedAndThingsAreFoundTests
             Properties = new { flow = new { Value = number } },
         }));
 
-    // The rules VillageOS Story 8522 gave the platform's list of Things, so these tests read what it would answer.
     internal static HttpResponseMessage AsThePlatformLists(HttpRequestMessage request, string things)
     {
         var asked = HttpUtility.ParseQueryString(request.RequestUri!.Query);
@@ -55,7 +54,9 @@ public class AModelIsDescribedAndThingsAreFoundTests
 
     internal static Func<HttpRequestMessage, HttpResponseMessage> AModel(
         Func<HttpRequestMessage, HttpResponseMessage?> answering) =>
-        MyceliumFor(() => "viewer", request => answering(request) ?? new HttpResponseMessage(HttpStatusCode.NotFound));
+        MyceliumFor(() => "viewer", request => ServerUnderTest.AsksWhatTheModelMarksAsPersonal(request)
+            ? new HttpResponseMessage(HttpStatusCode.NotFound)
+            : answering(request) ?? new HttpResponseMessage(HttpStatusCode.NotFound));
 
     private static JsonElement Structured(CallToolResult answer) =>
         JsonSerializer.SerializeToElement(answer.StructuredContent);
@@ -65,7 +66,7 @@ public class AModelIsDescribedAndThingsAreFoundTests
 
     private static IEnumerable<string> QueriesFor(ServerUnderTest server, string path) =>
         server.Mycelium.Requests
-            .Where(request => request.RequestUri!.AbsolutePath == path)
+            .Where(request => request.RequestUri!.AbsolutePath == path && !ServerUnderTest.AsksWhatTheModelMarksAsPersonal(request))
             .Select(request => request.RequestUri!.Query);
 
     [Fact]
@@ -380,7 +381,8 @@ public class AModelIsDescribedAndThingsAreFoundTests
 
         Structured(answer).GetProperty("things").GetArrayLength().Should().Be(0);
         TextOf(answer).Should().NotContain("protected");
-        server.Mycelium.Requests.Count(request => request.RequestUri!.AbsolutePath.StartsWith("/api/things")).Should().Be(1);
+        server.Mycelium.Requests.Count(request => request.RequestUri!.AbsolutePath.StartsWith("/api/things")
+            && !ServerUnderTest.AsksWhatTheModelMarksAsPersonal(request)).Should().Be(1);
     }
 
     [Fact]

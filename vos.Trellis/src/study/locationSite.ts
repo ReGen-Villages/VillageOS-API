@@ -1,4 +1,4 @@
-import type { LargestArea, RegisteredPlot } from '../api/intakeApi';
+import type { ImportedArea, RegisteredPlot } from '../api/intakeApi';
 import { boundarySourceOf, type SubmissionDocument, type SubmissionWords } from '../intake/submissionDraft';
 import { borderAreaHectares, type AreaMethod } from '../utils/borderArea';
 import { enclosesLand, type BoundaryPoint } from '../utils/parcelGeometry';
@@ -18,6 +18,11 @@ export interface LocationSite {
   readonly givenHectares: number | null;
 }
 
+export interface ConfirmedSite {
+  readonly submissionId: string;
+  readonly name: string;
+}
+
 export type SiteArea =
   | { readonly kind: 'register'; readonly hectares: number; readonly label: string | null }
   | { readonly kind: 'drawn' | 'imported'; readonly hectares: number }
@@ -33,15 +38,21 @@ export function borderDrawn(site: LocationSite, border: readonly BoundaryPoint[]
   return { ...site, border, borderSource: 'drawn', plotLabel: null, givenHectares: null };
 }
 
-export function borderImported(site: LocationSite | null, largest: LargestArea): LocationSite {
+type FileArea = Pick<ImportedArea, 'name' | 'boundary' | 'hectares'>;
+
+export function borderImported(site: LocationSite | null, area: FileArea): LocationSite {
   return {
-    ...placedFor(site, largest.boundary),
-    parcelName: site?.parcelName ?? largest.name,
-    border: largest.boundary,
+    ...placedFor(site, area.boundary),
+    parcelName: site?.parcelName ?? area.name,
+    border: area.boundary,
     borderSource: 'imported',
     plotLabel: null,
-    givenHectares: largest.hectares,
+    givenHectares: area.hectares,
   };
+}
+
+export function fileAreaChosen(site: LocationSite, area: FileArea): LocationSite {
+  return { ...borderImported(site, area), parcelName: area.name };
 }
 
 export function plotChosen(site: LocationSite | null, plot: RegisteredPlot): LocationSite {

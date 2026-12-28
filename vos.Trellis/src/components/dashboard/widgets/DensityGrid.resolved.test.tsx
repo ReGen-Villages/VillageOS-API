@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { render, waitFor } from '@testing-library/react';
-import { buildModelIndex } from '@tendril-ui/tendril';
+import { buildModelIndex, unwrapThing } from '@tendril-ui/tendril';
 import type { DensityGridWidget, ModelReads, ResolveContext, VosRelationship, VosThing } from '@tendril-ui/tendril';
 import { DensityGrid } from './DensityGrid';
 
@@ -11,7 +11,7 @@ function siteStudiedWithAZone(): ResolveContext {
     { Id: 'is', Name: 'is', Properties: {} },
     { Id: 'studies', Name: 'studies', Properties: {} },
     { Id: 'site1', Name: 'Submitted site', Properties: {} },
-    { Id: 'study1', Name: 'Study', Properties: { summerComfortZone: { Json: JSON.stringify(zone) } } },
+    unwrapThing({ Id: 'study1', Name: 'Study', Properties: { summerComfortZone: { typeInfo: 'vos.ChartShape', value: JSON.stringify(zone) } } }),
   ];
   const relationships: VosRelationship[] = [
     { Id: 'r1', Name: 'study1 studies site1', SubjectId: 'study1', PredicateId: 'studies', TargetId: 'site1', Properties: {} },
@@ -38,7 +38,7 @@ const widget: DensityGridWidget = {
 };
 
 describe('a density grid read through the model', () => {
-  it('draws an outline the study holds as GeoJson', async () => {
+  it('draws an outline the study holds as a chart shape', async () => {
     const { container } = render(<DensityGrid widget={widget} context={siteStudiedWithAZone()} />);
 
     await waitFor(() => expect(container.querySelector('path[data-outline="Summer comfort"]')).not.toBeNull());

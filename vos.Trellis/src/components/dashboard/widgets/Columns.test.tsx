@@ -25,8 +25,11 @@ const byMonth: ColumnsWidget = {
   title: 'Monthly precipitation',
   unit: 'mm',
   format: 'integer',
-  value: history('precipitationMillimetres', 1, [{ fold: 'monthOfYear', function: 'Sum' }],
-    MILLIMETRES.map((value, month) => ({ key: String(month + 1), value }))),
+  series: [{
+    label: 'Precipitation',
+    value: history('precipitationMillimetres', 1, [{ fold: 'monthOfYear', function: 'Sum' }],
+      MILLIMETRES.map((value, month) => ({ key: String(month + 1), value }))),
+  }],
 };
 
 const byYear: ColumnsWidget = {
@@ -34,8 +37,11 @@ const byYear: ColumnsWidget = {
   title: 'Annual precipitation',
   unit: 'mm',
   format: 'integer',
-  value: history('precipitationMillimetres', 10, [{ fold: 'year', function: 'Sum' }],
-    [{ key: '2023', value: 80 }, { key: '2024', value: 120 }, { key: '2025', value: 40 }]),
+  series: [{
+    label: 'Precipitation',
+    value: history('precipitationMillimetres', 10, [{ fold: 'year', function: 'Sum' }],
+      [{ key: '2023', value: 80 }, { key: '2024', value: 120 }, { key: '2025', value: 40 }]),
+  }],
 };
 
 function draw(drawn: ColumnsWidget) {
@@ -79,8 +85,11 @@ describe('the columns chart', () => {
   it('drops a bar below the line for a value under nought', () => {
     const balance: ColumnsWidget = {
       ...byYear,
-      value: history('waterBalanceMillimetres', 10, [{ fold: 'year', function: 'Sum' }],
-        [{ key: '2024', value: 50 }, { key: '2025', value: -25 }]),
+      series: [{
+        label: 'Balance',
+        value: history('waterBalanceMillimetres', 10, [{ fold: 'year', function: 'Sum' }],
+          [{ key: '2024', value: 50 }, { key: '2025', value: -25 }]),
+      }],
     };
 
     const bars = barsOf(draw(balance).container);
@@ -129,7 +138,7 @@ describe('the columns chart', () => {
   it('draws no bar and no table row for a question the platform answered nothing for', () => {
     const unanswered: ColumnsWidget = {
       ...byYear,
-      value: { kind: 'history', property: 'neverRead', calendarYears: 10, steps: [{ fold: 'year', function: 'Sum' }] },
+      series: [{ label: 'Never read', value: { kind: 'history', property: 'neverRead', calendarYears: 10, steps: [{ fold: 'year', function: 'Sum' }] } }],
     };
 
     const { container } = draw(unanswered);
@@ -146,8 +155,84 @@ describe('the columns chart', () => {
   });
 });
 
+const monthlySums = (property: string, rows: { key: string; value: number }[]) =>
+  history(property, 10, [{ fold: 'monthOfYear', function: 'Sum' }], rows);
+
+const rainAndSnow: ColumnsWidget = {
+  type: 'columns',
+  title: 'Monthly rain and snow',
+  unit: 'mm',
+  format: 'integer',
+  series: [
+    { label: 'Rain', colour: '#3987e5', value: monthlySums('rainMillimetres', [{ key: '1', value: 30 }, { key: '2', value: 10 }, { key: '7', value: 5 }]) },
+    { label: 'Snow', value: monthlySums('snowfallWaterMillimetres', [{ key: '1', value: 60 }, { key: '2', value: 20 }, { key: '12', value: 15 }]) },
+  ],
+};
+
+describe('a columns chart of several parts', () => {
+  const partsOf = (container: HTMLElement, key: string) => [...container.querySelectorAll(`rect[data-column="${key}"]`)].map((part) => ({
+    label: part.getAttribute('data-part'),
+    fill: part.getAttribute('fill'),
+    top: Number(part.getAttribute('y')),
+    height: Number(part.getAttribute('height')),
+  }));
+
+  it('stacks the parts from nought in the order listed, each in its own colour', () => {
+    const { container } = draw(rainAndSnow);
+    const [rain, snow] = partsOf(container, '1');
+
+    expect([rain.label, snow.label]).toEqual(['Rain', 'Snow']);
+    expect([rain.fill, snow.fill]).toEqual(['#3987e5', 'var(--series-2)']);
+    expect(rain.top + rain.height).toBeCloseTo(Number(container.querySelector('line[data-mark="baseline"]')!.getAttribute('y1')), 5);
+    expect(snow.top + snow.height).toBeCloseTo(rain.top, 5);
+    expect(snow.height / rain.height).toBeCloseTo(60 / 30, 5);
+  });
+
+  it('leaves a part the platform answered nothing for out of that bar, and draws the bar of the other', () => {
+    const { container } = draw(rainAndSnow);
+
+    expect(partsOf(container, '7').map((part) => part.label)).toEqual(['Rain']);
+    expect(partsOf(container, '12').map((part) => part.label)).toEqual(['Snow']);
+    expect(barsOf(container).map((bar) => bar.key)).toEqual(['1', '1', '2', '2', '7', '12']);
+  });
+
+  it('stacks parts under nought downwards, apart from those above it', () => {
+    const { container } = draw({
+      ...rainAndSnow,
+      series: [
+        { label: 'Gained', value: monthlySums('gained', [{ key: '1', value: 40 }]) },
+        { label: 'Drained', value: monthlySums('drained', [{ key: '1', value: -10 }]) },
+        { label: 'Evaporated', value: monthlySums('evaporated', [{ key: '1', value: -20 }]) },
+      ],
+    });
+    const [gained, drained, evaporated] = partsOf(container, '1');
+
+    expect(drained.top).toBeCloseTo(gained.top + gained.height, 5);
+    expect(evaporated.top).toBeCloseTo(drained.top + drained.height, 5);
+    expect(evaporated.height / drained.height).toBeCloseTo(2, 5);
+  });
+
+  it('names every part in the legend, the read-out, the tooltip and the table', () => {
+    const { container } = draw(rainAndSnow);
+    fireEvent.focus(screen.getByRole('img', { name: 'Jan: Rain 30 mm, Snow 60 mm' }));
+
+    expect(screen.getAllByRole('listitem').map((item) => item.textContent)).toEqual(['Rain', 'Snow']);
+    expect(within(screen.getByRole('tooltip')).getByText('Snow 60 mm')).toBeInTheDocument();
+    expect([...container.querySelectorAll('thead th')].map((heading) => heading.textContent)).toEqual(['', 'Rain', 'Snow']);
+    expect([...container.querySelectorAll('tbody tr')].map((row) => row.textContent)).toEqual([
+      'Jan30 mm60 mm', 'Feb10 mm20 mm', 'Jul5 mm—', 'Dec—15 mm',
+    ]);
+  });
+
+  it('draws no legend for a chart of one part', () => {
+    draw(byMonth);
+
+    expect(screen.queryAllByRole('listitem')).toHaveLength(0);
+  });
+});
+
 describe('Columns as a small picture', () => {
-  it('draws its marks with no legend, labels, tooltip or table button', () => {
-    expectASmallPictureOf(<Columns widget={byMonth} context={{} as ResolveContext} />);
+  it.each([byMonth, rainAndSnow])('draws its marks with no legend, labels, tooltip or table button', (drawn) => {
+    expectASmallPictureOf(<Columns widget={drawn} context={{} as ResolveContext} />);
   });
 });

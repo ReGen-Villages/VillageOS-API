@@ -1,5 +1,6 @@
 using System.Net;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using FluentAssertions;
 using Microsoft.Extensions.DependencyInjection;
 using ModelContextProtocol.Protocol;
@@ -48,7 +49,10 @@ public class ShowCallsTests
             return ServerUnderTest.Json($$"""{"Id":"{{Catchment}}","Name":"Ålvik south slope"}""");
 
         if (path == "/api/snapshots")
-            return ServerUnderTest.Json(JsonSerializer.Serialize(new { watermark = 1, snapshot = _model.Selection() }));
+        {
+            var selector = JsonNode.Parse(request.Content!.ReadAsStringAsync().GetAwaiter().GetResult())!;
+            return ServerUnderTest.Json(JsonSerializer.Serialize(new { watermark = 1, snapshot = _model.Answering(selector) }));
+        }
 
         if (path == $"/api/relationships/{_record}")
         {
@@ -109,6 +113,35 @@ public class ShowCallsTests
     }
 
     [Fact]
+    public async Task A_relationship_is_answered_through_the_connection_its_predicate_names_along_notifies()
+    {
+        _model.Relate(Catchment, DrainsIntoNotifyingEcho(), _model.IdOf("South pond"));
+        await using var server = await ServerAsync();
+
+        var text = ServerUnderTest.TextOf(await ShowAsync(server, ("thing", "Ålvik south slope")));
+
+        text.Should().Contain("""- "echo", service "Echo service": """);
+        text.Should().NotContain("drainsInto");
+    }
+
+    [Fact]
+    public async Task A_relationship_is_answered_through_what_a_kind_of_its_predicate_names_along_notifies()
+    {
+        var seepsInto = _model.Add(Guid.Parse("33333333-3333-5333-8333-333333333333"), "seepsInto");
+        _model.Relate(seepsInto, _model.IdOf("is"), DrainsIntoNotifyingEcho());
+        _model.Relate(Catchment, seepsInto, _model.IdOf("South pond"));
+        await using var server = await ServerAsync();
+
+        var text = ServerUnderTest.TextOf(await ShowAsync(server, ("thing", "Ålvik south slope")));
+
+        text.Should().Contain("""- "echo", service "Echo service": """,
+            "the second read carries the kind's relationship along notifies but not echo, so a third is needed");
+    }
+
+    private Guid DrainsIntoNotifyingEcho() =>
+        _model.PredicateNotifying(Guid.Parse("77707b88-fbc1-5594-947b-7085701148f9"), "drainsInto", _model.IdOf("echo"));
+
+    [Fact]
     public async Task A_name_no_Thing_holds_is_refused_in_the_tools_words()
     {
         await using var server = await ServerAsync();
@@ -161,8 +194,8 @@ public class ShowCallsTests
         clock.Waits.Should().Equal(TimeSpan.FromSeconds(2), TimeSpan.FromSeconds(2));
         ServerUnderTest.TextOf(answer).Should().Contain("No call was still going after")
             .And.Contain("A call started during the wait is not seen until show_calls is asked again.");
-        server.Mycelium.Requests.Count(request => request.RequestUri!.AbsolutePath == "/api/snapshots").Should().Be(1,
-            "a wait reads each call's relationship again, never the selection");
+        server.Mycelium.Requests.Count(request => request.RequestUri!.AbsolutePath == "/api/snapshots").Should().Be(2,
+            "the first answer takes two selections, and a wait reads each call's relationship again, never the selection");
     }
 
     [Fact]

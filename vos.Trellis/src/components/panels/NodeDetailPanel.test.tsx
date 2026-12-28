@@ -57,22 +57,25 @@ async function editingProperties() {
 }
 
 describe('the side panel of a Thing', () => {
-  const open = (thing: VosThing, things: VosThing[]) => render(
-    <NodeDetailPanel thing={thing} relationships={[]} allThings={new Map(things.map((held) => [held.Id, held]))}
-      onClose={vi.fn()} onSelectNode={vi.fn()} onDeleteProperty={vi.fn()} />,
-  );
+  const open = async (thing: VosThing, things: VosThing[]) => {
+    render(
+      <NodeDetailPanel thing={thing} relationships={[]} allThings={new Map(things.map((held) => [held.Id, held]))}
+        onClose={vi.fn()} onSelectNode={vi.fn()} onDeleteProperty={vi.fn()} />,
+    );
+    await waitFor(() => expect(thingApi.getEffectiveProperties).toHaveBeenCalledWith(thing.Id));
+  };
 
-  it('links a Thing to the page that edits its kind', () => {
+  it('links a Thing to the page that edits its kind', async () => {
     const [things, relationships] = modelWithOutsideEditors();
     useModelStore.setState({ things, relationships });
 
-    open(things.find((held) => held.Id === 'spring one')!, things);
+    await open(things.find((held) => held.Id === 'spring one')!, things);
 
     expect(screen.getByRole('link', { name: 'Open in Spring ledger' })).toHaveAttribute('href', '/springs/spring%20one');
   });
 
-  it('draws no link for a Thing whose kind relates to no page', () => {
-    open(willowBend, [isPredicate, site, willowBend]);
+  it('draws no link for a Thing whose kind relates to no page', async () => {
+    await open(willowBend, [isPredicate, site, willowBend]);
 
     expect(screen.queryByRole('link')).toBeNull();
   });

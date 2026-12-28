@@ -20,52 +20,60 @@ const modelIndex = buildModelIndex(things, relationships);
 
 describe('whether a kind holds a property', () => {
   it('is yes for a property the kind stores', () => {
-    expect(kindHoldsProperty('Reservoir', 'capacityM3', modelIndex)).toBe(true);
+    expect(kindHoldsProperty('reservoir', 'capacityM3', modelIndex)).toBe(true);
   });
 
   it('is yes for a property the kind derives', () => {
-    expect(kindHoldsProperty('Reservoir', 'fillFraction', modelIndex)).toBe(true);
+    expect(kindHoldsProperty('reservoir', 'fillFraction', modelIndex)).toBe(true);
   });
 
   it('is yes for a property a kind above it holds', () => {
-    expect(kindHoldsProperty('Reservoir', 'surveyedAt', modelIndex)).toBe(true);
+    expect(kindHoldsProperty('reservoir', 'surveyedAt', modelIndex)).toBe(true);
   });
 
   it.each(['geometry', 'footprint', 'name_prefix', '__geometry_envelope'])('is yes for %s, which no menu offers', (property) => {
-    expect(kindHoldsProperty('WaterBody', property, modelIndex)).toBe(true);
-    expect(kindHoldsProperty('Reservoir', property, modelIndex)).toBe(true);
+    expect(kindHoldsProperty('water-body', property, modelIndex)).toBe(true);
+    expect(kindHoldsProperty('reservoir', property, modelIndex)).toBe(true);
   });
 
   it('is no for a name neither the kind nor a kind above it holds', () => {
-    expect(kindHoldsProperty('Reservoir', 'capacityM4', modelIndex)).toBe(false);
-    expect(kindHoldsProperty('WaterBody', 'capacityM3', modelIndex)).toBe(false);
-    expect(kindHoldsProperty('Reservoir', 'depthMetres', modelIndex)).toBe(false);
-    expect(kindHoldsProperty('Reservoir', 'constructor', modelIndex)).toBe(false);
+    expect(kindHoldsProperty('reservoir', 'capacityM4', modelIndex)).toBe(false);
+    expect(kindHoldsProperty('water-body', 'capacityM3', modelIndex)).toBe(false);
+    expect(kindHoldsProperty('reservoir', 'depthMetres', modelIndex)).toBe(false);
+    expect(kindHoldsProperty('reservoir', 'constructor', modelIndex)).toBe(false);
   });
 
-  it('is not known for a name that is no kind', () => {
-    expect(kindHoldsProperty('Dam', 'capacityM3', modelIndex)).toBeUndefined();
-    expect(kindHoldsProperty('RES-1', 'depthMetres', modelIndex)).toBeUndefined();
+  it('is not known for an identifier that is no kind, or a kind\'s name', () => {
+    expect(kindHoldsProperty('dam', 'capacityM3', modelIndex)).toBeUndefined();
+    expect(kindHoldsProperty('reservoir-1', 'depthMetres', modelIndex)).toBeUndefined();
+    expect(kindHoldsProperty('Reservoir', 'capacityM3', modelIndex)).toBeUndefined();
   });
 
-  it('is yes where any of the kinds sharing a name holds it', () => {
+  it('reads only the kind its identifier names, not another kind of the same name', () => {
     const twoNamedAlike = buildModelIndex([...things, kind('reservoir-of-another-model', 'Reservoir', { linerMaterial: '' })], relationships);
 
-    expect(kindHoldsProperty('Reservoir', 'linerMaterial', twoNamedAlike)).toBe(true);
-    expect(kindHoldsProperty('Reservoir', 'capacityM3', twoNamedAlike)).toBe(true);
+    expect(kindHoldsProperty('reservoir', 'linerMaterial', twoNamedAlike)).toBe(false);
+    expect(kindHoldsProperty('reservoir-of-another-model', 'linerMaterial', twoNamedAlike)).toBe(true);
+  });
+
+  it('is yes for a full path through the kind or a kind above it that declares the name, and no through any other', () => {
+    expect(kindHoldsProperty('reservoir', '{water-body}.surveyedAt', modelIndex)).toBe(true);
+    expect(kindHoldsProperty('reservoir', '{reservoir}.capacityM3', modelIndex)).toBe(true);
+    expect(kindHoldsProperty('reservoir', '{reservoir}.surveyedAt', modelIndex)).toBe(false);
+    expect(kindHoldsProperty('water-body', '{reservoir}.capacityM3', modelIndex)).toBe(false);
   });
 
   it('is no, and ends, where the kinds above form a loop', () => {
     const looped = buildModelIndex(things, [...relationships, is('water-body', 'reservoir')]);
 
-    expect(kindHoldsProperty('Reservoir', 'capacityM4', looped)).toBe(false);
-    expect(kindHoldsProperty('Reservoir', 'surveyedAt', looped)).toBe(true);
+    expect(kindHoldsProperty('reservoir', 'capacityM4', looped)).toBe(false);
+    expect(kindHoldsProperty('reservoir', 'surveyedAt', looped)).toBe(true);
   });
 
   it('passes over a kind above that the model does not hold', () => {
     const withAMissingKind = buildModelIndex(things, [...relationships, is('reservoir', 'kind-the-model-does-not-hold')]);
 
-    expect(kindHoldsProperty('Reservoir', 'capacityM4', withAMissingKind)).toBe(false);
-    expect(kindHoldsProperty('Reservoir', 'surveyedAt', withAMissingKind)).toBe(true);
+    expect(kindHoldsProperty('reservoir', 'capacityM4', withAMissingKind)).toBe(false);
+    expect(kindHoldsProperty('reservoir', 'surveyedAt', withAMissingKind)).toBe(true);
   });
 });

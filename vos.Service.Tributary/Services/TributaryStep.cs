@@ -26,7 +26,7 @@ public sealed class TributaryStep : DagNodeService
     [
         new(Fetch, "fetch", [PortDescriptor.Input(CallPort, "object", required: true, collection: true), PortDescriptor.Output(OutcomePort, "object")]),
         new(HistoryChanged, "history changed",
-            [PortDescriptor.Input(SubjectPort, "object", required: true, collection: true), PortDescriptor.Output(SubjectPort, "object")]),
+            [PortDescriptor.Input(SubjectPort, "object", required: true, collection: true, eachItemOnce: true), PortDescriptor.Output(SubjectPort, "object")]),
     ];
 
     private readonly EndpointCallService _calls;
@@ -85,7 +85,7 @@ public sealed class TributaryStep : DagNodeService
 
         var outputs = new Dictionary<string, object?> { [OutcomePort] = answer.Outcome };
         throw answer.CanBeTriedAgain
-            ? new FailureCanBeTriedAgainException(answer.Reason!, answer.Wait, outputs)
+            ? new FailureCanBeTriedAgainException(answer.Reason!, answer.Wait, outputs, answer.NothingSent)
             : new NodeFailedException(answer.Reason!, outputs);
     }
 

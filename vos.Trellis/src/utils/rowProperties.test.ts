@@ -20,6 +20,14 @@ describe('keysReadOffARow', () => {
     const list: Widget = { type: 'action', title: 'Springs', rows, label: 'code', shows: ['flow'], writes: { via: 'intake', choices: [] }, asks: [{ key: 'to', label: 'To', shows: ['capacity'] }] };
     expect([...keysReadOffARow(list)].sort()).toEqual(['capacity', 'code', 'flow']);
   });
+
+  it('collects what a field of a form lists its choices by', () => {
+    const form: Widget = {
+      type: 'inputs', title: 'Springs',
+      fields: [{ property: 'flow' }, { predicate: 'feeds', label: 'Reservoir', choicesFrom: rows, orderKey: 'capacity' }],
+    };
+    expect([...keysReadOffARow(form)]).toEqual(['capacity']);
+  });
 });
 
 describe('readyToKeep', () => {

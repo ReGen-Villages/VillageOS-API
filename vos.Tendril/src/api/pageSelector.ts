@@ -3,8 +3,8 @@
  *
  * A specification already says what the page is about — the entity it compares, the types its lists draw, the
  * relationships its bindings walk. This turns that statement into the one the platform reads, so the page is
- * sent what it draws instead of the whole model. Nothing here names a domain: every type, predicate
- * and Thing name comes out of the specification.
+ * sent what it draws instead of the whole model. Nothing here names a domain: every kind, relationship
+ * type and Thing it asks for comes out of the specification, by identifier.
  */
 import {
   IS_PREDICATE,
@@ -12,6 +12,7 @@ import {
   type Binding,
   type ComputedColumn,
   type DashboardSpecification,
+  type InputField,
   type RelationSpecification,
   type RelationStep,
   type ScopeReference,
@@ -19,14 +20,17 @@ import {
   type SourcesSpecification,
   type Widget,
 } from '../types/dashboard';
+import { isPlatformRoute } from './dashboardWrites';
 import { BINDS_PREDICATE_NAME, DISPLAY_SETTINGS_ROLE_ID, PAGE_ROLE_ID, PREDICATE_ROLE_ID } from './platformRoles';
 import { NAMES_PROPERTY_OF_PREDICATE, PROPERTY_NAME_ROLE } from './propertyNames';
+import { FOLLOWED_FROM_AN_INPUT, RECOGNISED_BESIDE_AN_INPUT } from './studyInputs';
 
 /** Which way a relationship is followed from the Things selected so far. */
 export type TraverseDirection = 'outgoing' | 'incoming' | 'both';
 
 /** One relationship to follow out from everything the selector has reached by the time the rule runs.
- *  The predicate is named by its word, or by the role Thing that binds it, so a model may call it anything. */
+ *  The predicate is named by its identifier, by a word the platform declares, or by the role Thing that binds
+ *  it, so a model may call it anything. */
 export interface TraverseRule {
   predicate?: string;
   predicateRole?: string;
@@ -124,7 +128,10 @@ function widgetBindings(widget: Widget): (Binding | undefined)[] {
     case 'bullet': return widget.rows.map((row) => row.value);
     case 'table': return [widget.rows];
     case 'listDetail':
-      return [widget.rows, ...widget.detail.flatMap((field) => ('figures' in field ? Object.values(field.figures) : []))];
+      return [widget.rows, ...widget.detail.flatMap((field) => {
+        if ('figures' in field) return Object.values(field.figures);
+        return 'rows' in field ? [field.rows] : [];
+      })];
     case 'gantt': return [widget.rows];
     case 'leaderboard': return [widget.entities];
     case 'verdict': return widget.rows.map((row) => row.verdicts);
@@ -144,22 +151,35 @@ function widgetBindings(widget: Widget): (Binding | undefined)[] {
       ...(widget.bands ?? []).flatMap((band) => [band.from, band.to]),
     ];
     case 'depthProfile': return [widget.rows];
+    case 'pie': return [widget.rows];
+    case 'shareBoxes': return [widget.rows];
+    case 'checkList': return [widget.rows, reasonsOn(undefined, widget.reasons)];
+    case 'criteriaList': return [widget.rows, widget.judged];
     case 'polarShares': return [widget.counts, widget.cells];
     case 'densityGrid': return [widget.cells, widget.coverage, ...(widget.outlines ?? []).map((outline) => outline.shape)];
-    case 'gridMap': return [widget.grid, widget.outline, ...(widget.classes ?? []).flatMap((entry) => [entry.from, entry.to])];
+    case 'gridMap': return [
+      widget.grid, widget.outline, widget.over?.grid, widget.over?.atLeast, widget.point?.latitude, widget.point?.longitude,
+      ...(widget.classes ?? []).flatMap((entry) => [entry.from, entry.to]),
+    ];
     case 'profileLine': return [widget.profile, widget.span?.from, widget.span?.to];
     case 'raisedSurface': return [widget.surface];
     case 'lineSeries': return [
       ...widget.series.map((entry) => entry.value),
       ...(widget.bands ?? []).flatMap((band) => [band.from, band.to]),
     ];
-    case 'columns': return [widget.value];
+    case 'columns':
+    case 'historyTable': return widget.series.map((entry) => entry.value);
     case 'monthStrip': return [
       widget.value, widget.low, widget.note?.value, widget.bearing?.rows, widget.monthWords?.rows,
       ...(widget.classes ?? []).flatMap((entry) => [entry.from, entry.to]),
     ];
+    case 'overlayMap': return [
+      widget.outline, widget.classTint?.value, widget.bearingLines?.speed, widget.bearingLines?.bearing.rows,
+      widget.leaningDrops?.value, widget.arcDisc?.value, widget.arcDisc?.arc.rows, widget.monthWords?.rows,
+      ...(widget.classTint?.classes ?? []).flatMap((entry) => [entry.from, entry.to]),
+    ];
     case 'heatmap': return [
-      widget.value, widget.sun?.latitude, widget.sun?.longitude, widget.sun?.utcOffsetSeconds,
+      widget.value, widget.sun?.rows,
       ...(widget.classes ?? []).flatMap((entry) => [entry.from, entry.to]),
     ];
     case 'stackedShares': return [
@@ -172,10 +192,22 @@ function widgetBindings(widget: Widget): (Binding | undefined)[] {
       widget.rows,
       widget.writes.choicesFrom?.from,
       widget.decided?.rows,
+      widget.changesSincePromotion?.follows,
       ...[...(widget.asks ?? []), ...widget.writes.choices.flatMap((choice) => choice.asks ?? [])].map((field) => field.options),
     ];
     case 'form': return widget.fields.map((field) => field.options);
+    case 'inputs': return widget.fields.flatMap((field) => ('predicate' in field
+      ? [thingOfField(field), thingOfField({ ...field, via: [...(field.via ?? []), { predicate: field.predicate }] }), field.choicesFrom]
+      : [thingOfField(field)]));
   }
+}
+
+export function thingOfField({ thing, via = [] }: Pick<InputField, 'thing' | 'via'>): Extract<Binding, { kind: 'related' }> {
+  return { kind: 'related', thing, via, identifier: true };
+}
+
+export function reasonsOn(thing: string | undefined, states: readonly string[] = []): Extract<Binding, { kind: 'verdict' }> {
+  return { kind: 'verdict', thing, states: states.map((state) => ({ state })) };
 }
 
 /** A binding and everything nested in it: a ratio's two halves, the series a tile reads its newest
@@ -209,12 +241,15 @@ const REQUIRED_PARTS: Partial<Record<Widget['type'], readonly string[]>> = {
   working: ['rows'],
   exceptionBar: ['buckets'],
   lineSeries: ['series'],
+  columns: ['series'],
+  historyTable: ['series'],
   monthStrip: ['value'],
   stackedShares: ['classes'],
   divergingBar: ['up', 'down'],
   smallMultiples: ['bars', 'line'],
   action: ['writes', 'writes.choices'],
   form: ['fields'],
+  inputs: ['fields'],
 };
 
 function isWritten(widget: Widget, part: string): boolean {
@@ -238,7 +273,8 @@ export function missingPartsOf(widget: Widget): string[] {
 export function slotsOf(widget: Widget): Binding[] {
   if (missingPartsOf(widget).length > 0) return [];
   const worded = (widget.figures ?? []).flatMap((figure) => [figure.value, figure.months?.atOrAbove, figure.months?.below]);
-  return [...(widgetBindings(widget) ?? []), ...worded].filter((binding): binding is Binding => !!binding);
+  const tagged = (widget.overlayTag ?? []).flatMap((sentence) => sentence.figures.map((figure) => figure.value));
+  return [...(widgetBindings(widget) ?? []), ...worded, ...tagged].filter((binding): binding is Binding => !!binding);
 }
 
 /** Every binding one widget holds: the slots it declares, and everything nested inside them. A
@@ -249,13 +285,17 @@ export function bindingsOf(widget: Widget): Binding[] {
 
 function cardBindings(card: SectionCard | undefined): Binding[] {
   if (!card) return [];
-  return [card.reading, ...(card.detail?.figures ?? []).map((figure) => figure?.value), card.tick]
+  return [card.reading, ...(card.detail?.figures ?? []).map((figure) => figure?.value), card.tick, card.waiting]
     .filter((binding): binding is Binding => !!binding)
     .flatMap(withNested);
 }
 
-function specificationBindings(specification: DashboardSpecification): Binding[] {
-  return specification.sections.flatMap((section) => [...section.widgets.flatMap(bindingsOf), ...cardBindings(section.card)]);
+export function specificationBindings(specification: DashboardSpecification): Binding[] {
+  return specification.sections.flatMap((section) => [
+    ...section.widgets.flatMap(bindingsOf),
+    ...(section.backdrop ? bindingsOf(section.backdrop) : []),
+    ...cardBindings(section.card),
+  ]);
 }
 
 /** Each root-to-leaf path through a detail card's nested relations. A card walks them one after the
@@ -286,7 +326,11 @@ function specificationWalks(specification: DashboardSpecification): RelationStep
   const fromBindings = specificationBindings(specification)
     .map(bindingWalk)
     .filter((via): via is RelationStep[] => !!via?.length);
-  return [...fromBindings, ...detailWalks(specification.detail?.relations)];
+  return [...fromBindings, ...detailWalks(specification.detail?.relations), ...walksFromChoicesToTheirStates(specification)];
+}
+
+function walksFromChoicesToTheirStates(specification: DashboardSpecification): RelationStep[][] {
+  return choicesDrawnFromTheModel(specification).flatMap(({ offeredIn }) => (offeredIn ? [[{ predicate: offeredIn }]] : []));
 }
 
 /** The scope predicates the specification narrows by, each followed as far as it reaches. */
@@ -373,18 +417,15 @@ function drawnTypes(specification: DashboardSpecification, scopeId: string | nul
   return [...types];
 }
 
-/** The Things the specification names outright, split into the identifiers and the names the platform reads
- *  as two different questions. */
-function namedThings(specification: DashboardSpecification): { ids: string[]; names: string[] } {
+/** A reference without the shape of an identifier names nothing a page can read, and sent as one it would
+ *  have the whole selection refused. */
+function namedThings(specification: DashboardSpecification): string[] {
   const referenced = new Set<string>();
   for (const binding of specificationBindings(specification)) {
     const thing = 'thing' in binding ? binding.thing : undefined;
     if (thing && thing !== SCOPE_REFERENCE) referenced.add(thing);
   }
-  return {
-    ids: [...referenced].filter(hasTheShapeOfAnIdentifier),
-    names: [...referenced].filter((reference) => !hasTheShapeOfAnIdentifier(reference)),
-  };
+  return [...referenced].filter(hasTheShapeOfAnIdentifier);
 }
 
 /**
@@ -399,7 +440,8 @@ export function subscriptionForSpecification(
   alsoRead: readonly string[] = [],
 ): SubscriptionSelector {
   const named = namedThings(specification);
-  const levers = offersLevers(specification);
+  const edits = takesEdits(specification);
+  const namesInputs = edits || offersLevers(specification);
   const sources = specification.sources;
   // Followed last, and the roles to the Things they bind after that, so no walk the specification takes
   // is applied to what the roles reach.
@@ -407,8 +449,13 @@ export function subscriptionForSpecification(
     ...scopeRules(specification),
     ...walkRules(specificationWalks(specification)),
     ...sourceRules(sources),
-    ...(levers ? [ruleFor(NAMES_PROPERTY_OF_PREDICATE, 'out', 1)] : []),
+    ...(edits ? FOLLOWED_FROM_AN_INPUT.map((predicateRole): TraverseRule => ({ predicateRole, direction: 'outgoing', depth: 1 })) : []),
+    ...(namesInputs ? [ruleFor(NAMES_PROPERTY_OF_PREDICATE, 'out', 1)] : []),
     ruleFor(BINDS_PREDICATE_NAME, 'out', 1),
+  ];
+  const predicates = [
+    ...traverse.flatMap((rule) => (rule.predicate ? [rule.predicate] : [])),
+    ...predicatesAPressRelatesAlong(specification),
   ];
   // A Thing is created before it is typed, so only a subscription that keeps following its types is
   // sent the Thing when its `is` relationship admits it — which is what lets a roster grow on a page left open.
@@ -416,19 +463,20 @@ export function subscriptionForSpecification(
     ids: [...new Set([
       ...NAVIGATION_AND_SETTINGS.ids!,
       ...(scopeId ? [scopeId] : []),
-      ...named.ids,
-      ...(levers ? [PROPERTY_NAME_ROLE] : []),
+      ...named,
+      ...predicates.filter(hasTheShapeOfAnIdentifier),
+      ...thingsAPressSendsByName(specification).filter(hasTheShapeOfAnIdentifier),
+      ...(namesInputs ? [PROPERTY_NAME_ROLE] : []),
+      ...(edits ? [...FOLLOWED_FROM_AN_INPUT, ...RECOGNISED_BESIDE_AN_INPUT] : []),
       ...(sources ? [sources.coverage, sources.source, sources.variable, sources.licence] : []),
       ...alsoRead,
     ])],
-    boundTypes: [...NAVIGATION_AND_SETTINGS.boundTypes!, ...(levers ? [PROPERTY_NAME_ROLE] : [])],
+    boundTypes: [...NAVIGATION_AND_SETTINGS.boundTypes!, ...(namesInputs ? [PROPERTY_NAME_ROLE] : [])],
     boundArchetypes: NAVIGATION_AND_SETTINGS.boundArchetypes,
-    types: drawnTypes(specification, scopeId),
+    typeIds: drawnTypes(specification, scopeId).filter(hasTheShapeOfAnIdentifier),
     names: [...new Set([
       ...NAVIGATION_AND_SETTINGS.names!,
-      ...traverse.flatMap((rule) => (rule.predicate ? [rule.predicate] : [])),
-      ...named.names,
-      ...predicatesAPressRelatesAlong(specification),
+      ...predicates.filter((predicate) => !hasTheShapeOfAnIdentifier(predicate)),
     ])],
     includeLaterMatches: true,
     includeObservations: true,
@@ -436,11 +484,33 @@ export function subscriptionForSpecification(
   };
 }
 
-function predicatesAPressRelatesAlong(specification: DashboardSpecification): string[] {
+function choicesDrawnFromTheModel(specification: DashboardSpecification) {
   return specification.sections
     .flatMap((section) => section.widgets)
     .filter((widget) => missingPartsOf(widget).length === 0)
-    .flatMap((widget) => (widget.type === 'action' && widget.writes.choicesFrom ? [widget.writes.choicesFrom.predicate] : []));
+    .flatMap((widget) => (widget.type === 'action' && widget.writes.choicesFrom ? [widget.writes.choicesFrom] : []));
+}
+
+function predicatesAPressRelatesAlong(specification: DashboardSpecification): string[] {
+  return choicesDrawnFromTheModel(specification).map(({ predicate }) => predicate);
+}
+
+function thingsAPressSendsByName(specification: DashboardSpecification): string[] {
+  return specification.sections
+    .flatMap((section) => section.widgets)
+    .filter((widget) => missingPartsOf(widget).length === 0)
+    .flatMap((widget) => (widget.type === 'action'
+      ? widget.writes.choices.flatMap((choice) => {
+        const route = choice.via ?? widget.writes.via;
+        return choice.target && route && !isPlatformRoute(route) ? [choice.target] : [];
+      })
+      : []));
+}
+
+function takesEdits(specification: DashboardSpecification): boolean {
+  return specification.sections.flatMap((section) => section.widgets).some((widget) =>
+    widget.type === 'inputs' || widget.type === 'shareBoxes' || widget.type === 'checkList'
+    || (widget.type === 'table' && widget.columns?.some((column) => column.editable)));
 }
 
 /** Whether any verdict marks a state as offering levers, each of which names its input by a Thing the

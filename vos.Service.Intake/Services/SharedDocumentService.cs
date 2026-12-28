@@ -26,7 +26,8 @@ public sealed class SharedDocumentService(
     ModelClock time,
     ILogger<SharedDocumentService> logger)
 {
-    public const long MaximumFileBytes = 25 * 1024 * 1024;
+    public const long MaximumFileMegabytes = 25;
+    public const long MaximumFileBytes = MaximumFileMegabytes * 1024 * 1024;
     // The file and the form around it: a description and the multipart framing.
     public const long MaximumRequestBytes = MaximumFileBytes + 64 * 1024;
 
@@ -93,7 +94,7 @@ public sealed class SharedDocumentService(
             relationships.Add(new($"{chosen.Name} {layer.SourcedFrom.Name} {fileName}", featureId, layer.SourcedFrom.Id, documentId));
         }
 
-        if (features.Count > 0) await TakeTheGroundStampOffAsync(submissionId, cancellation);
+        if (features.Count > 0) things.Add(StudyWithItsLayersChanged(submissionId));
         await mycelium.ApplyFragmentAsync(new ModelFragment("shared document", things, relationships), cancellation);
 
         logger.LogInformation("Submission {Reference} shared a file of {Bytes} bytes with {Features} layer features",
@@ -112,13 +113,23 @@ public sealed class SharedDocumentService(
             (feature, SubmissionFragmentComposer.Resolve(layer.Kinds, feature.Name, feature.Kind)))];
     }
 
-    // Before the features change, so a write that then fails leaves the ground worked out again rather than out of date.
-    private async Task TakeTheGroundStampOffAsync(string submissionId, CancellationToken cancellation)
+    // The study is already in the model, which keeps the name it has.
+    private FragmentThing StudyWithItsLayersChanged(string submissionId) =>
+        new(StableIdentity.Derive(submissionId, SubmissionFragmentComposer.StudyRole), "Site Study", new Dictionary<string, TypedValue>
+        {
+            [StudyMarks.SiteLayersChangedAt] = new() { TypeInfo = VosTypeNames.DateTime, Value = time.GetUtcNow().UtcDateTime },
+        });
+
+    private Task TakeOffTheSiteAsync(
+        string submissionId, IReadOnlyList<Guid> features, DeclaredTerm holding, CancellationToken cancellation)
     {
-        var study = StableIdentity.Derive(submissionId, SubmissionFragmentComposer.StudyRole);
-        var held = await mycelium.ReadSnapshotAsync(SiteElevationReader.StudySelector(study), cancellation);
-        if (SiteElevationReader.StatesTheGroundWorkedOut(held.Things.FirstOrDefault(thing => thing.Id == study)))
-            await mycelium.RetractPropertyAsync(study, SiteElevationReader.GroundWorkedOutStamp, cancellation);
+        var site = StableIdentity.Derive(submissionId, SubmissionFragmentComposer.SiteRole);
+        return mycelium.ApplyFragmentAsync(
+            new ModelFragment("removed site layer", [StudyWithItsLayersChanged(submissionId)], [])
+            {
+                Retractions = [.. features.Select(feature =>
+                    new FragmentRelationship($"site {holding.Name} feature", site, holding.Id, feature))],
+            }, cancellation);
     }
 
     private async Task<SiteLayerDeclarations> LayerDeclarationsAsync(CancellationToken cancellation) =>
@@ -151,7 +162,7 @@ public sealed class SharedDocumentService(
             : SiteLayerReader.FeaturesFrom(
                 await mycelium.ReadSnapshotAsync(SiteLayerReader.FeaturesSelector(documentId), cancellation),
                 documentId, layer, declared.Is);
-        if (features.Count > 0) await TakeTheGroundStampOffAsync(submissionId, cancellation);
+        if (features.Count > 0) await TakeOffTheSiteAsync(submissionId, features, layer!.Holding, cancellation);
         foreach (var feature in features)
             await mycelium.DeleteThingAsync(feature, cancellation);
         await mycelium.DeleteThingAsync(documentId, cancellation);

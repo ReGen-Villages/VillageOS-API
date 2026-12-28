@@ -15,7 +15,8 @@ use std::sync::{
     atomic::{AtomicU64, Ordering},
     Arc,
 };
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::future::Future;
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use axum::{
     extract::{Request, State},
@@ -62,7 +63,7 @@ fn parse_args(args: &[String], environment: impl Fn(&str) -> Option<String>) -> 
     let mut mycelium_url: Option<String> = None;
     let api_key = environment("ApiKey").filter(|key| !key.is_empty());
     let token = environment("Token");
-    let verification_key = environment("VerificationKey");
+    let verification_key = environment("VerificationKey").filter(|key| !key.is_empty());
     let mut issuer = String::new();
     let mut audience = String::new();
 
@@ -98,6 +99,7 @@ fn parse_args(args: &[String], environment: impl Fn(&str) -> Option<String>) -> 
 const USAGE: &str = "Usage: app --port=<port> --myceliumUrl=<url> [--issuer=<iss>] [--audience=<aud>]\n\
     --issuer and --audience are required whenever a VerificationKey is set; --audience is this service's own name.\n\
     Credentials come from the environment, never the command line: ApiKey, Token, VerificationKey.\n\
+    The service refuses to start without VerificationKey.\n\
     An ApiKey is exchanged with Mycelium for a short-lived JWT and exchanged again before that runs out; a Token is used when no ApiKey is set.\n\
     With neither, the service answers its own routes and makes no call to Mycelium.";
 
@@ -129,7 +131,11 @@ struct Claims {
     iss: String,
     aud: String,
     exp: usize,
+    #[serde(rename = "vos:token_type", default)]
+    token_type: String,
 }
+
+const STOP_TOKEN_TYPE: &str = "service_stop";
 
 /// Wraps the base64 SubjectPublicKeyInfo encoding Mycelium hands out in the PEM envelope the
 /// JWT library reads.
@@ -148,35 +154,39 @@ fn public_key_pem(base64_key: &str) -> String {
 /// The accepted algorithm is named rather than taken from the token. A checker that honoured the
 /// token's own claim would accept a token signed with this public key used as a plain shared
 /// secret, which is a value every handler holds.
-fn verify_jwt(token: &str, base64_key: &str, issuer: &str, audience: &str) -> bool {
-    let Ok(key) = DecodingKey::from_ec_pem(public_key_pem(base64_key).as_bytes()) else {
-        return false;
-    };
+fn verified_token_type(token: &str, base64_key: &str, issuer: &str, audience: &str) -> Option<String> {
+    let key = DecodingKey::from_ec_pem(public_key_pem(base64_key).as_bytes()).ok()?;
     let mut validation = Validation::new(Algorithm::ES256);
     validation.set_issuer(&[issuer]);
     validation.set_audience(&[audience]);
     validation.leeway = 30;
-    decode::<Claims>(token, &key, &validation).is_ok()
+    decode::<Claims>(token, &key, &validation).ok().map(|data| data.claims.token_type)
 }
 
-/// Axum middleware: when a verification key is configured, require a valid
-/// Mycelium-signed Bearer JWT. No-op otherwise (matches the .NET handlers).
+/// Axum middleware: require a valid Mycelium-signed Bearer JWT.
+/// The stop route takes only a stop token and every other route refuses one.
 async fn auth(State(state): State<Arc<AppState>>, req: Request, next: Next) -> Response {
-    let Some(key) = state.config.verification_key.as_deref() else {
-        return next.run(req).await;
-    };
-    let ok = req
-        .headers()
-        .get(axum::http::header::AUTHORIZATION)
-        .and_then(|h| h.to_str().ok())
-        .and_then(|h| h.strip_prefix("Bearer "))
-        .map(|tok| verify_jwt(tok, key, &state.config.issuer, &state.config.audience))
-        .unwrap_or(false);
+    guard(state, req, next, false).await
+}
 
-    if ok {
-        next.run(req).await
-    } else {
-        (StatusCode::UNAUTHORIZED, Json(json!({"error": "unauthorized"}))).into_response()
+async fn stop_auth(State(state): State<Arc<AppState>>, req: Request, next: Next) -> Response {
+    guard(state, req, next, true).await
+}
+
+async fn guard(state: Arc<AppState>, req: Request, next: Next, for_the_stop_route: bool) -> Response {
+    let token_type = state.config.verification_key.as_deref().and_then(|key| {
+        req.headers()
+            .get(axum::http::header::AUTHORIZATION)
+            .and_then(|h| h.to_str().ok())
+            .and_then(|h| h.strip_prefix("Bearer "))
+            .and_then(|tok| verified_token_type(tok, key, &state.config.issuer, &state.config.audience))
+    });
+
+    match token_type {
+        None => (StatusCode::UNAUTHORIZED, Json(json!({"error": "unauthorized"}))).into_response(),
+        Some(token_type) if (token_type == STOP_TOKEN_TYPE) != for_the_stop_route =>
+            (StatusCode::FORBIDDEN, Json(json!({"error": "this route does not take this kind of token"}))).into_response(),
+        Some(_) => next.run(req).await,
     }
 }
 
@@ -250,15 +260,15 @@ fn reason_of(failure: reqwest::Error) -> String {
     reason
 }
 
-async fn get_token(cfg: &Config, http: &reqwest::Client) -> Result<String, String> {
+async fn get_token(cfg: &Config, http: &reqwest::Client) -> Result<String, Failure> {
     let now = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |since| since.as_secs());
     token_at(cfg, http, now).await
 }
 
 /// A key is presented before a token given beside it: a token runs out and the key can replace it.
-async fn token_at(cfg: &Config, http: &reqwest::Client, now_seconds: u64) -> Result<String, String> {
+async fn token_at(cfg: &Config, http: &reqwest::Client, now_seconds: u64) -> Result<String, Failure> {
     let Some(api_key) = &cfg.api_key else {
-        return cfg.token.clone().ok_or_else(|| NO_CREDENTIAL.to_string());
+        return cfg.token.clone().ok_or_else(|| Failure::reported(NO_CREDENTIAL));
     };
 
     let mut held = cfg.held_token.lock().await;
@@ -274,36 +284,104 @@ async fn token_at(cfg: &Config, http: &reqwest::Client, now_seconds: u64) -> Res
         .body("grant_type=client_credentials")
         .send()
         .await
-        .map_err(reason_of)?;
+        .map_err(Failure::of_call)?;
     if !resp.status().is_success() {
-        return Err(format!("mycelium refused to exchange the API key ({})", resp.status().as_u16()));
+        return Err(Failure::answered(format!("mycelium refused to exchange the API key ({})", resp.status().as_u16()), &resp));
     }
-    let body: Value = resp.json().await.map_err(|e| e.to_string())?;
+    let body: Value = resp.json().await.map_err(|e| Failure::reported(e.to_string()))?;
     let token = body.get("access_token").and_then(Value::as_str).unwrap_or_default().to_string();
     if token.is_empty() {
-        return Err("mycelium answered the API key with no token".to_string());
+        return Err(Failure::reported("mycelium answered the API key with no token"));
     }
-    let lifetime_seconds = body
-        .get("expires_in")
-        .and_then(Value::as_u64)
-        .ok_or("mycelium answered the API key with a token that states no lifetime, so it cannot be held")?;
+    let lifetime_seconds = body.get("expires_in").and_then(Value::as_u64).ok_or_else(|| {
+        Failure::reported("mycelium answered the API key with a token that states no lifetime, so it cannot be held")
+    })?;
     *held = Some(HeldToken { token: token.clone(), expires_at_seconds: now_seconds + lifetime_seconds });
     Ok(token)
 }
 
 /// Registers with Mycelium and says what happened. A call carrying no credential is always
 /// refused, so with none the service makes no call.
-async fn registration(state: &AppState) -> String {
+async fn registration<Pause: Future<Output = ()>>(state: &AppState, wait: impl Fn(Duration) -> Pause) -> String {
     if state.config.api_key.is_none() && state.config.token.is_none() {
         return format!("{NO_CREDENTIAL}, so this service has not registered with mycelium");
     }
-    match register(state).await {
-        Ok(()) => format!("registered with mycelium as {}", state.handler_id),
-        Err(reason) => format!("registration failed: {reason}"),
+    let mut asks = 0;
+    loop {
+        asks += 1;
+        match register(state).await {
+            Ok(()) => return format!("registered with mycelium as {}", state.handler_id),
+            Err(failure) if !failure.asks_again => return format!("registration failed: {}", failure.reason),
+            Err(failure) => {
+                if asks == 1 {
+                    eprintln!(
+                        "mycelium has not taken the registration ({}); it is asked again, each pause longer, until it does",
+                        failure.reason
+                    );
+                }
+                wait(pause_after(asks, failure.retry_after)).await;
+            }
+        }
     }
 }
 
-async fn register(state: &AppState) -> Result<(), String> {
+const FIRST_PAUSE: Duration = Duration::from_secs(1);
+
+/// Capped, so a broker that names an hour is asked again within minutes of being ready.
+const LONGEST_PAUSE: Duration = Duration::from_secs(300);
+
+fn pause_after(failures_in_a_row: u32, retry_after: Option<Duration>) -> Duration {
+    retry_after
+        .unwrap_or_else(|| FIRST_PAUSE.saturating_mul(1 << (failures_in_a_row - 1).min(30)))
+        .min(LONGEST_PAUSE)
+}
+
+#[derive(Debug)]
+struct Failure {
+    reason: String,
+    asks_again: bool,
+    retry_after: Option<Duration>,
+}
+
+impl Failure {
+    fn reported(reason: impl Into<String>) -> Self {
+        Failure { reason: reason.into(), asks_again: false, retry_after: None }
+    }
+
+    /// 408 and 429 say the same call may be taken later; every other 4xx says it will not.
+    fn answered(reason: String, response: &reqwest::Response) -> Self {
+        let status = response.status().as_u16();
+        let retry_after = response
+            .headers()
+            .get(reqwest::header::RETRY_AFTER)
+            .and_then(|named| named.to_str().ok())
+            .and_then(|named| named.parse().ok())
+            .map(Duration::from_secs);
+        Failure { reason, asks_again: !(400..500).contains(&status) || status == 408 || status == 429, retry_after }
+    }
+
+    /// A refused connection is a broker not yet listening; a certificate or a name fails the same
+    /// way when asked again.
+    fn of_call(failure: reqwest::Error) -> Self {
+        let mut refused = false;
+        let mut cause = std::error::Error::source(&failure);
+        while let Some(beneath) = cause {
+            refused |= beneath
+                .downcast_ref::<std::io::Error>()
+                .is_some_and(|io| io.kind() == std::io::ErrorKind::ConnectionRefused);
+            cause = beneath.source();
+        }
+        Failure { reason: reason_of(failure), asks_again: refused, retry_after: None }
+    }
+}
+
+impl From<Failure> for String {
+    fn from(failure: Failure) -> String {
+        failure.reason
+    }
+}
+
+async fn register(state: &AppState) -> Result<(), Failure> {
     let http = &state.platform;
     let token = get_token(&state.config, http).await?;
     let base = format!("http://localhost:{}", state.config.port);
@@ -315,13 +393,16 @@ async fn register(state: &AppState) -> Result<(), String> {
         "stopEndpoint": format!("{base}/shutdown"),
         "healthEndpoint": format!("{base}/health"),
     });
-    http.post(format!("{}/api/mycelium/register", state.config.mycelium_url))
+    let response = http
+        .post(format!("{}/api/mycelium/register", state.config.mycelium_url))
         .bearer_auth(token)
         .json(&payload)
         .send()
         .await
-        .and_then(reqwest::Response::error_for_status)
-        .map_err(reason_of)?;
+        .map_err(Failure::of_call)?;
+    if !response.status().is_success() {
+        return Err(Failure::answered(format!("register returned {}", response.status().as_u16()), &response));
+    }
     Ok(())
 }
 
@@ -538,7 +619,7 @@ impl From<String> for SubscribeFailure {
 
 /// POST the selector to /api/subscriptions; return the resolved snapshot closure.
 async fn subscribe(cfg: &Config, http: &reqwest::Client, selector: &Selector) -> Result<SubscribeResult, SubscribeFailure> {
-    let token = get_token(cfg, http).await?;
+    let token = get_token(cfg, http).await.map_err(String::from)?;
     let url = format!("{}/api/subscriptions", cfg.mycelium_url);
     let resp = http.post(url).bearer_auth(token).json(selector).send().await.map_err(reason_of)?;
     if !resp.status().is_success() {
@@ -600,6 +681,16 @@ async fn demo_subscribe(State(state): State<Arc<AppState>>, body: Option<Json<Su
     }
 }
 
+fn refusal_to_start(config: &Config) -> Option<String> {
+    match config.verification_key {
+        Some(_) => None,
+        None => Some(format!(
+            "{SERVICE_NAME} could not start: no VerificationKey is set. \
+             Give the service Mycelium's public signing key so it can check each call's token."
+        )),
+    }
+}
+
 #[tokio::main]
 async fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -607,12 +698,15 @@ async fn main() {
         eprintln!("{USAGE}");
         std::process::exit(1);
     };
+    if let Some(refusal) = refusal_to_start(&config) {
+        eprintln!("{refusal}");
+        std::process::exit(1);
+    }
 
     let port = config.port;
-    let auth_enabled = config.verification_key.is_some();
     let state = Arc::new(AppState::serving(config));
     println!(
-        "VillageOS {SERVICE_NAME} microservice — port {port}, mycelium {}, auth={auth_enabled}",
+        "VillageOS {SERVICE_NAME} microservice — port {port}, mycelium {}",
         state.config.mycelium_url
     );
 
@@ -620,7 +714,7 @@ async fn main() {
     let reg_state = state.clone();
     tokio::spawn(async move {
         tokio::time::sleep(std::time::Duration::from_millis(200)).await;
-        println!("{}", registration(&reg_state).await);
+        println!("{}", registration(&reg_state, tokio::time::sleep).await);
     });
 
     let listener = tokio::net::TcpListener::bind(("127.0.0.1", port))
@@ -636,12 +730,15 @@ async fn serve_until_stopped(listener: tokio::net::TcpListener, state: Arc<AppSt
         .route("/handle", post(handle_relationship))
         .route("/demo/write-kinds", post(demo_write_kinds))
         .route("/demo/subscribe", post(demo_subscribe))
-        .route("/shutdown", post(shutdown))
         .layer(middleware::from_fn_with_state(state.clone(), auth));
+    let stopping = Router::new()
+        .route("/shutdown", post(shutdown))
+        .layer(middleware::from_fn_with_state(state.clone(), stop_auth));
     let app = Router::new()
         .route("/health", get(health))
         .route("/stats", get(stats))
         .merge(protected)
+        .merge(stopping)
         .with_state(state.clone());
 
     axum::serve(listener, app)
@@ -776,6 +873,38 @@ mod tests {
     }
 
     #[test]
+    fn a_service_given_no_verification_key_refuses_to_start_and_names_the_setting() {
+        let with_an_empty_key = |name: &str| match name {
+            "VerificationKey" => Some(String::new()),
+            _ => None,
+        };
+        for environment in [empty_environment as fn(&str) -> Option<String>, with_an_empty_key] {
+            let cfg = parse_args(
+                &["--port=5104".into(), "--myceliumUrl=https://x".into()],
+                environment,
+            )
+            .unwrap();
+            let refusal = refusal_to_start(&cfg).unwrap_or_default();
+            assert!(refusal.contains("VerificationKey"), "{refusal}");
+        }
+    }
+
+    #[test]
+    fn a_service_given_its_verification_key_starts() {
+        let with_key = |name: &str| match name {
+            "VerificationKey" => Some("ZW52aXJvbm1lbnQta2V5".to_string()),
+            _ => None,
+        };
+        let cfg = parse_args(
+            &["--port=5104".into(), "--myceliumUrl=https://x".into(), "--issuer=VillageOS".into(),
+              format!("--audience={THIS_HANDLER}")],
+            with_key,
+        )
+        .unwrap();
+        assert_eq!(refusal_to_start(&cfg), None);
+    }
+
+    #[test]
     fn parse_args_missing_required_returns_none() {
         assert!(parse_args(&["--port=5104".into()], empty_environment).is_none());
         assert!(parse_args(&["--myceliumUrl=x".into()], empty_environment).is_none());
@@ -814,39 +943,39 @@ mod tests {
     }
 
     #[test]
-    fn verify_jwt_accepts_valid() {
+    fn verified_token_type_accepts_valid() {
         let tok = make_token("VillageOS", THIS_HANDLER, 60);
-        assert!(verify_jwt(&tok, &b64_key(), "VillageOS", THIS_HANDLER));
+        assert!(verified_token_type(&tok, &b64_key(), "VillageOS", THIS_HANDLER).is_some());
     }
 
     #[test]
-    fn verify_jwt_rejects_tampered() {
+    fn verified_token_type_rejects_tampered() {
         let tok = make_token("VillageOS", THIS_HANDLER, 60) + "x";
-        assert!(!verify_jwt(&tok, &b64_key(), "VillageOS", THIS_HANDLER));
+        assert!(verified_token_type(&tok, &b64_key(), "VillageOS", THIS_HANDLER).is_none());
     }
 
     #[test]
-    fn verify_jwt_rejects_expired() {
+    fn verified_token_type_rejects_expired() {
         let tok = make_token("VillageOS", THIS_HANDLER, -120);
-        assert!(!verify_jwt(&tok, &b64_key(), "VillageOS", THIS_HANDLER));
+        assert!(verified_token_type(&tok, &b64_key(), "VillageOS", THIS_HANDLER).is_none());
     }
 
     #[test]
-    fn verify_jwt_rejects_wrong_issuer_and_another_services_name() {
+    fn verified_token_type_rejects_wrong_issuer_and_another_services_name() {
         let bad_iss = make_token("Attacker", THIS_HANDLER, 60);
         let elsewhere = make_token("VillageOS", "spring-handler", 60);
         let a_persons_browser_token = make_token("VillageOS", "VosClients", 60);
-        assert!(!verify_jwt(&bad_iss, &b64_key(), "VillageOS", THIS_HANDLER));
-        assert!(!verify_jwt(&elsewhere, &b64_key(), "VillageOS", THIS_HANDLER));
-        assert!(!verify_jwt(&a_persons_browser_token, &b64_key(), "VillageOS", THIS_HANDLER));
+        assert!(verified_token_type(&bad_iss, &b64_key(), "VillageOS", THIS_HANDLER).is_none());
+        assert!(verified_token_type(&elsewhere, &b64_key(), "VillageOS", THIS_HANDLER).is_none());
+        assert!(verified_token_type(&a_persons_browser_token, &b64_key(), "VillageOS", THIS_HANDLER).is_none());
     }
 
     /// Every handler holds the verification key. A checker that honoured the algorithm the token
     /// names would let any of them sign one.
     #[test]
-    fn verify_jwt_rejects_the_verification_key_used_as_a_shared_secret() {
+    fn verified_token_type_rejects_the_verification_key_used_as_a_shared_secret() {
         let forged = forged_from_the_verification_key("VillageOS", THIS_HANDLER);
-        assert!(!verify_jwt(&forged, &b64_key(), "VillageOS", THIS_HANDLER));
+        assert!(verified_token_type(&forged, &b64_key(), "VillageOS", THIS_HANDLER).is_none());
     }
 
     // ---- Write kinds (Fact / Observation / Sediment) ----
@@ -1235,7 +1364,7 @@ mod tests {
         let exchange = KeyExchange::answering(StatusCode::OK, "a-token".into(), None);
         let cfg = exchange.serve().await;
 
-        let refusal = token_at(&cfg, &reqwest::Client::new(), A_MOMENT).await.unwrap_err();
+        let refusal = token_at(&cfg, &reqwest::Client::new(), A_MOMENT).await.unwrap_err().reason;
 
         assert!(refusal.contains("no lifetime"), "{refusal}");
     }
@@ -1245,7 +1374,7 @@ mod tests {
         let exchange = KeyExchange::answering(StatusCode::UNAUTHORIZED, String::new(), None);
         let cfg = exchange.serve().await;
 
-        let refusal = token_at(&cfg, &reqwest::Client::new(), A_MOMENT).await.unwrap_err();
+        let refusal = token_at(&cfg, &reqwest::Client::new(), A_MOMENT).await.unwrap_err().reason;
 
         assert!(refusal.contains("refused to exchange the API key") && refusal.contains("401"), "{refusal}");
     }
@@ -1255,7 +1384,7 @@ mod tests {
         let exchange = KeyExchange::answering(StatusCode::OK, String::new(), Some(FIVE_MINUTES));
         let cfg = exchange.serve().await;
 
-        let refusal = token_at(&cfg, &reqwest::Client::new(), A_MOMENT).await.unwrap_err();
+        let refusal = token_at(&cfg, &reqwest::Client::new(), A_MOMENT).await.unwrap_err().reason;
 
         assert!(refusal.contains("no token"), "{refusal}");
     }
@@ -1264,7 +1393,7 @@ mod tests {
     async fn with_neither_a_key_nor_a_token_there_is_nothing_to_present() {
         let cfg = Config { token: None, ..test_cfg("http://127.0.0.1:1".into()) };
 
-        let refusal = token_at(&cfg, &reqwest::Client::new(), A_MOMENT).await.unwrap_err();
+        let refusal = token_at(&cfg, &reqwest::Client::new(), A_MOMENT).await.unwrap_err().reason;
 
         assert_eq!(refusal, NO_CREDENTIAL);
     }
@@ -1282,7 +1411,7 @@ mod tests {
         let cap: Captured = Arc::new(Mutex::new(Vec::new()));
         let cfg = Config { token: None, ..test_cfg(spawn_mock(cap.clone()).await) };
 
-        let said = registration(&AppState::serving(cfg)).await;
+        let said = registration(&AppState::serving(cfg), tokio::time::sleep).await;
 
         assert!(cap.lock().unwrap().is_empty(), "a call carrying no credential is always refused");
         assert!(said.contains("ApiKey") && said.contains("Token"), "{said}");
@@ -1297,16 +1426,92 @@ mod tests {
     async fn a_call_to_the_shutdown_route_stops_the_service() {
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let addr = listener.local_addr().unwrap();
-        let state = Arc::new(AppState::serving(test_cfg("http://127.0.0.1:1".into())));
-        let serving = tokio::spawn(serve_until_stopped(listener, state));
+        let cfg = Config {
+            verification_key: Some(b64_key()),
+            audience: THIS_HANDLER.into(),
+            ..test_cfg("http://127.0.0.1:1".into())
+        };
+        let serving = tokio::spawn(serve_until_stopped(listener, Arc::new(AppState::serving(cfg))));
 
-        let answer = reqwest::Client::new().post(format!("http://{addr}/shutdown")).send().await.unwrap();
+        let answer = reqwest::Client::new()
+            .post(format!("http://{addr}/shutdown"))
+            .bearer_auth(token_of_type("service_stop"))
+            .send()
+            .await
+            .unwrap();
 
         assert!(answer.status().is_success());
         tokio::time::timeout(std::time::Duration::from_secs(5), serving)
             .await
             .expect("the service was still serving five seconds after it answered /shutdown")
             .unwrap();
+    }
+
+    #[derive(Serialize)]
+    struct TypedClaims {
+        iss: String,
+        aud: String,
+        sub: String,
+        exp: usize,
+        nbf: usize,
+        iat: usize,
+        #[serde(rename = "vos:token_type")]
+        token_type: String,
+    }
+
+    fn token_of_type(token_type: &str) -> String {
+        let now = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_secs() as usize;
+        let claims = TypedClaims {
+            iss: "VillageOS".to_string(),
+            aud: THIS_HANDLER.to_string(),
+            sub: "mycelium".to_string(),
+            exp: now + 60,
+            nbf: now,
+            iat: now,
+            token_type: token_type.to_string(),
+        };
+        let key = EncodingKey::from_ec_pem(private_key_pem().as_bytes()).unwrap();
+        encode(&Header::new(Algorithm::ES256), &claims, &key).unwrap()
+    }
+
+    async fn post_with_token_type(route: &str, token_type: &str) -> StatusCode {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let mut cfg = test_cfg("http://127.0.0.1:1".into());
+        cfg.verification_key = Some(b64_key());
+        cfg.audience = THIS_HANDLER.into();
+        let serving = tokio::spawn(serve_until_stopped(listener, Arc::new(AppState::serving(cfg))));
+
+        let answer = reqwest::Client::new()
+            .post(format!("http://{addr}{route}"))
+            .bearer_auth(token_of_type(token_type))
+            .json(&json!({}))
+            .send()
+            .await
+            .unwrap();
+
+        serving.abort();
+        StatusCode::from_u16(answer.status().as_u16()).unwrap()
+    }
+
+    #[tokio::test]
+    async fn the_stop_route_refuses_a_call_token() {
+        assert_eq!(post_with_token_type("/shutdown", "service").await, StatusCode::FORBIDDEN);
+    }
+
+    #[tokio::test]
+    async fn each_other_guarded_route_refuses_a_stop_token() {
+        for route in ["/handle", "/demo/write-kinds", "/demo/subscribe"] {
+            assert_eq!(post_with_token_type(route, "service_stop").await, StatusCode::FORBIDDEN, "{route}");
+        }
+    }
+
+    #[tokio::test]
+    async fn the_stop_route_accepts_a_stop_token() {
+        assert_eq!(post_with_token_type("/shutdown", "service_stop").await, StatusCode::OK);
     }
 
     // ---- A platform presenting a certificate made for the test ----
@@ -1379,7 +1584,7 @@ mod tests {
     async fn registers_with_the_platform_named_in_the_environment() {
         let Ok(url) = std::env::var(PLATFORM_UNDER_TEST) else { return };
 
-        let said = registration(&AppState::serving(test_cfg(url))).await;
+        let said = registration(&AppState::serving(test_cfg(url)), tokio::time::sleep).await;
 
         assert!(said.starts_with("registered with mycelium"), "{said}");
     }
@@ -1389,7 +1594,7 @@ mod tests {
         let (url, requests) = untrusted_platform().await;
         let cfg = Config { api_key: Some("vos_ak_example".into()), token: None, ..test_cfg(url) };
 
-        let refusal = token_at(&cfg, &platform_client().unwrap(), A_MOMENT).await.unwrap_err();
+        let refusal = token_at(&cfg, &platform_client().unwrap(), A_MOMENT).await.unwrap_err().reason;
 
         assert_eq!(requests.load(Ordering::SeqCst), 0, "the key reached a server whose certificate nothing vouches for");
         assert!(refusal.contains("certificate"), "the refusal does not say the certificate was refused: {refusal}");
@@ -1399,7 +1604,7 @@ mod tests {
     async fn registration_does_not_send_a_token_to_a_platform_whose_certificate_the_machine_does_not_trust() {
         let (url, requests) = untrusted_platform().await;
 
-        let said = registration(&AppState::serving(test_cfg(url))).await;
+        let said = registration(&AppState::serving(test_cfg(url)), tokio::time::sleep).await;
 
         assert_eq!(requests.load(Ordering::SeqCst), 0, "the token reached a server whose certificate nothing vouches for");
         assert!(said.contains("certificate"), "{said}");
@@ -1421,5 +1626,153 @@ mod tests {
             assert!(said["error"].as_str().unwrap().contains("certificate"), "{said}");
         }
         assert_eq!(requests.load(Ordering::SeqCst), 0, "the token reached a server whose certificate nothing vouches for");
+    }
+
+    const REGISTER_ROUTE: &str = "/api/mycelium/register";
+
+    /// Answers the calls to `path` with the refusals in turn and takes every call after them.
+    async fn broker_refusing(path: &'static str, refusals: Vec<(StatusCode, Option<&'static str>)>) -> (String, Arc<AtomicU64>) {
+        let asked = Arc::new(AtomicU64::new(0));
+        let counted = asked.clone();
+        let app = Router::new().fallback(move |req: Request| async move {
+            if req.uri().path() == path {
+                if let Some(&(status, retry_after)) = refusals.get(counted.fetch_add(1, Ordering::SeqCst) as usize) {
+                    let mut answer = status.into_response();
+                    if let Some(named) = retry_after {
+                        answer.headers_mut().insert(axum::http::header::RETRY_AFTER, axum::http::HeaderValue::from_static(named));
+                    }
+                    return answer;
+                }
+            }
+            if req.uri().path() == "/oauth/token" {
+                return Json(json!({ "access_token": "a-token", "token_type": "Bearer", "expires_in": 300 })).into_response();
+            }
+            StatusCode::OK.into_response()
+        });
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+        (format!("http://{addr}"), asked)
+    }
+
+    fn recording_waits() -> (Arc<Mutex<Vec<Duration>>>, impl Fn(Duration) -> std::future::Ready<()>) {
+        let waited = Arc::new(Mutex::new(Vec::new()));
+        let recorded = waited.clone();
+        (waited, move |pause| {
+            recorded.lock().unwrap().push(pause);
+            std::future::ready(())
+        })
+    }
+
+    fn seconds(each: &[u64]) -> Vec<Duration> {
+        each.iter().map(|&second| Duration::from_secs(second)).collect()
+    }
+
+    #[tokio::test]
+    async fn bug8768_a_registration_refused_with_503_is_asked_again_and_the_second_is_taken() {
+        let (url, asked) = broker_refusing(REGISTER_ROUTE, vec![(StatusCode::SERVICE_UNAVAILABLE, None)]).await;
+        let (waited, wait) = recording_waits();
+
+        let said = registration(&AppState::serving(test_cfg(url)), wait).await;
+
+        assert_eq!(asked.load(Ordering::SeqCst), 2, "{said}");
+        assert!(said.starts_with("registered with mycelium"), "{said}");
+        assert_eq!(*waited.lock().unwrap(), seconds(&[1]));
+    }
+
+    #[tokio::test]
+    async fn bug8768_the_wait_is_the_retry_after_the_broker_names_capped_at_five_minutes() {
+        let refusals = vec![(StatusCode::SERVICE_UNAVAILABLE, Some("7")), (StatusCode::SERVICE_UNAVAILABLE, Some("3600"))];
+        let (url, _) = broker_refusing(REGISTER_ROUTE, refusals).await;
+        let (waited, wait) = recording_waits();
+
+        registration(&AppState::serving(test_cfg(url)), wait).await;
+
+        assert_eq!(*waited.lock().unwrap(), seconds(&[7, 300]));
+    }
+
+    #[tokio::test]
+    async fn bug8768_with_no_retry_after_the_wait_doubles_from_one_second_up_to_five_minutes() {
+        let (url, _) = broker_refusing(REGISTER_ROUTE, vec![(StatusCode::SERVICE_UNAVAILABLE, None); 10]).await;
+        let (waited, wait) = recording_waits();
+
+        registration(&AppState::serving(test_cfg(url)), wait).await;
+
+        assert_eq!(*waited.lock().unwrap(), seconds(&[1, 2, 4, 8, 16, 32, 64, 128, 256, 300]));
+    }
+
+    #[tokio::test]
+    async fn bug8768_a_408_and_a_429_are_asked_again_like_a_503() {
+        for status in [StatusCode::REQUEST_TIMEOUT, StatusCode::TOO_MANY_REQUESTS, StatusCode::BAD_GATEWAY] {
+            let (url, asked) = broker_refusing(REGISTER_ROUTE, vec![(status, None)]).await;
+            let (_, wait) = recording_waits();
+
+            let said = registration(&AppState::serving(test_cfg(url)), wait).await;
+
+            assert_eq!(asked.load(Ordering::SeqCst), 2, "{status}: {said}");
+            assert!(said.starts_with("registered with mycelium"), "{status}: {said}");
+        }
+    }
+
+    #[tokio::test]
+    async fn bug8768_a_key_exchange_refused_with_503_is_asked_again() {
+        let (url, asked) = broker_refusing("/oauth/token", vec![(StatusCode::SERVICE_UNAVAILABLE, None)]).await;
+        let cfg = Config { api_key: Some("vos_ak_example".into()), token: None, ..test_cfg(url) };
+        let (_, wait) = recording_waits();
+
+        let said = registration(&AppState::serving(cfg), wait).await;
+
+        assert_eq!(asked.load(Ordering::SeqCst), 2, "{said}");
+        assert!(said.starts_with("registered with mycelium"), "{said}");
+    }
+
+    // The broker starts listening during the wait, on the address the first ask found nothing on.
+    #[tokio::test]
+    async fn bug8768_a_refused_connection_is_asked_again() {
+        let vacant = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let address = vacant.local_addr().unwrap();
+        drop(vacant);
+        let asked = Arc::new(AtomicU64::new(0));
+        let counted = asked.clone();
+        let broker_starts = move |_pause: Duration| {
+            let listener = std::net::TcpListener::bind(address).unwrap();
+            listener.set_nonblocking(true).unwrap();
+            let counted = counted.clone();
+            let app = Router::new().fallback(move || async move {
+                counted.fetch_add(1, Ordering::SeqCst);
+                StatusCode::OK
+            });
+            tokio::spawn(async move { axum::serve(tokio::net::TcpListener::from_std(listener).unwrap(), app).await.unwrap() });
+            std::future::ready(())
+        };
+
+        let said = registration(&AppState::serving(test_cfg(format!("http://{address}"))), broker_starts).await;
+
+        assert!(said.starts_with("registered with mycelium"), "{said}");
+        assert_eq!(asked.load(Ordering::SeqCst), 1);
+    }
+
+    #[tokio::test]
+    async fn bug8768_a_4xx_the_broker_would_give_again_is_reported_and_not_asked_again() {
+        for status in [StatusCode::BAD_REQUEST, StatusCode::UNAUTHORIZED, StatusCode::FORBIDDEN, StatusCode::NOT_FOUND] {
+            let (url, asked) = broker_refusing(REGISTER_ROUTE, vec![(status, None)]).await;
+            let (waited, wait) = recording_waits();
+
+            let said = registration(&AppState::serving(test_cfg(url)), wait).await;
+
+            assert_eq!(asked.load(Ordering::SeqCst), 1, "{status}: {said}");
+            assert!(said.starts_with("registration failed"), "{status}: {said}");
+            assert!(waited.lock().unwrap().is_empty(), "{status}");
+        }
+    }
+
+    #[tokio::test]
+    async fn bug8768_a_refused_certificate_is_reported_and_not_asked_again() {
+        let (url, _) = untrusted_platform().await;
+        let never = |_pause: Duration| -> std::future::Ready<()> { panic!("a refused certificate was asked again") };
+
+        let said = registration(&AppState::serving(test_cfg(url)), never).await;
+
+        assert!(said.starts_with("registration failed") && said.contains("certificate"), "{said}");
     }
 }

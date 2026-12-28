@@ -44,6 +44,16 @@ public class RelateBoxTests
     }
 
     [Fact]
+    public async Task A_relate_box_relates_its_Thing_to_the_service_its_connection_runs_on_not_another_it_has()
+    {
+        var (box, gateway, executor) = Arrange(TestGraphs.RelateBoxPipeline(anotherService: true));
+
+        await RunAsync(box, executor);
+
+        gateway.RelationshipsWritten.Should().Equal((Study.Id, box.Predicate.Id, box.Service.Id));
+    }
+
+    [Fact]
     public async Task A_relate_box_whose_Thing_is_already_related_writes_nothing_and_still_waits()
     {
         var (box, gateway, executor) = Arrange();

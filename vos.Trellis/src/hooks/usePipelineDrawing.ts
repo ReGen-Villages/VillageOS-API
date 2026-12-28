@@ -11,7 +11,9 @@ import { type CatalystRow, type OutputRow } from '../pipeline/catalysts';
 import { passedOn } from '../pipeline/passedOn';
 import type { RetrySettings } from '../pipeline/retry';
 import { handStateToOrchestrator } from '../pipeline/handOver';
+import type { TFunction } from 'i18next';
 import { relationshipApi } from '../api/relationshipApi';
+import { ApiError } from '../api/client';
 import type { PipelineNodeData } from '../components/pipeline/PipelineNodeView';
 import type { WirePaths } from '../components/pipeline/WireInspector';
 import type { WaitSetting } from '../components/pipeline/NodeInspector';
@@ -42,7 +44,7 @@ export function usePipelineDrawing({ model, connections, setError }: PipelineDra
 
   const markUnsaved = useCallback(() => setSavedId(null), []);
   const history = useEditorHistory({ nodes, edges, setNodes, setEdges, onUndone: markUnsaved });
-  const { recordSnapshot, commitBaseline, rollBack, current } = history;
+  const { recordSnapshot, markSaved, current } = history;
 
   // Checked before a run and shown under the canvas: an input nothing fills, a wire to nowhere, or an end
   // standing for something a run cannot come from or leave behind. Run stays off until the list is empty,
@@ -55,12 +57,13 @@ export function usePipelineDrawing({ model, connections, setError }: PipelineDra
         const refusal = d.standsForId ? relateRefusalReason(model, d.standsForId, language) : undefined;
         return {
           id: n.id, label: d.label, ports: d.ports, parameterBindings: d.parameterBindings, kind: d.kind, waitsAtMostMinutes: d.waitsAtMostMinutes,
+          waitsAtMostRealMinutes: d.waitsAtMostRealMinutes,
           ...(d.standsForId ? { relates: refusal ? { refusal } : {} } : {}),
         };
       }
       return {
         id: n.id, label: d.label, ports: d.ports, parameterBindings: d.parameterBindings, kind: d.kind, waitsFor: d.waitsFor,
-        waitsAtMostMinutes: d.waitsAtMostMinutes, retry: d.retry,
+        waitsAtMostMinutes: d.waitsAtMostMinutes, waitsAtMostRealMinutes: d.waitsAtMostRealMinutes, retry: d.retry,
         ...(stood ? { standsFor: { name: stood.name, kind: stood.kind, mayStart: stood.mayStart, mayEnd: stood.mayEnd, published: stood.published } } : {}),
       };
     });
@@ -146,7 +149,7 @@ export function usePipelineDrawing({ model, connections, setError }: PipelineDra
     try {
       await handStateToOrchestrator(model, row, relationshipApi);
     } catch (e) {
-      setError(e instanceof Error ? e.message : t('pipeline.catalysts.handOverFailed'));
+      setError(refusalInThePageLanguage(e, t('pipeline.catalysts.handOverFailed'), t));
     } finally {
       setBusy(false);
     }
@@ -198,7 +201,7 @@ export function usePipelineDrawing({ model, connections, setError }: PipelineDra
   const toEditorNodes = (): EditorNode[] =>
     nodes.map((n) => {
       const d = n.data as unknown as PipelineNodeData;
-      return { id: n.id, connectionId: d.connectionId ?? '', label: d.label, x: n.position.x, y: n.position.y, ports: d.ports, parameterBindings: d.parameterBindings, kind: d.kind, standsForId: d.standsForId, choices: d.choices, chosen: d.chosen, rule: d.rule, waitsFor: d.waitsFor, follows: d.follows, waitsAtMostMinutes: d.waitsAtMostMinutes, retry: d.retry, revises: d.revises };
+      return { id: n.id, connectionId: d.connectionId ?? '', label: d.label, x: n.position.x, y: n.position.y, ports: d.ports, parameterBindings: d.parameterBindings, kind: d.kind, standsForId: d.standsForId, choices: d.choices, chosen: d.chosen, rule: d.rule, waitsFor: d.waitsFor, follows: d.follows, waitsAtMostMinutes: d.waitsAtMostMinutes, waitsAtMostRealMinutes: d.waitsAtMostRealMinutes, retry: d.retry, revises: d.revises };
     });
 
   const toEditorEdges = (): EditorEdge[] =>
@@ -220,13 +223,13 @@ export function usePipelineDrawing({ model, connections, setError }: PipelineDra
       id: n.id,
       type: 'pipelineNode',
       position: { x: n.x, y: n.y },
-      data: { label: n.label, kind: n.kind, connectionId: n.connectionId, subdomain: connections.find((c) => c.connectionId === n.connectionId)?.subdomain ?? '', ports: n.ports, parameterBindings: n.parameterBindings, standsForId: n.standsForId, choices: n.choices, chosen: n.chosen, rule: n.rule, waitsFor: n.waitsFor, follows: n.follows, waitsAtMostMinutes: n.waitsAtMostMinutes, retry: n.retry, revises: n.revises } as unknown as Record<string, unknown>,
+      data: { label: n.label, kind: n.kind, connectionId: n.connectionId, subdomain: connections.find((c) => c.connectionId === n.connectionId)?.subdomain ?? '', ports: n.ports, parameterBindings: n.parameterBindings, standsForId: n.standsForId, choices: n.choices, chosen: n.chosen, rule: n.rule, waitsFor: n.waitsFor, follows: n.follows, waitsAtMostMinutes: n.waitsAtMostMinutes, waitsAtMostRealMinutes: n.waitsAtMostRealMinutes, retry: n.retry, revises: n.revises } as unknown as Record<string, unknown>,
     }));
     const canvasEdges: Edge[] = drawnEdges.map((e) => ({ id: e.id, source: e.source, sourceHandle: e.sourceHandle, target: e.target, targetHandle: e.targetHandle, data: { fromPath: e.fromPath, toPath: e.toPath, itemTransform: e.itemTransform, listTransform: e.listTransform, takenOn: e.takenOn } }));
     setNodes(canvasNodes);
     setEdges(canvasEdges);
-    commitBaseline({ nodes: canvasNodes, edges: canvasEdges });
-  }, [connections, setNodes, setEdges, commitBaseline]);
+    markSaved();
+  }, [connections, setNodes, setEdges, markSaved]);
 
   const liveNodeOf = (canvasId: string) => {
     const thingId = thingIdByCanvasId[canvasId] ?? canvasId;
@@ -235,8 +238,6 @@ export function usePipelineDrawing({ model, connections, setError }: PipelineDra
 
   /** Answers the saved pipeline's identifier, or null when the save was refused. */
   const save = useCallback(async () => {
-    // Copied before the save, so the state the platform confirms is the one sent, whatever the canvas holds by then.
-    const attempt = structuredClone(current());
     setBusy(true);
     setError(null);
     try {
@@ -254,19 +255,17 @@ export function usePipelineDrawing({ model, connections, setError }: PipelineDra
         showDrawing(draft);
       } else {
         setNodes((ns) => ns.map((n) => ({ ...n, data: { ...n.data, status: undefined, progress: undefined } })));
-        commitBaseline(attempt);
+        markSaved();
       }
       return saved.pipelineId;
     } catch (e) {
-      setError(e instanceof Error ? e.message : t('pipeline.saveFailed'));
-      // Only a pipeline already saved has a confirmed state to go back to; a canvas never saved keeps what was drawn.
-      if (editingPipelineId && rollBack()) setSavedId(editingPipelineId);
+      setError(refusalInThePageLanguage(e, t('pipeline.saveFailed'), t));
       return null;
     } finally {
       setBusy(false);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [name, nodes, edges, model, editingPipelineId, thingIdByCanvasId, showDrawing, commitBaseline, rollBack, current, setError, t]);
+  }, [name, nodes, edges, model, editingPipelineId, thingIdByCanvasId, showDrawing, markSaved, setError, t]);
 
   /** Answers whether the model holds the pipeline, so the canvas now shows it. */
   const load = useCallback((pipelineId: string) => {
@@ -288,8 +287,8 @@ export function usePipelineDrawing({ model, connections, setError }: PipelineDra
     setEditingPipelineId(null);
     setThingIdByCanvasId({});
     setError(null);
-    commitBaseline({ nodes: [], edges: [] });
-  }, [setNodes, setEdges, commitBaseline, setError, t]);
+    markSaved();
+  }, [setNodes, setEdges, markSaved, setError, t]);
 
   /** Answers the pipeline shown once published, or null when publishing was refused. */
   const publish = useCallback(async () => {
@@ -311,7 +310,7 @@ export function usePipelineDrawing({ model, connections, setError }: PipelineDra
       showDrawing(onLive);
       return saved.pipelineId;
     } catch (e) {
-      setError(e instanceof Error ? e.message : t('pipeline.publishFailed'));
+      setError(refusalInThePageLanguage(e, t('pipeline.publishFailed'), t));
       return null;
     } finally {
       setBusy(false);
@@ -329,7 +328,7 @@ export function usePipelineDrawing({ model, connections, setError }: PipelineDra
       load(livePipelineId);
       return livePipelineId;
     } catch (e) {
-      setError(e instanceof Error ? e.message : t('pipeline.discardDraftFailed'));
+      setError(refusalInThePageLanguage(e, t('pipeline.discardDraftFailed'), t));
       return null;
     } finally {
       setBusy(false);
@@ -407,4 +406,10 @@ export function usePipelineDrawing({ model, connections, setError }: PipelineDra
     setEdgePath, setEdgeTakenOn, setDeclaredPorts, setStandsFor, onConnect, setBinding, setChosen, setChoices, setRule, setWait, setRetry,
     onNodeDragStart, onNodesDelete, onEdgesDelete,
   };
+}
+
+function refusalInThePageLanguage(error: unknown, failed: string, t: TFunction): string {
+  if (error instanceof ApiError)
+    return error.status === 403 ? t('pipeline.mayNotMakePartOfThisChange') : t('pipeline.changeRefused', { reason: error.message });
+  return error instanceof Error ? error.message : failed;
 }

@@ -11,7 +11,8 @@ namespace vos.Service.Watershed.Services;
 public sealed record GroundReading(
     SnapshotThing Study, SnapshotThing? Site, IReadOnlyList<Position>? Border, SnapshotThing? HeightsSource,
     IReadOnlyList<SlopeClassBand> SlopeClasses, IReadOnlyList<AspectSector> Aspects, IReadOnlyDictionary<Guid, Guid> ShareAssessing,
-    IReadOnlyList<SnapshotThing> LayerFeatures, string? LandCoverTileAddress, IReadOnlyList<LandCoverClassCode> LandCoverClasses)
+    IReadOnlyList<SnapshotThing> LayerFeatures, string? LandCoverTileAddress, IReadOnlyList<LandCoverClassCode> LandCoverClasses,
+    RunoffInputs? RunoffInputs, double? HollowLeastDepthMetres)
 {
     public const string BoundaryProperty = "boundary";
     private const string TileAddressProperty = "tileAddress";
@@ -21,7 +22,7 @@ public sealed record GroundReading(
     [
         LandIntakeRoles.StudiedSite, LandIntakeRoles.Assesses, LandIntakeRoles.Parcel, LandIntakeRoles.SlopeClassShare,
         LandIntakeRoles.AspectShare, LandIntakeRoles.BorderElevation, LandIntakeRoles.SiteLayerFeature,
-        LandIntakeRoles.LandCoverShare, LandIntakeRoles.LandCoverRaster, PlatformRoles.Holding,
+        LandIntakeRoles.LandCoverShare, LandIntakeRoles.LandCoverRaster, PlatformRoles.Holding, LandIntakeRoles.SiteStudy,
     ];
 
     // The bindings are followed last, so the walk along `has` does not spread from the kinds the roles bind.
@@ -50,8 +51,16 @@ public sealed record GroundReading(
             .Where(edge => edge.SubjectId == subject && edge.PredicateId == predicate).Select(edge => edge.TargetId);
         bool IsA(Guid thing, Guid? kind) => kind is not null && Along(thing, Named(PlatformPredicates.Is)).Contains(kind.Value);
 
+        var studyKinds = Along(studyId, Named(PlatformPredicates.Is)).Select(id => things.GetValueOrDefault(id)).OfType<SnapshotThing>().ToList();
+        // A submitted study states none of its inputs: it takes them from its SiteStudy kind until a planner corrects one on the study.
+        double? Input(string name) =>
+            study.StatedNumber(name) ?? studyKinds.Select(kind => kind.StatedNumber(name)).FirstOrDefault(value => value is not null);
+
+        var runoffInputs = RunoffInputsOf(Input);
+        var hollowLeastDepth = Input("hollowLeastDepthMetres");
+
         var site = Along(studyId, Only(LandIntakeRoles.StudiedSite)).Select(id => things.GetValueOrDefault(id)).FirstOrDefault(thing => thing is not null);
-        if (site is null) return new GroundReading(study, null, null, null, [], [], new Dictionary<Guid, Guid>(), [], null, []);
+        if (site is null) return new GroundReading(study, null, null, null, [], [], new Dictionary<Guid, Guid>(), [], null, [], runoffInputs, hollowLeastDepth);
 
         var held = Along(site.Id, Only(PlatformRoles.Holding)).ToArray();
         var parcel = held.FirstOrDefault(thing => IsA(thing, Only(LandIntakeRoles.Parcel)));
@@ -88,8 +97,22 @@ public sealed record GroundReading(
         var layerFeatures = held.Where(thing => IsA(thing, Only(LandIntakeRoles.SiteLayerFeature)))
             .Select(id => things.GetValueOrDefault(id)).OfType<SnapshotThing>().ToList();
 
-        return new GroundReading(study, site, border, source, slopeClasses, aspects, shareAssessing, layerFeatures, tileAddress, landCoverClasses);
+        return new GroundReading(study, site, border, source, slopeClasses, aspects, shareAssessing, layerFeatures, tileAddress, landCoverClasses, runoffInputs, hollowLeastDepth);
     }
+
+    private static RunoffInputs? RunoffInputsOf(Func<string, double?> input) =>
+        input("openGroundRunoffCoefficient") is { } open
+        && input("roofAndPavingRunoffCoefficient") is { } roofAndPaving
+        && input("plantedGroundRunoffCoefficient") is { } planted
+        && input("imperviousShareOfBuiltGround") is { } impervious
+        && input("sheetFlowManningRoughness") is { } sheetRoughness
+        && input("channelManningRoughness") is { } channelRoughness
+        && input("shortestTimeOfConcentrationMinutes") is { } shortest
+        && input("sheetFlowLengthMetres") is { } sheetLength
+        && input("smallestOverlandSlope") is { } overlandSlope
+        && input("smallestChannelSlope") is { } channelSlope
+            ? new RunoffInputs(open, roofAndPaving, planted, impervious, sheetRoughness, channelRoughness, shortest, sheetLength, overlandSlope, channelSlope)
+            : null;
 
     private static IReadOnlyList<Position>? BorderOf(SnapshotThing parcel)
     {

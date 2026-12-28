@@ -15,6 +15,8 @@ export const ROLE = {
   PipelineOutput: '880d2158-25a8-5b2b-8b6a-923f21ca153d',
   Connection: 'd5a3c29f-67c1-55a5-b0e4-9241378bd08d',
   Service: '768bb2e8-e738-5345-9126-c23ad1513197',
+  // A connection reaches the one service it runs on, whatever other Services it has.
+  RunsOn: '8d474436-c6b3-565d-901f-5ef043ee6fb5',
   Port: '318d6995-e07b-5c83-acb5-86cd935ba4c6',
   PipelineWire: 'adfe0071-bbaf-5e7f-abc3-255c08d8735a',
   InputConnector: '1f13d260-b2cc-5757-a475-7eb9b7d2323f',
@@ -29,6 +31,7 @@ export const ROLE = {
   ComparesWith: '9bb384be-5a61-5fff-9ed9-c423a2c74c37',
   // An in port reaches the Things it offers, and a node reaches the one it chose, along the same predicate.
   Choice: '043b23a9-d2e8-5a8a-b81c-1a56bf0f525a',
+  ChoiceAppliesTo: '5f4e9f0f-089f-5904-a1b7-051a21bb3b7f',
   PipelineRun: 'b682b68f-0101-5ab4-a7a9-13c3e43df873',
   // The orchestrator's record of one node's progress in a run, which the run holds along `has`.
   NodeRun: 'ca731d14-5acb-5236-b0da-fe8b0836d0d7',
@@ -188,7 +191,7 @@ export interface CatalystConnection {
   bindingId?: string;
   serviceId?: string;
   /** The range a state connection watches: the state itself, the kind it judges, and how often the clock re-checks it. */
-  watches?: { rangeId: string; name: string; kindJudged: string; everySeconds: number };
+  watches?: { rangeId: string; kindJudged: string; everySeconds: number };
   startsPipeline?: PipelineNamed;
 }
 
@@ -290,7 +293,11 @@ export interface ConnectionInformation {
   subdomain: string;
   serviceId: string;
   ports: PortInformation[];
+  explanation?: string;
 }
+
+export const CHOICE_TEXTS = ['explanation', 'whenToUse', 'example'] as const;
+export type ChoiceTexts = Partial<Record<(typeof CHOICE_TEXTS)[number], string>>;
 
 export class PipelineModel implements OutsideEditors {
   private readonly things: VosThing[];
@@ -474,13 +481,13 @@ export class PipelineModel implements OutsideEditors {
   }
 
   private bindingOf(connectionId: string): { relationshipId: string; service: VosThing } | undefined {
-    for (const relationship of this.bySubject.get(connectionId) ?? []) {
-      if (this.byId.get(relationship.PredicateId)?.Name !== 'has') continue;
-      const service = this.byId.get(relationship.TargetId);
-      if (service && this.isOf(service.Id, ROLE.Service))
-        return { relationshipId: relationship.Id, service };
-    }
-    return undefined;
+    const binding = this.relationshipsAlong(connectionId, ROLE.RunsOn)
+      .find((relationship) => this.isOf(relationship.TargetId, ROLE.Service));
+    return binding && { relationshipId: binding.Id, service: this.byId.get(binding.TargetId)! };
+  }
+
+  serviceOf(connectionId: string): VosThing | undefined {
+    return this.bindingOf(connectionId)?.service;
   }
 
   /** The one service of the orchestrator's archetype. None where the model holds none or several, since
@@ -510,7 +517,6 @@ export class PipelineModel implements OutsideEditors {
         ...(watched ? {
           watches: {
             rangeId: watched.Id,
-            name: watched.Name,
             kindJudged: this.reachedAlong(watched.Id, ROLE.JudgedThing)[0]?.Name ?? '',
             everySeconds: Number.isFinite(interval) && interval > 0 ? interval : 0,
           },
@@ -534,7 +540,7 @@ export class PipelineModel implements OutsideEditors {
     const connection = this.firstReachedThatIs(thingId, ROLE.NotifiedConnection, ROLE.Connection);
     if (!connection)
       return { accepted: false, refusal: this.isOf(thingId, ROLE.Connection) ? 'standsForAConnection' : 'namesNoConnection' };
-    const service = this.outgoing(connection.Id, 'has').find((held) => this.isOf(held.Id, ROLE.Service));
+    const service = this.serviceOf(connection.Id);
     if (!service) return { accepted: false, refusal: 'connectionBindsNoService', connectionId: connection.Id };
     const states = this.reachedAlong(connection.Id, ROLE.CompletionRange);
     if (states.length !== 1)
@@ -549,7 +555,29 @@ export class PipelineModel implements OutsideEditors {
 
   labelOf(thingId: string, language: string): string {
     const thing = this.byId.get(thingId);
-    return wordsInLanguage(wordingIn(this.stated(thingId).wording) ?? undefined, language) ?? thing?.Name ?? thingId;
+    return this.wordsOf(thingId, 'wording', language) ?? thing?.Name ?? thingId;
+  }
+
+  private wordsOf(thingId: string, property: string, language: string): string | undefined {
+    return wordsInLanguage(wordingIn(this.stated(thingId)[property]) ?? undefined, language);
+  }
+
+  textsOf(thingId: string, language: string): ChoiceTexts {
+    const texts: ChoiceTexts = {};
+    for (const property of CHOICE_TEXTS) {
+      const words = this.wordsOf(thingId, property, language);
+      if (words) texts[property] = words;
+    }
+    return texts;
+  }
+
+  /** Also names Things the page does not hold: it receives the relationships of what a port offers, not the Things they reach. */
+  choiceAppliesTo(choiceId: string): string[] {
+    const predicateId = this.boundTo(ROLE.ChoiceAppliesTo);
+    return (this.bySubject.get(choiceId) ?? [])
+      .filter((relationship) => relationship.PredicateId === predicateId)
+      .map((relationship) => relationship.TargetId)
+      .sort();
   }
 
   /** Every cadence, with how many model minutes apart the orchestrator starts its runs. */
@@ -758,13 +786,21 @@ export class PipelineModel implements OutsideEditors {
       if (!this.isOf(t.Id, ROLE.Connection)) continue;
       const subdomain = t.Properties.Subdomain;
       if (typeof subdomain !== 'string' || subdomain.length === 0) continue;
-      const service = this.outgoing(t.Id, 'has').find((s) => this.isOf(s.Id, ROLE.Service));
+      const service = this.serviceOf(t.Id);
       if (!service) continue;
       const ports = this.resolvePorts(service.Id);
       if (ports.length === 0) continue;
       result.push({ connectionId: t.Id, name: t.Name, subdomain, serviceId: service.Id, ports });
     }
     return result;
+  }
+
+  paletteIn(language: string): ConnectionInformation[] {
+    return this.connections().map((connection) => ({
+      ...connection,
+      name: this.labelOf(connection.connectionId, language),
+      explanation: this.textsOf(connection.serviceId, language).explanation,
+    }));
   }
 
   /** A wire missing its target node or either port is skipped: the save writes a wire a piece at a time. */

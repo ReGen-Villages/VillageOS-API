@@ -27,6 +27,7 @@ public class PhloemRecordsAnAttemptAndAMessageWhoseKindsDeclareTheirPropertiesTe
     {
         foreach (var predicate in new[] { PlatformPredicates.Is, ModelNames.Has, ModelNames.Of, ModelNames.Binds })
             await _engine.DeclareOnceAsync(predicate);
+        await _engine.BindOnceAsync(PlatformRoles.Holding, await _engine.TheOnlyThingNamedAsync(ModelNames.Has));
 
         await _engine.PlayingAsync(PipelineRoles.PipelineRun, "RunKind", isArchetype: true, Declaring(ModelNames.Status));
         await _engine.PlayingAsync(PipelineRoles.NodeRun, "NodeRunKind", isArchetype: true, Declaring(ModelNames.Status));

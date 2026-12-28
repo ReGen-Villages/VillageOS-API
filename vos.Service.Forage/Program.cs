@@ -38,7 +38,7 @@ try
     builder.WebHost.UseUrls($"http://localhost:{servicePort}");
     builder.Services.AddHttpClient();
 
-    var authEnabled = builder.AddMyceliumTokenAuthWhenKeyed(
+    builder.AddMyceliumSignIn(
         verificationKey, launchSettings.Service.Issuer, launchSettings.Service.Audience);
 
     // Coverage is relationships, so the only read this service makes is a scoped snapshot.
@@ -70,6 +70,8 @@ try
     builder.Services.AddSingleton<CoverageLedger>();
     builder.Services.AddSingleton<DivisionResolver>();
     builder.Services.AddSingleton<VocabularyEdgeWriter>();
+    builder.Services.AddSingleton<EarlierSiteSearch>();
+    builder.Services.AddSingleton<CopiedRelationships>();
     builder.Services.AddSingleton(sp => new ForageSteps(
         sp.GetRequiredService<IHttpClientFactory>(),
         sp.GetRequiredService<ILogger<ForageSteps>>(),
@@ -80,18 +82,17 @@ try
         sp.GetRequiredService<CoverageLedger>(),
         sp.GetRequiredService<DivisionResolver>(),
         sp.GetRequiredService<VocabularyEdgeWriter>(),
-        ForageLaunchSettings.SourceWindowDays));
+        sp.GetRequiredService<EarlierSiteSearch>(),
+        sp.GetRequiredService<CopiedRelationships>(),
+        ForageLaunchSettings.SourceWindowYears));
     builder.Services.AddSingleton(sp => new PassedOnRequestLimit(
         launchSettings.Service.PassedOnRequestLimit, sp.GetRequiredService<TimeProvider>()));
 
     var app = builder.Build();
 
-    if (authEnabled)
-    {
-        app.UseAuthentication();
-        app.UseAuthorization();
-        app.UseMyceliumModelToken();
-    }
+    app.UseAuthentication();
+    app.UseAuthorization();
+    app.UseMyceliumModelToken();
 
     var handleEndpoint = app.MapPost("/handle", async (ForageSteps steps, PassedOnRequestLimit passedOnRequestLimit, HttpContext httpContext) =>
     {
@@ -106,11 +107,11 @@ try
             _ => Results.BadRequest(new { error = HandleRequestRouter.DescribeExpectedShapes("Forage") }),
         };
     });
-    if (authEnabled) handleEndpoint.RequireAuthorization();
+    handleEndpoint.RequireAuthorization();
 
     var manifestEndpoint = app.MapGet("/manifest/{step}", (string step) =>
         ForageSteps.ManifestOf(step) is { } manifest ? Results.Ok(manifest) : Results.NotFound());
-    if (authEnabled) manifestEndpoint.RequireAuthorization();
+    manifestEndpoint.RequireAuthorization();
 
     app.MapGet("/health", () => Results.Ok(new { status = "Healthy", service = "Forage" }));
 
@@ -124,7 +125,7 @@ try
 
         return Results.Ok(new { message = "Shutting down Forage" });
     });
-    if (authEnabled) shutdownEndpoint.RequireAuthorization();
+    shutdownEndpoint.RequireStopToken();
 
     app.Run();
 }

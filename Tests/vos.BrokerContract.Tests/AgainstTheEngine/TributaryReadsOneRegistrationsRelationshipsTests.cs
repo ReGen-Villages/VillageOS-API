@@ -54,6 +54,21 @@ public class TributaryReadsOneRegistrationsRelationshipsTests : IClassFixture<Th
         ObservedEdges.Resolve(snapshot, countyParcels).ObservedThingIds.Should().Equal(site);
     }
 
+    [FactAgainstTheEngine]
+    public async Task A_registration_read_carries_the_kind_its_template_names_for_its_entities()
+    {
+        var isPredicate = await _engine.DeclareOnceAsync(PlatformPredicates.Is);
+        var entityKind = await _engine.DeclareOnceAsync(LandIntakeRoles.EntityKind.Word);
+        await _engine.BindAsync(LandIntakeRoles.EntityKind, entityKind);
+        var spring = await _engine.DeclareAsync("Spring", isArchetype: true);
+        var template = await _engine.DeclareAsync("GaugeEndpoint", isArchetype: true);
+        await _engine.RelateAsync(template, entityKind, spring);
+        var gauges = await _engine.DeclareAsync("Willow Bend gauges");
+        await _engine.RelateAsync(gauges, isPredicate, template);
+
+        EntityKind.Of(await ReadAsync(gauges), gauges).Should().Be(new EntityKind(spring, isPredicate));
+    }
+
     private async Task<SnapshotDocument> ReadAsync(Guid endpoint)
     {
         var subscriptions = new SubscriptionClient(

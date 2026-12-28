@@ -415,6 +415,17 @@ export class ApiError extends Error {
     this.status = status;
     this.body = body;
   }
+
+  /** The whole answer where the refusal carries an `error` of its own, which may come with more than its words. */
+  answer(): Record<string, unknown> | null {
+    try {
+      const parsed: unknown = JSON.parse(this.body);
+      const carriesAnError = typeof parsed === 'object' && parsed !== null && 'error' in parsed && typeof parsed.error === 'string';
+      return carriesAnError ? (parsed as Record<string, unknown>) : null;
+    } catch {
+      return null;
+    }
+  }
 }
 
 export class AuthenticationRequiredError extends Error {

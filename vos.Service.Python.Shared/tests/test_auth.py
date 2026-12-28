@@ -94,8 +94,9 @@ def call(client, token=None):
     return client.post("/protected", headers=headers)
 
 
-def test_a_call_with_no_token_passes_when_no_verification_key_was_supplied(client):
-    assert call(client).status_code == 200
+def test_every_call_is_refused_when_no_verification_key_was_supplied(client, pair):
+    assert call(client).status_code == 401
+    assert call(client, make_token(pair)).status_code == 401
 
 
 def test_rejects_a_missing_token_when_auth_is_enabled(client, signing):
@@ -150,6 +151,7 @@ def test_rejects_a_token_carrying_no_signature(client, signing):
 
 
 def test_reads_the_config_at_the_time_of_the_call(client, config, signing):
-    assert call(client).status_code == 401
-    config.verification_key = None
-    assert call(client).status_code == 200
+    token = make_token(signing)
+    assert call(client, token).status_code == 200
+    config.verification_key = verification_key_of(ec.generate_private_key(ec.SECP256R1()))
+    assert call(client, token).status_code == 401

@@ -38,27 +38,13 @@ describe('EditorHistory', () => {
     expect(h.undo()).toEqual({ v: MAX_HISTORY + 4 });
   });
 
-  it('commit sets the baseline and clears the undo stack', () => {
+  it('forgets every earlier change, so undo goes no further back than a save or a load', () => {
     const h = new EditorHistory<Snap>();
     h.record({ v: 1 });
     h.record({ v: 2 });
-    h.commit({ v: 99 }); // successful save/load
+    h.forget();
     expect(h.canUndo()).toBe(false);
     expect(h.size).toBe(0);
-    expect(h.undo()).toBeNull(); // undo goes no further back than the saved state
-  });
-
-  it('rollbackTarget returns the last committed baseline', () => {
-    const h = new EditorHistory<Snap>();
-    expect(h.rollbackTarget()).toBeNull(); // nothing saved yet
-    h.commit({ v: 10 });
-    h.record({ v: 10 }); // an edit after save
-    expect(h.rollbackTarget()).toEqual({ v: 10 }); // roll back to the saved state
-  });
-
-  it('accepts an initial baseline (loading an existing pipeline)', () => {
-    const h = new EditorHistory<Snap>({ v: 7 });
-    expect(h.rollbackTarget()).toEqual({ v: 7 });
-    expect(h.canUndo()).toBe(false);
+    expect(h.undo()).toBeNull();
   });
 });

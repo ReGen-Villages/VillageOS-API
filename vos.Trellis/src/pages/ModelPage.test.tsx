@@ -139,7 +139,7 @@ describe('ModelPage', () => {
   it('renders the Model heading', async () => {
     mockGetBytes.mockResolvedValue(null);
     render(<ModelPage />);
-    expect(screen.getByRole('heading', { name: /model/i })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: /model/i })).toBeInTheDocument();
   });
 
   it('shows loading state while fetching', () => {

@@ -44,15 +44,19 @@ public sealed class PageReader : IDisposable
     }
 
     public Task<IReadOnlyList<PageListing>> ListPagesAsync(string language, IPageReads reads, CancellationToken cancellation) =>
-        InTheReadersWordsAsync(() => ListedAsync(language, reads, cancellation));
+        InTheReadersWordsAsync(() => ListedAsync<PageListing>(
+            navigation => (string)_engine.Script.pageReader.listPages(navigation, language), reads, cancellation));
 
-    private async Task<IReadOnlyList<PageListing>> ListedAsync(string language, IPageReads reads, CancellationToken cancellation)
+    public Task<IReadOnlyList<PageTakingPresses>> ListPagesTakingPressesAsync(IPageReads reads, CancellationToken cancellation) =>
+        InTheReadersWordsAsync(() => ListedAsync<PageTakingPresses>(
+            navigation => (string)_engine.Script.pageReader.listPagesTakingPresses(navigation), reads, cancellation));
+
+    private async Task<IReadOnlyList<Listed>> ListedAsync<Listed>(Func<string, string> listing, IPageReads reads, CancellationToken cancellation)
     {
         var navigation = await HoldAsync(NavigationSelector(), reads, cancellation);
         try
         {
-            var listed = (string)_engine.Script.pageReader.listPages(navigation, language);
-            return JsonSerializer.Deserialize<List<PageListing>>(listed, s_listingOptions)!;
+            return JsonSerializer.Deserialize<List<Listed>>(listing(navigation), s_listingOptions)!;
         }
         finally
         {
@@ -172,6 +176,11 @@ public sealed class PageReader : IDisposable
         IPageReads reads, CancellationToken cancellation) =>
         WithThePageHeldAsync(pageId, scopeId, reads, cancellation, async (held, host) =>
             (string)await (Task<object>)_engine.Script.pageReader.composePress(held, pageId, widget, scopeId, row, choice, answersJson, language, host));
+
+    public Task<string> CheckFormAsync(
+        string pageId, string widget, string? scopeId, string answersJson, string language, IPageReads reads, CancellationToken cancellation) =>
+        WithThePageHeldAsync(pageId, scopeId, reads, cancellation, async (held, host) =>
+            (string)await (Task<object>)_engine.Script.pageReader.checkForm(held, pageId, widget, scopeId, answersJson, language, host));
 
     // Stops at the first write refused.
     public Task<string> SendPressAsync(string writesJson, IPageWrites writes) =>

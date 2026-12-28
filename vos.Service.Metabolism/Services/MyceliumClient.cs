@@ -15,65 +15,32 @@ public class MyceliumClient : MyceliumClientBase
         _direction = direction;
     }
 
-    private const string ApplyQuantitySchemaId = "https://villageos/contracts/apply-quantity-request.schema.json";
-    private const string RelationshipIncrementSchemaId = "https://villageos/contracts/relationship-property-increment-request.schema.json";
+    private const string AdjustmentsSchemaId = "https://villageos/contracts/adjustments-request.schema.json";
 
     // Payload shape lives in a virtual builder so tests can inject a malformed object to
     // exercise the validation paths. Default returns the production wire shape.
-    protected virtual object BuildApplyQuantityPayload(decimal amount, string? subjectName, string? unit) =>
-        new { amount, subjectName = subjectName ?? "", unit = unit ?? "" };
-
-    protected virtual object BuildIncrementRelationshipPayload(decimal amount) =>
-        new { amount };
-
-    public async Task<JsonElement?> ApplyQuantityAsync(string thingId, string propertyPath, decimal amount, string? subjectName = null, string? unit = null)
+    protected virtual object BuildAdjustmentsPayload(string targetId, string propertyPath, string relationshipId, decimal amount) => new
     {
-        var action = _direction.PoolAction;
+        entries = new object[]
+        {
+            new { thingId = targetId, propertyName = propertyPath, amount, decrement = _direction.LowersTheTarget },
+            new { relationshipId, propertyName = _direction.TrackingPropertyName, amount },
+        },
+    };
 
-        var payload = BuildApplyQuantityPayload(amount, subjectName, unit);
-        var json = JsonSerializer.Serialize(payload);
+    // The target and the relationship's running total move in one commit, so the two always agree.
+    public async Task MoveQuantityAsync(string targetId, string propertyPath, string relationshipId, decimal amount)
+    {
+        var json = JsonSerializer.Serialize(BuildAdjustmentsPayload(targetId, propertyPath, relationshipId, amount));
 
-        ValidateOutbound(json, ApplyQuantitySchemaId);
+        ValidateOutbound(json, AdjustmentsSchemaId);
 
         var client = await CreateAuthenticatedClientAsync(TimeSpan.FromSeconds(30));
         var response = await client.PostAsync(
-            $"{MyceliumUrl}/api/things/{thingId}/properties/{propertyPath}/{action}",
-            new StringContent(json, Encoding.UTF8, "application/json")
-        );
-
-        if (response.IsSuccessStatusCode)
-        {
-            return await response.Content.ReadFromJsonAsync<JsonElement>();
-        }
-        else if (response.StatusCode == System.Net.HttpStatusCode.NotFound)
-        {
-            var error = await response.Content.ReadAsStringAsync();
-            throw new KeyNotFoundException($"Thing or property not found: {error}");
-        }
-        else
-        {
-            var error = await response.Content.ReadAsStringAsync();
-            throw new HttpRequestException($"POST {action} failed ({response.StatusCode}): {error}");
-        }
-    }
-
-    public async Task IncrementRelationshipPropertyAsync(string relationshipId, string propertyPath, decimal amount)
-    {
-        var payload = BuildIncrementRelationshipPayload(amount);
-        var json = JsonSerializer.Serialize(payload);
-
-        ValidateOutbound(json, RelationshipIncrementSchemaId);
-
-        var client = await CreateAuthenticatedClientAsync(TimeSpan.FromSeconds(30));
-        var response = await client.PostAsync(
-            $"{MyceliumUrl}/api/relationships/{relationshipId}/properties/{propertyPath}/increments",
-            new StringContent(json, Encoding.UTF8, "application/json")
-        );
+            $"{MyceliumUrl}/api/adjustments", new StringContent(json, Encoding.UTF8, "application/json"));
 
         if (!response.IsSuccessStatusCode)
-        {
-            var error = await response.Content.ReadAsStringAsync();
-            throw new HttpRequestException($"Relationship increment failed ({response.StatusCode}): {error}");
-        }
+            throw new HttpRequestException(
+                $"POST adjustments failed ({response.StatusCode}): {await response.Content.ReadAsStringAsync()}");
     }
 }

@@ -1,8 +1,9 @@
-import { useState } from 'react';
+import { useContext, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { Binding, NumberFormat } from '@tendril-ui/tendril';
 import type { ResolveContext } from '@tendril-ui/tendril';
 import { hasBreakdown } from '../../../api/figureBreakdown';
+import { DrawnOutsideTheConsole } from '../drawnOutsideTheConsole';
 import { FigurePanel } from './FigurePanel';
 
 /** The dotted rule says the model derived the figure rather than someone typing it, and opens what it is made
@@ -28,8 +29,9 @@ export function DerivedFigure({
 }) {
   const { t } = useTranslation();
   const [opened, setOpened] = useState(false);
+  const outsideTheConsole = useContext(DrawnOutsideTheConsole);
 
-  if (!hasBreakdown(binding)) return <>{children}</>;
+  if (outsideTheConsole || !hasBreakdown(binding)) return <>{children}</>;
 
   return (
     <>

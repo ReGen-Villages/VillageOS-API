@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -27,8 +28,22 @@ public static class HandlerAuthExtensions
         builder.Services.AddAuthentication("Bearer")
             .AddJwtBearer("Bearer", options => options.TokenValidationParameters = parameters);
 
-        builder.Services.AddAuthorization();
+        builder.Services.AddAuthorization(options =>
+        {
+            options.DefaultPolicy = new AuthorizationPolicyBuilder()
+                .RequireAuthenticatedUser()
+                .RequireAssertion(context => !context.User.HasClaim(VosClaims.TokenType, ServiceTokenTypes.Stop))
+                .Build();
+            options.AddPolicy(StopPolicy, policy => policy
+                .RequireAuthenticatedUser()
+                .RequireClaim(VosClaims.TokenType, ServiceTokenTypes.Stop));
+        });
 
         return builder;
     }
+
+    public const string StopPolicy = "ServiceStop";
+
+    public static RouteHandlerBuilder RequireStopToken(this RouteHandlerBuilder route) =>
+        route.RequireAuthorization(StopPolicy);
 }

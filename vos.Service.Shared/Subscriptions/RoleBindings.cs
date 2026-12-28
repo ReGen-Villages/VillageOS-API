@@ -5,12 +5,15 @@ namespace vos.Service.Shared.Subscriptions;
 // Reading a role's binding off a snapshot. A role Thing reaches the one Thing playing it along `binds`, one of
 // the platform's own predicates and so found by name. The snapshot has to carry the role Thing, the `binds`
 // predicate Thing and the relationship between the two: a selector asks for the role Things by identifier,
-// names `binds`, and follows FollowBindings.
+// names `binds`, and follows FollowBindings. A selector that names any relationship rule also carries CarryBindings,
+// because the snapshot then holds only the relationships its rules name.
 public static class RoleBindings
 {
     public const string BindsPredicateName = "binds";
 
     public static readonly TraverseRule FollowBindings = new() { Predicate = BindsPredicateName, Direction = "outgoing", Depth = 1 };
+
+    public static readonly RelationshipRule CarryBindings = new() { Predicate = BindsPredicateName, Direction = "outgoing" };
 
     public static List<Guid> Identifiers(params IEnumerable<Role> roles) => [.. roles.Select(role => role.Id)];
 

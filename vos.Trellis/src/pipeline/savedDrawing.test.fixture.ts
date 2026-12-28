@@ -43,7 +43,7 @@ function theModel(): { model: PipelineModel; modelIds: Set<string> } {
     R(id, 'is', 'arch-port'); R(owner, 'has', id);
   };
 
-  T('is', 'is'); T('has', 'has'); T('carries', 'carries', playing(ROLE.WirePredicate));
+  T('is', 'is'); T('has', 'has', playing(ROLE.RunsOn)); T('carries', 'carries', playing(ROLE.WirePredicate));
   T('arch-pipeline', 'Workflow', playing(ROLE.Pipeline));
   T('arch-node', 'Step', playing(ROLE.PipelineNode));
   T('arch-input', 'Start', playing(ROLE.PipelineInput)); R('arch-input', 'is', 'arch-node');

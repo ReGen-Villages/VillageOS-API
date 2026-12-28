@@ -381,6 +381,7 @@ public class HandleEndpointTests
     private sealed class PhloemWebApplicationFactory : WebApplicationFactory<Program>
     {
         private readonly MockHttpMessageHandler _broker;
+        private readonly TestHostSignIn _signIn = new();
 
         public PhloemWebApplicationFactory() => _broker = new MockHttpMessageHandler(Respond);
 
@@ -416,6 +417,7 @@ public class HandleEndpointTests
             builder.UseSetting("Port", "5000");
             builder.UseSetting("MyceliumUrl", "http://localhost");
             builder.UseSetting("Token", "test-token");
+            _signIn.AddSettings(builder);
             builder.ConfigureTestServices(services =>
             {
                 services.RemoveAll<IHttpClientFactory>();
@@ -424,9 +426,17 @@ public class HandleEndpointTests
             });
         }
 
+        protected override void ConfigureClient(HttpClient client)
+        {
+            base.ConfigureClient(client);
+            _signIn.SignIn(client);
+        }
+
         private static HttpResponseMessage Respond(HttpRequestMessage request)
         {
             var uri = request.RequestUri!;
+            if (uri.AbsolutePath == TokenRoute.Path)
+                return TestHostSignIn.SwappedToken();
             if (uri.AbsolutePath == "/api/snapshots" && request.Method == HttpMethod.Post)
             {
                 var selector = request.Content!.ReadAsStringAsync().Result;

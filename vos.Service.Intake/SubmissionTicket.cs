@@ -26,9 +26,9 @@ public sealed class SubmissionTicket(TimeProvider time)
 {
     public const string HeaderName = "X-Submission-Ticket";
 
-    // Long enough to cover a form being posted after it was asked for, short enough that a ticket
-    // cannot be kept and used indefinitely.
-    public static readonly TimeSpan ValidFor = TimeSpan.FromMinutes(10);
+    // The longest idle time OWASP's session guidance allows a low-risk application, since a ticket opens only
+    // one person's own study.
+    public static readonly TimeSpan ValidFor = TimeSpan.FromMinutes(30);
 
     private const int IssuedAtBytes = sizeof(long);
     private static readonly int MarkBytes = HMACSHA256.HashSizeInBytes;

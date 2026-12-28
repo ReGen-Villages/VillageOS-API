@@ -60,6 +60,7 @@ function answered(over: Partial<FindingsAnswer> = {}): FindingsAnswer {
       } as unknown as FindingsAnswer['ranges'][string],
     },
     awaitsDiscovery: false,
+    discoveryStopped: false,
     ...over,
   };
 }
@@ -87,7 +88,7 @@ describe('the findings a submitter is answered with', () => {
     const rows = (await resolveBinding(
       {
         kind: 'verdict',
-        via: [{ predicate: 'studies', direction: 'in' }],
+        via: [{ predicate: STUDIES, direction: 'in' }],
         states: [{ state: 'EnergyNetPositive', reads: 'the site makes what it uses' }],
       },
       contextFor(answered()),
@@ -116,7 +117,7 @@ describe('the findings a submitter is answered with', () => {
     const rows = (await resolveBinding(
       {
         kind: 'verdict',
-        via: [{ predicate: 'studies', direction: 'in' }],
+        via: [{ predicate: STUDIES, direction: 'in' }],
         states: [{ state: 'EnergyShortOfTarget', reads: 'the site falls short' }],
       },
       contextFor(answered()),
@@ -135,6 +136,41 @@ describe('the findings a submitter is answered with', () => {
 
     await expect(reads.reduce(question)).resolves.toEqual({ Groups: [{ Key: '1', Value: 27.4 }], Samples: 8760, UnusableSamples: 0 });
     expect(reduce).toHaveBeenCalledWith(question);
+  });
+
+  describe('the same reduction asked by several widgets', () => {
+    const question = {
+      thingId: 'site-1', property: 'temperature', calendarYears: 10,
+      steps: [{ fold: 'monthOfYear' as const, function: 'Max' as const }],
+    };
+    const answer = { Groups: [], Samples: 0, UnusableSamples: 0 };
+
+    it('is asked once while it is being answered', async () => {
+      const reduce = vi.fn().mockResolvedValue(answer);
+      const { reads } = findingsFrom(answered(), reduce);
+
+      await Promise.all([reads.reduce(question), reads.reduce({ ...question }), reads.reduce({ ...question, calendarYears: 1 })]);
+
+      expect(reduce.mock.calls.map(([asked]) => asked.calendarYears)).toEqual([10, 1]);
+    });
+
+    it('is asked again once it has been answered, because the history may have grown', async () => {
+      const reduce = vi.fn().mockResolvedValue(answer);
+      const { reads } = findingsFrom(answered(), reduce);
+
+      await reads.reduce(question);
+      await reads.reduce(question);
+
+      expect(reduce).toHaveBeenCalledTimes(2);
+    });
+
+    it('is asked again after it failed', async () => {
+      const reduce = vi.fn().mockRejectedValueOnce(new Error('503')).mockResolvedValue(answer);
+      const { reads } = findingsFrom(answered(), reduce);
+
+      await expect(reads.reduce(question)).rejects.toThrow('503');
+      await expect(reads.reduce(question)).resolves.toEqual(answer);
+    });
   });
 
   it('refuses the two questions a submitter\'s page cannot ask', async () => {

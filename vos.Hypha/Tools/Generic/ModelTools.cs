@@ -23,6 +23,7 @@ public sealed class ModelTools(ModelClients clients)
     [McpServerTool(Name = "list_models", Title = "List models", ReadOnly = true, Idempotent = true, OpenWorld = false)]
     [Description("Lists the models the key this server was given may reach, each with its identifier and name.")]
     [RequiresPolicy(MyceliumPolicy.ReadModel)]
+    [ReachesRoute("GET /api/models")]
     public Task<IReadOnlyList<ReachableModel>> ListModelsAsync() => clients.ReachableAsync();
 
     [McpServerTool(
@@ -35,6 +36,9 @@ public sealed class ModelTools(ModelClients clients)
         + "Roles are not listed here: the tools this server lists already depend on what the model binds, so a "
         + "tool that is listed tells you its role is bound.")]
     [RequiresPolicy(MyceliumPolicy.ReadModel)]
+    [ReachesRoute("GET /api/models")]
+    [ReachesRoute("GET /api/model/declarations")]
+    [ReachesRoute("GET /api/properties/types")]
     public async Task<ModelDescribed> DescribeModelAsync(
         [Description("Also answer, for each name, which kinds of reader ask for it. Long, and for diagnosis.")] bool include_readers = false,
         [Description(ModelClients.ParameterDescription)] string? model = null)

@@ -88,6 +88,7 @@ public class HandleEndpointTests
         await using var factory = new ForageWebApplicationFactory();
         await factory.InitializeAsync();
         using var client = factory.CreateClient();
+        factory.SignInForTheStopRoute(client);
 
         var response = await client.PostAsync("/shutdown", null);
 

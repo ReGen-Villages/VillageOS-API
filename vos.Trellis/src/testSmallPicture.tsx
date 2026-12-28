@@ -5,7 +5,7 @@ import { SmallPicture } from './components/dashboard/widgets/smallPicture';
 
 export function expectASmallPictureOf(chart: ReactElement) {
   const { container } = render(
-    <SmallPicture.Provider value={{ answers: 'arrived', report: () => {} }}>{chart}</SmallPicture.Provider>,
+    <SmallPicture.Provider value={{ answers: 'arrived', report: () => {}, drawsNothing: false, reportDrawsNothing: () => {} }}>{chart}</SmallPicture.Provider>,
   );
 
   expect(container.querySelector('svg, canvas')).not.toBeNull();

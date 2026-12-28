@@ -6,17 +6,22 @@ using vos.PlatformClient;
 
 namespace vos.Hypha.Registry;
 
-public sealed class Caller(string role, IReadOnlyList<MyceliumClient> models)
+// Named is null where the caller reaches one model, which a call then need not name.
+public sealed record CallerModel(MyceliumClient Client, ReachableModel? Named);
+
+public sealed class Caller(string role, IReadOnlyList<CallerModel> models)
 {
     private readonly ConcurrentDictionary<Guid, Task<bool>> _bound = new();
 
     public string Role { get; } = role;
 
+    public IReadOnlyList<CallerModel> Models { get; } = models;
+
     public Task<bool> BindsAsync(Guid roleIdentifier) =>
         _bound.GetOrAdd(roleIdentifier, async identifier =>
         {
-            foreach (var model in models)
-                if (await model.GetThingBoundByAsync(identifier) is not null)
+            foreach (var model in Models)
+                if (await model.Client.GetThingBoundByAsync(identifier) is not null)
                     return true;
             return false;
         });
@@ -37,15 +42,15 @@ public sealed class CallerSource(MyceliumClient own, ModelClients clients)
         }
         catch (ModelNotNamedException refused)
         {
-            var models = refused.Models.Select(model => clients.For(model.Id)).ToList();
-            return Held(own, await models[0].GetTokenAsync(), models);
+            var models = refused.Models.Select(model => new CallerModel(clients.For(model.Id), model)).ToList();
+            return Held(own, await models[0].Client.GetTokenAsync(), models);
         }
     }
 
     public async Task<Caller> ReadAsync(MyceliumClient mycelium) =>
-        Held(mycelium, await mycelium.GetTokenAsync(), [mycelium]);
+        Held(mycelium, await mycelium.GetTokenAsync(), [new CallerModel(mycelium, null)]);
 
-    private Caller Held(MyceliumClient readFor, string token, IReadOnlyList<MyceliumClient> judgedBy) =>
+    private Caller Held(MyceliumClient readFor, string token, IReadOnlyList<CallerModel> judgedBy) =>
         _read.AddOrUpdate(
             readFor,
             _ => (token, new Caller(RoleIn(token), judgedBy)),

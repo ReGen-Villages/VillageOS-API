@@ -28,6 +28,7 @@ public static class ModelNames
     // On a service, a JSON object sent with every call any box makes to it, and which no box may set again.
     public const string CallParameters = "callParameters";
     public const string Collection = "collection";
+    public const string EachItemOnce = "eachItemOnce";
     // An out port whose answers are Things: the node run is related to each.
     public const string Produces = "produces";
     public const string OnItemError = "onItemError";
@@ -52,9 +53,12 @@ public static class ModelNames
     public const string AnsweredUtc = "answeredUtc";
     // On a node that waits, the most model minutes it waits; on its node run, the model instant the wait fails at.
     public const string WaitsAtMostMinutes = "waitsAtMostMinutes";
+    // On a node that waits for work done outside the model, the most real minutes it waits, whatever the model clock's speed.
+    public const string WaitsAtMostRealMinutes = "waitsAtMostRealMinutes";
+    public const string WaitsUntil = "waitsUntil";
+    public const string WaitsUntilRealTime = "waitsUntilRealTime";
     // On the platform's answer to a waiting node run, the error of the call that failed for good.
     public const string CallFailedWith = "__CallFailedWith";
-    public const string WaitsUntil = "waitsUntil";
     public const string Outputs = "outputs";
     public const string StartedRun = "startedRun";
     // On a node, how many attempts its policy allows; on a node run, how many were made. An attempt carries its number.

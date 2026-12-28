@@ -38,6 +38,7 @@ public class PhloemReadsBackARunWhoseKindsKeepNoHistoryTests : IClassFixture<The
     {
         foreach (var predicate in new[] { PlatformPredicates.Is, ModelNames.Has, ModelNames.Of, ModelNames.Binds })
             await _engine.DeclareOnceAsync(predicate);
+        await _engine.BindOnceAsync(PlatformRoles.Holding, await _engine.TheOnlyThingNamedAsync(ModelNames.Has));
 
         foreach (var (role, kind, names) in Kinds)
         {
@@ -57,7 +58,7 @@ public class PhloemReadsBackARunWhoseKindsKeepNoHistoryTests : IClassFixture<The
             })).EnsureSuccessStatusCode();
             await _engine.BindAsync(role, kindId);
         }
-        await _engine.PlayingAsync(PipelineRoles.Orchestrator, "Phloem prototype", isArchetype: true);
+        await _engine.PlayingAsync(PipelineRoles.Orchestrator, "PhloemPrototype", isArchetype: true);
 
         return await _engine.DeclareAsync($"Pipeline {Guid.NewGuid():N}");
     }
@@ -99,6 +100,21 @@ public class PhloemReadsBackARunWhoseKindsKeepNoHistoryTests : IClassFixture<The
         var statuses = await _engine.Admin.GetFromJsonAsync<JsonElement>($"/api/things/{runId}/properties/{ModelNames.Status}/history");
         statuses.GetProperty("samples").EnumerateArray().Should().ContainSingle()
             .Which.GetProperty("value").GetString().Should().Be(RunStatus.Succeeded);
+    }
+
+    [FactAgainstTheEngine]
+    public async Task A_node_that_ran_over_no_items_is_read_back_as_one()
+    {
+        var pipelineId = await AModelWhoseRunKindsKeepNoHistoryAsync();
+        var gateway = Gateway();
+        var (runId, nodeId) = (Guid.NewGuid(), Guid.NewGuid());
+        await gateway.CreateRunAsync(runId, pipelineId, CancellationToken.None);
+        await gateway.SetNodeRunStatusAsync(runId, nodeId, "Echo", RunStatus.Running, null, CancellationToken.None);
+
+        await gateway.SetNodeRunStatusAsync(runId, nodeId, "Echo", RunStatus.Succeeded, null, CancellationToken.None, ranOverNoItems: true);
+
+        var record = await gateway.ReadRunRecordAsync(runId, CancellationToken.None);
+        record!.Nodes[nodeId].Items.Should().NotBeNull().And.BeEmpty();
     }
 
     [FactAgainstTheEngine]

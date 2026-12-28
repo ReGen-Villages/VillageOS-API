@@ -56,6 +56,59 @@ public class HistorySourceHandleTests
     }
 
     [Fact]
+    public async Task A_history_answer_kept_on_disk_is_deposited_for_each_site_that_asks_and_fetched_once()
+    {
+        const string keptSliceProperties = """
+            {
+              "Endpoint.url":               {"Value":"https://api.test/history"},
+              "Endpoint.httpMethod":        {"Value":"GET"},
+              "Endpoint.cachingKind":       {"Value":"disk"},
+              "Endpoint.cacheTtl":          {"Value":"300"},
+              "Endpoint.responseTransform": {"Value":"[{\"observedAt\": at, \"properties\": {\"temperatureCelsius\": t}}]"}
+            }
+            """;
+        var endpoint = Guid.NewGuid();
+        Guid[] sites = [Guid.NewGuid(), Guid.NewGuid()];
+        var deposits = new List<string>();
+        var asked = 0;
+        var cacheDirectory = Directory.CreateTempSubdirectory("vos-history-cache-").FullName;
+        try
+        {
+            await using var factory = new TributaryWebApplicationFactory { CacheDirectory = cacheDirectory };
+            await factory.InitializeAsync();
+            factory.HandlerCallback = request =>
+            {
+                if (request.RequestUri!.Host == "api.test")
+                {
+                    asked++;
+                    return Json("""{"at":"2024-01-01T00:00:00Z","t":1.5}""");
+                }
+                return RouteFindThing(request, endpoint, "EP")
+                    ?? RouteEffectiveProperties(request, endpoint, keptSliceProperties)
+                    ?? RouteKindsFromProperties(request, endpoint, keptSliceProperties, alreadyObserved: sites, historySource: true)
+                    ?? RouteDeposit(request, deposits)
+                    ?? new HttpResponseMessage(HttpStatusCode.NotFound);
+            };
+            using var client = factory.CreateClient();
+
+            foreach (var site in sites)
+            {
+                var answer = await client.PostAsJsonAsync("/handle", new { endpointName = "EP", subjectId = site });
+                answer.StatusCode.Should().Be(HttpStatusCode.OK, await answer.Content.ReadAsStringAsync());
+            }
+        }
+        finally
+        {
+            Directory.Delete(cacheDirectory, recursive: true);
+        }
+
+        asked.Should().Be(1);
+        deposits.Should().HaveCount(2);
+        deposits[0].Should().Contain(sites[0].ToString()).And.Contain("temperatureCelsius");
+        deposits[1].Should().Contain(sites[1].ToString()).And.Contain("temperatureCelsius");
+    }
+
+    [Fact]
     public async Task Another_sources_answer_is_written_as_readings_and_nothing_is_deposited()
     {
         var written = await HandleAsync(historySource: false);

@@ -92,8 +92,8 @@ public sealed class DeclaredModel
         return model.WithAreaMethods();
     }
 
-    public const string MeanSphere = "Mean sphere";
-    public const string Wgs84Ellipsoid = "WGS84 ellipsoid";
+    public const string MeanSphere = "MeanSphere";
+    public const string Wgs84Ellipsoid = "WGS84Ellipsoid";
 
     // The Parcel archetype must already be declared and bound.
     public DeclaredModel WithAreaMethods(string measuredWith = MeanSphere) =>

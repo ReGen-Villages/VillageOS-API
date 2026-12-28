@@ -37,7 +37,7 @@ export const USAGE = `Usage: node index.js --port=<port> --myceliumUrl=<url> [--
 Credentials come from the environment, never the command line:
   ApiKey           API key, exchanged with Mycelium for a short-lived JWT and exchanged again before that runs out
   Token            Service JWT for authenticating to Mycelium, used when no ApiKey is set
-  VerificationKey  Base64 of Mycelium's public signing key, for checking inbound /handle requests (optional)
+  VerificationKey  Base64 of Mycelium's public signing key, for checking inbound /handle requests; the service refuses to start without it
 
 With neither ApiKey nor Token the service answers its own routes and makes no call to Mycelium.`;
 
@@ -102,7 +102,7 @@ async function tokenFromTheKey(cfg: Config, apiKey: string): Promise<string> {
     headers: { "Content-Type": "application/x-www-form-urlencoded", Authorization: `Basic ${credentials}` },
     body: new URLSearchParams({ grant_type: "client_credentials" }).toString(),
   });
-  if (!res.ok) throw new Error(`mycelium refused to exchange the API key (${res.status})`);
+  if (!res.ok) throw notTakenBy(res, `mycelium refused to exchange the API key (${res.status})`);
   const { access_token: token, expires_in: expiresInSeconds } = (await res.json()) as { access_token?: unknown; expires_in?: unknown };
   if (typeof token !== "string" || token === "") throw new Error("mycelium answered the API key with no token");
   if (typeof expiresInSeconds !== "number") {
@@ -129,14 +129,53 @@ export function reasonACallFailed(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
 
+const pauseFor = (milliseconds: number) => new Promise<void>((resolve) => setTimeout(resolve, milliseconds));
+
+const FIRST_PAUSE_MILLISECONDS = 1000;
+// Capped, so a broker that names an hour is asked again within minutes of being ready.
+const LONGEST_PAUSE_MILLISECONDS = 5 * 60_000;
+
+class NotTaken extends Error {
+  constructor(
+    message: string,
+    readonly status: number,
+    readonly retryAfterMilliseconds: number | undefined,
+  ) {
+    super(message);
+  }
+}
+
+function notTakenBy(res: Response, message: string): NotTaken {
+  const named = res.headers.get("Retry-After") ?? "";
+  return new NotTaken(message, res.status, /^\d+$/.test(named) ? Number(named) * 1000 : undefined);
+}
+
+// 408 and 429 say the same call may be taken later and a refused connection is a broker not yet
+// listening; every other 4xx, a certificate or a name fails the same way when asked again.
+function asksAgain(error: unknown): boolean {
+  if (error instanceof NotTaken) return error.status < 400 || error.status >= 500 || error.status === 408 || error.status === 429;
+  return ((error as { cause?: { code?: unknown } } | null)?.cause ?? {}).code === "ECONNREFUSED";
+}
+
+function pauseAfter(failuresInARow: number, retryAfterMilliseconds: number | undefined): number {
+  if (retryAfterMilliseconds !== undefined) return Math.min(retryAfterMilliseconds, LONGEST_PAUSE_MILLISECONDS);
+  return Math.min(LONGEST_PAUSE_MILLISECONDS, FIRST_PAUSE_MILLISECONDS * 2 ** Math.min(failuresInARow - 1, 30));
+}
+
 /** Registers with Mycelium and says what happened. A call carrying no credential is always refused, so with none the service makes no call. */
-export async function registration(cfg: Config): Promise<string> {
+export async function registration(cfg: Config, wait: (milliseconds: number) => Promise<void> = pauseFor): Promise<string> {
   if (!cfg.apiKey && !cfg.token) return `${NO_CREDENTIAL}, so this service has not registered with mycelium`;
-  try {
-    await register(cfg);
-    return `registered with mycelium as ${handlerId}`;
-  } catch (error) {
-    return `registration failed: ${reasonACallFailed(error)}`;
+  for (let asks = 1; ; asks++) {
+    try {
+      await register(cfg);
+      return `registered with mycelium as ${handlerId}`;
+    } catch (error) {
+      if (!asksAgain(error)) return `registration failed: ${reasonACallFailed(error)}`;
+      if (asks === 1) {
+        console.error(`mycelium has not taken the registration (${reasonACallFailed(error)}); it is asked again, each pause longer, until it does`);
+      }
+      await wait(pauseAfter(asks, error instanceof NotTaken ? error.retryAfterMilliseconds : undefined));
+    }
   }
 }
 
@@ -155,7 +194,7 @@ async function register(cfg: Config): Promise<void> {
       healthEndpoint: `${base}/health`,
     }),
   });
-  if (!res.ok) throw new Error(`register returned ${res.status}`);
+  if (!res.ok) throw notTakenBy(res, `register returned ${res.status}`);
 }
 
 // Write kinds — Facts, Observations, Sediment. docs/SERVICE_CONTRACT.md § "Writing data back".
@@ -404,11 +443,29 @@ function readBody(req: IncomingMessage): Promise<string> {
   });
 }
 
-function authorized(req: IncomingMessage, cfg: Config, key: KeyObject | null): boolean {
-  if (!key) return true; // auth disabled when no verification key (matches .NET handlers)
+const STOP_TOKEN_TYPE = "service_stop";
+
+const UNSIGNED = { status: 401, error: "unauthorized" };
+const WRONG_KIND_OF_TOKEN = { status: 403, error: "this route does not take this kind of token" };
+
+function refusal(
+  req: IncomingMessage,
+  cfg: Config,
+  key: KeyObject,
+  forTheStopRoute: boolean,
+): { status: number; error: string } | null {
   const auth = req.headers["authorization"];
-  if (typeof auth !== "string" || !auth.startsWith("Bearer ")) return false;
-  return verifyJwt(auth.slice("Bearer ".length), key, cfg.issuer, cfg.audience);
+  if (typeof auth !== "string" || !auth.startsWith("Bearer ")) return UNSIGNED;
+  const token = auth.slice("Bearer ".length);
+  if (!verifyJwt(token, key, cfg.issuer, cfg.audience)) return UNSIGNED;
+  const tokenType = JSON.parse(b64urlToBuf(token.split(".")[1]).toString("utf8"))["vos:token_type"];
+  return (tokenType === STOP_TOKEN_TYPE) === forTheStopRoute ? null : WRONG_KIND_OF_TOKEN;
+}
+
+export function refusalToStart(cfg: Config): string | null {
+  if (cfg.verificationKey) return null;
+  return `${SERVICE_NAME} could not start: no VerificationKey is set. ` +
+    "Give the service Mycelium's public signing key so it can check each call's token.";
 }
 
 function main(): void {
@@ -417,13 +474,27 @@ function main(): void {
     console.error(USAGE);
     process.exit(1);
   }
-  const key = cfg.verificationKey ? verificationKeyFrom(cfg.verificationKey) : null;
-  console.log(
-    `VillageOS ${SERVICE_NAME} microservice — port ${cfg.port}, mycelium ${cfg.myceliumUrl}, auth=${key !== null}`,
-  );
+  const refusal = refusalToStart(cfg);
+  if (refusal !== null) {
+    console.error(refusal);
+    process.exit(1);
+  }
+  const key = verificationKeyFrom(cfg.verificationKey!);
+  console.log(`VillageOS ${SERVICE_NAME} microservice — port ${cfg.port}, mycelium ${cfg.myceliumUrl}`);
 
   const exitAfterShutdown = () => void shutdown(server).then(() => process.exit(0));
-  const server = createServer(async (req, res) => {
+  const server = createServer(requestHandler(cfg, key, exitAfterShutdown));
+
+  server.listen(cfg.port, "localhost", () => {
+    void registration(cfg).then((said) => console.log(said));
+  });
+
+  process.on("SIGINT", exitAfterShutdown);
+  process.on("SIGTERM", exitAfterShutdown);
+}
+
+export function requestHandler(cfg: Config, key: KeyObject, onShutdown: () => void) {
+  return async (req: IncomingMessage, res: ServerResponse) => {
     const url = req.url ?? "";
     const method = req.method ?? "GET";
 
@@ -440,7 +511,8 @@ function main(): void {
       });
     }
     if (method === "POST" && url === "/handle") {
-      if (!authorized(req, cfg, key)) return sendJson(res, 401, { error: "unauthorized" });
+      const refused = refusal(req, cfg, key, false);
+      if (refused) return sendJson(res, refused.status, { error: refused.error });
       const raw = await readBody(req);
       const n = ++requestsProcessed;
       let payload: Record<string, unknown> = {};
@@ -460,7 +532,8 @@ function main(): void {
       });
     }
     if (method === "POST" && url === "/demo/write-kinds") {
-      if (!authorized(req, cfg, key)) return sendJson(res, 401, { error: "unauthorized" });
+      const refused = refusal(req, cfg, key, false);
+      if (refused) return sendJson(res, refused.status, { error: refused.error });
       const raw = await readBody(req);
       let payload: { thingId?: string } = {};
       try {
@@ -476,7 +549,8 @@ function main(): void {
       }
     }
     if (method === "POST" && url === "/demo/subscribe") {
-      if (!authorized(req, cfg, key)) return sendJson(res, 401, { error: "unauthorized" });
+      const refused = refusal(req, cfg, key, false);
+      if (refused) return sendJson(res, refused.status, { error: refused.error });
       let body: { type?: string; predicate?: string } = {};
       try {
         body = JSON.parse((await readBody(req)) || "{}");
@@ -492,20 +566,14 @@ function main(): void {
       }
     }
     if (method === "POST" && url === "/shutdown") {
-      if (!authorized(req, cfg, key)) return sendJson(res, 401, { error: "unauthorized" });
+      const refused = refusal(req, cfg, key, true);
+      if (refused) return sendJson(res, refused.status, { error: refused.error });
       sendJson(res, 200, { message: `Shutting down ${SERVICE_NAME} microservice` });
-      setTimeout(exitAfterShutdown, 300);
+      setTimeout(onShutdown, 300);
       return;
     }
     sendJson(res, 404, { error: "not found" });
-  });
-
-  server.listen(cfg.port, "localhost", () => {
-    void registration(cfg).then((said) => console.log(said));
-  });
-
-  process.on("SIGINT", exitAfterShutdown);
-  process.on("SIGTERM", exitAfterShutdown);
+  };
 }
 
 export async function shutdown(server: Server): Promise<void> {

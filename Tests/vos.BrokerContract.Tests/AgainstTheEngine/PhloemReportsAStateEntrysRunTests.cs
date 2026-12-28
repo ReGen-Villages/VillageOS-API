@@ -91,6 +91,7 @@ public sealed class PhloemReportsAStateEntrysRunTests : IClassFixture<TheEngine>
         {
             foreach (var predicate in new[] { PlatformPredicates.Is, ModelNames.Has, ModelNames.Of, ModelNames.Binds })
                 await engine.DeclareOnceAsync(predicate);
+            await engine.BindOnceAsync(PlatformRoles.Holding, await engine.TheOnlyThingNamedAsync(ModelNames.Has));
             var vocabulary = new Vocabulary(engine);
             var firstCase = await engine.FindAsync($"{PipelineRoles.PipelineInput.Word} role") is null;
             var isPredicate = await engine.TheOnlyThingNamedAsync(PlatformPredicates.Is);
@@ -98,6 +99,7 @@ public sealed class PhloemReportsAStateEntrysRunTests : IClassFixture<TheEngine>
 
             var connectionKind = await vocabulary.PlayingAsync(PipelineRoles.Connection, "PlatformServiceConnection", isArchetype: true);
             var serviceKind = await vocabulary.PlayingAsync(PipelineRoles.Service, "Service", isArchetype: true);
+            await engine.BindOnceAsync(PipelineRoles.RunsOn, has);
             var range = await vocabulary.PlayingAsync(RangeRole, "Range", isArchetype: true);
             var judges = await vocabulary.PlayingAsync(JudgedThingRole, "judges");
             var watches = await vocabulary.PlayingAsync(PipelineRoles.StateWatch, "watches");
@@ -105,10 +107,10 @@ public sealed class PhloemReportsAStateEntrysRunTests : IClassFixture<TheEngine>
             var stateTrigger = await vocabulary.PlayingAsync(StateTriggerRole, "state");
             var completesWhen = await vocabulary.PlayingAsync(CompletesWhenRole, "completesWhen");
             var onTheReport = await vocabulary.PlayingAsync(WhenTheServiceReportsCompletionRole, "whenTheServiceReportsCompletion");
-            await vocabulary.PlayingAsync(PipelineRoles.CallRecord, "handledBy");
+            await vocabulary.PlayingAsync(PlatformRoles.CallRecord, "handledBy");
             await vocabulary.PlayingAsync(PipelineRoles.PipelineRun, "PipelineRun", isArchetype: true);
             await vocabulary.PlayingAsync(PipelineRoles.NodeRun, "NodeRun", isArchetype: true);
-            await vocabulary.PlayingAsync(PipelineRoles.Orchestrator, "Phloem prototype", isArchetype: true);
+            await vocabulary.PlayingAsync(PipelineRoles.Orchestrator, "PhloemPrototype", isArchetype: true);
             await vocabulary.PlayingAsync(PipelineRoles.RunSubject, "about");
             var pipelineKind = await vocabulary.PlayingAsync(PipelineRoles.Pipeline, "Pipeline", isArchetype: true);
             var node = await vocabulary.PlayingAsync(PipelineRoles.PipelineNode, "PipelineNode", isArchetype: true);
@@ -148,7 +150,7 @@ public sealed class PhloemReportsAStateEntrysRunTests : IClassFixture<TheEngine>
             await engine.RelateAsync(service, isPredicate, serviceKind);
             var estimateRainfall = await engine.DeclareAsync("Estimate-Rainfall");
             await engine.RelateAsync(estimateRainfall, isPredicate, connectionKind);
-            await engine.RelateAsync(estimateRainfall, has, service);
+            await engine.RelateToItsServiceAsync(estimateRainfall, service);
             await engine.RelateAsync(estimateRainfall, triggeredBy, stateTrigger);
             await engine.RelateAsync(estimateRainfall, watches, outOfDate);
             await engine.RelateAsync(estimateRainfall, completesWhen, onTheReport);

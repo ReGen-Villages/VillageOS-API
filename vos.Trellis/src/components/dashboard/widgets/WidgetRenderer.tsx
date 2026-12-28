@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useContext, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   ActionList,
@@ -11,7 +11,7 @@ import {
   type Widget,
 } from '@tendril-ui/tendril';
 import { unimplementedWordsIn } from '../../../api/bindingVocabulary';
-import { widgetNeedsOneEntity } from '../../../api/selectedEntity';
+import { titleWhileNoEntityIsChosen, widgetNeedsOneEntity } from '../../../api/selectedEntity';
 import { KpiCard } from './KpiCard';
 import { Funnel } from './Funnel';
 import { BulletChart } from './BulletChart';
@@ -25,6 +25,11 @@ import { ListDetail } from './ListDetail';
 import { RangeBar } from './RangeBar';
 import { BoxPlot } from './BoxPlot';
 import { DepthProfile } from './DepthProfile';
+import { Inputs } from './Inputs';
+import { Pie } from './Pie';
+import { ShareBoxes } from './ShareBoxes';
+import { CheckList } from './CheckList';
+import { CriteriaList } from './CriteriaList';
 import { PolarShares } from './PolarShares';
 import { DensityGrid } from './DensityGrid';
 import { GridMap } from './GridMap';
@@ -32,6 +37,7 @@ import { ProfileLine } from './ProfileLine';
 import { RaisedSurface } from './RaisedSurface';
 import { LineSeries } from './LineSeries';
 import { Columns } from './Columns';
+import { HistoryTable } from './HistoryTable';
 import { Heatmap } from './Heatmap';
 import { StackedShares } from './StackedShares';
 import { DivergingBar } from './DivergingBar';
@@ -39,7 +45,9 @@ import { SmallMultiples } from './SmallMultiples';
 import { SearchBox } from './SearchBox';
 import { WidgetCard } from './WidgetCard';
 import { MonthStrip } from './MonthStrip';
+import { OverlayMap } from './OverlayMap';
 import { answersOf } from '../cardFigures';
+import { DrawnOutsideTheConsole } from '../drawnOutsideTheConsole';
 import { widgetWordBindings, widgetWords } from '../widgetWords';
 
 /** The only place that knows the widget union. */
@@ -62,7 +70,7 @@ export function WidgetRenderer({
   const unanswered = unimplementedWordsIn(widget);
   if (unanswered.length > 0) return <UnknownWidget reason={{ unanswered }} />;
   // An empty figure here would read as no value, when the value is only waiting for an entity.
-  if (entityToChoose && widgetNeedsOneEntity(widget)) return <ChooseOneEntity title={widget.title} label={entityToChoose} />;
+  if (entityToChoose && widgetNeedsOneEntity(widget)) return <ChooseOneEntity title={titleWhileNoEntityIsChosen(widget)} label={entityToChoose} />;
   if (widget.figures !== undefined || widget.says !== undefined) return <WordedWidget widget={widget} context={context} openDetail={openDetail} />;
 
   return <DrawnWidget widget={widget} context={context} openDetail={openDetail} />;
@@ -85,10 +93,31 @@ function WordedWidget({ widget, context, openDetail }: { widget: Widget; context
   );
 }
 
+const SHOWN_ONLY_IN_THE_CONSOLE = {
+  action: 'pageView.actionList',
+  form: 'pageView.form',
+  overlayMap: 'pageView.drawing',
+} as const;
+
+const isShownOnlyInTheConsole = (type: string): type is keyof typeof SHOWN_ONLY_IN_THE_CONSOLE => type in SHOWN_ONLY_IN_THE_CONSOLE;
+
 function DrawnWidget({ widget, context, openDetail }: { widget: Widget; context: ResolveContext; openDetail?: (thingId: string) => void }) {
+  const { t } = useTranslation();
+  const outsideTheConsole = useContext(DrawnOutsideTheConsole);
+  const { type, title } = widget;
+  if (outsideTheConsole && isShownOnlyInTheConsole(type)) {
+    return (
+      <WidgetCard title={title} hint={'hint' in widget ? widget.hint : undefined}>
+        <p className="mt-2 text-[13px] leading-relaxed text-zinc-500 dark:text-zinc-400">{t(SHOWN_ONLY_IN_THE_CONSOLE[type])}</p>
+      </WidgetCard>
+    );
+  }
+
   switch (widget.type) {
     case 'monthStrip':
       return <MonthStrip widget={widget} context={context} />;
+    case 'overlayMap':
+      return <OverlayMap widget={widget} context={context} />;
     case 'kpi':
       return <KpiCard widget={widget} context={context} openDetail={openDetail} />;
     case 'funnel':
@@ -115,6 +144,16 @@ function DrawnWidget({ widget, context, openDetail }: { widget: Widget; context:
       return <BoxPlot widget={widget} context={context} />;
     case 'depthProfile':
       return <DepthProfile widget={widget} context={context} />;
+    case 'pie':
+      return <Pie widget={widget} context={context} />;
+    case 'inputs':
+      return <Inputs widget={widget} context={context} />;
+    case 'shareBoxes':
+      return <ShareBoxes widget={widget} context={context} />;
+    case 'checkList':
+      return <CheckList widget={widget} context={context} />;
+    case 'criteriaList':
+      return <CriteriaList widget={widget} context={context} />;
     case 'polarShares':
       return <PolarShares widget={widget} context={context} />;
     case 'densityGrid':
@@ -129,6 +168,8 @@ function DrawnWidget({ widget, context, openDetail }: { widget: Widget; context:
       return <LineSeries widget={widget} context={context} />;
     case 'columns':
       return <Columns widget={widget} context={context} />;
+    case 'historyTable':
+      return <HistoryTable widget={widget} context={context} />;
     case 'heatmap':
       return <Heatmap widget={widget} context={context} />;
     case 'stackedShares':
@@ -156,9 +197,10 @@ function DrawnWidget({ widget, context, openDetail }: { widget: Widget; context:
 
 function ChooseOneEntity({ title, label }: { title?: string; label: string }) {
   const { t } = useTranslation();
+  const sentence = useContext(DrawnOutsideTheConsole) ? 'pageView.askForOne' : 'widgets.chooseOneEntity';
   return (
     <WidgetCard title={title}>
-      <p className="mt-2 text-[13px] leading-relaxed text-zinc-500 dark:text-zinc-400">{t('widgets.chooseOneEntity', { label })}</p>
+      <p className="mt-2 text-[13px] leading-relaxed text-zinc-500 dark:text-zinc-400">{t(sentence, { label })}</p>
     </WidgetCard>
   );
 }
@@ -216,6 +258,7 @@ function TableWidgetView({
         query={widget.searchable ? query : undefined}
         searchKeys={widget.searchKeys}
         onRowClick={onRowClick}
+        markedWhere={widget.markedWhere}
         title={widget.title}
       />
     </WidgetCard>

@@ -6,7 +6,10 @@ import type { ThingRangesResponse, ThingsInStateResponse } from '@tendril-ui/ten
 vi.mock('./stateApi', () => ({ stateApi: { getThingsInState: vi.fn() } }));
 
 vi.mock('./rangeApi', () => ({ rangeApi: { getAll: vi.fn() } }));
-vi.mock('./client', () => ({ apiClient: { post: vi.fn() } }));
+vi.mock('./client', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('./client')>()),
+  apiClient: { post: vi.fn() },
+}));
 vi.mock('./relationshipApi', () => ({ relationshipApi: { create: vi.fn() } }));
 vi.mock('./thingApi', () => ({ thingApi: { setProperty: vi.fn() } }));
 
@@ -14,7 +17,7 @@ import { relationshipApi } from './relationshipApi';
 import { thingApi } from './thingApi';
 import { stateApi } from './stateApi';
 import { rangeApi } from './rangeApi';
-import { apiClient } from './client';
+import { apiClient, ApiError } from './client';
 import { brokerModelReads } from './brokerModelReads';
 
 const answered = (Things: { Id: string; Name: string }[]) =>
@@ -62,6 +65,14 @@ describe('what one refresh generation asks the broker', () => {
     expect(apiClient.post).toHaveBeenCalledTimes(2);
   });
 
+  it('asks the platform what changed since the last promotion of the records named', async () => {
+    vi.mocked(apiClient.post).mockResolvedValueOnce({ records: [] });
+    const request = { RecordIds: ['spring1'], FollowedPredicateNames: ['p-has'] };
+
+    expect(await brokerModelReads().changesSincePromotion!(request)).toEqual({ records: [] });
+    expect(apiClient.post).toHaveBeenCalledWith('/api/model/promote/changes', request);
+  });
+
   it('sends every press, two identical presses in flight included', async () => {
     const reads = brokerModelReads();
 
@@ -71,6 +82,23 @@ describe('what one refresh generation asks the broker', () => {
     ]);
 
     expect(apiClient.post).toHaveBeenCalledTimes(2);
+  });
+
+  it('answers a refused press with everything the refusal held', async () => {
+    const refusal = { error: 'Both changed.', toChoose: [{ thing: 'p1', property: 'depthMetres' }] };
+    vi.mocked(apiClient.post).mockRejectedValueOnce(new ApiError(409, JSON.stringify(refusal)));
+
+    expect(await brokerModelReads().press!('/api/model/promote', {})).toEqual(refusal);
+  });
+
+  it.each([
+    ['holds no error of its own', new ApiError(502, 'Bad gateway')],
+    ['names it another way', new ApiError(400, '{"message":"No such row"}')],
+    ['never reached the platform', new Error('Offline')],
+  ])('throws a refused press whose refusal %s', async (_, refused) => {
+    vi.mocked(apiClient.post).mockRejectedValueOnce(refused);
+
+    await expect(brokerModelReads().press!('/api/model/promote', {})).rejects.toBe(refused);
   });
 
   it('drops a refused service read rather than sharing it', async () => {

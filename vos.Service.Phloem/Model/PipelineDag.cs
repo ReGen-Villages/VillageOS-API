@@ -5,7 +5,8 @@ namespace vos.Service.Phloem.Model;
 
 // A resolved port on a node: the bound service's, up its is-chain, and the node's own. Collection marks an
 // input the node consumes as a list — the node fans out over it — or an output a fan-out gathers flat.
-public sealed record DagPort(Guid Id, string PortName, string Direction, string Type, bool Required, bool Collection = false, bool Produces = false)
+public sealed record DagPort(Guid Id, string PortName, string Direction, string Type, bool Required, bool Collection = false, bool Produces = false,
+    bool EachItemOnce = false)
 {
     public bool IsInput => string.Equals(Direction, ModelNames.DirectionIn, StringComparison.OrdinalIgnoreCase);
     public bool IsOutput => string.Equals(Direction, ModelNames.DirectionOut, StringComparison.OrdinalIgnoreCase);
@@ -41,10 +42,19 @@ public sealed record RetryPolicy(int Attempts, double PauseMinutes, double Pause
     public TimeSpan? PauseBefore(int attemptNumber, double spreadDraw, double? askedSeconds, double clockRate, TimeSpan timeLeft)
     {
         var pause = PauseBefore(attemptNumber, spreadDraw);
-        var askedInModelSeconds = askedSeconds * (clockRate > 0 ? clockRate : 1);
+        var askedInModelSeconds = askedSeconds * ModelSecondsInARealOne(clockRate);
         if (pause > timeLeft || askedInModelSeconds > timeLeft.TotalSeconds) return null;
         return askedInModelSeconds is { } seconds && seconds > pause.TotalSeconds ? TimeSpan.FromSeconds(seconds) : pause;
     }
+
+    // Nought seconds counts as no wait asked, or the step would be called over and over without a pause.
+    public TimeSpan? PauseAfterNothingWasSent(double? askedSeconds, double clockRate, TimeSpan timeLeft)
+    {
+        var seconds = askedSeconds is { } asked and > 0 ? asked * ModelSecondsInARealOne(clockRate) : PauseBefore(2, spreadDraw: 0).TotalSeconds;
+        return seconds > timeLeft.TotalSeconds ? null : TimeSpan.FromSeconds(seconds);
+    }
+
+    private static double ModelSecondsInARealOne(double clockRate) => clockRate > 0 ? clockRate : 1;
 
     public TimeSpan TryingTime => TimeSpan.FromMinutes(TryingMinutes);
 }
@@ -54,7 +64,8 @@ public sealed record RetryPolicy(int Attempts, double PauseMinutes, double Pause
 public sealed record ChosenThing(Guid Id, string Name);
 
 // What a node waits for: the Thing reaching PortName entering the range. A service node waits once its service has answered.
-public sealed record DagWait(Guid RangeId, string RangeName, string PortName, TimeSpan? Limit = null);
+// Limit counts on the model clock and RealLimit on the real one; a node names at most one.
+public sealed record DagWait(Guid RangeId, string RangeName, string PortName, TimeSpan? Limit = null, TimeSpan? RealLimit = null);
 
 public sealed record FollowedPredicate(Guid Id, string Name);
 

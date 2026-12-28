@@ -2,6 +2,7 @@ using FluentAssertions;
 using vos.Service.Intake.Models;
 using vos.Service.Intake.Services;
 using vos.Service.Shared.Roles;
+using vos.Service.Shared.Subscriptions;
 using Xunit;
 
 namespace vos.Service.Intake.Tests;
@@ -34,6 +35,23 @@ public class FormOptionsReaderTests
         var options = FormOptionsReader.Read(model.Build());
 
         options.AllocationCategories.Select(term => term.Name).Should().Equal("Orchard");
+    }
+
+    [Fact]
+    public void A_use_laid_over_the_other_uses_is_neither_offered_nor_part_of_the_starting_split()
+    {
+        var model = DeclaredModel.Seeded()
+            .WithArchetype("LaidOver").Bound(LandIntakeRoles.OverlayCategory, "LaidOver")
+            .Relate("LaidOver", "is", "AllocationCategory")
+            .Stating("turbines", (FormOptionsReader.DefaultShareProperty, 0.26), (FormOptionsReader.WordingProperty, """{"en":"Turbines"}"""))
+            .Relate("turbines", "is", "LaidOver");
+
+        var options = FormOptionsReader.Read(model.Build());
+
+        options.AllocationCategories.Should().BeEquivalentTo(Terms(WillowBend.AllocationCategoryNames));
+        options.DefaultProgramme.Sum(share => share.SharePercent).Should().Be(100);
+        options.Wording.Should().NotContainKey("turbines");
+        FormOptionsReader.Selector().Ids.Should().Contain(LandIntakeRoles.OverlayCategory.Id);
     }
 
     // A category the form offers and a submission is then refused for naming would be worse than no form,
@@ -206,8 +224,8 @@ public class FormOptionsReaderTests
         var options = FormOptionsReader.Read(model.Build());
 
         options.Themes.Select(theme => theme.Name).Should().Equal("Temperature", "Water", "Terrain");
-        options.Themes[0].Should().BeEquivalentTo(new DeclaredTheme("Temperature", "#F0A840", "thermometer", 1));
-        options.Themes[2].Should().BeEquivalentTo(new DeclaredTheme("Terrain", null, null, null));
+        options.Themes[0].Should().BeEquivalentTo(new DeclaredTheme(model.Id("Temperature"), "Temperature", "#F0A840", "thermometer", 1));
+        options.Themes[2].Should().BeEquivalentTo(new DeclaredTheme(model.Id("Terrain"), "Terrain", null, null, null));
     }
 
     // An order a seed wrote as a word is no order, not a broken form: the theme keeps its place among
@@ -222,7 +240,7 @@ public class FormOptionsReaderTests
 
         var options = FormOptionsReader.Read(model.Build());
 
-        options.Themes.Single().Should().BeEquivalentTo(new DeclaredTheme("Water", "#3B7DE0", null, null));
+        options.Themes.Single().Should().BeEquivalentTo(new DeclaredTheme(model.Id("Water"), "Water", "#3B7DE0", null, null));
     }
 
     // A model seeded before the tile design declares no themes, and its report draws as a list rather
@@ -375,5 +393,112 @@ public class FormOptionsReaderTests
         var options = FormOptionsReader.Read(model.Build());
 
         options.Wording.Should().NotContainKey(hazardType);
+    }
+
+    private const string RegisterTerms = "Register terms";
+
+    private static DeclaredModel WithRegisterTerms() => DeclaredModel.Seeded()
+        .With("needs").Bound(PlatformRoles.Licence, "needs")
+        .Stating(RegisterTerms,
+            (FormOptionsReader.WordingProperty, """{"en": "Register terms", "nl": "Registervoorwaarden"}"""),
+            (FormOptionsReader.CreditLineProperty, "© The parcel register"),
+            (FormOptionsReader.TermsAddressProperty, "https://register.example/terms"),
+            (FormOptionsReader.CommercialUseAllowedProperty, false),
+            (FormOptionsReader.CreditRequiredProperty, true))
+        .Relate(WillowBend.ParcelRegisterName, "needs", RegisterTerms);
+
+    // A page holds no credential to read the model, so the credits it shows for the lookups it called come from here.
+    [Fact]
+    public void Each_lookup_travels_with_the_role_that_binds_it_and_the_fields_of_each_licence_it_needs()
+    {
+        var model = WithRegisterTerms();
+
+        var options = FormOptionsReader.Read(model.Build());
+
+        options.Lookups.Should().BeEquivalentTo(
+        [
+            new DeclaredLookupLicences(PositionLookupReader.ParcelLookupRole.Id, model.Id(WillowBend.ParcelRegisterName),
+                WillowBend.ParcelRegisterName,
+                [
+                    new DeclaredLicence(model.Id(RegisterTerms), RegisterTerms,
+                        new Dictionary<string, string> { ["en"] = "Register terms", ["nl"] = "Registervoorwaarden" },
+                        "© The parcel register", "https://register.example/terms", false, true),
+                ]),
+            new DeclaredLookupLicences(PositionLookupReader.PlaceSearchRole.Id, model.Id(WillowBend.PlaceSearchName),
+                WillowBend.PlaceSearchName, []),
+        ]);
+        FormOptionsReader.Selector().Ids.Should().Contain(PlatformRoles.Licence.Id);
+        FormOptionsReader.Selector().Traverse.Should().ContainEquivalentOf(
+            new TraverseRule { PredicateRole = PlatformRoles.Licence.Id, Direction = "outgoing", Depth = 1 });
+    }
+
+    [Fact]
+    public void A_licence_stating_none_of_its_fields_travels_with_its_name_alone()
+    {
+        var model = DeclaredModel.Seeded()
+            .With("needs").Bound(PlatformRoles.Licence, "needs")
+            .With(RegisterTerms)
+            .Relate(WillowBend.ParcelRegisterName, "needs", RegisterTerms);
+
+        var licence = FormOptionsReader.Read(model.Build()).Lookups
+            .Single(lookup => lookup.Role == PositionLookupReader.ParcelLookupRole.Id).Licences.Single();
+
+        licence.Should().Be(new DeclaredLicence(model.Id(RegisterTerms), RegisterTerms, null, null, null, null, null));
+    }
+
+    [Fact]
+    public void A_model_binding_no_licence_role_answers_each_lookup_with_no_licences()
+    {
+        var model = WithRegisterTerms().Unbound(PlatformRoles.Licence);
+
+        FormOptionsReader.Read(model.Build()).Lookups.Should().AllSatisfy(lookup => lookup.Licences.Should().BeEmpty());
+    }
+
+    private static DeclaredModel WithStudiedSitesLimit(object mostSites) => DeclaredModel.Seeded()
+        .Stating("SitesOfOneFileStudiedTogether", (FormOptionsReader.MostSitesProperty, mostSites))
+        .Bound(LandIntakeRoles.SitesStudiedTogether, "SitesOfOneFileStudiedTogether");
+
+    [Fact]
+    public void The_form_answers_the_most_sites_of_one_file_the_model_lets_a_person_study_together()
+    {
+        FormOptionsReader.Read(WithStudiedSitesLimit(10L).Build()).MostSitesStudiedTogether.Should().Be(10);
+        FormOptionsReader.Selector().Ids.Should().Contain(LandIntakeRoles.SitesStudiedTogether.Id);
+    }
+
+    [Theory]
+    [InlineData(0L)]
+    [InlineData(-3L)]
+    public void A_limit_under_one_site_answers_one_site(long mostSites)
+    {
+        FormOptionsReader.Read(WithStudiedSitesLimit(mostSites).Build()).MostSitesStudiedTogether.Should().Be(1);
+    }
+
+    [Fact]
+    public void A_model_stating_no_limit_answers_one_site()
+    {
+        FormOptionsReader.Read(DeclaredModel.Seeded().Build()).MostSitesStudiedTogether.Should().Be(1);
+    }
+
+    private static DeclaredModel WithEditPause(object milliseconds) => DeclaredModel.Seeded()
+        .Stating("PauseBeforeAPublicPagePosts", (FormOptionsReader.PauseMillisecondsProperty, milliseconds))
+        .Bound(LandIntakeRoles.PublicPagePostPause, "PauseBeforeAPublicPagePosts");
+
+    [Fact]
+    public void The_form_answers_the_pause_the_model_states_before_a_page_sends_an_edit()
+    {
+        FormOptionsReader.Read(WithEditPause(1000L).Build()).EditPauseMilliseconds.Should().Be(1000);
+        FormOptionsReader.Selector().Ids.Should().Contain(LandIntakeRoles.PublicPagePostPause.Id);
+    }
+
+    [Fact]
+    public void A_pause_below_zero_answers_no_pause()
+    {
+        FormOptionsReader.Read(WithEditPause(-5L).Build()).EditPauseMilliseconds.Should().Be(0);
+    }
+
+    [Fact]
+    public void A_model_stating_no_pause_answers_no_pause()
+    {
+        FormOptionsReader.Read(DeclaredModel.Seeded().Build()).EditPauseMilliseconds.Should().Be(0);
     }
 }

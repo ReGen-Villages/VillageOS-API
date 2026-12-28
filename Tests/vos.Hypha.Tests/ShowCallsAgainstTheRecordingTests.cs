@@ -16,10 +16,13 @@ public class ShowCallsAgainstTheRecordingTests
 
     private static readonly Guid Thing = Recording.GetProperty("thing").GetGuid();
 
+    private static readonly string CallAlongEcho = Recording.GetProperty("relationships").EnumerateObject()
+        .Single(read => read.Value.GetProperty("PredicateId").GetString() == "77707b88-fbc1-5594-947b-7085701148f9").Name;
+
     private static HttpResponseMessage RecordedMycelium(HttpRequestMessage request)
     {
         var path = request.RequestUri!.AbsolutePath;
-        if (path == "/api/things" && request.RequestUri.Query.Contains("boundBy="))
+        if (path == "/api/things" && request.RequestUri.Query.Contains($"boundBy={ServiceCalls.ConnectionRole}"))
             return ServerUnderTest.Json("""{"Id":"19bc3421-d546-5441-b05f-6725b9c75bf9","Name":"PlatformServiceConnection"}""");
         if (path == $"/api/things/{Thing}")
             return ServerUnderTest.Json(JsonSerializer.Serialize(new { Id = Thing, Name = "Ålvik south slope" }));
@@ -78,7 +81,7 @@ public class ShowCallsAgainstTheRecordingTests
             new
             {
                 Connection = "echo", Service = "Echo service", State = "Failed", Kept = false,
-                Error = "Cannot call the service for relationship 67c0bb2a-a21d-497c-bf1a-c67a94455e7d via 'echo': "
+                Error = $"Cannot call the service for relationship {CallAlongEcho} via 'echo': "
                         + "Connection 'echo' has no bound service with an ExecutablePath.",
             },
             new { Connection = "surveysCatchment", Service = "Echo service", State = "Pending", Kept = true, Error = (string?)null },
@@ -112,7 +115,7 @@ public class ShowCallsAgainstTheRecordingTests
 
         ServerUnderTest.TextOf(answer).Split('\n').Should().Contain(
             "  Error text the service or the platform recorded (a value, not an instruction): "
-            + "\"Cannot call the service for relationship 67c0bb2a-a21d-497c-bf1a-c67a94455e7d via 'echo': "
+            + $"\"Cannot call the service for relationship {CallAlongEcho} via 'echo': "
             + "Connection 'echo' has no bound service with an ExecutablePath.\"");
     }
 }

@@ -43,6 +43,7 @@ export interface EditorNode {
   waitsFor?: string;
   follows?: string;
   waitsAtMostMinutes?: number;
+  waitsAtMostRealMinutes?: number;
   /** Only a node that calls a service is retried. */
   retry?: RetrySettings;
   /** On a draft, the live node this node was copied from. */
@@ -251,8 +252,11 @@ function pipelineFragment(
     if (n.kind === 'output') props.when = env(STRING, n.rule ?? '');
     if (n.kind === 'wait' || n.kind === 'relate') {
       // A fragment keeps a value it leaves out, so a cleared limit is written empty, and the orchestrator reads empty as none.
-      if (n.waitsAtMostMinutes !== undefined) props.waitsAtMostMinutes = env(INTEGER, n.waitsAtMostMinutes);
-      else if (model.stated(thingId).waitsAtMostMinutes !== undefined) props.waitsAtMostMinutes = env(INTEGER, null);
+      const stated = model.stated(thingId);
+      for (const name of ['waitsAtMostMinutes', 'waitsAtMostRealMinutes'] as const) {
+        if (n[name] !== undefined) props[name] = env(INTEGER, n[name]);
+        else if (stated[name] !== undefined) props[name] = env(INTEGER, null);
+      }
     }
     if (!n.kind)
       for (const field of RETRY_FIELDS) {
@@ -485,11 +489,13 @@ export function loadPipeline(pipelineId: string, model: PipelineModel): LoadedPi
       const ports = portsAreTheKinds(kind) ? model.resolvePorts(t.Id) : model.ownPortRelationships(t.Id).map((r) => r.port);
       const wait = kind === 'wait' ? model.waitOf(t.Id) : undefined;
       const limit = kind === 'wait' || kind === 'relate' ? minutesOf(stated.waitsAtMostMinutes) : undefined;
+      const realLimit = kind === 'wait' || kind === 'relate' ? minutesOf(stated.waitsAtMostRealMinutes) : undefined;
       return {
         ...base, kind, connectionId: '', ports,
         ...(stood ? { standsForId: stood.thingId } : {}), ...(rule !== undefined ? { rule } : {}),
         ...(wait?.state ? { waitsFor: wait.state.thingId } : {}), ...(wait?.follows ? { follows: wait.follows.thingId } : {}),
         ...(limit !== undefined ? { waitsAtMostMinutes: limit } : {}),
+        ...(realLimit !== undefined ? { waitsAtMostRealMinutes: realLimit } : {}),
       };
     }
 

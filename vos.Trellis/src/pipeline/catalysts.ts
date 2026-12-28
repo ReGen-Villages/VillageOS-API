@@ -81,7 +81,10 @@ function ordered(rows: CatalystRow[]): CatalystRow[] {
 /** Everything that sets a run off, in groups: messages from outside, states the model enters, the clock, and
  *  relationships written. Every group is returned, empty or not. The orchestrator's own connections and the
  *  predicate a system is told through are left out with the connections they name, since no run starts from them. */
-export function catalystRail(model: PipelineModel): CatalystGroup[] {
+export function catalystRail(model: PipelineModel, language: string): CatalystGroup[] {
+  const label = (thingId: string) => model.labelOf(thingId, language);
+  const serviceOf = (connection: CatalystConnection | undefined) =>
+    connection?.serviceId ? label(connection.serviceId) : connection?.serviceName ?? '';
   const leftOut = new Set([
     model.boundTo(ROLE.RunResumption), model.boundTo(ROLE.RunStopping),
     ...model.externalSystems().map((system) => system.toldThroughPredicateId),
@@ -93,9 +96,10 @@ export function catalystRail(model: PipelineModel): CatalystGroup[] {
   const byId = new Map(connections.map((connection) => [connection.connectionId, connection]));
   const orchestratorId = model.orchestratorService()?.Id;
   const rows: Record<CatalystGroupName, CatalystRow[]> = { messages: [], states: [], clock: [], relationships: [] };
-  const add = (name: CatalystGroupName, row: RowWithoutItsHandling) => rows[name].push({
-    ...row, handledBy: handledBy(row), placeable: model.endInformation(row.standsForId).mayStart,
-  });
+  const add = (name: CatalystGroupName, row: RowWithoutItsHandling) => {
+    const worded = row.starts ? { ...row, starts: { ...row.starts, name: label(row.starts.id) } } : row;
+    rows[name].push({ ...worded, handledBy: handledBy(worded), placeable: model.endInformation(row.standsForId).mayStart });
+  };
 
   const startedBy = (thingId: string) => model.pipelineWhoseEndStandsFor(thingId, 'input');
   const startedAt = (arrivesAt: CatalystConnection | undefined) =>
@@ -108,8 +112,8 @@ export function catalystRail(model: PipelineModel): CatalystGroup[] {
       if (arrivesAt) connectionsCovered.add(arrivesAt.connectionId);
       const starts = startedBy(kind.id) ?? startedBy(system.id) ?? startedAt(arrivesAt);
       add('messages', {
-        id: `message:${system.id}:${kind.id}`, kind: 'message', who: system.name, what: kind.name,
-        standsForId: kind.id, ...(starts ? { starts } : {}), today: arrivesAt?.serviceName ?? '', offersOrchestrator: false,
+        id: `message:${system.id}:${kind.id}`, kind: 'message', who: label(system.id), what: label(kind.id),
+        standsForId: kind.id, ...(starts ? { starts } : {}), today: serviceOf(arrivesAt), offersOrchestrator: false,
       });
     }
 
@@ -122,8 +126,8 @@ export function catalystRail(model: PipelineModel): CatalystGroup[] {
     const called = byId.get(connectionId);
     const starts = startedBy(predicate.Id) ?? byId.get(predicate.Id)?.startsPipeline ?? (called && startedAt(called));
     add('relationships', {
-      id: `relationship:${predicate.Id}`, kind: 'relationship', who: '', what: predicate.Name,
-      standsForId: predicate.Id, ...(starts ? { starts } : {}), today: called?.serviceName ?? '', offersOrchestrator: false,
+      id: `relationship:${predicate.Id}`, kind: 'relationship', who: '', what: label(predicate.Id),
+      standsForId: predicate.Id, ...(starts ? { starts } : {}), today: serviceOf(called), offersOrchestrator: false,
     });
   }
 
@@ -133,19 +137,19 @@ export function catalystRail(model: PipelineModel): CatalystGroup[] {
       if (connectionsCovered.has(connection.connectionId)) continue;
       const starts = startedAt(connection);
       add('messages', {
-        id: `httpConnection:${connection.connectionId}`, kind: 'message', who: '', what: connection.subdomain || connection.name,
-        standsForId: connection.connectionId, ...(starts ? { starts } : {}), today: connection.serviceName, offersOrchestrator: false,
+        id: `httpConnection:${connection.connectionId}`, kind: 'message', who: '', what: connection.subdomain || label(connection.connectionId),
+        standsForId: connection.connectionId, ...(starts ? { starts } : {}), today: serviceOf(connection), offersOrchestrator: false,
       });
     } else if (connection.trigger === 'graph') {
       if (predicatesSeen.has(connection.connectionId) || notifiedConnections.has(connection.connectionId)) continue;
       const starts = startedBy(connection.connectionId) ?? connection.startsPipeline;
       add('relationships', {
-        id: `relationship:${connection.connectionId}`, kind: 'relationship', who: '', what: connection.name,
+        id: `relationship:${connection.connectionId}`, kind: 'relationship', who: '', what: label(connection.connectionId),
         standsForId: connection.connectionId, ...(starts ? { starts } : {}), today: '', namesNoConnectionAlong: notifiesName, offersOrchestrator: false,
       });
     } else if (connection.watches) {
       // A state several connections watch is one row: drawn if any of them draws.
-      const { rangeId, name, kindJudged, everySeconds } = connection.watches;
+      const { rangeId, kindJudged, everySeconds } = connection.watches;
       if (seenRanges.has(rangeId)) continue;
       seenRanges.add(rangeId);
       const watching = connections.filter((each) => each.watches?.rangeId === rangeId);
@@ -157,8 +161,8 @@ export function catalystRail(model: PipelineModel): CatalystGroup[] {
         byOrchestrator: orchestratorId !== undefined && watching[0].serviceId === orchestratorId,
       } : undefined;
       add('states', {
-        id: `state:${rangeId}`, kind: 'state', who: kindJudged, what: name,
-        standsForId: rangeId, ...(starts ? { starts } : {}), today: watching.find((each) => each.serviceName)?.serviceName ?? '',
+        id: `state:${rangeId}`, kind: 'state', who: kindJudged, what: label(rangeId),
+        standsForId: rangeId, ...(starts ? { starts } : {}), today: serviceOf(watching.find((each) => each.serviceName)),
         ...(everySeconds > 0 ? { everySeconds } : {}),
         ...(handling ? { handling } : {}),
         offersOrchestrator: orchestratorId !== undefined && handling !== undefined && !handling.byOrchestrator,
@@ -169,7 +173,7 @@ export function catalystRail(model: PipelineModel): CatalystGroup[] {
   for (const cadence of model.cadences()) {
     const starts = startedBy(cadence.id);
     add('clock', {
-      id: `cadence:${cadence.id}`, kind: 'cadence', who: '', what: cadence.name, standsForId: cadence.id,
+      id: `cadence:${cadence.id}`, kind: 'cadence', who: '', what: label(cadence.id), standsForId: cadence.id,
       ...(starts ? { starts } : {}), today: '', ...(cadence.everyMinutes > 0 ? { everyMinutes: cadence.everyMinutes } : {}),
       offersOrchestrator: false,
     });
@@ -193,18 +197,19 @@ export interface OutputRow {
  *  kind, a system only where it is told through a predicate naming its connection, and a stop node only where a request can
  *  name the run that wrote it, since Phloem refuses each of those otherwise. The open pipeline is not offered to itself,
  *  nor an open draft to the live pipeline it revises; a draft of a live pipeline is not offered, as Publish retracts it. */
-export function outputRail(model: PipelineModel, openedPipelineId: string | null): OutputRow[] {
+export function outputRail(model: PipelineModel, openedPipelineId: string | null, language: string): OutputRow[] {
+  const label = (thingId: string) => model.labelOf(thingId, language);
   const itself = openedPipelineId ? [openedPipelineId, model.liveOf(openedPipelineId)] : [];
   const pipelines = model.boundTo(ROLE.PipelineFollowOn)
     ? model.thingsOf(ROLE.Pipeline)
       .filter((pipeline) => !itself.includes(pipeline.Id) && !model.liveOf(pipeline.Id))
-      .map((pipeline) => ({ id: pipeline.Id, kind: 'pipeline' as const, name: pipeline.Name }))
+      .map((pipeline) => ({ id: pipeline.Id, kind: 'pipeline' as const, name: label(pipeline.Id) }))
       .sort((a, b) => a.name.localeCompare(b.name))
     : [];
   const systems = model.boundTo(ROLE.PipelineTell)
     ? model.externalSystems()
       .filter((system) => system.toldThroughPredicateId)
-      .map((system) => ({ id: system.id, kind: 'externalSystem' as const, name: system.name, told: system.told.map((kind) => kind.name) }))
+      .map((system) => ({ id: system.id, kind: 'externalSystem' as const, name: label(system.id), told: system.told.map((kind) => label(kind.id)) }))
     : [];
   const stop = model.boundTo(ROLE.PipelineStop) && model.boundTo(ROLE.RequestedBy) ? [{ id: 'stop', kind: 'stop' as const, name: '' }] : [];
   return [{ id: 'answer', kind: 'answer', name: '' }, ...pipelines, ...systems, ...stop];

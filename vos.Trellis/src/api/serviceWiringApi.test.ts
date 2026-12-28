@@ -25,7 +25,7 @@ describe('fetchServiceWiring', () => {
   it('asks for every role the service section reads, with the members of each archetype it binds', () => {
     const wiring = serviceWiringOf('well');
     expect(wiring.ids).toEqual(expect.arrayContaining([
-      'well', ROLE.Connection, ROLE.Service, AWAITED_THING_ROLE_ID, NOTIFIED_CONNECTION_ROLE_ID, CALL_RECORD_ROLE_ID,
+      'well', ROLE.Connection, ROLE.Service, ROLE.RunsOn, AWAITED_THING_ROLE_ID, NOTIFIED_CONNECTION_ROLE_ID, CALL_RECORD_ROLE_ID,
     ]));
     expect(wiring.boundTypes).toEqual([ROLE.Connection, ROLE.Service]);
   });

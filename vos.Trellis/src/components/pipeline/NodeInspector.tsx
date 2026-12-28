@@ -9,6 +9,7 @@ import { dropAt, replaceAt } from '../../utils/listEdits';
 import type { OutsideEditorLink } from '../../api/outsideEditors';
 import { OutsideEditorLinks } from '../common/OutsideEditorLinks';
 import { ThingPicker } from '../common/ThingPicker';
+import { ExplanationTexts, OfferedChoices, type ChoiceExplanations } from './ChoiceExplanations';
 import type { PipelineNodeData } from './PipelineNodeView';
 
 interface Props {
@@ -38,10 +39,11 @@ interface Props {
   /** The node's attempts in the chosen run, absent when no run is chosen. */
   attempts?: AttemptInformation[];
   outsideEditorLinksOf: (thingId: string) => OutsideEditorLink[];
+  explanations: ChoiceExplanations;
   onClose: () => void;
 }
 
-export type WaitSetting = Partial<Pick<PipelineNodeData, 'waitsFor' | 'follows' | 'waitsAtMostMinutes'>>;
+export type WaitSetting = Partial<Pick<PipelineNodeData, 'waitsFor' | 'follows' | 'waitsAtMostMinutes' | 'waitsAtMostRealMinutes'>>;
 
 interface WaitChoices {
   states: DeclaredState[];
@@ -60,7 +62,7 @@ const NO_FAILURE_REACHED = '$count(failures) = 0';
 export function NodeInspector({
   nodeId, data, wiredInputs, offeredByPort, widerList, onWiden, nameOf, standsForOptions, onSetStandsFor,
   onSetPorts, onSetBinding, onSetChosen, onSetChoices, onSetRule, waitChoices, onSetWait, relateChoices,
-  onSetRetry, attempts, outsideEditorLinksOf, onClose,
+  onSetRetry, attempts, outsideEditorLinksOf, explanations, onClose,
 }: Props) {
   const { t } = useTranslation();
   const [searchingChoices, setSearchingChoices] = useState<ReadonlySet<string>>(new Set());
@@ -94,6 +96,7 @@ export function NodeInspector({
         <span className="truncate">{data.label}</span>
         <button onClick={onClose} aria-label={t('pipeline.closeInspector')} className="text-zinc-400 hover:text-zinc-600">×</button>
       </div>
+      <ExplanationTexts label={t('pipeline.explained.of', { name: data.label })} texts={explanations.service} />
       {data.standsForId && <OutsideEditorLinks links={outsideEditorLinksOf(data.standsForId)} />}
       {data.kind === 'wait' ? (
         <WaitSettings nodeId={nodeId} data={data} choices={waitChoices} nameOf={nameOf} onSetWait={onSetWait} />
@@ -195,10 +198,11 @@ export function NodeInspector({
                       className={FIELD}
                     >
                       <option value="">{t('pipeline.nothingChosen')}</option>
-                      {offeredByPort[p.portId].map((thing) => <option key={thing.Id} value={thing.Id}>{thing.Name}</option>)}
+                      {offeredByPort[p.portId].map((thing) => <option key={thing.Id} value={thing.Id}>{nameOf(thing.Id)}</option>)}
                     </select>
                   </label>
                   {chosen[p.portId] && <OutsideEditorLinks links={outsideEditorLinksOf(chosen[p.portId])} />}
+                  <OfferedChoices offered={offeredByPort[p.portId]} chosenId={chosen[p.portId]} explanations={explanations} nameOf={nameOf} />
                 </div>
               ))}
             </>
@@ -412,10 +416,10 @@ function WaitSettings({ nodeId, data, choices, nameOf, onSetWait }: WaitSettings
           className={FIELD}
         >
           <option value="">{t('pipeline.nothingChosen')}</option>
-          {predicates.map((predicate) => <option key={predicate.Id} value={predicate.Id}>{predicate.Name}</option>)}
+          {predicates.map((predicate) => <option key={predicate.Id} value={predicate.Id}>{nameOf(predicate.Id)}</option>)}
         </select>
       </label>
-      <WaitLimitField nodeId={nodeId} minutes={data.waitsAtMostMinutes} onSetWait={onSetWait} />
+      <WaitLimitField nodeId={nodeId} data={data} onSetWait={onSetWait} />
     </div>
   );
 }
@@ -465,27 +469,60 @@ function RelateSettings({ nodeId, data, choices, onSetStandsFor, onSetWait }: Re
           <span>{reading.service}</span>
         </div>
       )}
-      <WaitLimitField nodeId={nodeId} minutes={data.waitsAtMostMinutes} onSetWait={onSetWait} />
+      <WaitLimitField nodeId={nodeId} data={data} onSetWait={onSetWait} />
     </div>
   );
 }
 
-function WaitLimitField({ nodeId, minutes, onSetWait }: { nodeId: string; minutes: number | undefined; onSetWait: (nodeId: string, wait: WaitSetting) => void }) {
+type WaitClock = 'model' | 'real';
+
+function WaitLimitField({ nodeId, data, onSetWait }: { nodeId: string; data: PipelineNodeData; onSetWait: (nodeId: string, wait: WaitSetting) => void }) {
   const { t } = useTranslation();
+  const [chosenClock, setChosenClock] = useState<WaitClock>('model');
+  const heldClock: WaitClock | undefined =
+    data.waitsAtMostRealMinutes !== undefined ? 'real' : data.waitsAtMostMinutes !== undefined ? 'model' : undefined;
+  const clock = heldClock ?? chosenClock;
+  const minutes = clock === 'real' ? data.waitsAtMostRealMinutes : data.waitsAtMostMinutes;
+  const label = t(clock === 'real' ? 'pipeline.waitsAtMostRealMinutes' : 'pipeline.waitsAtMostMinutes');
+
+  const chooseClock = (chosen: WaitClock) => {
+    setChosenClock(chosen);
+    if (minutes !== undefined && chosen !== clock)
+      onSetWait(nodeId, chosen === 'real'
+        ? { waitsAtMostMinutes: undefined, waitsAtMostRealMinutes: minutes }
+        : { waitsAtMostMinutes: minutes, waitsAtMostRealMinutes: undefined });
+  };
+  const setMinutes = (value: number | undefined) =>
+    onSetWait(nodeId, clock === 'real' ? { waitsAtMostRealMinutes: value } : { waitsAtMostMinutes: value });
+
   return (
-    <label className="flex items-center gap-1">
-      <span className="w-16 text-zinc-400">{t('pipeline.waitsAtMostMinutes')}</span>
-      <input
-        type="number"
-        min={1}
-        step={1}
-        aria-label={t('pipeline.waitsAtMostMinutes')}
-        placeholder={t('pipeline.noTimeLimit')}
-        value={minutes ?? ''}
-        onChange={(e) => onSetWait(nodeId, { waitsAtMostMinutes: e.target.value === '' ? undefined : Number(e.target.value) })}
-        className={FIELD}
-      />
-    </label>
+    <>
+      <label className="flex items-center gap-1">
+        <span className="w-16 text-zinc-400">{t('pipeline.waitClock')}</span>
+        <select
+          aria-label={t('pipeline.waitClock')}
+          value={clock}
+          onChange={(e) => chooseClock(e.target.value as WaitClock)}
+          className={FIELD}
+        >
+          <option value="model">{t('pipeline.modelMinutes')}</option>
+          <option value="real">{t('pipeline.realMinutes')}</option>
+        </select>
+      </label>
+      <label className="flex items-center gap-1">
+        <span className="w-16 text-zinc-400">{label}</span>
+        <input
+          type="number"
+          min={1}
+          step={1}
+          aria-label={label}
+          placeholder={t('pipeline.noTimeLimit')}
+          value={minutes ?? ''}
+          onChange={(e) => setMinutes(e.target.value === '' ? undefined : Number(e.target.value))}
+          className={FIELD}
+        />
+      </label>
+    </>
   );
 }
 

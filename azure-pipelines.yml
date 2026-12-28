@@ -123,10 +123,20 @@ jobs:
   - script: node vos.Pages/bundle/build.mjs --counting $(Agent.TempDirectory)/reader.counting.js
     displayName: 'Build the page reader that counts its lines'
 
+  - script: npm ci
+    displayName: 'Install Trellis dependencies'
+    workingDirectory: vos.Trellis
+    condition: always()
+
+  # Built rather than committed, because most changes to the console change it. VosRequirePageView below
+  # fails the solution when it is missing, so no test that needs it is skipped here.
+  - script: node vos.Pages/bundle/buildPageView.mjs && node --test vos.Pages/bundle/buildPageView.test.mjs
+    displayName: 'Build the page view that Hypha embeds'
+
   - script: dotnet restore
     displayName: 'Restore NuGet Packages'
 
-  - script: dotnet build --configuration $(buildConfiguration) --no-restore -p:ReaderBundle=$(Agent.TempDirectory)/reader.counting.js
+  - script: dotnet build --configuration $(buildConfiguration) --no-restore -p:ReaderBundle=$(Agent.TempDirectory)/reader.counting.js -p:VosRequirePageView=true
     displayName: 'Build Solution'
 
   # The solution rather than a wildcard over the test projects: a wildcard starts a separate test run
@@ -365,11 +375,6 @@ jobs:
       testRunTitle: 'Tendril'
       mergeTestResults: true
       failTaskOnFailedTests: true
-    condition: always()
-
-  - script: npm ci
-    displayName: 'Install Trellis dependencies'
-    workingDirectory: vos.Trellis
     condition: always()
 
   - script: npm run lint

@@ -24,87 +24,70 @@ public class MyceliumClient : MyceliumClientBase, IEndpointMyceliumClient
 
     public readonly record struct MyceliumThing(Guid Id, string Name);
 
-    public async Task<MyceliumThing?> FindThingByNameAsync(string name, CancellationToken cancellationToken = default)
+    public Task<ThingLookup> FindThingByNameAsync(string name, CancellationToken cancellationToken = default) =>
+        LookUpAsync(() => AskForThingNamedAsync(name, BrokerPatience, cancellationToken), $"named {name}", cancellationToken);
+
+    public Task<ThingLookup> ReadThingAsync(Guid thingId, CancellationToken cancellationToken = default) =>
+        LookUpAsync(() => AskForThingAsync(thingId, BrokerPatience, cancellationToken), thingId.ToString(), cancellationToken);
+
+    private async Task<ThingLookup> LookUpAsync(Func<Task<PlatformAnswer>> ask, string sought, CancellationToken cancellationToken)
     {
         try
         {
-            var answer = await AskForThingNamedAsync(name, BrokerPatience, cancellationToken);
+            var answer = await ask();
+            if (answer.Outcome == PlatformOutcome.NotFound)
+                return ThingLookup.Absent;
+
             if (!answer.IsDone)
             {
-                Logger.LogWarning("Failed to find thing by name {Name}. Status: {StatusCode}", name, answer.Status);
-                return null;
+                Logger.LogWarning("The broker refused the lookup of the Thing {Sought} with {Status}: {Answer}",
+                    sought, (int)answer.Status, answer.Body);
+                return ThingLookup.Failed(PlatformAnswer.RefusalOf(answer.Status, answer.Body), RegistrationAnswer.MaySucceedLater(answer.Status));
             }
 
-            return ThingIn(answer);
+            return ThingIn(answer) is { } thing
+                ? ThingLookup.Found(thing)
+                : ThingLookup.Failed($"The broker's answer for the Thing {sought} names no Thing.", canBeTriedAgain: false);
         }
         catch (Exception ex)
         {
-            LogFailure(ex, cancellationToken, "Error finding thing by name {Name}", name);
-            return null;
+            LogFailure(ex, cancellationToken, "Error looking up the Thing {Sought}", sought);
+            return ThingLookup.Failed($"The broker could not be reached: {ex.Message}", canBeTriedAgain: true);
         }
     }
 
-    public async Task<MyceliumThing?> CreateThingAsync(
-        string name, Dictionary<string, object?>? properties, CancellationToken cancellationToken = default)
-    {
-        try
-        {
-            // Not the reading as it arrived: a source states its values bare, and the broker takes each
-            // one with its type on it — worked out from the value, because only the caller's JSON says
-            // what a reading is.
-            var payload = new
-            {
-                Name = name,
-                Properties = TypedProperties.Typed(properties)
-            };
-
-            var answer = await AskToCreateThingAsync(JsonContent.Create(payload), BrokerPatience, cancellationToken);
-            if (!answer.IsDone)
-            {
-                Logger.LogWarning("Failed to create thing {ThingName}. Status: {StatusCode}. Error: {Error}", name, answer.Status, answer.Body);
-                return null;
-            }
-
-            return ThingIn(answer);
-        }
-        catch (Exception ex)
-        {
-            LogFailure(ex, cancellationToken, "Error creating thing {ThingName}", name);
-            return null;
-        }
-    }
-
-    public async Task<bool> ApplyFragmentAsync(object fragment, CancellationToken cancellationToken = default)
+    public async Task ApplyFragmentAsync(object fragment, CancellationToken cancellationToken = default)
     {
         try
         {
             var answer = await AskToApplyFragmentAsync(
                 new StringContent(JsonSerializer.Serialize(fragment), System.Text.Encoding.UTF8, "application/json"),
                 BrokerPatience, cancellationToken);
-            if (answer.IsDone)
-                return true;
-
-            Logger.LogWarning("The model refused a fragment. Status: {Status}. Error: {Error}", answer.Status, answer.Body);
-            return false;
+            if (!answer.IsDone)
+            {
+                Logger.LogWarning("The model refused a fragment. Status: {Status}. Error: {Error}", answer.Status, answer.Body);
+                throw new HttpRequestException(
+                    $"The model refused a fragment: {PlatformAnswer.RefusalOf(answer.Status, answer.Body)}", null, answer.Status);
+            }
         }
-        catch (Exception ex)
+        catch (Exception exception) when (GotNoAnswer(exception))
         {
-            LogFailure(ex, cancellationToken, "Error applying a fragment");
-            return false;
+            LogFailure(exception, cancellationToken, "Error applying a fragment");
+            throw;
         }
     }
 
     // Through a fragment, because the relationship route refuses a relationship already held and the fragment route leaves it alone.
-    public Task<bool> RelateUnlessHeldAsync(
+    public Task RelateUnlessHeldAsync(
         Guid subjectId, Guid predicateId, Guid targetId, CancellationToken cancellationToken = default) =>
         ApplyFragmentAsync(
             new { Name = "Relationship", Relationships = new[] { new { Subject = subjectId, Predicate = predicateId, Target = targetId } } },
             cancellationToken);
 
-    public async Task<bool> SubmitObservationsAsync(
+    public async Task<BrokerAnswer> SubmitObservationsAsync(
         Guid thingId, IReadOnlyList<ObservationSample> samples, CancellationToken cancellationToken = default)
     {
-        if (samples.Count == 0) return true;
+        if (samples.Count == 0) return BrokerAnswer.Done;
         var waitingAfterAQueueFullRefusal = false;
         try
         {
@@ -122,26 +105,29 @@ public class MyceliumClient : MyceliumClientBase, IEndpointMyceliumClient
             // A full readings queue refuses the batch whole, so sending it again queues nothing twice.
             for (var attempt = 1; ; attempt++)
             {
-                var response = await client.PostAsJsonAsync(
-                    $"{MyceliumUrl}/api/things/{thingId}/observations", payload, cancellationToken);
+                using var batch = JsonContent.Create(payload);
+                // Buffered so the request states its length: the broker answers a batch it knows to be small without waiting behind deposits.
+                await batch.LoadIntoBufferAsync(cancellationToken);
+                var response = await client.PostAsync($"{MyceliumUrl}/api/things/{thingId}/observations", batch, cancellationToken);
                 if (response.IsSuccessStatusCode)
-                    return true;
+                    return BrokerAnswer.Done;
 
                 var error = await response.Content.ReadAsStringAsync(cancellationToken);
+                var refusal = PlatformAnswer.RefusalOf(response.StatusCode, error);
                 if (response.StatusCode != HttpStatusCode.ServiceUnavailable
                     || response.Headers.RetryAfter?.Delta is not { } wait
                     || wait > LongestWaitForARefusedBatch)
                 {
                     Logger.LogWarning("Failed to submit {Count} observations to thing {ThingId}. Status: {StatusCode}. Error: {Error}",
                         samples.Count, thingId, response.StatusCode, error);
-                    return false;
+                    return new BrokerAnswer(false, refusal);
                 }
 
                 if (attempt == MostAttemptsAtOneBatch)
                 {
                     Logger.LogWarning("Dropped {Count} observations to thing {ThingId}: the broker's readings queue was still full after {Attempts} attempts. Error: {Error}",
                         samples.Count, thingId, attempt, error);
-                    return false;
+                    return new BrokerAnswer(false, $"The broker's readings queue was still full after {attempt} attempts: {refusal}");
                 }
 
                 Logger.LogInformation("The broker's readings queue is full; sending {Count} observations to thing {ThingId} again in {Seconds} seconds",
@@ -154,26 +140,27 @@ public class MyceliumClient : MyceliumClientBase, IEndpointMyceliumClient
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
             if (waitingAfterAQueueFullRefusal)
+            {
                 Logger.LogWarning("Dropped {Count} observations to thing {ThingId}: the call they were part of was given up while the broker's readings queue was full",
                     samples.Count, thingId);
-            else
-                Logger.LogWarning("Dropped {Count} observations to thing {ThingId}: the broker had not answered the write when the call they were part of was given up",
-                    samples.Count, thingId);
-            return false;
+                return new BrokerAnswer(false, "The call was given up while the broker's readings queue was full.");
+            }
+
+            Logger.LogWarning("Dropped {Count} observations to thing {ThingId}: the broker had not answered the write when the call they were part of was given up",
+                samples.Count, thingId);
+            return new BrokerAnswer(false, "The broker had not answered the write when the call was given up.");
         }
         catch (Exception ex)
         {
             Logger.LogError(ex, "Error submitting observations to thing {ThingId}", thingId);
-            return false;
+            return new BrokerAnswer(false, $"The broker could not be reached: {ex.Message}");
         }
     }
 
-    // Deposits response bytes into the broker's content-addressed asset store and answers with the
-    // ticket naming them, or null when the store did not accept them. The store owns the hashing —
-    // a ticket is whatever the store answered, never computed here, so the two can never disagree
-    // about a name. The Content-Type rides with the bytes because the store serves them back
-    // verbatim under the same type.
-    public async Task<string?> DepositAssetAsync(
+    // The store owns the hashing: a ticket is whatever the store answered, never computed here, so the
+    // two can never disagree about a name. The content type goes with the bytes because the store
+    // serves them back under the same type.
+    public async Task<string> DepositAssetAsync(
         byte[] bytes, string contentType, CancellationToken cancellationToken = default)
     {
         try
@@ -182,33 +169,37 @@ public class MyceliumClient : MyceliumClientBase, IEndpointMyceliumClient
             using var content = new ByteArrayContent(bytes);
             content.Headers.ContentType = MediaTypeHeaderValue.Parse(contentType);
 
-            var response = await client.PostAsync($"{MyceliumUrl}/api/assets", content, cancellationToken);
+            using var response = await client.PostAsync($"{MyceliumUrl}/api/assets", content, cancellationToken);
             if (!response.IsSuccessStatusCode)
             {
-                var error = await response.Content.ReadAsStringAsync(cancellationToken);
+                var answerBody = await response.Content.ReadAsStringAsync(cancellationToken);
                 Logger.LogWarning("Failed to deposit {ByteLength} bytes to the asset store. Status: {StatusCode}. Error: {Error}",
-                    bytes.Length, response.StatusCode, error);
-                return null;
+                    bytes.Length, response.StatusCode, answerBody);
+                throw new HttpRequestException(
+                    $"The asset store refused {bytes.Length} bytes: {PlatformAnswer.RefusalOf(response.StatusCode, answerBody)}",
+                    null, response.StatusCode);
             }
 
             var root = await response.Content.ReadFromJsonAsync<JsonElement>(cancellationToken);
             if (root.ValueKind == JsonValueKind.Object
                 && TryGetPropertyCaseInsensitive(root, "hash", out var hash)
                 && hash.ValueKind == JsonValueKind.String
-                && !string.IsNullOrWhiteSpace(hash.GetString()))
-                return hash.GetString();
+                && hash.GetString() is { } ticket
+                && !string.IsNullOrWhiteSpace(ticket))
+                return ticket;
 
             Logger.LogWarning("The asset store accepted {ByteLength} bytes but answered no hash.", bytes.Length);
-            return null;
+            throw new HttpRequestException(
+                $"The asset store accepted {bytes.Length} bytes but answered no hash.", null, response.StatusCode);
         }
-        catch (Exception ex)
+        catch (Exception exception) when (GotNoAnswer(exception))
         {
-            LogFailure(ex, cancellationToken, "Error depositing {ByteLength} bytes to the asset store", bytes.Length);
-            return null;
+            LogFailure(exception, cancellationToken, "Error depositing {ByteLength} bytes to the asset store", bytes.Length);
+            throw;
         }
     }
 
-    public async Task<bool> SetPropertyModeAsync(
+    public async Task SetPropertyModeAsync(
         Guid thingId, string property, string mode, int? sampleSeconds = null, CancellationToken cancellationToken = default)
     {
         try
@@ -217,20 +208,22 @@ public class MyceliumClient : MyceliumClientBase, IEndpointMyceliumClient
             var encoded = Uri.EscapeDataString(property);
             var request = new Dictionary<string, object> { ["Mode"] = mode };
             if (sampleSeconds is { } seconds) request["SampleSeconds"] = seconds;
-            var response = await client.PutAsJsonAsync(
+            using var response = await client.PutAsJsonAsync(
                 $"{MyceliumUrl}/api/things/{thingId}/properties/{encoded}/mode", request, cancellationToken);
             if (response.IsSuccessStatusCode)
-                return true;
+                return;
 
-            var error = await response.Content.ReadAsStringAsync(cancellationToken);
+            var answerBody = await response.Content.ReadAsStringAsync(cancellationToken);
             Logger.LogWarning("Failed to set mode {Mode} on {ThingId}.{Property}. Status: {StatusCode}. Error: {Error}",
-                mode, thingId, property, response.StatusCode, error);
-            return false;
+                mode, thingId, property, response.StatusCode, answerBody);
+            throw new HttpRequestException(
+                $"Setting the mode of '{property}' on {thingId} to {mode} was refused: {PlatformAnswer.RefusalOf(response.StatusCode, answerBody)}",
+                null, response.StatusCode);
         }
-        catch (Exception ex)
+        catch (Exception exception) when (GotNoAnswer(exception))
         {
-            LogFailure(ex, cancellationToken, "Error setting mode on {ThingId}.{Property}", thingId, property);
-            return false;
+            LogFailure(exception, cancellationToken, "Error setting mode on {ThingId}.{Property}", thingId, property);
+            throw;
         }
     }
 
@@ -277,6 +270,18 @@ public class MyceliumClient : MyceliumClientBase, IEndpointMyceliumClient
         Logger.LogError(exception, message, arguments);
     }
 
-    private static MyceliumThing? ThingIn(PlatformAnswer answer) =>
-        TryReadThing(answer.Json(), out var id, out var name) ? new MyceliumThing(id, name) : null;
+    // A refusal is thrown here with the broker's status and is already logged as a warning.
+    private static bool GotNoAnswer(Exception exception) => exception is not HttpRequestException { StatusCode: not null };
+
+    private static MyceliumThing? ThingIn(PlatformAnswer answer)
+    {
+        try
+        {
+            return TryReadThing(answer.Json(), out var id, out var name) ? new MyceliumThing(id, name) : null;
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
+    }
 }

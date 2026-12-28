@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Net;
 using System.Text.Json;
 using vos.Service.Shared;
+using vos.Service.Shared.Roles;
 using vos.Service.Shared.Subscriptions;
 using vos.Service.Tributary.Helpers;
 
@@ -87,11 +88,19 @@ public class ObservationIngestService
             transformed = JsonSerializer.Serialize(rawResult);
             return true;
         }
-        catch (Exception ex)
+        catch (Exception ex) when (!RanOutOfMemory(ex))
         {
             error = ex.Message;
             return false;
         }
+    }
+
+    // The JSONata engine wraps what a function it calls throws, so the cause can lie inside.
+    private static bool RanOutOfMemory(Exception error)
+    {
+        for (var inside = error; inside is not null; inside = inside.InnerException)
+            if (inside is OutOfMemoryException) return true;
+        return false;
     }
 
     // A supplied subjectId takes the reading's own name out of play entirely: nothing is resolved
@@ -99,7 +108,7 @@ public class ObservationIngestService
     public async Task<ObservationIngestResult> CreateObservationsAsync(
         Guid endpointThingId, JsonataTransform query, string body, Guid? subjectId = null,
         ObservedEdges? alreadyObserved = null, CancellationToken cancellationToken = default, Action? onReshaped = null,
-        bool depositsTimedReadings = false)
+        bool depositsTimedReadings = false, EntityKind? entityKind = null)
     {
         if (!TryTransform(body, query, out var transformed, out var transformError))
             return new ObservationIngestResult(false, 0, 0, "Endpoint response transform failed", transformError);
@@ -115,6 +124,9 @@ public class ObservationIngestService
             return await ObserveOntoSubjectAsync(
                 endpointThingId, subjectId.Value, readings, provenance, depositsTimedReadings, cancellationToken);
 
+        if (entityKind is null)
+            return new ObservationIngestResult(true, 0, 0, null, null) { UnboundRoles = [LandIntakeRoles.EntityKind.Word] };
+
         // Things scale with entities, observations with readings — so group by entity name and
         // touch each entity's structure once.
         var entitiesTouched = 0;
@@ -125,21 +137,42 @@ public class ObservationIngestService
             var name = group.Key;
             var entityReadings = group.ToList();
 
-            var entity = await _myceliumClient.FindThingByNameAsync(name, cancellationToken);
+            var entityId = entityKind.IdentifierOf(name);
+            var held = await _myceliumClient.ReadThingAsync(entityId, cancellationToken);
+            if (held.Failure is { } unread)
+                return new ObservationIngestResult(false, entitiesTouched, observationsSubmitted,
+                    $"Failed to read the entity: {unread}", name, CanBeTriedAgain: held.CanBeTriedAgain);
+
             var created = false;
-            if (entity == null)
+            if (held.Thing is null)
             {
                 // First sighting: declare the entity and its observable properties (the first
                 // reading seeds the shape) and bound their retention.
-                entity = await _myceliumClient.CreateThingAsync(name, entityReadings[0].Properties, cancellationToken);
-                if (entity == null)
+                try
+                {
+                    await _myceliumClient.ApplyFragmentAsync(
+                        entityKind.Fragment(name, entityReadings[0].Properties), cancellationToken);
+                }
+                catch (HttpRequestException failure)
+                {
                     return new ObservationIngestResult(false, entitiesTouched, observationsSubmitted,
-                        "Failed to create entity thing.", name);
+                        $"Failed to create entity thing: {failure.Message}", name, CanBeTriedAgain: MayBeTriedAgain(failure));
+                }
                 created = true;
 
                 foreach (var prop in entityReadings[0].Properties.Keys)
-                    await _myceliumClient.SetPropertyModeAsync(
-                        entity.Value.Id, prop, DefaultObservationMode, DefaultObservationSampleSeconds, cancellationToken);
+                {
+                    try
+                    {
+                        await _myceliumClient.SetPropertyModeAsync(
+                            entityId, prop, DefaultObservationMode, DefaultObservationSampleSeconds, cancellationToken);
+                    }
+                    catch (HttpRequestException failure)
+                    {
+                        return new ObservationIngestResult(false, entitiesTouched, observationsSubmitted,
+                            $"Failed to set the retention of '{prop}': {failure.Message}", name, CanBeTriedAgain: MayBeTriedAgain(failure));
+                    }
+                }
             }
 
             entitiesTouched++;
@@ -154,16 +187,15 @@ public class ObservationIngestService
             // sample relates nothing: a relationship there would claim a reading that was never taken.
             if (created || samples.Count > 0)
             {
-                if (await provenance.EnsureObservedAsync(entity.Value.Id, cancellationToken) is { } failure)
+                if (await provenance.EnsureObservedAsync(entityId, cancellationToken) is { } failure)
                     return new ObservationIngestResult(false, entitiesTouched, observationsSubmitted,
-                        failure, name);
+                        failure.Error, name, CanBeTriedAgain: failure.CanBeTriedAgain);
             }
 
             if (samples.Count > 0)
             {
-                if (!await _myceliumClient.SubmitObservationsAsync(entity.Value.Id, samples, cancellationToken))
-                    return new ObservationIngestResult(false, entitiesTouched, observationsSubmitted,
-                        "Failed to submit observations for entity.", name);
+                if (RefusalOf(await _myceliumClient.SubmitObservationsAsync(entityId, samples, cancellationToken)) is { } refused)
+                    return new ObservationIngestResult(false, entitiesTouched, observationsSubmitted, refused, name);
                 observationsSubmitted += samples.Count;
             }
         }
@@ -184,14 +216,14 @@ public class ObservationIngestService
             _myceliumClient, endpointThingId, alreadyObserved ?? ObservedEdges.None);
 
         if (await provenance.EnsureObservedAsync(subjectId, cancellationToken) is { } failure)
-            return failure;
+            return failure.Error;
 
-        if (!await _myceliumClient.SubmitObservationsAsync(
-                subjectId, [new ObservationSample(property, value, observedAt)], cancellationToken))
-            return "Failed to submit observations for entity.";
-
-        return null;
+        return RefusalOf(await _myceliumClient.SubmitObservationsAsync(
+            subjectId, [new ObservationSample(property, value, observedAt)], cancellationToken));
     }
+
+    private static string? RefusalOf(BrokerAnswer submitted) =>
+        submitted.Accepted ? null : $"Failed to submit observations for entity: {submitted.Refusal}";
 
     private async Task<ObservationIngestResult> ObserveOntoSubjectAsync(
         Guid endpointThingId, Guid subjectId, List<Reading> readings, ProvenanceWriter provenance, bool depositsTimedReadings,
@@ -229,7 +261,7 @@ public class ObservationIngestService
         }
 
         if (await provenance.EnsureObservedAsync(subjectId, cancellationToken) is { } failure)
-            return new ObservationIngestResult(false, 1, 0, failure, null);
+            return new ObservationIngestResult(false, 1, 0, failure.Error, null, CanBeTriedAgain: failure.CanBeTriedAgain);
 
         var deposited = depositsTimedReadings ? samples.Where(sample => sample.ObservedAt is not null).ToList() : [];
         var current = deposited.Count == 0 ? samples : samples.Where(sample => sample.ObservedAt is null).ToList();
@@ -239,18 +271,28 @@ public class ObservationIngestService
             return new ObservationIngestResult(false, 1, 0, $"The broker did not store the history: {refused.Refusal}", null,
                 CanBeTriedAgain: refused.CanBeTriedAgain);
 
-        if (current.Count > 0 && !await _myceliumClient.SubmitObservationsAsync(subjectId, current, cancellationToken))
-            return new ObservationIngestResult(false, 1, 0, "Failed to submit observations for entity.", null);
+        if (current.Count > 0
+            && RefusalOf(await _myceliumClient.SubmitObservationsAsync(subjectId, current, cancellationToken)) is { } refusedNow)
+            return new ObservationIngestResult(false, 1, 0, refusedNow, null);
 
         IReadOnlyList<string> valuesLeftOut = [];
         if (plan.Writes.Count > 0)
         {
-            if (await provenance.PredicateAsync(cancellationToken) is not { } observedPredicateId)
-                return new ObservationIngestResult(false, 1, samples.Count, ProvenanceWriter.PredicateRefused, null);
+            var (observedPredicateId, predicateRefused) = await provenance.PredicateAsync(cancellationToken);
+            if (predicateRefused is not null)
+                return new ObservationIngestResult(false, 1, samples.Count, predicateRefused.Error, null,
+                    CanBeTriedAgain: predicateRefused.CanBeTriedAgain);
 
             var fragment = RelatedThings.Fragment(model!, held!, subjectId, endpointThingId, observedPredicateId, plan.Writes);
-            if (!await _myceliumClient.ApplyFragmentAsync(fragment.Fragment, cancellationToken))
-                return new ObservationIngestResult(false, 1, samples.Count, "The broker refused the related Things.", null);
+            try
+            {
+                await _myceliumClient.ApplyFragmentAsync(fragment.Fragment, cancellationToken);
+            }
+            catch (HttpRequestException unwritten)
+            {
+                return new ObservationIngestResult(false, 1, samples.Count, $"The broker refused the related Things: {unwritten.Message}", null,
+                    CanBeTriedAgain: MayBeTriedAgain(unwritten));
+            }
             valuesLeftOut = fragment.LeftOut;
         }
 
@@ -273,6 +315,12 @@ public class ObservationIngestService
             written[sample.Property] = sample.Value;
         return written;
     }
+
+    private sealed record WriteFailure(string Error, bool CanBeTriedAgain);
+
+    // A failure with no status never reached the broker, so it may succeed later.
+    private static bool MayBeTriedAgain(HttpRequestException failure) =>
+        failure.StatusCode is not { } status || RegistrationAnswer.MaySucceedLater(status);
 
     // Writes the relationship saying this endpoint observed a Thing, once per Thing. The relationships the endpoint
     // already carries come from the snapshot the call has already taken, so a second run over the same
@@ -298,38 +346,52 @@ public class ObservationIngestService
             _predicateRootId = alreadyObserved.PredicateRootId;
         }
 
-        public static readonly string PredicateRefused =
-            $"Failed to create the '{ObservedEdges.PredicateName}' predicate and bind its role.";
+        private static WriteFailure PredicateRefused(string reason, bool canBeTriedAgain) =>
+            new($"Failed to create the '{ObservedEdges.PredicateName}' predicate and bind its role: {reason}", canBeTriedAgain);
 
         // Null when the relationship is in place. The two failures are named apart because one is a model that
         // refused the predicate and its role and the other is a relationship the model refused.
-        public async Task<string?> EnsureObservedAsync(Guid thingId, CancellationToken cancellationToken)
+        public async Task<WriteFailure?> EnsureObservedAsync(Guid thingId, CancellationToken cancellationToken)
         {
             if (_alreadyObserved.Contains(thingId)) return null;
 
-            if (await PredicateAsync(cancellationToken) is not { } predicateId)
-                return PredicateRefused;
+            var (predicateId, refused) = await PredicateAsync(cancellationToken);
+            if (refused is not null)
+                return refused;
 
-            if (!await _myceliumClient.RelateUnlessHeldAsync(_endpointThingId, predicateId, thingId, cancellationToken))
-                return "Failed to relate entity to endpoint.";
+            try
+            {
+                await _myceliumClient.RelateUnlessHeldAsync(_endpointThingId, predicateId, thingId, cancellationToken);
+            }
+            catch (HttpRequestException failure)
+            {
+                return new WriteFailure($"Failed to relate entity to endpoint: {failure.Message}", MayBeTriedAgain(failure));
+            }
 
             return null;
         }
 
-        // Null when the model refused the predicate.
-        public async Task<Guid?> PredicateAsync(CancellationToken cancellationToken)
+        public async Task<(Guid PredicateId, WriteFailure? Refused)> PredicateAsync(CancellationToken cancellationToken)
         {
             if (_predicateId == null)
             {
                 var isPredicate = await _myceliumClient.FindThingByNameAsync(PlatformPredicates.Is, cancellationToken);
+                if (isPredicate.Failure is { } isUnread) return (Guid.Empty, PredicateRefused(isUnread, isPredicate.CanBeTriedAgain));
                 var binds = await _myceliumClient.FindThingByNameAsync(RoleBindings.BindsPredicateName, cancellationToken);
-                if (!await _myceliumClient.ApplyFragmentAsync(
-                        ObservedEdges.CreationFragment(isPredicate?.Id, binds?.Id, _predicateRootId), cancellationToken))
-                    return null;
+                if (binds.Failure is { } bindsUnread) return (Guid.Empty, PredicateRefused(bindsUnread, binds.CanBeTriedAgain));
+                try
+                {
+                    await _myceliumClient.ApplyFragmentAsync(
+                        ObservedEdges.CreationFragment(isPredicate.Thing?.Id, binds.Thing?.Id, _predicateRootId), cancellationToken);
+                }
+                catch (HttpRequestException failure)
+                {
+                    return (Guid.Empty, PredicateRefused(failure.Message, MayBeTriedAgain(failure)));
+                }
                 _predicateId = ObservedEdges.CreatedPredicateId;
             }
 
-            return _predicateId;
+            return (_predicateId.Value, null);
         }
     }
 

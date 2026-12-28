@@ -1,27 +1,15 @@
-export type Edition = 'lite' | 'pro';
+import { LAND_INTAKE_ROLE } from '../api/landIntakeRoles';
 
-export type StudyStep = 'location' | 'data' | 'village' | 'layout' | 'villageLayout' | 'timeline';
+export type Edition = 'lite' | 'pro';
 
 export const EDITIONS: readonly Edition[] = ['lite', 'pro'];
 
-export const STUDY_STEPS: readonly StudyStep[] = ['location', 'data', 'village', 'layout', 'villageLayout', 'timeline'];
-
-const STEPS: Record<Edition, StudyStep[]> = {
-  pro: ['location', 'data', 'village', 'layout', 'timeline'],
-  lite: ['location', 'data', 'villageLayout', 'timeline'],
+export const EDITION_ROLE: Record<Edition, string> = {
+  lite: LAND_INTAKE_ROLE.SubmitterLiteStudyEdition,
+  pro: LAND_INTAKE_ROLE.SubmitterProStudyEdition,
 };
 
 const EDITION_KEY = 'studyEdition';
-
-export function stepsFor(edition: Edition): StudyStep[] {
-  return STEPS[edition];
-}
-
-export function canOpen(step: StudyStep, locationConfirmed: boolean, edition: Edition): true | 'locationNeeded' | 'notBuilt' {
-  if (step === 'location') return true;
-  if (!locationConfirmed) return 'locationNeeded';
-  return step === 'data' && edition === 'pro' ? true : 'notBuilt';
-}
 
 // A browser that keeps nothing, as in a private window, is given Lite, as the demo gives it.
 export function editionChosen(storage: Storage): Edition {

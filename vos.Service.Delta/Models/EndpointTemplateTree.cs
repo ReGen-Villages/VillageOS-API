@@ -14,19 +14,22 @@ public static class EndpointTemplateTree
     // declares the same role whatever it calls the template the role binds.
     public static readonly Guid EndpointRoleId = new("d5902341-bbcb-5917-9456-7109e76ec2b8");
 
-    private const string Binds = "binds";
-
     public static SubscriptionSelector Selector(string? templateName) => new()
     {
         Ids = [EndpointRoleId],
-        Names = templateName is null ? [PlatformPredicates.Is, Binds] : [templateName, PlatformPredicates.Is, Binds],
-        Traverse = [new TraverseRule { Predicate = Binds, Direction = "outgoing", Depth = 1 }],
+        Names =
+        [
+            .. templateName is null ? Array.Empty<string>() : [templateName],
+            PlatformPredicates.Is,
+            RoleBindings.BindsPredicateName,
+        ],
+        Traverse = [RoleBindings.FollowBindings],
         IncludeIsAncestors = true,
         IncludeRelationships = true,
         Relationships =
         [
             new RelationshipRule { Predicate = PlatformPredicates.Is, Direction = "outgoing" },
-            new RelationshipRule { Predicate = Binds, Direction = "outgoing" },
+            RoleBindings.CarryBindings,
         ],
     };
 
@@ -40,7 +43,7 @@ public static class EndpointTemplateTree
             return Refused(500, $"The model holds {isPredicates.Count} Things named '{PlatformPredicates.Is}'; registering needs exactly one.");
         var isPredicate = isPredicates[0].Id;
 
-        var bindsPredicates = Named(snapshot, Binds).Select(binds => binds.Id).ToHashSet();
+        var bindsPredicates = Named(snapshot, RoleBindings.BindsPredicateName).Select(binds => binds.Id).ToHashSet();
         var bound = snapshot.Relationships
             .Where(edge => edge.SubjectId == EndpointRoleId && bindsPredicates.Contains(edge.PredicateId))
             .Select(edge => edge.TargetId).Distinct()

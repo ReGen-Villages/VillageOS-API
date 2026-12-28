@@ -117,6 +117,7 @@ kept("the browser's own names: the request shape, the query string, a bounding b
   'RequestInit', 'HeadersInit', 'URLSearchParams', 'getBoundingClientRect', 'DOMRect', 'contentRect',
   'clearRect', 'fillRect', 'strokeRect', 'colSpan', '.exec', '.info', 'rel=');
 kept('markup tags', '<rect', '<nav');
+kept('the attribute for the direction a text runs in', 'dir=');
 kept("an image element's own attributes: the file it shows, and the files a picture chooses between", 'src=', 'srcSet=');
 keptIn('feedback/screenCapture.ts', "the browser's own properties: what an image shows, and the stream a video plays", 'src', 'srcObject');
 kept("i18next's start-up", 'initReactI18next', '.init');
@@ -124,6 +125,8 @@ kept("the platform's wire: the property envelope, the service registry's figures
   'typeInfo', 'Stats', 'AverageResponseMs', 'TotalResponseMs');
 keptIn('components/map/MapView.tsx', "maplibre's export, aliased on import", 'config');
 keptIn('components/map/MapView.test.tsx', "the mocked maplibre module exports maplibre's name", 'config');
+keptIn('pageView/chatApplication.ts', 'the MCP Apps extension names its message fields this way', 'params', 'appInfo');
+keptIn('pageView/PageFromTheChat.test.tsx', 'the MCP Apps extension names its message fields this way', 'params');
 
 const IDENTIFIER = /[A-Za-z_$][A-Za-z0-9_$]*/g;
 

@@ -59,6 +59,20 @@ describe('language helpers', () => {
     expect(detectInitialLanguage()).toBe('ar-SA');
   });
 
+  it('starts in the browser language where the browser refuses the page its storage', () => {
+    const storage = Object.getOwnPropertyDescriptor(globalThis, 'localStorage')!;
+    Object.defineProperty(globalThis, 'localStorage', {
+      get: () => { throw new DOMException('refused', 'SecurityError'); },
+      configurable: true,
+    });
+    setNavigatorLanguage('de-DE');
+    try {
+      expect(detectInitialLanguage()).toBe('de');
+    } finally {
+      Object.defineProperty(globalThis, 'localStorage', storage);
+    }
+  });
+
   it('persists and reloads a region-coded language', () => {
     persistLanguage('ar-SA');
     expect(loadStoredLanguage()).toBe('ar-SA');

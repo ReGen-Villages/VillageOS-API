@@ -6,6 +6,10 @@ import type { VosThing, VosRelationship } from '@tendril-ui/tendril';
 vi.mock('../../hooks/useAuthentication', () => ({
   useAuthentication: () => ({ modelName: 'test-model', logout: vi.fn(), switchModel: vi.fn() }),
 }));
+vi.mock('../../hooks/useSse', async (importOriginal) => {
+  const stream = { connection: 'live', on: () => () => {} };
+  return { ...(await importOriginal<typeof import('../../hooks/useSse')>()), useSse: () => stream };
+});
 
 import i18n from '../../i18n';
 import { useModelStore } from '../../stores/modelStore';
@@ -50,14 +54,14 @@ function hrefOf(label: string): string | null {
 }
 
 describe('Sidebar', () => {
-  beforeEach(() => {
+  beforeEach(async () => {
     useModelStore.setState({ things: [], relationships: [], loaded: true });
     usePlatformPagesStore.setState({ pages: [], loadedFor: null });
+    await i18n.changeLanguage('en');
   });
 
-  afterEach(async () => {
+  afterEach(() => {
     vi.unstubAllGlobals();
-    await i18n.changeLanguage('en');
   });
 
   function renderSidebar() {

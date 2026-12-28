@@ -31,8 +31,7 @@ public class SubmissionShapeReaderTests
     {
         var selector = SubmissionShapeReader.Selector();
 
-        selector.Relationships.Should().ContainSingle()
-            .Which.Should().BeEquivalentTo(new { Predicate = RoleBindings.BindsPredicateName, Direction = "outgoing" });
+        selector.Relationships.Should().Equal(RoleBindings.CarryBindings);
         selector.IncludeIsAncestors.Should().BeFalse();
     }
 

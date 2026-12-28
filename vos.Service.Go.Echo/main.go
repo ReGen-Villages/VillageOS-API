@@ -10,7 +10,8 @@
 //  1. Mycelium launches:  ./app --port=5101 --myceliumUrl=https://localhost:7243 \
 //     --issuer=VillageOS --audience=<this service's own name>
 //     with Token and VerificationKey set on the daemon's environment. A service
-//     started by hand is given ApiKey there instead.
+//     started by hand is given ApiKey there in place of Token, and VerificationKey
+//     as well: without it the service refuses to start.
 //  2. On startup the service registers (POST /api/mycelium/register).
 //  3. Mycelium calls POST /handle for each matching relationship (JWT-authed).
 //  4. On shutdown (SIGINT/SIGTERM or POST /shutdown) it stops answering; the
@@ -111,7 +112,7 @@ const usage = `Usage: app --port=<port> --myceliumUrl=<url> [--issuer=<iss>] [--
 Credentials come from the environment, never the command line:
   ApiKey           API key, exchanged with Mycelium for a short-lived JWT and exchanged again before that runs out
   Token            Service JWT for authenticating to Mycelium; give ApiKey or Token, not both
-  VerificationKey  Base64 of Mycelium's public signing key, for checking inbound /handle requests (optional)
+  VerificationKey  Base64 of Mycelium's public signing key, for checking inbound /handle requests; the service refuses to start without it
 
 With neither ApiKey nor Token the service answers its own routes and makes no call to Mycelium.`
 
@@ -129,6 +130,7 @@ type service struct {
 	requests  atomic.Int64
 	client    *http.Client
 	now       func() time.Time
+	wait      func(time.Duration)
 
 	holding         sync.Mutex
 	heldToken       string
@@ -170,7 +172,7 @@ func (s *service) tokenFromTheKey() (string, error) {
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
-		return "", fmt.Errorf("mycelium refused to exchange the API key (%d)", resp.StatusCode)
+		return "", notTakenBy(resp, fmt.Sprintf("mycelium refused to exchange the API key (%d)", resp.StatusCode))
 	}
 	var body struct {
 		AccessToken string `json:"access_token"`
@@ -189,17 +191,76 @@ func (s *service) tokenFromTheKey() (string, error) {
 	return body.AccessToken, nil
 }
 
+const firstPause = time.Second
+
+// Capped, so a broker that names an hour is asked again within minutes of being ready.
+const longestPause = 5 * time.Minute
+
+type notTaken struct {
+	message    string
+	status     int
+	retryAfter *time.Duration
+}
+
+func (n *notTaken) Error() string { return n.message }
+
+func notTakenBy(resp *http.Response, message string) *notTaken {
+	answer := &notTaken{message: message, status: resp.StatusCode}
+	if seconds, err := strconv.Atoi(resp.Header.Get("Retry-After")); err == nil && seconds >= 0 {
+		named := time.Duration(min(seconds, int(longestPause/time.Second))) * time.Second
+		answer.retryAfter = &named
+	}
+	return answer
+}
+
+// 408 and 429 say the same call may be taken later and a refused connection is a broker not yet
+// listening; every other 4xx, a certificate or a name fails the same way when asked again.
+func asksAgain(err error) bool {
+	var answer *notTaken
+	if errors.As(err, &answer) {
+		return answer.status < 400 || answer.status >= 500 ||
+			answer.status == http.StatusRequestTimeout || answer.status == http.StatusTooManyRequests
+	}
+	return errors.Is(err, syscall.ECONNREFUSED)
+}
+
+func pauseAfter(failuresInARow int, retryAfter *time.Duration) time.Duration {
+	if retryAfter != nil {
+		return min(*retryAfter, longestPause)
+	}
+	return min(longestPause, firstPause<<min(failuresInARow-1, 30))
+}
+
+func (s *service) pause(length time.Duration) {
+	if s.wait == nil {
+		time.Sleep(length)
+		return
+	}
+	s.wait(length)
+}
+
 // registration registers with Mycelium and says what happened. A call carrying no credential is
 // always refused, so with none the service makes no call.
 func (s *service) registration() string {
-	err := s.register()
-	switch {
-	case errors.Is(err, errNoCredential):
-		return "neither ApiKey nor Token is set, so this service has not registered with mycelium"
-	case err != nil:
-		return fmt.Sprintf("registration failed: %v", err)
-	default:
-		return "registered with mycelium as " + s.handlerID
+	for asks := 1; ; asks++ {
+		err := s.register()
+		switch {
+		case err == nil:
+			return "registered with mycelium as " + s.handlerID
+		case errors.Is(err, errNoCredential):
+			return "neither ApiKey nor Token is set, so this service has not registered with mycelium"
+		case !asksAgain(err):
+			return fmt.Sprintf("registration failed: %v", err)
+		}
+		if asks == 1 {
+			log.Printf("mycelium has not taken the registration (%v); it is asked again, each pause longer, until it does", err)
+		}
+		var answer *notTaken
+		var retryAfter *time.Duration
+		if errors.As(err, &answer) {
+			retryAfter = answer.retryAfter
+		}
+		s.pause(pauseAfter(asks, retryAfter))
 	}
 }
 
@@ -226,7 +287,7 @@ func (s *service) register() error {
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		return fmt.Errorf("register returned %d", resp.StatusCode)
+		return notTakenBy(resp, fmt.Sprintf("register returned %d", resp.StatusCode))
 	}
 	return nil
 }
@@ -575,12 +636,19 @@ func (s *service) stats(w http.ResponseWriter, _ *http.Request) {
 	})
 }
 
-// requireAuth requires a valid Bearer JWT only when a verification key was supplied;
-// with no key, auth is disabled (matches the .NET handlers).
+const stopTokenType = "service_stop"
+
+// requireAuth requires a valid Bearer JWT, and refuses a stop token.
 func (s *service) requireAuth(next http.HandlerFunc) http.HandlerFunc {
-	if s.cfg.VerificationKey == "" {
-		return next
-	}
+	return s.requireToken(false, next)
+}
+
+// requireStopToken guards the stop route, which takes only a stop token.
+func (s *service) requireStopToken(next http.HandlerFunc) http.HandlerFunc {
+	return s.requireToken(true, next)
+}
+
+func (s *service) requireToken(forTheStopRoute bool, next http.HandlerFunc) http.HandlerFunc {
 	key, err := publicKey(s.cfg.VerificationKey)
 	if err != nil {
 		log.Fatalf("invalid VerificationKey: %v", err)
@@ -596,8 +664,25 @@ func (s *service) requireAuth(next http.HandlerFunc) http.HandlerFunc {
 			writeJSON(w, http.StatusUnauthorized, map[string]any{"error": err.Error()})
 			return
 		}
+		if (tokenTypeOf(tok) == stopTokenType) != forTheStopRoute {
+			writeJSON(w, http.StatusForbidden, map[string]any{"error": "this route does not take this kind of token"})
+			return
+		}
 		next(w, r)
 	}
+}
+
+// tokenTypeOf reads the token type of a token verifyES256 has already accepted.
+func tokenTypeOf(token string) string {
+	payloadJSON, err := base64.RawURLEncoding.DecodeString(strings.Split(token, ".")[1])
+	if err != nil {
+		return ""
+	}
+	var claims struct {
+		TokenType string `json:"vos:token_type"`
+	}
+	_ = json.Unmarshal(payloadJSON, &claims)
+	return claims.TokenType
 }
 
 // publicKey reads the base64 SubjectPublicKeyInfo encoding Mycelium hands out.
@@ -711,6 +796,14 @@ func newUUID() string {
 	return fmt.Sprintf("%x-%x-%x-%x-%x", b[0:4], b[4:6], b[6:8], b[8:10], b[10:16])
 }
 
+func refusalToStart(c config) error {
+	if c.VerificationKey != "" {
+		return nil
+	}
+	return fmt.Errorf("%s could not start: no VerificationKey is set. "+
+		"Give the service Mycelium's public signing key so it can check each call's token", serviceName)
+}
+
 func main() {
 	cfg, err := parseArgs(os.Args[1:], os.Getenv)
 	if err != nil {
@@ -718,27 +811,16 @@ func main() {
 		fmt.Fprintln(os.Stderr, usage)
 		os.Exit(1)
 	}
+	if refusal := refusalToStart(cfg); refusal != nil {
+		fmt.Fprintln(os.Stderr, refusal)
+		os.Exit(1)
+	}
 
 	s := &service{cfg: cfg, handlerID: newUUID(), client: &http.Client{Timeout: 5 * time.Second}}
-	log.Printf("VillageOS %s microservice — port %d, mycelium %s, auth=%t",
-		serviceName, cfg.Port, cfg.MyceliumURL, cfg.VerificationKey != "")
+	log.Printf("VillageOS %s microservice — port %d, mycelium %s", serviceName, cfg.Port, cfg.MyceliumURL)
 
-	mux := http.NewServeMux()
-	mux.HandleFunc("POST /handle", s.requireAuth(s.handleRelationship))
-	mux.HandleFunc("POST /demo/write-kinds", s.requireAuth(s.demoWriteKinds))
-	mux.HandleFunc("POST /demo/subscribe", s.requireAuth(s.demoSubscribe))
-	mux.HandleFunc("GET /health", s.health)
-	mux.HandleFunc("GET /stats", s.stats)
-
-	srv := &http.Server{Addr: fmt.Sprintf("localhost:%d", cfg.Port), Handler: mux}
-
-	mux.HandleFunc("POST /shutdown", s.requireAuth(func(w http.ResponseWriter, _ *http.Request) {
-		writeJSON(w, http.StatusOK, map[string]any{"message": "Shutting down " + serviceName + " microservice"})
-		go func() {
-			time.Sleep(300 * time.Millisecond)
-			s.shutdown(srv)
-		}()
-	}))
+	srv := &http.Server{Addr: fmt.Sprintf("localhost:%d", cfg.Port)}
+	srv.Handler = s.routes(srv)
 
 	go func() {
 		time.Sleep(200 * time.Millisecond)
@@ -756,6 +838,23 @@ func main() {
 		log.Fatalf("server error: %v", err)
 	}
 	log.Printf("stopped")
+}
+
+func (s *service) routes(srv *http.Server) *http.ServeMux {
+	mux := http.NewServeMux()
+	mux.HandleFunc("POST /handle", s.requireAuth(s.handleRelationship))
+	mux.HandleFunc("POST /demo/write-kinds", s.requireAuth(s.demoWriteKinds))
+	mux.HandleFunc("POST /demo/subscribe", s.requireAuth(s.demoSubscribe))
+	mux.HandleFunc("GET /health", s.health)
+	mux.HandleFunc("GET /stats", s.stats)
+	mux.HandleFunc("POST /shutdown", s.requireStopToken(func(w http.ResponseWriter, _ *http.Request) {
+		writeJSON(w, http.StatusOK, map[string]any{"message": "Shutting down " + serviceName + " microservice"})
+		go func() {
+			time.Sleep(300 * time.Millisecond)
+			s.shutdown(srv)
+		}()
+	}))
+	return mux
 }
 
 func (s *service) shutdown(srv *http.Server) {

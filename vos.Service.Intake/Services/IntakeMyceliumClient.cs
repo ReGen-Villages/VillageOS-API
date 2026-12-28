@@ -52,6 +52,19 @@ public sealed class IntakeMyceliumClient(
         return response;
     }
 
+    public async Task<JsonDocument?> ReadRelationshipAsync(Guid relationshipId, CancellationToken cancellation)
+    {
+        var client = await CreateAuthenticatedClientAsync();
+        var response = await client.GetAsync($"{MyceliumUrl}/api/relationships/{relationshipId}", cancellation);
+        if (!response.IsSuccessStatusCode)
+        {
+            Logger.LogWarning(
+                "Intake could not read the relationship {RelationshipId}: {Status}", relationshipId, (int)response.StatusCode);
+            return null;
+        }
+        return JsonDocument.Parse(await response.Content.ReadAsStringAsync(cancellation));
+    }
+
     // One Thing's ranges, own and inherited, as the broker answers them. A verdict reads its
     // target off the comparison a range makes, and a study's ranges sit on its archetype, so a reading
     // of the Things alone cannot answer one.
@@ -79,6 +92,20 @@ public sealed class IntakeMyceliumClient(
         var client = await CreateAuthenticatedClientAsync(TimeSpan.FromSeconds(30));
         var response = await client.PostAsJsonAsync($"{MyceliumUrl}/api/temporal/reduce", question, cancellation);
         return ((int)response.StatusCode, await response.Content.ReadAsStringAsync(cancellation));
+    }
+
+    // No start is named, so the engine lists each Thing's changes from after the instant it was made.
+    public async Task<ModelChanges> ReadChangesAsync(
+        IReadOnlyList<Guid> things, IReadOnlyList<string> properties, IReadOnlyList<Guid> predicates, CancellationToken cancellation)
+    {
+        var client = await CreateAuthenticatedClientAsync(TimeSpan.FromSeconds(30));
+        var response = await client.PostAsJsonAsync(
+            $"{MyceliumUrl}/api/temporal/changes", new { things, properties, predicates }, cancellation);
+        if (!response.IsSuccessStatusCode)
+            throw new HttpRequestException(
+                $"Reading what changed failed ({(int)response.StatusCode} {response.StatusCode}).", null, response.StatusCode);
+        return await response.Content.ReadFromJsonAsync<ModelChanges>(AsTheBrokerReadsIt, cancellation)
+            ?? throw new HttpRequestException("Reading what changed answered nothing.");
     }
 
     // One call through the broker's endpoint-forward route, answered with the body the

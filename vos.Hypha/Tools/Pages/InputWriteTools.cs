@@ -41,6 +41,16 @@ public sealed class InputWriteTools(ModelClients clients, PageReader reader, ILo
         + "value of its own, and reset_input removes the value so the inherited one returns; otherwise call set_input "
         + "again with that value.")]
     [RequiresPolicy(MyceliumPolicy.WritePropertyFact)]
+    [ReachesRoute("GET /api/models")]
+    [ReachesRoute("GET /api/things")]
+    [ReachesRoute("POST /api/snapshots")]
+    [ReachesRoute(PageReadRoutes.ThingsInAStateRoute)]
+    [ReachesRoute(PageReadRoutes.RangesOfAThingRoute)]
+    [ReachesRoute(PageReadRoutes.AggregateRoute)]
+    [ReachesRoute(PageReadRoutes.ReduceRoute)]
+    [ReachesRoute(PageReadRoutes.ServiceEndpointRoute)]
+    [ReachesRoute("POST /api/things/{id:guid}/properties/{property}/facts")]
+    [ReachesRoute("POST /api/operator-activity")]
     public Task<JsonElement> SetInputAsync(
         RequestContext<CallToolRequestParams> call,
         [Description("The Thing, by its identifier or its name.")] string thing,
@@ -75,6 +85,16 @@ public sealed class InputWriteTools(ModelClients clients, PageReader reader, ILo
         + "composed.held is inheritedOnly or notHeld, the kind stated no value of its own, and reset_input on the kind "
         + "removes the value so the inherited one returns; otherwise call set_shared_input again with that value.")]
     [RequiresPolicy(MyceliumPolicy.WritePropertyFact)]
+    [ReachesRoute("GET /api/models")]
+    [ReachesRoute("GET /api/things")]
+    [ReachesRoute("POST /api/snapshots")]
+    [ReachesRoute(PageReadRoutes.ThingsInAStateRoute)]
+    [ReachesRoute(PageReadRoutes.RangesOfAThingRoute)]
+    [ReachesRoute(PageReadRoutes.AggregateRoute)]
+    [ReachesRoute(PageReadRoutes.ReduceRoute)]
+    [ReachesRoute(PageReadRoutes.ServiceEndpointRoute)]
+    [ReachesRoute("POST /api/things/{id:guid}/properties/{property}/facts")]
+    [ReachesRoute("POST /api/operator-activity")]
     public Task<JsonElement> SetSharedInputAsync(
         RequestContext<CallToolRequestParams> call,
         [Description("The kind, by its identifier or its name.")] string kind,
@@ -109,6 +129,16 @@ public sealed class InputWriteTools(ModelClients clients, PageReader reader, ILo
         + " The answer reports the value removed as composed.from. To put the change back, call set_input with that "
         + "value, or set_shared_input when the value was removed from a kind.")]
     [RequiresPolicy(MyceliumPolicy.WritePropertyFact)]
+    [ReachesRoute("GET /api/models")]
+    [ReachesRoute("GET /api/things")]
+    [ReachesRoute("POST /api/snapshots")]
+    [ReachesRoute(PageReadRoutes.ThingsInAStateRoute)]
+    [ReachesRoute(PageReadRoutes.RangesOfAThingRoute)]
+    [ReachesRoute(PageReadRoutes.AggregateRoute)]
+    [ReachesRoute(PageReadRoutes.ReduceRoute)]
+    [ReachesRoute(PageReadRoutes.ServiceEndpointRoute)]
+    [ReachesRoute("DELETE /api/things/{id:guid}/properties/{property}")]
+    [ReachesRoute("POST /api/operator-activity")]
     public Task<JsonElement> ResetInputAsync(
         RequestContext<CallToolRequestParams> call,
         [Description("The Thing, by its identifier or its name.")] string thing,
@@ -159,8 +189,8 @@ public sealed class InputWriteTools(ModelClients clients, PageReader reader, ILo
     {
         var because = PressTools.ReasonGiven(reason, "A change to an input");
         var mycelium = await clients.ForAsync(model);
-        var thingId = await PageTools.ThingAskedAsync(mycelium, thing);
-        var reads = new MyceliumPageReads(mycelium);
+        var reads = await MyceliumPageReads.WithholdingPersonalDetailsAsync(mycelium);
+        var thingId = await reads.ThingAskedAsync(thing);
         var held = JsonNode.Parse(await reader.InputOfAsync(thingId, input, reads, cancellation))!.AsObject();
         var asked = new Asked(
             call, mycelium, reads, Guid.Parse(thingId), input, held, because, preview, digestGiven, outsideBoundsAgreed,
@@ -274,7 +304,7 @@ public sealed class InputWriteTools(ModelClients clients, PageReader reader, ILo
         }
 
         var reported = await report.ReportAsync(Reported($"{described}, sequence number {sequenceNumber}"));
-        var readAfter = new MyceliumPageReads(asked.Mycelium);
+        var readAfter = await MyceliumPageReads.WithholdingPersonalDetailsAsync(asked.Mycelium);
         return PageTools.Answered(
             new JsonObject
             {

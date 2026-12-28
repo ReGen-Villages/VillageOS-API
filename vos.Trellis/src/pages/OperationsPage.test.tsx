@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { cleanup, render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import type { VosThing, VosRelationship } from '@tendril-ui/tendril';
 import type { ConnectionState } from '../types/connection';
@@ -43,7 +43,7 @@ import { act } from '@testing-library/react';
 const SPECIFICATION = {
   title: 'Ops',
   subtitle: 'test',
-  compare: { label: 'site', archetype: 'Village' },
+  compare: { label: 'site', archetype: 'arch-vil' },
   sections: [
     {
       title: 'Headline',
@@ -136,6 +136,14 @@ function renderAt(path = '/operations') {
   );
 }
 
+// The scorecard lists every site's rate as well, so a figure is read off the KPI itself.
+async function expectTheKpiToRead(figure: string): Promise<void> {
+  await waitFor(() =>
+    expect(screen.getByRole('button', { name: 'Self-sufficiency rate — What this figure is made of' })).toHaveTextContent(figure));
+}
+
+beforeEach(() => localStorage.clear());
+
 describe('OperationsPage', () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -149,22 +157,25 @@ describe('OperationsPage', () => {
     ['connecting', 'Connecting…'],
     ['live', 'Live'],
     ['lost', 'Connection lost'],
-  ] as const)('says the connection is %s in the words every page uses', (connection, words) => {
+  ] as const)('says the connection is %s in the words every page uses', async (connection, words) => {
     stream.connection = connection;
     renderAt();
+    await expectTheKpiToRead('98.9');
     expect(screen.getByText(words)).toBeInTheDocument();
   });
 
-  it('renders the model-resident dashboard title + sections', () => {
+  it('renders the model-resident dashboard title + sections', async () => {
     renderAt();
+    await expectTheKpiToRead('98.9');
     expect(screen.getByText('Ops')).toBeInTheDocument();
     expect(screen.getByText('Headline')).toBeInTheDocument();
     expect(screen.getByText('Reservoirs by stage')).toBeInTheDocument();
     expect(screen.getByText('Overflowing')).toBeInTheDocument();
   });
 
-  it('offers a scope switcher for the compare archetype', () => {
+  it('offers a scope switcher for the compare archetype', async () => {
     renderAt();
+    await expectTheKpiToRead('98.9');
     expect(screen.getByText('All')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'V-1' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'V-2' })).toBeInTheDocument();
@@ -172,14 +183,15 @@ describe('OperationsPage', () => {
 
   it('resolves a $scope KPI (averaged across sites for "All")', async () => {
     renderAt();
+    fireEvent.click(await screen.findByRole('button', { name: 'All' }));
     expect(await screen.findByText('96.5')).toBeInTheDocument(); // (98.9 + 94.1) / 2
   });
 
-  it('re-resolves the KPI when a specific site is selected', async () => {
+  it('re-resolves the KPI when another site is selected', async () => {
     renderAt();
-    await screen.findByText('96.5');
-    fireEvent.click(screen.getByRole('button', { name: 'V-1' }));
-    expect(await screen.findByText('98.9')).toBeInTheDocument();
+    await expectTheKpiToRead('98.9');
+    fireEvent.click(screen.getByRole('button', { name: 'V-2' }));
+    await expectTheKpiToRead('94.1');
   });
 
   it('resolves a stateCount funnel bar from the number the state endpoint gave', async () => {
@@ -203,25 +215,23 @@ describe('OperationsPage', () => {
 
   // The store this page reads holds nothing but what its own specification asks for — every figure above is
   // resolved from that set. What makes the set arrive is the page saying so.
-  it('declares the subscription its specification describes', () => {
+  it('declares the subscription its specification describes for the site it opens on', async () => {
     renderAt();
+    await expectTheKpiToRead('98.9');
 
-    expect(declaredSubscriptions).toContainEqual(subscriptionForSpecification(SPECIFICATION as DashboardSpecification, null));
+    expect(declaredSubscriptions).toContainEqual(subscriptionForSpecification(SPECIFICATION as DashboardSpecification, 'vil1'));
   });
 
   it('asks for one entity on a figure that walks from it while All is showing, and draws it once one is chosen', async () => {
     renderAt();
     const askingForOne = 'Shown for one choice of “site” at a time: choose one above.';
+    fireEvent.click(await screen.findByRole('button', { name: 'All' }));
     expect(await screen.findByText(askingForOne)).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: 'V-1' }));
 
     await waitFor(() => expect(screen.queryByText(askingForOne)).toBeNull());
     expect(screen.getByText('Water stored')).toBeInTheDocument();
-
-    fireEvent.click(screen.getByRole('button', { name: 'All' }));
-
-    expect(await screen.findByText(askingForOne)).toBeInTheDocument();
   });
 
   // A model made from one site submission holds one site, and All of one is that one.
@@ -252,11 +262,55 @@ describe('OperationsPage', () => {
 
   it('names the selected entity in what it declares', async () => {
     renderAt();
-    await screen.findByText('96.5');
+    await expectTheKpiToRead('98.9');
 
-    fireEvent.click(screen.getByRole('button', { name: 'V-1' }));
+    fireEvent.click(screen.getByRole('button', { name: 'V-2' }));
+    await expectTheKpiToRead('94.1');
 
-    expect(declaredSubscriptions).toContainEqual(subscriptionForSpecification(SPECIFICATION as DashboardSpecification, 'vil1'));
+    expect(declaredSubscriptions).toContainEqual(subscriptionForSpecification(SPECIFICATION as DashboardSpecification, 'vil2'));
+  });
+});
+
+describe('a page holding a widget that needs one site (Bug 10209)', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.mocked(stateApi.getThingsInState).mockResolvedValue({ StateName: 'overflowing', Count: 2 });
+    stream.connection = 'live';
+    seedStore();
+  });
+
+  it('opens on the first site, and All stays', async () => {
+    renderAt();
+
+    await expectTheKpiToRead('98.9');
+    expect(screen.getByRole('button', { name: 'All' })).toBeInTheDocument();
+    expect(screen.queryByText(/choose one above/)).toBeNull();
+  });
+
+  it('opens on the site last chosen on that page', async () => {
+    const first = renderAt();
+    fireEvent.click(await screen.findByRole('button', { name: 'V-2' }));
+    await expectTheKpiToRead('94.1');
+    first.unmount();
+
+    renderAt();
+
+    await expectTheKpiToRead('94.1');
+  });
+
+  it('opens on All where no widget needs one site', async () => {
+    const withoutOneSiteWidgets = {
+      ...SPECIFICATION,
+      sections: SPECIFICATION.sections.map((section) => ({ ...section, widgets: section.widgets.filter((widget) => widget.title !== 'Water stored') })),
+    };
+    useModelStore.setState((s) => ({
+      things: s.things.map((thing) =>
+        thing.Id === 'dash1' ? { ...thing, Properties: { specification: JSON.stringify(withoutOneSiteWidgets) } } : thing),
+    }));
+
+    renderAt();
+
+    expect(await screen.findByText('96.5')).toBeInTheDocument();
   });
 });
 
@@ -282,15 +336,17 @@ describe('OperationsPage addressing', () => {
     expect(screen.queryByText('Ops')).toBeNull();
   });
 
-  it('settles the bare operations address on the first dashboard', () => {
+  it('settles the bare operations address on the first dashboard', async () => {
     renderAt();
+    await expectTheKpiToRead('98.9');
 
     expect(screen.getByTestId('path').textContent).toBe('/operations/operations-dashboard');
     expect(screen.getByText('Ops')).toBeInTheDocument();
   });
 
-  it('settles an address naming no known dashboard on the first one', () => {
+  it('settles an address naming no known dashboard on the first one', async () => {
     renderAt('/operations/a-dashboard-since-renamed');
+    await expectTheKpiToRead('98.9');
 
     expect(screen.getByTestId('path').textContent).toBe('/operations/operations-dashboard');
     expect(screen.getByText('Ops')).toBeInTheDocument();
@@ -344,21 +400,22 @@ describe('OperationsPage section widths', () => {
 
   afterEach(() => vi.unstubAllGlobals());
 
-  function sectionGrids() {
+  async function sectionGrids() {
     const { container } = renderAt('/operations/widths');
+    await screen.findByText('2');
     return Array.from(container.querySelectorAll<HTMLElement>('section > div.grid'));
   }
 
-  it('holds a full-width section to the width it was given', () => {
-    expect(sectionGrids()[0].style.gridTemplateColumns).toBe('minmax(0, 1fr)');
+  it('holds a full-width section to the width it was given', async () => {
+    expect((await sectionGrids())[0].style.gridTemplateColumns).toBe('minmax(0, 1fr)');
   });
 
-  it('holds each column of a two-column section to the width it was given', () => {
-    expect(sectionGrids()[1].style.gridTemplateColumns).toBe('minmax(0, 2fr) minmax(0, 1fr)');
+  it('holds each column of a two-column section to the width it was given', async () => {
+    expect((await sectionGrids())[1].style.gridTemplateColumns).toBe('minmax(0, 2fr) minmax(0, 1fr)');
   });
 
-  it('stops a card growing past its column, whatever it holds', () => {
-    for (const grid of sectionGrids()) {
+  it('stops a card growing past its column, whatever it holds', async () => {
+    for (const grid of await sectionGrids()) {
       for (const card of Array.from(grid.children)) {
         expect(card.className).toContain('min-w-0');
       }
@@ -470,7 +527,7 @@ describe('what a live event makes the page ask again', () => {
   it('re-reads a figure from the model on a burst of property changes, and asks the platform nothing', async () => {
     withCadence();
     renderAt();
-    expect(await screen.findByText('96.5')).toBeInTheDocument();
+    await expectTheKpiToRead('98.9');
     expect(await screen.findByText('2')).toBeInTheDocument();
     const before = stateReads();
 
@@ -480,7 +537,7 @@ describe('what a live event makes the page ask again', () => {
     });
     await pastTheDebounce();
 
-    expect(await screen.findByText('97.0')).toBeInTheDocument();
+    await expectTheKpiToRead('99.9');
     expect(stateReads()).toBe(before);
   });
 
@@ -581,7 +638,10 @@ describe('a page the platform declares', () => {
       (body as { view: string }).view === 'accounts' ? [{ id: 'u1', name: 'ada' }] : { said: 'ada may now enter Site A' });
   });
 
-  afterEach(() => { usePlatformPagesStore.setState({ pages: [], loadedFor: null }); });
+  afterEach(() => {
+    cleanup();
+    usePlatformPagesStore.setState({ pages: [], loadedFor: null });
+  });
 
   it('is drawn at its own address from the rows the platform answers', async () => {
     renderAt('/operations/accounts');

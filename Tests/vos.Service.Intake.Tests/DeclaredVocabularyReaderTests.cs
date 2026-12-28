@@ -1,6 +1,8 @@
 using FluentAssertions;
+using vos.Service.Intake.Models;
 using vos.Service.Intake.Services;
 using vos.Service.Shared;
+using vos.Service.Shared.Geometry;
 using vos.Service.Shared.Roles;
 using vos.Service.Shared.Subscriptions;
 using Xunit;
@@ -192,20 +194,106 @@ public class DeclaredVocabularyReaderTests
             LandIntakeRoles.AllocationCategory, LandIntakeRoles.BoundarySource, LandIntakeRoles.HazardType,
             LandIntakeRoles.HazardLevel, LandIntakeRoles.WaterDemandComponent, LandIntakeRoles.SoilDepth,
             LandIntakeRoles.LandCoverClass, LandIntakeRoles.SlopeClass, LandIntakeRoles.AspectDirection,
-            LandIntakeRoles.CategorizedAs, LandIntakeRoles.ObtainedBy, LandIntakeRoles.Assesses,
+            LandIntakeRoles.VillageElement, LandIntakeRoles.AnimalHerd, LandIntakeRoles.Reservoir, LandIntakeRoles.ApartmentType,
+            LandIntakeRoles.FoodCoverageLevel, LandIntakeRoles.SystemLand,
+            LandIntakeRoles.OverlayCategory, LandIntakeRoles.CategorizedAs, LandIntakeRoles.ObtainedBy, LandIntakeRoles.Assesses,
             LandIntakeRoles.ReportedLevel, LandIntakeRoles.SiteStudy, LandIntakeRoles.RootPlace,
             LandIntakeRoles.PlaceNesting,
             LandIntakeRoles.Parcel, LandIntakeRoles.MeasuresAreaWith, LandIntakeRoles.AreaMeasuredWith,
             LandIntakeRoles.MeanSphereAreaMethod, LandIntakeRoles.Wgs84EllipsoidAreaMethod));
         selector.BoundTypes.Should().BeEquivalentTo(RoleBindings.Identifiers(
             LandIntakeRoles.AllocationCategory, LandIntakeRoles.BoundarySource, LandIntakeRoles.HazardType,
-            LandIntakeRoles.HazardLevel, LandIntakeRoles.WaterDemandComponent, LandIntakeRoles.SoilDepth,
+            LandIntakeRoles.HazardLevel, LandIntakeRoles.SoilDepth,
             LandIntakeRoles.LandCoverClass, LandIntakeRoles.SlopeClass, LandIntakeRoles.AspectDirection));
+        selector.BoundKinds.Should().BeEquivalentTo(RoleBindings.Identifiers(
+            LandIntakeRoles.WaterDemandComponent, LandIntakeRoles.VillageElement, LandIntakeRoles.AnimalHerd,
+            LandIntakeRoles.Reservoir, LandIntakeRoles.ApartmentType, LandIntakeRoles.FoodCoverageLevel,
+            LandIntakeRoles.SystemLand));
         selector.Traverse.Should().Equal(RoleBindings.FollowBindings);
         selector.Names.Should().BeEquivalentTo(
             PlatformPredicates.Is, RoleBindings.BindsPredicateName);
         selector.IncludeRelationships.Should().BeTrue();
     }
+
+    // Every study relates to a category, a hazard and each kind, so an incoming relationship would make the read grow with the studies.
+    [Fact]
+    public void The_read_carries_only_relationships_that_leave_what_it_selects()
+    {
+        var rules = DeclaredVocabularyReader.Selector().Relationships!;
+
+        rules.Should().Contain(RoleBindings.CarryBindings)
+            .And.Contain(rule => rule.Predicate == PlatformPredicates.Is)
+            .And.Contain(rule => rule.PredicateRole == LandIntakeRoles.MeasuresAreaWith.Id)
+            .And.OnlyContain(rule => rule.Direction == "outgoing");
+    }
+
+    [Fact]
+    public void The_read_for_the_area_method_alone_asks_for_no_vocabulary()
+    {
+        var selector = DeclaredVocabularyReader.AreaMethodSelector();
+
+        selector.Ids.Should().Equal(RoleBindings.Identifiers(AreaMethodReader.Roles));
+        selector.BoundTypes.Should().BeNull();
+        selector.BoundKinds.Should().BeNull();
+        selector.Traverse.Should().Equal(RoleBindings.FollowBindings);
+        selector.Relationships.Should().Contain(RoleBindings.CarryBindings)
+            .And.Contain(rule => rule.PredicateRole == LandIntakeRoles.MeasuresAreaWith.Id)
+            .And.HaveCount(2);
+    }
+
+    [Fact]
+    public void A_use_laid_over_the_other_uses_is_no_category_a_submission_may_name()
+    {
+        var model = DeclaredModel.Seeded()
+            .WithArchetype("LaidOver").Bound(LandIntakeRoles.OverlayCategory, "LaidOver")
+            .Relate("LaidOver", "is", "AllocationCategory")
+            .Relate("turbines", "is", "LaidOver");
+
+        DeclaredVocabularyReader.Read(model.Build()).AllocationCategories.Terms.Select(category => category.Name)
+            .Should().BeEquivalentTo(WillowBend.AllocationCategoryNames);
+    }
+
+    [Fact]
+    public void A_study_holds_one_of_each_kind_that_no_other_kind_refines()
+    {
+        var model = DeclaredModel.Seeded()
+            .WithArchetype("Element").Bound(LandIntakeRoles.VillageElement, "Element")
+            .WithArchetype("Homes").Relate("Homes", "is", "Element")
+            .WithArchetype("Townhome").Relate("Townhome", "is", "Homes")
+            .WithArchetype("Park").Relate("Park", "is", "Element")
+            .Relate("ParkOfAnotherStudy", "is", "Park")
+            .WithArchetype("Herd").Bound(LandIntakeRoles.AnimalHerd, "Herd")
+            .WithArchetype("Goats").Relate("Goats", "is", "Herd")
+            .WithArchetype("Apartment").Bound(LandIntakeRoles.ApartmentType, "Apartment")
+            .WithArchetype("Studio").Relate("Studio", "is", "Apartment")
+            .WithArchetype("FoodCoverage").Bound(LandIntakeRoles.FoodCoverageLevel, "FoodCoverage")
+            .WithArchetype("HalfOfTheFood").Relate("HalfOfTheFood", "is", "FoodCoverage")
+            .WithArchetype("Land").Bound(LandIntakeRoles.SystemLand, "Land")
+            .WithArchetype("OrchardLand").Relate("OrchardLand", "is", "Land");
+
+        DeclaredVocabularyReader.Read(model.Build()).KindsEachStudyHolds.Should().BeEquivalentTo(
+        [
+            new KindEachStudyHolds("Park", model.Id("Park"), "element"),
+            new KindEachStudyHolds("Townhome", model.Id("Townhome"), "element"),
+            new KindEachStudyHolds("Goats", model.Id("Goats"), "herd"),
+            new KindEachStudyHolds("Studio", model.Id("Studio"), "apartmentType"),
+            new KindEachStudyHolds("HalfOfTheFood", model.Id("HalfOfTheFood"), "foodCoverageLevel"),
+            new KindEachStudyHolds("OrchardLand", model.Id("OrchardLand"), "systemLand"),
+        ]);
+    }
+
+    [Fact]
+    public void A_bound_kind_nothing_refines_is_itself_the_kind_a_study_holds()
+    {
+        var model = DeclaredModel.Seeded().WithArchetype("Pond").Bound(LandIntakeRoles.Reservoir, "Pond");
+
+        DeclaredVocabularyReader.Read(model.Build()).KindsEachStudyHolds
+            .Should().Equal(new KindEachStudyHolds("Pond", model.Id("Pond"), "reservoir"));
+    }
+
+    [Fact]
+    public void A_model_that_declares_no_village_gives_a_study_nothing_of_one() =>
+        DeclaredVocabularyReader.Read(DeclaredModel.Seeded().Build()).KindsEachStudyHolds.Should().BeEmpty();
 
     // The demands one harvest is served over, which are archetypes rather than terms: a study holds a
     // demand of its own under each, and nothing in a submission names one. Read in serving order, because

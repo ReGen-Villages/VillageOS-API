@@ -1,5 +1,5 @@
 import type { GridValue } from '@tendril-ui/tendril';
-import { extentOf } from './gridGeometry';
+import { raisedSurfaceRange } from '@tendril-ui/tendril';
 
 /** The box a surface is raised in stays between these shares of its width, so a gentle grid still shows its
  *  shape and a steep one stays inside the view. */
@@ -19,14 +19,9 @@ export interface RaisedSurface {
   highest: number;
 }
 
-export function hasTwoRowsAndColumns(grid: GridValue): boolean {
-  return grid.rows >= 2 && grid.columns >= 2;
-}
-
 export function raisedSurfaceOf(grid: GridValue, exaggeration: number): RaisedSurface | null {
   const { rows, columns, cellSizeMetres, values } = grid;
-  if (!hasTwoRowsAndColumns(grid)) return null;
-  const range = extentOf(values.filter((value): value is number => value !== null));
+  const range = raisedSurfaceRange(grid);
   if (!range) return null;
 
   const width = (columns - 1) * cellSizeMetres;

@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, beforeEach } from 'vitest';
 import { render, screen, fireEvent, within } from '@testing-library/react';
 import { useTranslation } from 'react-i18next';
 import i18n from '../../i18n';
@@ -15,11 +15,8 @@ function openMenu() {
 }
 
 describe('LanguageSwitcher', () => {
-  beforeEach(() => {
+  beforeEach(async () => {
     localStorage.clear();
-  });
-
-  afterEach(async () => {
     await i18n.changeLanguage('en');
   });
 

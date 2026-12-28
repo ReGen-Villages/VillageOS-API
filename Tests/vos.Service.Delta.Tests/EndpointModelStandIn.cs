@@ -21,6 +21,8 @@ public sealed class EndpointModelStandIn
     public int SelectionsRead { get; private set; }
     public int SubscriptionRequests { get; private set; }
 
+    public const string RefusalReason = "The stand-in refused this write";
+
     public bool RefuseThingCreate { get; set; }
     public bool RefuseRelationshipCreate { get; set; }
     public bool RefusePropertySet { get; set; }
@@ -120,7 +122,7 @@ public sealed class EndpointModelStandIn
 
             if (request.Method == HttpMethod.Post && path == "/api/things")
             {
-                if (RefuseThingCreate) return Status(HttpStatusCode.InternalServerError);
+                if (RefuseThingCreate) return Refused(HttpStatusCode.InternalServerError);
                 var name = Field(Body(request), "name")!.GetValue<string>();
                 var thing = new Thing(Guid.NewGuid(), name, false, new(StringComparer.Ordinal));
                 held.Things[thing.Id] = thing;
@@ -135,7 +137,7 @@ public sealed class EndpointModelStandIn
                 var predicate = Guid.Parse(Field(body, "predicateId")!.GetValue<string>());
                 var target = Guid.Parse(Field(body, "targetId")!.GetValue<string>());
                 if (RefuseRelationshipCreate || !held.Things.ContainsKey(target))
-                    return Status(HttpStatusCode.NotFound);
+                    return Refused(HttpStatusCode.NotFound);
                 held.Relationships.Add(new Relationship(Guid.NewGuid(), subject, predicate, target));
                 RelationshipsCreated.Add((model, subject, predicate, target));
                 return Status(HttpStatusCode.Created);
@@ -143,7 +145,7 @@ public sealed class EndpointModelStandIn
 
             if (request.Method == HttpMethod.Put && path.EndsWith("/properties", StringComparison.Ordinal))
             {
-                if (RefusePropertySet) return Status(HttpStatusCode.InternalServerError);
+                if (RefusePropertySet) return Refused(HttpStatusCode.InternalServerError);
                 var thing = Guid.Parse(path.Split('/')[3]);
                 var body = Body(request);
                 var name = Field(body, "name")!.GetValue<string>();
@@ -156,7 +158,7 @@ public sealed class EndpointModelStandIn
             {
                 var thing = Guid.Parse(path.Split('/')[3]);
                 ThingsDeleted.Add((model, thing));
-                if (RefuseThingDelete) return Status(HttpStatusCode.InternalServerError);
+                if (RefuseThingDelete) return Refused(HttpStatusCode.InternalServerError);
                 held.Things.Remove(thing);
                 return Status(HttpStatusCode.NoContent);
             }
@@ -300,6 +302,9 @@ public sealed class EndpointModelStandIn
         new(HttpStatusCode.OK) { Content = new StringContent(body.ToJsonString(), Encoding.UTF8, "application/json") };
 
     private static HttpResponseMessage Status(HttpStatusCode status) => new(status);
+
+    private static HttpResponseMessage Refused(HttpStatusCode status) =>
+        new(status) { Content = new StringContent(new JsonObject { ["error"] = RefusalReason }.ToJsonString(), Encoding.UTF8, "application/json") };
 
     private sealed record Thing(Guid Id, string Name, bool IsArchetype, Dictionary<string, string?> Properties);
 

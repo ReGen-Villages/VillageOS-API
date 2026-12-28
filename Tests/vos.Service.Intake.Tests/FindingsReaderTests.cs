@@ -2,6 +2,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using FluentAssertions;
 using vos.Service.Intake.Services;
+using vos.Service.Shared;
 using vos.Service.Shared.Roles;
 using vos.Service.Shared.Subscriptions;
 using Xunit;
@@ -142,6 +143,8 @@ public class FindingsReaderTests
     [Theory]
     [InlineData("f7976253-aff8-5f8e-b5cf-dd822312c2ee", "submitterProDataPage")]
     [InlineData("5bf9dc23-f819-5480-9cc4-b57cec64540c", "submitterLiteDataPage")]
+    [InlineData("953d7334-e109-5e42-ac34-6b6addfbe680", "submitterLocationPage")]
+    [InlineData("efa2310e-df63-5454-bd80-1f3a975b5e63", "submitterProVillagePage")]
     [InlineData("2e154d0e-6477-5e2b-9d61-faf40f7d39d1", null)]
     [InlineData("3a2e1317-ea1d-5f38-be9d-6c2faf0a30a7", null)]
     [InlineData("0f6a3b2c-9d1e-4f8a-b7c6-5e4d3c2b1a09", null)]
@@ -263,27 +266,30 @@ public class FindingsReaderTests
             LandIntakeRoles.AwaitingDiscovery.Id);
         selector.Names.Should().Equal(RoleBindings.BindsPredicateName);
         selector.Traverse.Should().Equal(RoleBindings.FollowBindings);
-        selector.Relationships.Should().ContainSingle()
-            .Which.Should().BeEquivalentTo(new { Predicate = RoleBindings.BindsPredicateName, Direction = "outgoing" });
+        selector.Relationships.Should().Equal(RoleBindings.CarryBindings);
         selector.IncludeIsAncestors.Should().BeFalse();
         selector.Types.Should().BeNull();
         selector.All.Should().BeFalse();
     }
 
+    private static readonly string Has = BrokerSnapshot.HasPredicate.ToString();
+    private static readonly string ObtainedBy = BrokerSnapshot.ObtainedByPredicate.ToString();
+    private static readonly string Studies = BrokerSnapshot.StudiesPredicate.ToString();
+
     // Every predicate the page walks, in the direction it walks it — and the `is` relationship, without which no
     // Thing in the answer can be told what it is.
     [Fact]
-    public void The_findings_read_follows_the_edges_the_page_walks()
+    public void The_findings_read_follows_the_edges_the_page_walks_by_their_identifiers()
     {
         var selector = FindingsReader.FindingsSelector(ThisSite, BrokerSnapshot.PageSpecification);
 
-        selector.Ids.Should().Equal(ThisSite);
-        selector.Names.Should().BeEquivalentTo(["has", "obtainedBy", "studies", "is"]);
+        selector.Ids.Should().Equal(ThisSite, BrokerSnapshot.StudiesPredicate, BrokerSnapshot.HasPredicate, BrokerSnapshot.ObtainedByPredicate);
+        selector.Names.Should().Equal("is");
         selector.Traverse!.Should().BeEquivalentTo(
         [
-            new { Predicate = "has", Direction = "outgoing" },
-            new { Predicate = "obtainedBy", Direction = "outgoing" },
-            new { Predicate = "studies", Direction = "incoming" },
+            new { Predicate = Has, Direction = "outgoing" },
+            new { Predicate = ObtainedBy, Direction = "outgoing" },
+            new { Predicate = Studies, Direction = "incoming" },
         ], options => options.ExcludingMissingMembers());
     }
 
@@ -300,9 +306,9 @@ public class FindingsReaderTests
         selector.IncludeIsAncestors.Should().BeTrue("the reader walks `is` edges to the archetype carrying personal details");
         selector.Relationships.Should().BeEquivalentTo(
         [
-            new { Predicate = "has", Direction = "outgoing" },
-            new { Predicate = "obtainedBy", Direction = "outgoing" },
-            new { Predicate = "studies", Direction = "incoming" },
+            new { Predicate = Has, Direction = "outgoing" },
+            new { Predicate = ObtainedBy, Direction = "outgoing" },
+            new { Predicate = Studies, Direction = "incoming" },
             new { Predicate = "is", Direction = "outgoing" },
         ], options => options.ExcludingMissingMembers());
     }
@@ -332,7 +338,7 @@ public class FindingsReaderTests
         var selector = FindingsReader.FindingsSelector(ThisSite, offeringLevers);
 
         selector.BoundTypes.Should().Equal(FindingsReader.PropertyNameRole.Id);
-        selector.Ids.Should().Equal(ThisSite, FindingsReader.PropertyNameRole.Id);
+        selector.Ids.Should().StartWith([ThisSite, FindingsReader.PropertyNameRole.Id]);
         selector.Names.Should().Contain(FindingsReader.NamesPropertyOfPredicate)
             .And.Contain(RoleBindings.BindsPredicateName);
         selector.Traverse![^2].Should().BeEquivalentTo(
@@ -346,9 +352,133 @@ public class FindingsReaderTests
         var selector = FindingsReader.FindingsSelector(ThisSite, BrokerSnapshot.PageSpecification);
 
         selector.BoundTypes.Should().BeNull();
-        selector.Ids.Should().Equal(ThisSite);
+        selector.Ids.Should().NotContain(FindingsReader.PropertyNameRole.Id);
         selector.Names.Should().NotContain(FindingsReader.NamesPropertyOfPredicate)
             .And.NotContain(RoleBindings.BindsPredicateName);
+    }
+
+    private const string ChosenAlong = "3b1c0f6e-52a7-4d0e-9d51-6f0f3f1f7a11";
+
+    private const string AForm =
+        $$"""{"type": "inputs", "fields": [{"property": "foodShare"}, {"predicate": "{{ChosenAlong}}"}]}""";
+
+    private const string AnEditableTable =
+        """{"type": "table", "rows": {"kind": "thingList", "archetype": "Home"}, "columns": [{"key": "count", "label": "Homes", "editable": true}]}""";
+
+    private const string ATableOfFigures =
+        """{"type": "table", "rows": {"kind": "thingList", "archetype": "Home"}, "columns": [{"key": "count", "label": "Homes", "editable": false}]}""";
+
+    private const string Shares =
+        """{"type": "shareBoxes", "rows": {"kind": "thingList", "archetype": "Allocation"}, "property": "share", "labelKey": "name", "colourKey": "colour"}""";
+
+    private const string ACheckList =
+        """{"type": "checkList", "rows": {"kind": "thingList", "archetype": "Element"}, "property": "chosen", "inForceKey": "included", "labelKey": "name", "groupKey": "group", "groups": []}""";
+
+    private static string PageTaking(string widget) =>
+        BrokerSnapshot.PageSpecification.Replace("\"widgets\": [", $"\"widgets\": [{widget}, ");
+
+    [Theory]
+    [InlineData(AForm)]
+    [InlineData(AnEditableTable)]
+    [InlineData(Shares)]
+    [InlineData(ACheckList)]
+    public void A_page_that_takes_edits_also_reads_who_may_set_each_input_what_bounds_it_and_where_its_value_comes_from(string widget)
+    {
+        var selector = FindingsReader.FindingsSelector(ThisSite, PageTaking(widget));
+
+        Role[] followed =
+        [
+            LandIntakeRoles.AdjustableBy, LandIntakeRoles.HighestHeldBy, LandIntakeRoles.FallsBackTo, LandIntakeRoles.SourceStatus,
+            LandIntakeRoles.RestsOn, LandIntakeRoles.MeasuredIn,
+        ];
+        Role[] recognised =
+            [LandIntakeRoles.Submitter, LandIntakeRoles.Unsourced, LandIntakeRoles.NumberWithoutUnit, LandIntakeRoles.YesOrNo];
+        selector.BoundTypes.Should().Equal(FindingsReader.PropertyNameRole.Id);
+        selector.Names.Should().Contain(FindingsReader.NamesPropertyOfPredicate);
+        selector.Ids.Should().Contain(followed.Concat(recognised).Select(role => role.Id));
+        foreach (var role in followed)
+        {
+            selector.Traverse!.Should().Contain(rule => rule.PredicateRole == role.Id && rule.Direction == "outgoing" && rule.Depth == 1);
+            selector.Relationships!.Should().Contain(rule => rule.PredicateRole == role.Id && rule.Direction == "outgoing");
+        }
+        selector.Traverse![^1].Should().Be(RoleBindings.FollowBindings);
+    }
+
+    [Fact]
+    public void A_page_that_offers_a_choice_reads_who_may_make_it()
+    {
+        FindingsReader.FindingsSelector(ThisSite, PageTaking(AForm)).Ids.Should().Contain(Guid.Parse(ChosenAlong));
+    }
+
+    [Fact]
+    public void A_choice_is_read_from_the_Thing_its_field_walks_to()
+    {
+        const string held = "9d2f6a80-1a51-4d4c-8f55-0c9b7f4c7b21";
+        var form = $$"""{"type": "inputs", "fields": [{"via": [{"predicate": "{{held}}"}], "predicate": "{{ChosenAlong}}"}]}""";
+
+        var followed = FindingsReader.FindingsSelector(ThisSite, PageTaking(form)).Traverse!.Select(rule => rule.Predicate).ToList();
+
+        followed.IndexOf(held).Should().BeGreaterThanOrEqualTo(0);
+        followed.LastIndexOf(ChosenAlong).Should().BeGreaterThan(followed.IndexOf(held));
+        followed.Should().ContainSingle(predicate => predicate == ChosenAlong);
+    }
+
+    [Fact]
+    public void A_page_that_takes_no_edits_reads_nothing_about_who_may_set_an_input()
+    {
+        foreach (var specification in (string[])[BrokerSnapshot.PageSpecification, PageTaking(ATableOfFigures)])
+            FindingsReader.FindingsSelector(ThisSite, specification).Ids.Should()
+                .NotContain(LandIntakeRoles.AdjustableBy.Id).And.NotContain(LandIntakeRoles.Submitter.Id);
+    }
+
+    [Fact]
+    public void A_page_that_holds_the_names_of_its_inputs_asks_for_who_may_set_them_and_for_no_name_again()
+    {
+        var selector = FindingsReader.FindingsSelector(ThisSite, PageTaking(AForm), namesHeld: true);
+
+        selector.BoundTypes.Should().BeNull();
+        selector.Traverse.Should().NotContain(rule =>
+            rule.Predicate == FindingsReader.NamesPropertyOfPredicate || rule.PredicateRole != null);
+        selector.Relationships!.Where(rule => rule.PredicateRole != null).Should().ContainSingle()
+            .Which.Should().BeEquivalentTo(new RelationshipRule { PredicateRole = LandIntakeRoles.AdjustableBy.Id, Direction = "incoming" });
+        selector.Ids.Should().Contain([FindingsReader.PropertyNameRole.Id, LandIntakeRoles.AdjustableBy.Id, LandIntakeRoles.Submitter.Id]);
+    }
+
+    [Fact]
+    public void Who_may_set_an_input_is_answered_without_its_name_where_the_page_holds_that()
+    {
+        var (name, adjustableBy, submitter) = (Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid());
+        using var model = new BrokerSnapshot()
+            .Thing(adjustableBy, "adjustableBy").Thing(submitter, "Submitter")
+            .Bound(LandIntakeRoles.AdjustableBy, adjustableBy).Bound(LandIntakeRoles.Submitter, submitter)
+            .Relate(name, adjustableBy, submitter).Parsed();
+
+        var marks = FindingsReader.WhoMaySetInputsNotAnswered(
+            model.RootElement, FindingsReader.ThingsToAnswerWith(model.RootElement, BrokerSnapshot.ContactArchetype));
+
+        marks.Should().ContainSingle().Which.GetProperty("SubjectId").GetGuid().Should().Be(name);
+    }
+
+    private static readonly Guid ClassNamedByIdentifier = Guid.NewGuid();
+
+    private static readonly string PageBindingNamedThings = $$"""
+        {"title": "Site submission",
+         "sections": [{"title": "Climate", "widgets": [
+           {"type": "heatmap", "title": "Temperature by hour",
+            "value": {"kind": "history", "property": "temperatureCelsius", "steps": [{"fold": "monthOfYear,hourOfDay", "function": "Average"}]},
+            "classes": [
+              {"label": "Under 10", "to": {"kind": "property", "thing": "Under10DegreesCelsius", "property": "belowCelsius"}, "colour": "#9ec5f4"},
+              {"label": "10 and over", "from": {"kind": "property", "thing": "{{ClassNamedByIdentifier}}", "property": "atLeastCelsius"}, "colour": "#3987e5"}]},
+           {"type": "kpi", "title": "Stated area", "value": {"kind": "property", "thing": "$scope", "property": "statedAreaHectares"} }]}]}
+        """;
+
+    [Fact]
+    public void A_thing_a_binding_names_is_read_by_its_identifier_and_not_by_a_name()
+    {
+        var selector = FindingsReader.FindingsSelector(ThisSite, PageBindingNamedThings);
+
+        selector.Names.Should().NotContain("Under10DegreesCelsius").And.NotContain("$scope");
+        selector.Ids.Should().Equal(ThisSite, ClassNamedByIdentifier);
     }
 
     private static readonly Guid CoverageRole = Guid.NewGuid();
@@ -380,7 +510,7 @@ public class FindingsReaderTests
 
         var selector = FindingsReader.FindingsSelector(ThisSite, WithSources(BrokerSnapshot.PageSpecification));
 
-        selector.Ids.Should().Equal(ThisSite, CoverageRole, SourceRole, VariableRole, LicenceRole);
+        selector.Ids.Should().StartWith([ThisSite, CoverageRole, SourceRole, VariableRole, LicenceRole]);
         selector.Names.Should().Contain(RoleBindings.BindsPredicateName);
         selector.Traverse!.Take(plain.Traverse!.Count).Should().BeEquivalentTo(plain.Traverse, options => options.WithStrictOrdering());
         selector.Traverse!.Skip(plain.Traverse!.Count).Should().BeEquivalentTo(
@@ -422,6 +552,253 @@ public class FindingsReaderTests
 
         selector.Types.Should().BeNull();
         selector.All.Should().BeFalse();
+    }
+
+    private static readonly Guid HazardAssessment = Guid.NewGuid();
+    private static readonly Guid DesignStrategyGroup = new("0d000000-0000-4000-8000-000000000000");
+    private static readonly Guid Assesses = new("a5000000-0000-4000-8000-000000000000");
+    private static readonly Guid MeasuredBy = new("b0000000-0000-4000-8000-000000000000");
+    private static readonly Guid InSector = Guid.NewGuid();
+    private static readonly Guid WindRoseCell = new("0e000000-0000-4000-8000-000000000000");
+
+    // The platform follows each rule from everything the rules before it reached, so a walk asked for before the
+    // walk leading to it reaches nothing.
+    private static readonly string RowsAssessingAKindMeasuredBySomething = $$$"""
+        {"sections": [{"widgets": [
+          {"type": "table",
+           "rows": {"kind": "thingList", "archetype": "{{{HazardAssessment}}}", "scope": {"viaPredicate": "{{{Has}}}"},
+                    "computed": [{"key": "measure", "value": {"kind": "related",
+                                  "via": [{"predicate": "{{{Assesses}}}"}, {"predicate": "{{{MeasuredBy}}}"}]}}]}}]}]}
+        """;
+
+    [Fact]
+    public void The_findings_read_follows_each_walk_after_the_walks_leading_to_it()
+    {
+        var selector = FindingsReader.FindingsSelector(ThisSite, RowsAssessingAKindMeasuredBySomething);
+
+        selector.Traverse!.Select(rule => rule.Predicate).Should().Equal(Has, Assesses.ToString(), MeasuredBy.ToString());
+    }
+
+    [Fact]
+    public void A_walk_taken_again_further_from_the_site_is_followed_again_there()
+    {
+        var specification = $$$"""
+            {"sections": [{"widgets": [{"type": "kpi",
+              "value": {"kind": "related", "via": [{"predicate": "{{{Has}}}"}, {"predicate": "{{{Assesses}}}"}, {"predicate": "{{{Has}}}"}]}}]}]}
+            """;
+
+        var selector = FindingsReader.FindingsSelector(ThisSite, specification);
+
+        selector.Traverse!.Select(rule => rule.Predicate).Should().Equal(Has, Assesses.ToString(), Has);
+        selector.Relationships!.Select(rule => rule.Predicate).Should().Equal(Has, Assesses.ToString(), "is");
+        selector.Ids.Should().Equal(ThisSite, BrokerSnapshot.HasPredicate, Assesses);
+    }
+
+    [Fact]
+    public void A_walk_naming_its_predicate_by_name_is_not_followed()
+    {
+        const string specification = """
+            {"sections": [{"widgets": [{"type": "kpi", "value": {"kind": "related", "via": [{"predicate": "has"}]}}]}]}
+            """;
+
+        var selector = FindingsReader.FindingsSelector(ThisSite, specification);
+
+        selector.Traverse.Should().BeEmpty();
+        selector.Names.Should().Equal("is");
+    }
+
+    private static readonly string CellsListedWithNoWalk = $$$"""
+        {"sections": [{"widgets": [
+          {"type": "verdict", "value": {"kind": "verdict", "via": [{"predicate": "{{{Studies}}}", "direction": "in"}]}},
+          {"type": "table", "rows": {"kind": "thingList", "archetype": "{{{HazardAssessment}}}", "scope": {"viaPredicate": "{{{Has}}}"} }},
+          {"type": "table", "rows": {"kind": "thingList", "archetype": "{{{BrokerSnapshot.ParcelArchetype}}}", "via": [{"predicate": "{{{Has}}}"}]}},
+          {"type": "polarShares", "cells": {"kind": "thingList", "archetype": "{{{WindRoseCell}}}",
+            "computed": [{"key": "bearing", "value": {"kind": "related", "via": [{"predicate": "{{{InSector}}}"}], "property": "centreDegrees"}}]}},
+          {"type": "table", "rows": {"kind": "thingList", "archetype": "{{{DesignStrategyGroup}}}"}},
+          {"type": "table", "rows": {"kind": "thingList", "archetype": "{{{WindRoseCell}}}"}}]}]}
+        """;
+
+    [Fact]
+    public void The_kinds_a_page_lists_with_no_walk_are_read_off_its_specification_once_each_by_identifier()
+    {
+        FindingsReader.KindsListedWithNoWalk(CellsListedWithNoWalk).Should().Equal(DesignStrategyGroup, WindRoseCell);
+    }
+
+    [Fact]
+    public void A_kind_a_page_lists_by_name_is_not_listed()
+    {
+        const string specification = """
+            {"sections": [{"widgets": [{"type": "table", "rows": {"kind": "thingList", "archetype": "WindRoseCell"}}]}]}
+            """;
+
+        FindingsReader.KindsListedWithNoWalk(specification).Should().BeEmpty();
+    }
+
+    [Fact]
+    public void The_findings_read_does_not_walk_from_the_site_what_a_list_of_no_walk_walks_from_its_members()
+    {
+        var selector = FindingsReader.FindingsSelector(ThisSite, CellsListedWithNoWalk);
+
+        selector.Traverse!.Select(rule => rule.Predicate).Should().NotContain(InSector.ToString());
+        selector.Relationships!.Select(rule => rule.Predicate).Should().NotContain(InSector.ToString());
+        selector.Ids.Should().NotContain(InSector);
+    }
+
+    [Fact]
+    public void The_members_read_asks_for_the_listed_kinds_and_walks_only_what_their_own_lists_walk()
+    {
+        var selector = FindingsReader.MembersSelector(CellsListedWithNoWalk);
+
+        selector.Ids.Should().Equal(InSector);
+        selector.Types.Should().BeNull();
+        selector.TypeIds.Should().Equal(DesignStrategyGroup, WindRoseCell);
+        selector.Names.Should().Equal("is");
+        selector.Traverse!.Should().BeEquivalentTo(
+            [new { Predicate = InSector.ToString(), Direction = "outgoing" }], options => options.ExcludingMissingMembers());
+        selector.Relationships.Should().BeEquivalentTo(
+        [
+            new { Predicate = InSector.ToString(), Direction = "outgoing" },
+            new { Predicate = "is", Direction = "outgoing" },
+        ], options => options.ExcludingMissingMembers());
+    }
+
+    [Fact]
+    public void A_list_held_in_a_column_of_another_is_walked_from_its_row_and_is_no_kind_listed_with_no_walk()
+    {
+        var (answersCheck, givesState) = (Guid.NewGuid(), Guid.NewGuid());
+        var specification = $$$"""
+            {"sections": [{"widgets": [{"type": "criteriaList", "rows": {"kind": "thingList", "archetype": "{{{DesignStrategyGroup}}}",
+              "computed": [{"key": "answers", "value": {"kind": "thingList", "archetype": "{{{WindRoseCell}}}",
+                "via": [{"predicate": "{{{answersCheck}}}", "direction": "in"}],
+                "computed": [{"key": "result", "value": {"kind": "related", "via": [{"predicate": "{{{givesState}}}"}], "property": "wording"}}]}}]}}]}]}
+            """;
+
+        FindingsReader.KindsListedWithNoWalk(specification).Should().Equal(DesignStrategyGroup);
+        FindingsReader.MembersSelector(specification).Traverse!.Select(rule => (rule.Predicate, rule.Direction))
+            .Should().Equal((answersCheck.ToString(), "incoming"), (givesState.ToString(), "outgoing"));
+    }
+
+    [Fact]
+    public void The_kinds_read_asks_for_the_kinds_what_they_are_and_what_the_role_of_sharing_between_groups_binds()
+    {
+        var selector = FindingsReader.KindsSelector([WindRoseCell]);
+
+        selector.Ids.Should().Equal(PlatformRoles.SharedBetweenGroups.Id, WindRoseCell);
+        selector.Names.Should().BeEquivalentTo(["is", RoleBindings.BindsPredicateName]);
+        selector.Types.Should().BeNull();
+        selector.IncludeIsAncestors.Should().BeTrue();
+        selector.Traverse.Should().Equal(RoleBindings.FollowBindings);
+        selector.Relationships.Should().BeEquivalentTo(
+        [
+            new { Predicate = "is", Direction = "outgoing" },
+            new { Predicate = RoleBindings.BindsPredicateName, Direction = "outgoing" },
+        ], options => options.ExcludingMissingMembers());
+    }
+
+    [Fact]
+    public void Every_read_that_finds_what_a_role_binds_carries_the_shared_rule_for_binds()
+    {
+        SubscriptionSelector[] reads =
+        [
+            FindingsReader.DeclarationSelector(ThisContact, LandIntakeRoles.SubmitterLiteDataPage),
+            FindingsReader.CallRecordSelector(ThisSite),
+            FindingsReader.FindingsSelector(ThisSite, WithSources(BrokerSnapshot.PageSpecification)),
+            FindingsReader.KindsSelector([WindRoseCell]),
+        ];
+
+        reads.Should().AllSatisfy(read => read.Relationships.Should().Contain(RoleBindings.CarryBindings));
+    }
+
+    private static readonly Guid SharedKind = Guid.NewGuid();
+    private static readonly Guid WindCell = Guid.NewGuid();
+
+    private static BrokerSnapshot KindsModel() => new BrokerSnapshot()
+        .Thing(BrokerSnapshot.IsPredicate, PlatformPredicates.Is)
+        .Thing(SharedKind, "SharedBetweenGroups", isArchetype: true)
+        .Thing(WindCell, "WindCell", isArchetype: true)
+        .Thing(WindRoseCell, "WindRoseCell", isArchetype: true)
+        .Thing(BrokerSnapshot.ParcelArchetype, "Parcel", isArchetype: true)
+        .Relate(WindCell, BrokerSnapshot.IsPredicate, SharedKind)
+        .Relate(WindRoseCell, BrokerSnapshot.IsPredicate, WindCell)
+        .Bound(PlatformRoles.SharedBetweenGroups, SharedKind);
+
+    public static TheoryData<Guid> KindsSharedBetweenGroups() => new() { WindCell, WindRoseCell };
+
+    [Theory]
+    [MemberData(nameof(KindsSharedBetweenGroups))]
+    public void A_kind_that_is_or_whose_kind_is_shared_between_groups_is_not_refused(Guid kind)
+    {
+        using var model = KindsModel().Parsed();
+
+        var refusing = () => FindingsReader.RefuseKindsNotShared(model.RootElement, [kind]);
+
+        refusing.Should().NotThrow();
+    }
+
+    [Fact]
+    public void A_kind_not_shared_between_groups_is_refused_by_name()
+    {
+        using var model = KindsModel().Parsed();
+
+        var refusing = () => FindingsReader.RefuseKindsNotShared(model.RootElement, [WindRoseCell, BrokerSnapshot.ParcelArchetype]);
+
+        refusing.Should().Throw<ModelNotSeededError>().Which.Message.Should().Contain("Parcel").And.NotContain("WindRoseCell");
+    }
+
+    [Fact]
+    public void A_kind_the_model_does_not_hold_is_refused_by_its_identifier()
+    {
+        using var model = KindsModel().Parsed();
+        var notHeld = Guid.NewGuid();
+
+        var refusing = () => FindingsReader.RefuseKindsNotShared(model.RootElement, [notHeld]);
+
+        refusing.Should().Throw<ModelNotSeededError>().Which.Message.Should().Contain(notHeld.ToString());
+    }
+
+    [Fact]
+    public void A_kind_sharing_its_name_with_another_is_told_apart_by_its_identifier()
+    {
+        using var model = KindsModel().Thing(Guid.NewGuid(), "WindRoseCell", isArchetype: true).Parsed();
+
+        var refusing = () => FindingsReader.RefuseKindsNotShared(model.RootElement, [WindRoseCell]);
+
+        refusing.Should().NotThrow();
+    }
+
+    [Fact]
+    public void A_kind_is_refused_where_the_role_of_sharing_between_groups_binds_two_things()
+    {
+        var anotherSharedKind = Guid.NewGuid();
+        using var model = KindsModel()
+            .Thing(anotherSharedKind, "SharedWithEveryone", isArchetype: true)
+            .Bound(PlatformRoles.SharedBetweenGroups, anotherSharedKind)
+            .Parsed();
+
+        var refusing = () => FindingsReader.RefuseKindsNotShared(model.RootElement, [WindCell]);
+
+        refusing.Should().Throw<ModelNotSeededError>();
+    }
+
+    [Fact]
+    public void The_joined_reading_carries_each_thing_and_relationship_of_both_readings_once()
+    {
+        var cell = Guid.NewGuid();
+        using var findings = BrokerSnapshot.WithTwoSubmissions().Parsed();
+        using var members = new BrokerSnapshot()
+            .Thing(BrokerSnapshot.IsPredicate, PlatformPredicates.Is)
+            .Thing(WindRoseCell, "WindRoseCell", isArchetype: true)
+            .Thing(cell, "Calm north")
+            .Relate(cell, BrokerSnapshot.IsPredicate, WindRoseCell)
+            .Parsed();
+
+        using var joined = FindingsReader.Joined(findings.RootElement, members.RootElement);
+
+        var things = joined.RootElement.GetProperty("things").EnumerateArray().Select(FindingsReader.Identifier).ToList();
+        things.Should().OnlyHaveUniqueItems().And.Contain([ThisSite, cell, WindRoseCell, BrokerSnapshot.IsPredicate]);
+        var relationships = joined.RootElement.GetProperty("relationships").EnumerateArray().Select(FindingsReader.Identifier).ToList();
+        relationships.Should().OnlyHaveUniqueItems()
+            .And.HaveCount(findings.RootElement.GetProperty("relationships").GetArrayLength() + 1);
     }
 
     [Fact]
@@ -493,6 +870,40 @@ public class FindingsReaderTests
         var answered = FindingsReader.ThingsToAnswerWith(narrowed.RootElement, BrokerSnapshot.ContactArchetype);
 
         Identifiers(answered).Should().NotContain(OtherSite);
+    }
+
+    [Fact]
+    public void A_sites_call_records_are_its_own_relationships_along_a_predicate_the_call_record_role_binds()
+    {
+        var discoveredBy = Guid.NewGuid();
+        var surveys = Guid.NewGuid();
+        var connection = Guid.NewGuid();
+        var thisSitesCall = Guid.NewGuid();
+        using var model = BrokerSnapshot.WithTwoSubmissions()
+            .Thing(discoveredBy, "discoveredBy")
+            .Bound(PlatformRoles.CallRecord, discoveredBy)
+            .Thing(surveys, "surveys")
+            .Thing(connection, "discoversSite")
+            .CallRecord(thisSitesCall, ThisSite, discoveredBy, connection, "FirstReadOutstanding", "Blocked")
+            .CallRecord(Guid.NewGuid(), OtherSite, discoveredBy, connection, "FirstReadOutstanding", "Blocked")
+            .Relate(ThisSite, surveys, connection)
+            .Parsed();
+
+        FindingsReader.CallRecordsOf(model.RootElement, ThisSite).Should().Equal(thisSitesCall);
+    }
+
+    [Theory]
+    [InlineData("""{"Properties":{"__CallRecordState":"FirstReadOutstanding","__CallState":"Blocked"}}""", true)]
+    [InlineData("""{"Properties":{"__CallRecordState":{"value":"FirstReadOutstanding"},"__CallState":{"value":"Blocked"}}}""", true)]
+    [InlineData("""{"Properties":{"__CallRecordState":"FirstReadOutstanding"}}""", false)]
+    [InlineData("""{"Properties":{"__CallRecordState":"FirstReadOutstanding","__CallState":3}}""", false)]
+    [InlineData("""{"Properties":"FirstReadOutstanding"}""", false)]
+    [InlineData("""{}""", false)]
+    public void A_call_records_state_is_read_whether_held_plain_or_in_a_value_envelope(string record, bool blocked)
+    {
+        using var read = JsonDocument.Parse(record);
+
+        FindingsReader.IsBlockedCallEnteredFor(read.RootElement, "FirstReadOutstanding").Should().Be(blocked);
     }
 
     private static IEnumerable<Guid> Identifiers(IEnumerable<JsonElement> things) =>

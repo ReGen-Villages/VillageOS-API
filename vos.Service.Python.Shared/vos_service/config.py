@@ -79,5 +79,6 @@ def usage(program: str) -> str:
         "[--registrationCheckSeconds=<n>]\n"
         "--issuer and --audience are required whenever a VerificationKey is set; --audience is this "
         "service's own name.\n"
-        "Credentials come from the environment, never the command line: ApiKey, Token, VerificationKey"
+        "Credentials come from the environment, never the command line: ApiKey, Token, VerificationKey. "
+        "The service refuses to start without VerificationKey."
     )

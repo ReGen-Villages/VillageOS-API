@@ -9,6 +9,10 @@ vi.mock('@tendril-ui/tendril', async (importOriginal) => ({
   useBindings: (bindings: unknown[]) => bindings.map(() => ({ loading: false, error: false, value: null })),
 }));
 
+vi.mock('./OverlayMap', () => ({
+  OverlayMap: ({ widget }: { widget: { title?: string } }) => <p>{`the overlay map stand-in for ${widget.title}`}</p>,
+}));
+
 const { WidgetRenderer } = await import('./WidgetRenderer');
 
 function draw(widget: unknown) {
@@ -130,10 +134,17 @@ describe('the chart parts a page of calendar years, scaled lines and columns ask
   const overTheYear = { kind: 'history', property: 'rainfall', calendarYears: 10, minimumDaysPerYear: 365, steps: [{ fold: 'monthOfYear', function: 'Sum' }] };
 
   it('draws a columns chart without the notice', () => {
-    draw({ type: 'columns', title: 'Monthly precipitation', unit: 'mm', value: overTheYear });
+    draw({ type: 'columns', title: 'Monthly precipitation', unit: 'mm', series: [{ label: 'Rain', value: overTheYear }] });
 
     expect(screen.queryByText('Widget not drawn')).toBeNull();
     expect(screen.getByRole('img', { name: 'Monthly precipitation' })).toBeInTheDocument();
+  });
+
+  it('draws a table of history questions without the notice', () => {
+    draw({ type: 'historyTable', title: 'Rain by month', series: [{ label: 'Rain', unit: 'mm', value: overTheYear }] });
+
+    expect(screen.queryByText('Widget not drawn')).toBeNull();
+    expect(screen.getByText('Rain by month')).toBeInTheDocument();
   });
 
   it('draws a line chart over calendar years with a scaled line beside its unit', () => {
@@ -152,7 +163,7 @@ describe('the chart parts a page of calendar years, scaled lines and columns ask
   });
 
   it('refuses a chart whose history binding states two windows, naming both', () => {
-    draw({ type: 'columns', title: 'Monthly precipitation', value: { ...overTheYear, windowSeconds: 31_536_000 } });
+    draw({ type: 'columns', title: 'Monthly precipitation', series: [{ label: 'Rain', value: { ...overTheYear, windowSeconds: 31_536_000 } }] });
 
     expect(screen.getByText(/"windowSeconds, calendarYears"/)).toBeInTheDocument();
     expect(screen.queryByText('Monthly precipitation')).toBeNull();
@@ -204,5 +215,54 @@ describe('a widget written without a part its kind requires', () => {
 
     expect(screen.getByText('Stored')).toBeInTheDocument();
     expect(screen.getByText(/without "series"/)).toBeInTheDocument();
+  });
+});
+
+describe('a widget that needs one site while All is chosen (Bug 10209)', () => {
+  const fromTheSite = (property: string) => ({ kind: 'related', via: [{ predicate: 'has' }], property });
+  const drawWithNoSiteChosen = (widget: unknown) =>
+    render(<WidgetRenderer widget={widget as Widget} context={{} as ResolveContext} entityToChoose="site" />);
+
+  it('shows its hint in place of a title whose figures only a chosen site fills', () => {
+    drawWithNoSiteChosen({
+      type: 'monthStrip',
+      title: '{climate} and {rain}',
+      hint: 'Rain and temperature by month',
+      value: fromTheSite('rainfall'),
+      figures: [{ key: 'climate', value: fromTheSite('climate') }, { key: 'rain', value: fromTheSite('rainfall') }],
+    });
+
+    expect(screen.getByRole('heading', { name: 'Rain and temperature by month' })).toBeInTheDocument();
+    expect(screen.queryByText(/\{climate\}/)).toBeNull();
+    expect(screen.getByText(/choose one above/)).toBeInTheDocument();
+  });
+
+  it('shows no title where its hint also names a figure', () => {
+    drawWithNoSiteChosen({
+      type: 'monthStrip',
+      title: '{rain} by month',
+      hint: 'Rain in {rain}',
+      value: fromTheSite('rainfall'),
+      figures: [{ key: 'rain', value: fromTheSite('rainfall') }],
+    });
+
+    expect(screen.queryByRole('heading')).toBeNull();
+    expect(screen.queryByText(/\{rain\}/)).toBeNull();
+    expect(screen.getByText(/choose one above/)).toBeInTheDocument();
+  });
+
+  it('keeps a title that names no figure', () => {
+    drawWithNoSiteChosen({ type: 'monthStrip', title: 'Rain', hint: 'By month', value: fromTheSite('rainfall') });
+
+    expect(screen.getByRole('heading', { name: 'Rain' })).toBeInTheDocument();
+    expect(screen.getByText(/choose one above/)).toBeInTheDocument();
+  });
+});
+
+describe('an overlay map widget', () => {
+  it('is drawn by the overlay map', () => {
+    draw({ type: 'overlayMap', title: 'Map' });
+
+    expect(screen.getByText('the overlay map stand-in for Map')).toBeInTheDocument();
   });
 });

@@ -16,8 +16,8 @@ const stored = things.find((one) => one.Name === PAGE_NAME && DASHBOARD_SPECIFIC
 const specification = JSON.parse(stored.value) as DashboardSpecification;
 
 const context: DesignCheckContext = {
-  isKind: (name) => kindHoldsProperty(name, '', modelIndex) !== undefined,
-  isPredicate: (name) => modelIndex.predicateNameToId.has(name),
+  isKind: (kind) => kindHoldsProperty(kind, '', modelIndex) !== undefined,
+  isPredicate: (predicate) => modelIndex.predicateIdToName.has(predicate),
   statesOf: () => undefined,
   propertiesOf: () => undefined,
   holdsProperty: (kind, property) => kindHoldsProperty(kind, property, modelIndex),
@@ -33,7 +33,7 @@ describe('the Catchments page of the test seed', () => {
   });
 
   it('is refused once a binding names a property its kind does not hold', () => {
-    const misspelt = JSON.parse(JSON.stringify(specification).replace('"property":"quantityM3"', '"property":"quantityM4"')) as DashboardSpecification;
+    const misspelt = JSON.parse(JSON.stringify(specification).replace('.quantityM3"', '.quantityM4"')) as DashboardSpecification;
 
     expect(refusalsOf(misspelt)).toEqual([{ severity: 'refusal', code: 'namesAnUnknownProperty', section: 0, widget: 3, named: 'quantityM4' }]);
   });

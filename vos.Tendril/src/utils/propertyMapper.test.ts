@@ -1,5 +1,8 @@
 import { describe, it, expect } from 'vitest';
-import { unwrapProperties, unwrapThing, unwrapRelationship, effectiveProperties, statedProperties, type IsChainLookup } from './propertyMapper';
+import {
+  unwrapProperties, unwrapThing, unwrapRelationship, effectiveProperties, statedProperties, propertyValue, propertiesByReference,
+  pathsOfName, propertyReference, type IsChainLookup,
+} from './propertyMapper';
 import type { VosThing, VosRelationship, InheritedPropertySet } from '../types/vos';
 
 const inheritedSet = (
@@ -169,9 +172,9 @@ describe('effectiveProperties', () => {
   });
 
   it('lets an instance override win over the archetype default', () => {
-    const home = archetype('h', 'Home', { energy_rating: 'A+' });
+    const home = archetype('home', 'Home', { energy_rating: 'A+' });
     const instance = { Id: 'i', Properties: {}, InheritedOverrides: { Home: inheritedSet('Home', { energy_rating: 'B' }) } };
-    expect(effectiveProperties(instance, chain([home], { i: ['h'] })).energy_rating).toBe('B');
+    expect(effectiveProperties(instance, chain([home], { i: ['home'] })).energy_rating).toBe('B');
   });
 
   it('lets an own value win over the archetype default', () => {
@@ -188,32 +191,83 @@ describe('effectiveProperties', () => {
     expect(merged).toEqual({ x: 'home', y: 'shared' });
   });
 
-  it('resolves sibling archetype conflicts deterministically by Name', () => {
-    const alpha = archetype('a', 'Alpha', { x: 'alpha' });
-    const beta = archetype('b', 'Beta', { x: 'beta' });
+  // The platform reads a name two sources declare as ambiguous and computes nothing from it, so a
+  // page that picked one would state a value the platform will not use.
+  it('gives no value for a name two unrelated archetypes each declare, and keeps the names only one declares', () => {
+    const zone = archetype('z', 'Zone', { x: 'zone', y: 'only zone' });
+    const field = archetype('f', 'Åker', { x: 'åker' });
     const instance = { Id: 'i', Properties: {}, InheritedOverrides: undefined };
-    // Alphabetically-last Name (Beta) wins, whatever order the parent ids arrive in.
-    expect(effectiveProperties(instance, chain([alpha, beta], { i: ['a', 'b'] })).x).toBe('beta');
-    expect(effectiveProperties(instance, chain([alpha, beta], { i: ['b', 'a'] })).x).toBe('beta');
+    const merged = effectiveProperties(instance, chain([zone, field], { i: ['z', 'f'] }));
+    expect('x' in merged).toBe(false);
+    expect(merged.y).toBe('only zone');
   });
 
-  it('picks between sibling archetypes in an order no language changes', () => {
-    // English orders "array" before "Zone" and Swedish orders "Åker" after it; neither decides here.
-    const instance = { Id: 'i', Properties: {}, InheritedOverrides: undefined };
+  it('gives no value for the ambiguous name whatever order the archetypes arrive in', () => {
     const zone = archetype('z', 'Zone', { x: 'zone' });
     const array = archetype('a', 'array', { x: 'array' });
-    const field = archetype('f', 'Åker', { x: 'åker' });
-    expect(effectiveProperties(instance, chain([zone, array], { i: ['z', 'a'] })).x).toBe('array');
-    expect(effectiveProperties(instance, chain([zone, field], { i: ['f', 'z'] })).x).toBe('åker');
+    const instance = { Id: 'i', Properties: {}, InheritedOverrides: undefined };
+    expect('x' in effectiveProperties(instance, chain([zone, array], { i: ['z', 'a'] }))).toBe(false);
+    expect('x' in effectiveProperties(instance, chain([zone, array], { i: ['a', 'z'] }))).toBe(false);
   });
 
-  it('picks between stored override sources in the same order', () => {
+  it('counts a name two archetypes declare as ambiguous even where one of them holds no value for it', () => {
+    const zone = archetype('z', 'Zone', { x: null });
+    const field = archetype('f', 'Åker', { x: 'åker' });
+    const instance = { Id: 'i', Properties: {}, InheritedOverrides: undefined };
+    expect('x' in effectiveProperties(instance, chain([zone, field], { i: ['z', 'f'] }))).toBe(false);
+  });
+
+  it('lets a Thing\'s own value win over two archetypes that each declare the name', () => {
+    const zone = archetype('z', 'Zone', { x: 'zone' });
+    const field = archetype('f', 'Åker', { x: 'åker' });
+    const instance = { Id: 'i', Properties: { x: 'own' }, InheritedOverrides: undefined };
+    expect(effectiveProperties(instance, chain([zone, field], { i: ['z', 'f'] })).x).toBe('own');
+  });
+
+  // The platform holds a value written for an inherited name against the source that declared it, so
+  // the Thing's value does not settle which of two sources the name means.
+  it('gives no value for a name the Thing stored against one of two archetypes that each declare it', () => {
+    const zone = archetype('z', 'Zone', { x: 'zone' });
+    const field = archetype('f', 'Åker', { x: 'åker' });
+    const instance = { Id: 'i', Properties: {}, InheritedOverrides: { z: { ...inheritedSet('Zone', { x: 'stored' }), SourceId: 'z' } } };
+    expect('x' in effectiveProperties(instance, chain([zone, field], { i: ['z', 'f'] }))).toBe(false);
+  });
+
+  it('gives no value for a name the Thing stored against two sources', () => {
     const instance = {
       Id: 'i',
       Properties: {},
       InheritedOverrides: { z: inheritedSet('Zone', { x: 'zone' }), a: inheritedSet('array', { x: 'array' }) },
     };
-    expect(effectiveProperties(instance, noAncestors).x).toBe('array');
+    expect('x' in effectiveProperties(instance, noAncestors)).toBe(false);
+  });
+
+  it('gives a member of an archetype that is two such kinds no value for the name either', () => {
+    const zone = archetype('z', 'Zone', { x: 'zone' });
+    const field = archetype('f', 'Åker', { x: 'åker' });
+    const plot = archetype('p', 'Plot', {});
+    const instance = { Id: 'i', Properties: {}, InheritedOverrides: undefined };
+    expect('x' in effectiveProperties(instance, chain([zone, field, plot], { i: ['p'], p: ['z', 'f'] }))).toBe(false);
+  });
+
+  // The platform holds a kind's value for a name the kind above it declares against that kind, so
+  // there is one source and the nearer value is read.
+  it('reads a kind that states its own value over the kind above it as one source', () => {
+    const dwelling = archetype('d', 'Dwelling', { factor: 1.25 });
+    const cottage = {
+      ...archetype('c', 'Cottage', {}),
+      InheritedOverrides: { d: { ...inheritedSet('Dwelling', { factor: 2.75 }), SourceId: 'd' } },
+    };
+    const instance = { Id: 'i', Properties: {}, InheritedOverrides: undefined };
+    expect(effectiveProperties(instance, chain([dwelling, cottage], { i: ['c'], c: ['d'] })).factor).toBe(2.75);
+  });
+
+  it('reads a name two archetypes both inherit from one kind as one source', () => {
+    const base = archetype('b', 'Building', { x: 'building' });
+    const home = archetype('h', 'Home', {});
+    const office = archetype('o', 'Office', {});
+    const instance = { Id: 'i', Properties: {}, InheritedOverrides: undefined };
+    expect(effectiveProperties(instance, chain([base, home, office], { i: ['h', 'o'], h: ['b'], o: ['b'] })).x).toBe('building');
   });
 
   it('survives a malformed is-cycle without infinite recursion', () => {
@@ -242,6 +296,152 @@ describe('effectiveProperties', () => {
     // A new index (as buildModelIndex produces on any model change) carries the updated archetype.
     const after = effectiveProperties(instance, chain([archetype('h', 'Home', { rate: 'A-' })], { i: ['h'] }));
     expect(after.rate).toBe('A-');
+  });
+});
+
+describe('propertyValue', () => {
+  const chain = (archetypes: VosThing[], isParents: Record<string, string[]>): IsChainLookup => ({
+    byId: new Map(archetypes.map((a) => [a.Id, a])),
+    isParents: new Map(Object.entries(isParents)),
+  });
+  const archetype = (id: string, name: string, props: Record<string, unknown>): VosThing =>
+    ({ Id: id, Name: name, Properties: props });
+  const member = (overrides?: Record<string, InheritedPropertySet>) => ({ Id: 'i', Properties: {}, InheritedOverrides: overrides });
+
+  it('reads each of two kinds\' values for one name by the kind\'s identifier', () => {
+    const lookup = chain([archetype('z', 'Zone', { x: 'zone' }), archetype('f', 'Åker', { x: 'åker' })], { i: ['z', 'f'] });
+    expect(propertyValue(member(), '{z}.x', lookup)).toBe('zone');
+    expect(propertyValue(member(), '{f}.x', lookup)).toBe('åker');
+    expect(propertyValue(member(), 'x', lookup)).toBeUndefined();
+  });
+
+  it('reads two kinds of one name apart, since the identifier and not the name says which', () => {
+    const lookup = chain([archetype('s1', 'Spring', { flow: 1.25 }), archetype('s2', 'Spring', { flow: 2.75 })], { i: ['s1', 's2'] });
+    expect(propertyValue(member(), '{s1}.flow', lookup)).toBe(1.25);
+    expect(propertyValue(member(), '{s2}.flow', lookup)).toBe(2.75);
+  });
+
+  it('reads a name declared two kinds up through the kind that declares it, with the nearer kind\'s value', () => {
+    const dwelling = archetype('d', 'Dwelling', { factor: 1.25 });
+    const cottage = { ...archetype('c', 'Cottage', {}), InheritedOverrides: { d: { ...inheritedSet('Dwelling', { factor: 2.75 }), SourceId: 'd' } } };
+    expect(propertyValue(member(), '{d}.factor', chain([dwelling, cottage], { i: ['c'], c: ['d'] }))).toBe(2.75);
+  });
+
+  it('reads what the Thing stored against the kind before the kind\'s own value', () => {
+    const lookup = chain([archetype('z', 'Zone', { x: 'zone' }), archetype('f', 'Åker', { x: 'åker' })], { i: ['z', 'f'] });
+    const stored = member({ z: { ...inheritedSet('Zone', { x: 'stored' }), SourceId: 'z' } });
+    expect(propertyValue(stored, '{z}.x', lookup)).toBe('stored');
+    expect(propertyValue(stored, '{f}.x', lookup)).toBe('åker');
+  });
+
+  it('reads nothing through a kind the Thing is not, or a name the kind does not declare', () => {
+    const lookup = chain([archetype('z', 'Zone', { x: 'zone' }), archetype('n', 'Nowhere', { x: 'elsewhere' })], { i: ['z'] });
+    expect(propertyValue(member(), '{n}.x', lookup)).toBeUndefined();
+    expect(propertyValue(member(), '{z}.y', lookup)).toBeUndefined();
+  });
+
+  it('reads a bare name as effectiveProperties does', () => {
+    const lookup = chain([archetype('z', 'Zone', { x: 'zone' })], { i: ['z'] });
+    expect(propertyValue({ Id: 'i', Properties: { own: 3 }, InheritedOverrides: undefined }, 'own', lookup)).toBe(3);
+    expect(propertyValue(member(), 'x', lookup)).toBe('zone');
+  });
+
+  it('reads each name only one of two kinds declares through that kind, whichever kind comes first', () => {
+    const lookup: IsChainLookup = {
+      byId: new Map([['a', { Id: 'a', Name: 'Aquifer', Properties: { depth: 40 } }], ['b', { Id: 'b', Name: 'Basin', Properties: { area: 12 } }]]),
+      isParents: new Map([['i', ['a', 'b']], ['j', ['b', 'a']]]),
+    };
+
+    for (const Id of ['i', 'j']) {
+      const thing = { Id, Properties: {}, InheritedOverrides: undefined };
+      expect(effectiveProperties(thing, lookup)).toEqual({ depth: 40, area: 12 });
+      expect(propertyValue(thing, '{b}.area', lookup)).toBe(12);
+      expect(propertyValue(thing, '{a}.depth', lookup)).toBe(40);
+    }
+  });
+});
+
+describe('what knowing where each value came from costs', () => {
+  function tablesBuiltWhile(read: () => void): number {
+    const Real = globalThis.Map;
+    let built = 0;
+    globalThis.Map = class extends Real<unknown, unknown> {
+      constructor(entries?: Iterable<readonly [unknown, unknown]> | null) {
+        super(entries);
+        built++;
+      }
+    } as MapConstructor;
+    try {
+      read();
+    } finally {
+      globalThis.Map = Real;
+    }
+    return built;
+  }
+
+  function springs() {
+    const kind: VosThing = { Id: 'spring', Name: 'Spring', Properties: { flow: 0, depth: 0, label: '' } } as VosThing;
+    const members = Array.from({ length: 50 }, (_, at) => ({
+      Id: `spring-${at}`, Name: `Spring ${at}`, Properties: { flow: at, label: `${at}` },
+      ...(at % 2 === 0 ? { InheritedOverrides: { Spring: inheritedSet('Spring', { depth: at * 10 }) } } : {}),
+    }) as VosThing);
+    const lookup: IsChainLookup = {
+      byId: new Map([kind, ...members].map((thing) => [thing.Id, thing])),
+      isParents: new Map(members.map((member) => [member.Id, [kind.Id]])),
+    };
+    return { members, lookup };
+  }
+
+  it('reads the values of each Thing of one kind that gives each name one source with no table of its own', () => {
+    const { members, lookup } = springs();
+
+    const built = tablesBuiltWhile(() => members.forEach((member) => effectiveProperties(member, lookup)));
+
+    expect(built).toBeLessThan(members.length / 2);
+    expect(effectiveProperties(members[7], lookup)).toEqual({ flow: 7, depth: 0, label: '7' });
+    expect(effectiveProperties(members[8], lookup)).toEqual({ flow: 8, depth: 80, label: '8' });
+  });
+
+  it('lists the full paths of each such Thing with no table of its own', () => {
+    const { members, lookup } = springs();
+
+    const built = tablesBuiltWhile(() => members.forEach((member) => propertiesByReference(member, lookup)));
+
+    expect(built).toBeLessThan(members.length / 2);
+    expect(propertiesByReference(members[8], lookup)).toEqual({
+      flow: 8, depth: 80, label: '8', '{spring}.flow': 8, '{spring}.depth': 80, '{spring}.label': '8',
+    });
+    expect(propertyValue(members[7], '{spring}.flow', lookup)).toBe(7);
+  });
+});
+
+describe('propertiesByReference', () => {
+  it('holds each inherited value under its full path beside the bare names one source declares', () => {
+    const lookup: IsChainLookup = {
+      byId: new Map([['z', { Id: 'z', Name: 'Zone', Properties: { x: 'zone', y: 'only zone' } }], ['f', { Id: 'f', Name: 'Åker', Properties: { x: 'åker' } }]]),
+      isParents: new Map([['i', ['z', 'f']]]),
+    };
+    expect(propertiesByReference({ Id: 'i', Properties: { own: 1 }, InheritedOverrides: undefined }, lookup)).toEqual({
+      own: 1, y: 'only zone', '{z}.x': 'zone', '{z}.y': 'only zone', '{f}.x': 'åker',
+    });
+  });
+});
+
+describe('pathsOfName', () => {
+  it('names the full path of each source of a bare name, and none for a name the Thing holds itself', () => {
+    const lookup: IsChainLookup = {
+      byId: new Map([['z', { Id: 'z', Name: 'Zone', Properties: { x: 'zone' } }], ['f', { Id: 'f', Name: 'Åker', Properties: { x: 'åker' } }]]),
+      isParents: new Map([['i', ['z', 'f']]]),
+    };
+    expect(pathsOfName({ Id: 'i', Properties: {}, InheritedOverrides: undefined }, 'x', lookup)).toEqual(['{f}.x', '{z}.x']);
+    expect(pathsOfName({ Id: 'i', Properties: { x: 'own' }, InheritedOverrides: undefined }, 'x', lookup)).toEqual([]);
+  });
+});
+
+describe('propertyReference', () => {
+  it('splits a full path into the kind\'s identifier and the name, and leaves a bare name whole', () => {
+    expect(propertyReference('{3f2a}.depth')).toEqual({ source: '3f2a', name: 'depth' });
+    expect(propertyReference('depth')).toEqual({ name: 'depth' });
   });
 });
 

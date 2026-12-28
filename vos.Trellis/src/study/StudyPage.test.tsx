@@ -1,7 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import type { VosThing } from '@tendril-ui/tendril';
 import i18n from '../i18n';
 import type { FormOptions } from '../api/intakeApi';
+import { refusalIn } from '../api/refusals';
 
 vi.mock('../api/intakeApi', () => ({
   intakeApi: {
@@ -11,11 +13,21 @@ vi.mock('../api/intakeApi', () => ({
     searchPlaces: vi.fn(),
     borderElevation: vi.fn(),
     submitWithTicket: vi.fn(),
+    readFile: vi.fn(),
+    sendDocument: vi.fn(),
   },
 }));
 
 vi.mock('../api/findingsApi', () => ({
   findingsApi: { readWithTicket: vi.fn(), reduceWithTicket: vi.fn() },
+}));
+
+vi.mock('../api/studyStepsApi', () => ({
+  studyStepsApi: { readWithTicket: vi.fn() },
+}));
+
+vi.mock('./VillagePage', () => ({
+  VillagePage: ({ page, submissionId }: { page: string; submissionId: string }) => <p>{`Village page ${page} of ${submissionId}`}</p>,
 }));
 
 const shown = vi.hoisted(() => ({ onEdit: null as null | ((edit: unknown) => void) }));
@@ -29,9 +41,78 @@ vi.mock('../components/map/MapView', () => ({
 import { findingsApi } from '../api/findingsApi';
 import { intakeApi } from '../api/intakeApi';
 import { LAND_INTAKE_ROLE } from '../api/landIntakeRoles';
+import { studyStepsApi } from '../api/studyStepsApi';
 import { StudyPage } from './StudyPage';
 
 const LAST_ADDRESS_KEY = 'studyLastEmailAddress';
+
+const CHAINS: Record<string, { wording: Record<string, string>; steps: [string, string | null][] }> = {
+  [LAND_INTAKE_ROLE.SubmitterLiteStudyEdition]: {
+    wording: { en: 'Lite' },
+    steps: [
+      ['Location', LAND_INTAKE_ROLE.SubmitterLocationPage],
+      ['Data', LAND_INTAKE_ROLE.SubmitterLiteDataPage],
+      ['Village and layout', null],
+      ['Timeline', null],
+    ],
+  },
+  [LAND_INTAKE_ROLE.SubmitterProStudyEdition]: {
+    wording: { en: 'Pro' },
+    steps: [
+      ['Location', LAND_INTAKE_ROLE.SubmitterLocationPage],
+      ['Data', LAND_INTAKE_ROLE.SubmitterProDataPage],
+      ['Village', null],
+      ['Layout', null],
+      ['Timeline', null],
+    ],
+  },
+};
+
+// As the model answers once the confirmed site has its border: every step opens.
+function chained(edition: string, submissionId: string | null) {
+  const chain = CHAINS[edition];
+  return {
+    wording: chain.wording,
+    steps: chain.steps.map(([english, pageRole], index) => ({
+      pageRole, wording: { en: english }, opens: index === 0 || submissionId !== null,
+    })),
+  };
+}
+
+// The card's reading is what shows that the Data page has its answers.
+function answerThePagesWith(rainfallMillimetres: number, topic: object) {
+  const card = { reading: { kind: 'property', thing: '$scope', property: 'rainfallMillimetres' }, format: 'integer' };
+  vi.mocked(findingsApi.readWithTicket).mockImplementation(async (_submissionId, _emailAddress, page) => ({
+    findings: {
+      specification: JSON.stringify(
+        page === LAND_INTAKE_ROLE.SubmitterLocationPage
+          ? { title: 'Location findings', sections: [] }
+          : { title: 'Site data', sections: [{ ...topic, card }] },
+      ),
+      scopeId: 'site-1',
+      things: [{
+        Id: 'site-1',
+        Name: 'Willow Bend',
+        Properties: { utcOffsetSeconds: 0, rainfallMillimetres: { typeInfo: 'vos.Double', value: rainfallMillimetres } },
+      }] as unknown as VosThing[],
+      relationships: [],
+      ranges: {},
+      awaitsDiscovery: false,
+      discoveryStopped: false,
+    },
+    ticket: 'ticket-5',
+  }));
+}
+
+async function theDataPageIsDrawn(reading = '640') {
+  await screen.findByRole('heading', { name: 'Site data' });
+  await screen.findAllByText(reading);
+}
+
+async function theLocationPageIsDrawn() {
+  await screen.findByRole('heading', { name: 'Location findings' });
+  await waitFor(() => expect(screen.queryByText(i18n.t('study.location.loading'))).toBeNull());
+}
 
 beforeEach(async () => {
   vi.clearAllMocks();
@@ -44,27 +125,24 @@ beforeEach(async () => {
     parcelLookup: false,
     placeSearch: true,
     areaMethod: 'meanSphereAreaMethod',
-    boundarySources: { drawn: 'source-drawn' },
+    boundarySources: { drawn: 'source-drawn', imported: 'source-imported' },
     themes: [],
+    layerKinds: [],
     wording: {},
+    lookups: [],
+    mostSitesStudiedTogether: 10,
   } as unknown as FormOptions);
   vi.mocked(intakeApi.searchPlaces).mockResolvedValue({
     places: [{ name: 'Willow Bend Farm, Alentejo', latitude: 38.5, longitude: -7.9 }],
+    attribution: null,
     ticket: 'ticket-2',
   });
   vi.mocked(intakeApi.borderElevation).mockResolvedValue({ elevation: null, ticket: 'ticket-3' });
   vi.mocked(intakeApi.submitWithTicket).mockResolvedValue({ accepted: { reference: 'reference-1' }, ticket: 'ticket-4' });
-  vi.mocked(findingsApi.readWithTicket).mockResolvedValue({
-    findings: {
-      specification: JSON.stringify({ title: 'Site data', sections: [] }),
-      scopeId: 'site-1',
-      things: [],
-      relationships: [],
-      ranges: {},
-      awaitsDiscovery: false,
-    },
-    ticket: 'ticket-5',
-  });
+  answerThePagesWith(640, { theme: 'theme-water', widgets: [] });
+  vi.mocked(studyStepsApi.readWithTicket).mockImplementation(async (edition, _emailAddress, submissionId, ticket) => (
+    { answer: chained(edition, submissionId), ticket }
+  ));
 });
 
 async function findAndConfirmSite() {
@@ -80,7 +158,7 @@ async function findAndConfirmSite() {
   corners.forEach((corner) => act(() => shown.onEdit!({ kind: 'place', corner })));
   act(() => shown.onEdit!({ kind: 'close' }));
   fireEvent.click(await screen.findByRole('button', { name: 'Confirm site' }));
-  await waitFor(() => expect(intakeApi.submitWithTicket).toHaveBeenCalled());
+  await screen.findByRole('heading', { name: 'Location findings' });
 }
 
 function typeInto(label: string, value: string) {
@@ -96,6 +174,10 @@ async function signIn() {
   await screen.findByRole('navigation', { name: 'Study steps' });
 }
 
+function elementColouringBothThemes(text: HTMLElement) {
+  return text.closest('.bg-zinc-50.text-zinc-900.dark\\:bg-zinc-950.dark\\:text-zinc-100');
+}
+
 describe('signing in', () => {
   it('asks for the address and the project name before anything else', () => {
     render(<StudyPage />);
@@ -103,6 +185,29 @@ describe('signing in', () => {
     expect(screen.getByLabelText('Email')).toBeInTheDocument();
     expect(screen.getByLabelText('Project name')).toBeInTheDocument();
     expect(screen.queryByRole('navigation', { name: 'Study steps' })).not.toBeInTheDocument();
+  });
+
+  it('draws the sign-in in the colours of the light and the dark theme', () => {
+    render(<StudyPage />);
+
+    expect(elementColouringBothThemes(screen.getByRole('heading', { name: 'Sign in' }))).not.toBeNull();
+  });
+
+  it('says each thing wrong in a lighter red in the dark theme', async () => {
+    vi.mocked(intakeApi.askForCode).mockRejectedValue(new Error('No code can be sent now.'));
+    render(<StudyPage />);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
+    expect(screen.getByText('Enter your email.')).toHaveClass('dark:text-red-400');
+    expect(screen.getByText('Enter a project name.')).toHaveClass('dark:text-red-400');
+
+    typeInto('Email', 'ana.ferreira');
+    expect(screen.getByText('Enter a valid email address.')).toHaveClass('dark:text-red-400');
+
+    typeInto('Email', 'ana.ferreira@example.pt');
+    typeInto('Project name', 'Willow Bend');
+    fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
+    expect(await screen.findByRole('alert')).toHaveClass('dark:text-red-400');
   });
 
   it('starts with the address this browser signed in with last', () => {
@@ -211,7 +316,7 @@ describe('the steps', () => {
     render(<StudyPage />);
     await signIn();
 
-    expect(stepNames()).toEqual(['Location', 'Data', 'Village layout', 'Timeline']);
+    expect(stepNames()).toEqual(['Location', 'Data', 'Village and layout', 'Timeline']);
   });
 
   it('walks Pro through its steps once chosen, and keeps the choice for this browser', async () => {
@@ -220,7 +325,7 @@ describe('the steps', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Pro' }));
 
-    expect(stepNames()).toEqual(['Location', 'Data', 'Village', 'Layout', 'Timeline']);
+    await waitFor(() => expect(stepNames()).toEqual(['Location', 'Data', 'Village', 'Layout', 'Timeline']));
     expect(localStorage.getItem('studyEdition')).toBe('pro');
   });
 
@@ -265,7 +370,8 @@ describe('the steps', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Data' }));
 
-    await waitFor(() => expect(screen.queryByText('Location needed')).not.toBeInTheDocument());
+    await theDataPageIsDrawn();
+    expect(screen.queryByText('Location needed')).not.toBeInTheDocument();
   });
 });
 
@@ -275,21 +381,22 @@ describe('the Data step', () => {
     await signIn();
     fireEvent.click(screen.getByRole('button', { name: edition }));
     await findAndConfirmSite();
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Next' })).toBeEnabled());
   }
 
-  it('opens in Pro once the site is confirmed, under the ticket the submission answered with, as the step in hand', async () => {
+  it('opens in Pro once the site is confirmed, as the step in hand', async () => {
     await confirmedIn('Pro');
 
     fireEvent.click(screen.getByRole('button', { name: 'Data' }));
 
-    expect(await screen.findByRole('heading', { name: 'Site data' })).toBeInTheDocument();
+    await theDataPageIsDrawn();
     expect(screen.getByRole('button', { name: 'Data' })).toHaveAttribute('aria-current', 'step');
     expect(screen.getByRole('button', { name: 'Location' })).not.toHaveAttribute('aria-current');
     expect(findingsApi.readWithTicket).toHaveBeenCalledWith(
       vi.mocked(intakeApi.submitWithTicket).mock.calls[0][0].submissionId,
       'ana.ferreira@example.pt',
       LAND_INTAKE_ROLE.SubmitterProDataPage,
-      'ticket-4',
+      expect.any(String),
     );
   });
 
@@ -298,50 +405,285 @@ describe('the Data step', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Next' }));
 
-    expect(await screen.findByRole('heading', { name: 'Site data' })).toBeInTheDocument();
+    await theDataPageIsDrawn();
   });
 
-  it('is not marked as coming soon in Pro, and is in Lite', async () => {
-    render(<StudyPage />);
-    await signIn();
-
-    expect(screen.getByRole('button', { name: 'Data' })).toHaveAttribute('title', 'Coming soon');
-
-    fireEvent.click(screen.getByRole('button', { name: 'Pro' }));
-
-    expect(screen.getByRole('button', { name: 'Data' })).not.toHaveAttribute('title');
-    expect(screen.getByRole('button', { name: 'Village' })).toHaveAttribute('title', 'Coming soon');
-  });
-
-  it('stays not built in Lite with the site confirmed: nothing is read and Next waits', async () => {
+  it('opens in Lite on the page its step shows', async () => {
     await confirmedIn('Lite');
 
     fireEvent.click(screen.getByRole('button', { name: 'Data' }));
 
+    await theDataPageIsDrawn();
+    expect(findingsApi.readWithTicket).toHaveBeenCalledWith(
+      expect.any(String), 'ana.ferreira@example.pt', LAND_INTAKE_ROLE.SubmitterLiteDataPage, expect.any(String),
+    );
+  });
+
+  it('keeps a step that shows no page closed, with the site confirmed', async () => {
+    await confirmedIn('Pro');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Village' }));
+
     expect(screen.getByRole('button', { name: 'Location' })).toHaveAttribute('aria-current', 'step');
-    expect(screen.getByRole('button', { name: 'Next' })).toBeDisabled();
-    expect(findingsApi.readWithTicket).not.toHaveBeenCalled();
   });
 
   it('gives way to Location when Lite is chosen while it is open', async () => {
     await confirmedIn('Pro');
     fireEvent.click(screen.getByRole('button', { name: 'Data' }));
-    await screen.findByRole('heading', { name: 'Site data' });
+    await theDataPageIsDrawn();
 
     fireEvent.click(screen.getByRole('button', { name: 'Lite' }));
 
-    expect(screen.getByRole('button', { name: 'Location' })).toHaveAttribute('aria-current', 'step');
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Location' })).toHaveAttribute('aria-current', 'step'));
+    await theLocationPageIsDrawn();
     expect(screen.queryByRole('heading', { name: 'Site data' })).toBeNull();
   });
 
   it('hands the ticket its read answered with back to Location', async () => {
     await confirmedIn('Pro');
     fireEvent.click(screen.getByRole('button', { name: 'Data' }));
-    await screen.findByRole('heading', { name: 'Site data' });
+    await theDataPageIsDrawn();
 
     fireEvent.click(screen.getByRole('button', { name: 'Location' }));
 
     await waitFor(() => expect(vi.mocked(intakeApi.borderElevation).mock.lastCall?.[1]).toBe('ticket-5'));
+    await theLocationPageIsDrawn();
+  });
+
+  it('names each site of a file confirmed together, shows the first, and shows the one pressed', async () => {
+    const border = (longitude: number) => [
+      { latitude: 38.5, longitude },
+      { latitude: 38.5, longitude: longitude + 0.01 },
+      { latitude: 38.51, longitude: longitude + 0.01 },
+    ];
+    vi.mocked(intakeApi.readFile).mockResolvedValue({
+      areas: [
+        { name: 'Upper meadow', part: null, boundary: border(-7.9), hectares: 48.2 },
+        { name: 'Lower terrace', part: null, boundary: border(-7.8), hectares: 33.04 },
+      ],
+      shapeNames: [],
+      ticket: 'ticket-2',
+    });
+    let posts = 0;
+    vi.mocked(intakeApi.submitWithTicket).mockImplementation(async () => ({
+      accepted: { reference: `reference-${++posts}` },
+      ticket: 'ticket-4',
+    }));
+    vi.mocked(intakeApi.sendDocument).mockResolvedValue({ documentId: 'document-1', ticket: 'ticket-4' });
+    const proDataReadFor = () =>
+      vi
+        .mocked(findingsApi.readWithTicket)
+        .mock.calls.filter(([, , page]) => page === LAND_INTAKE_ROLE.SubmitterProDataPage)
+        .at(-1)?.[0];
+    render(<StudyPage />);
+    await signIn();
+    fireEvent.click(screen.getByRole('button', { name: 'Pro' }));
+    fireEvent.change(await screen.findByLabelText('Parcel file'), { target: { files: [new File(['<kml/>'], 'sites.kml')] } });
+    fireEvent.click(await screen.findByRole('button', { name: 'Choose all' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm 2 sites' }));
+    await screen.findByRole('heading', { name: 'Location findings' });
+    const [first, second] = vi.mocked(intakeApi.submitWithTicket).mock.calls.map(([posted]) => posted.submissionId);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Data' }));
+    await theDataPageIsDrawn();
+
+    const sites = screen.getByRole('list', { name: 'Sites studied' });
+    expect(within(sites).getByRole('button', { pressed: true })).toHaveTextContent('Upper meadow');
+    expect(screen.getByRole('banner')).toHaveTextContent('Upper meadow');
+    expect(proDataReadFor()).toBe(first);
+
+    answerThePagesWith(710, { theme: 'theme-water', widgets: [] });
+    fireEvent.click(within(sites).getByRole('button', { name: 'Lower terrace' }));
+
+    await waitFor(() => expect(proDataReadFor()).toBe(second));
+    await theDataPageIsDrawn('710');
+    expect(within(sites).getByRole('button', { pressed: true })).toHaveTextContent('Lower terrace');
+    expect(screen.getByRole('banner')).toHaveTextContent('Lower terrace');
+  });
+});
+
+describe('a ticket that has lapsed', () => {
+  const RAN_OUT = 'Your sign-in has run out. Confirm your address again to go on where you were.';
+  const precipitation = {
+    theme: 'theme-water',
+    widgets: [
+      {
+        type: 'columns',
+        title: 'Monthly precipitation',
+        unit: 'mm',
+        format: 'integer',
+        series: [{
+          label: 'Precipitation',
+          value: {
+            kind: 'history',
+            property: 'precipitationMillimetres',
+            calendarYears: 1,
+            minimumDaysPerYear: 365,
+            steps: [{ fold: 'monthOfYear', function: 'Sum' }],
+          },
+        }],
+      },
+    ],
+  };
+
+  beforeEach(() => {
+    vi.mocked(intakeApi.formOptions).mockResolvedValue({
+      basemapSources: [],
+      parcelLookup: false,
+      placeSearch: true,
+      areaMethod: 'meanSphereAreaMethod',
+      boundarySources: { drawn: 'source-drawn' },
+      themes: [{ id: 'theme-water', name: 'Water', colour: '#3B7DE0', icon: 'droplet', order: 1 }],
+      layerKinds: [],
+      wording: {},
+      lookups: [],
+    } as unknown as FormOptions);
+    answerThePagesWith(640, precipitation);
+    vi.mocked(findingsApi.reduceWithTicket)
+      .mockRejectedValueOnce(refusalIn({ code: 'ticketExpired', error: 'The ticket has expired.' }, 403))
+      .mockResolvedValue({ answer: { Groups: [], Samples: 0, UnusableSamples: 0 }, ticket: 'ticket-7' });
+  });
+
+  async function openTheWaterTopic() {
+    render(<StudyPage />);
+    await signIn();
+    fireEvent.click(screen.getByRole('button', { name: 'Pro' }));
+    await findAndConfirmSite();
+    fireEvent.click(screen.getByRole('button', { name: 'Data' }));
+    await theDataPageIsDrawn();
+    fireEvent.click(screen.getByRole('button', { name: 'Water' }));
+  }
+
+  it('brings back the sign-in when a tile read is refused for its ticket, not "Press to ask again"', async () => {
+    await openTheWaterTopic();
+
+    expect(await screen.findByText(RAN_OUT)).toBeVisible();
+    expect(screen.getByLabelText('Email')).toHaveValue('ana.ferreira@example.pt');
+    expect(screen.getByLabelText('Project name')).toHaveValue('Willow Bend');
+    expect(screen.queryByText('Press to ask again.')).toBeNull();
+  });
+
+  it('draws the sign-in it brings back in the colours of the light and the dark theme', async () => {
+    await openTheWaterTopic();
+
+    expect(elementColouringBothThemes(await screen.findByText(RAN_OUT))).not.toBeNull();
+  });
+
+  it('keeps the step and the topic, and asks the tile again under the new ticket once signed in', async () => {
+    await openTheWaterTopic();
+    await screen.findByText(RAN_OUT);
+    vi.mocked(intakeApi.exchangeTicket).mockResolvedValue('ticket-6');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
+    fireEvent.change(await screen.findByLabelText('Code'), { target: { value: '271828' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm' }));
+
+    const tile = await screen.findByRole('button', { name: 'Monthly precipitation' });
+    expect(tile).toBeVisible();
+    expect(screen.queryByText(RAN_OUT)).toBeNull();
+    expect(screen.getByRole('button', { name: 'Data' })).toHaveAttribute('aria-current', 'step');
+    await waitFor(() => expect(vi.mocked(findingsApi.reduceWithTicket).mock.lastCall?.[1]).toBe('ticket-6'));
+    expect(await within(tile).findByText('Not assessed')).toBeVisible();
+    expect(within(tile).queryByText('Press to ask again.')).toBeNull();
+  });
+});
+
+describe('the steps the model chains', () => {
+  const CHAIN = {
+    wording: { en: 'Lite' },
+    steps: [
+      { pageRole: LAND_INTAKE_ROLE.SubmitterLocationPage, wording: { en: 'Place' }, opens: true },
+      { pageRole: LAND_INTAKE_ROLE.SubmitterLiteDataPage, wording: { en: 'Figures' }, opens: false },
+      { pageRole: null, wording: { en: 'Plan' }, opens: false },
+    ],
+  };
+  const OPENED = { ...CHAIN, steps: CHAIN.steps.map((step) => ({ ...step, opens: true })) };
+
+  beforeEach(() => {
+    vi.mocked(studyStepsApi.readWithTicket).mockResolvedValue({ answer: CHAIN, ticket: 'ticket-6' });
+  });
+
+  async function signedIn() {
+    render(<StudyPage />);
+    await signIn();
+    await screen.findByRole('button', { name: 'Figures' });
+  }
+
+  it('draws the steps the service answers for the chosen edition, in its order', async () => {
+    await signedIn();
+
+    expect(screen.getAllByRole('listitem').map((step) => step.textContent)).toEqual(['Place', 'Figures', 'Plan']);
+    expect(studyStepsApi.readWithTicket).toHaveBeenCalledWith(
+      LAND_INTAKE_ROLE.SubmitterLiteStudyEdition, 'ana.ferreira@example.pt', null, expect.any(String),
+    );
+  });
+
+  it('asks for the Pro chain once Pro is chosen', async () => {
+    await signedIn();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Pro' }));
+
+    await waitFor(() => expect(studyStepsApi.readWithTicket).toHaveBeenLastCalledWith(
+      LAND_INTAKE_ROLE.SubmitterProStudyEdition, 'ana.ferreira@example.pt', null, expect.any(String),
+    ));
+  });
+
+  it('opens the Village page on the step that shows it, for the confirmed submission', async () => {
+    vi.mocked(studyStepsApi.readWithTicket).mockResolvedValue({
+      answer: {
+        ...OPENED,
+        steps: [...OPENED.steps, { pageRole: LAND_INTAKE_ROLE.SubmitterProVillagePage, wording: { en: 'Homes' }, opens: true }],
+      },
+      ticket: 'ticket-6',
+    });
+    await signedIn();
+    await findAndConfirmSite();
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Next' })).toBeEnabled());
+
+    fireEvent.click(screen.getByRole('button', { name: 'Homes' }));
+
+    const { submissionId } = vi.mocked(intakeApi.submitWithTicket).mock.calls[0][0];
+    expect(await screen.findByText(`Village page ${LAND_INTAKE_ROLE.SubmitterProVillagePage} of ${submissionId}`)).toBeInTheDocument();
+  });
+
+  it('marks a step that shows no page as coming soon, and only that one', async () => {
+    await signedIn();
+
+    expect(screen.getByRole('button', { name: 'Plan' })).toHaveAttribute('title', 'Coming soon');
+    expect(screen.getByRole('button', { name: 'Figures' })).not.toHaveAttribute('title');
+  });
+
+  it('keeps Next waiting while the service answers the next step as closed', async () => {
+    await signedIn();
+
+    expect(screen.getByRole('button', { name: 'Next' })).toBeDisabled();
+  });
+
+  it('asks again for the confirmed submission, and lets Next open the step the answer opens', async () => {
+    await signedIn();
+    vi.mocked(studyStepsApi.readWithTicket).mockResolvedValue({ answer: OPENED, ticket: 'ticket-7' });
+
+    await findAndConfirmSite();
+
+    await waitFor(() => expect(studyStepsApi.readWithTicket).toHaveBeenLastCalledWith(
+      LAND_INTAKE_ROLE.SubmitterLiteStudyEdition,
+      'ana.ferreira@example.pt',
+      vi.mocked(intakeApi.submitWithTicket).mock.calls[0][0].submissionId,
+      expect.any(String),
+    ));
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Next' })).toBeEnabled());
+  });
+
+  it('says what the service said when it cannot answer the steps', async () => {
+    vi.mocked(studyStepsApi.readWithTicket).mockRejectedValue(new Error('This service cannot answer at the moment.'));
+    render(<StudyPage />);
+    typeInto('Email', 'ana.ferreira@example.pt');
+    typeInto('Project name', 'Willow Bend');
+    fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
+    fireEvent.change(await screen.findByLabelText('Code'), { target: { value: '314159' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm' }));
+
+    expect(await screen.findByText('This service cannot answer at the moment.')).toBeInTheDocument();
   });
 });
 
@@ -354,5 +696,16 @@ describe('in another page language', () => {
 
     expect(screen.getByText(i18n.t('study.signIn.emailMissing'))).toBeInTheDocument();
     expect(i18n.t('study.signIn.emailMissing')).not.toBe('Enter your email.');
+  });
+});
+
+describe('the page document', () => {
+  it('sets the tab title, language and reading direction itself, since the study page is served with no application shell', async () => {
+    await i18n.changeLanguage('ar');
+    render(<StudyPage />);
+
+    await waitFor(() => expect(document.title).toBe('دراسة الموقع'));
+    expect(document.documentElement.getAttribute('lang')).toBe('ar');
+    expect(document.documentElement.getAttribute('dir')).toBe('rtl');
   });
 });

@@ -18,10 +18,10 @@ public class HeldModelTokenTests
 
         public List<string> Presented { get; } = new();
 
-        public Task<ModelScopedBearer?> ExchangeAsync(string bearer, CancellationToken cancellationToken = default)
+        public Task<ServiceTokenExchangeAnswer> ExchangeAsync(string bearer, CancellationToken cancellationToken = default)
         {
             Presented.Add(bearer);
-            return Task.FromResult(ModelScopedBearer.Read(_answers.Dequeue()));
+            return Task.FromResult(ServiceTokenExchangeAnswer.IssuedAs(ModelScopedBearer.Read(_answers.Dequeue())));
         }
     }
 

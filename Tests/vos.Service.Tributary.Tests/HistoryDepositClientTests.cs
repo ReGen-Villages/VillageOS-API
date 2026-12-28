@@ -186,14 +186,14 @@ public class HistoryDepositClientTests
     }
 
     [Fact]
-    public async Task A_refusal_whose_body_is_not_json_is_named_by_its_body()
+    public async Task A_refusal_whose_body_is_not_json_gives_its_status_alone()
     {
         var broker = new Broker((_, _) => new HttpResponseMessage(HttpStatusCode.BadGateway)
         {
             Content = new StringContent("upstream gone", Encoding.UTF8, "text/plain"),
         });
 
-        (await ClientOver(broker).ReportHistoryChangedAsync(Guid.NewGuid())).Refusal.Should().Be("502: upstream gone");
+        (await ClientOver(broker).ReportHistoryChangedAsync(Guid.NewGuid())).Refusal.Should().Be("HTTP 502");
     }
 
     [Fact]

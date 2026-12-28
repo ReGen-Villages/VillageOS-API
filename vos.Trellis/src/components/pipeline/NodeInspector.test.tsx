@@ -1,9 +1,10 @@
 import { describe, it, expect, vi } from 'vitest';
 import { render, screen, fireEvent, within } from '@testing-library/react';
 import { NodeInspector } from './NodeInspector';
+import type { ChoiceExplanations } from './ChoiceExplanations';
 import type { PipelineNodeData } from './PipelineNodeView';
 import type { VosThing } from '@tendril-ui/tendril';
-import type { PortInformation } from '../../pipeline/model';
+import type { ChoiceTexts, PortInformation } from '../../pipeline/model';
 
 const port = (portId: string, portName: string, direction: 'in' | 'out') =>
   ({ portId, portName, direction, type: 'any', required: false });
@@ -17,6 +18,7 @@ const SEARCH_THE_OFFERED_KINDS = 'Search every Thing of the kinds the ports offe
 
 const NO_WAIT_CHOICES = { states: [], predicatesFrom: () => [] };
 const NO_RELATE_CHOICES = { predicates: [], readingOf: (id: string) => ({ name: id }) };
+const NO_EXPLANATIONS: ChoiceExplanations = { service: {}, textsOf: () => ({}), appliesTo: {} };
 
 function inspect(nodeId: string, data: PipelineNodeData, handlers: Partial<Parameters<typeof NodeInspector>[0]> = {}) {
   render(<NodeInspector nodeId={nodeId} data={data} wiredInputs={new Set()}
@@ -24,7 +26,7 @@ function inspect(nodeId: string, data: PipelineNodeData, handlers: Partial<Param
     standsForOptions={[]} onSetStandsFor={vi.fn()}
     onSetPorts={vi.fn()} onSetBinding={vi.fn()} onSetChosen={vi.fn()} onSetChoices={vi.fn()} onSetRule={vi.fn()}
     waitChoices={NO_WAIT_CHOICES} onSetWait={vi.fn()} relateChoices={NO_RELATE_CHOICES} onSetRetry={vi.fn()} outsideEditorLinksOf={() => []}
-    onClose={vi.fn()} {...handlers} />);
+    explanations={NO_EXPLANATIONS} onClose={vi.fn()} {...handlers} />);
 }
 
 const passing = (prefix: string, portName: string) =>
@@ -194,6 +196,65 @@ describe('NodeInspector', () => {
     expect(onSetChosen.mock.calls).toEqual([['decide', { 'decide.strategy': 's1' }], ['decide', {}]]);
   });
 
+  it('shows each Thing an in port offers by the words the page gives it, not by its name', () => {
+    const worded = new Map([['s1', 'Le plus proche d’abord'], ['s2', 'Le moins cher d’abord']]);
+    inspect('decide', decide(), { ...offering, nameOf: (id) => worded.get(id) ?? id });
+
+    expect(within(screen.getByLabelText('Chosen for strategy')).getAllByRole('option').map((option) => option.textContent))
+      .toEqual(expect.arrayContaining(['Le plus proche d’abord', 'Le moins cher d’abord']));
+  });
+
+  const textsById: Record<string, ChoiceTexts> = {
+    s1: { explanation: 'Takes the nearest.', whenToUse: 'Distance matters most.', example: 'One spring close by.' },
+    s2: { explanation: 'Takes the cheapest.' },
+  };
+  const explaining = (changes: Partial<ChoiceExplanations>) =>
+    ({ ...offering, explanations: { ...NO_EXPLANATIONS, textsOf: (id: string) => textsById[id] ?? {}, ...changes } });
+  const linesOf = (list: HTMLElement) =>
+    within(list).getAllByRole('term').map((term) => [term.textContent, term.nextElementSibling?.textContent]);
+
+  it('says what the service of the box does, when to use it and an example', () => {
+    inspect('decide', decide(), { explanations: { ...NO_EXPLANATIONS, service: { explanation: 'Picks a spring.', whenToUse: 'Several can serve.', example: 'Two springs, one site.' } } });
+
+    expect(linesOf(screen.getByLabelText('What Decide does'))).toEqual([
+      ['What it does', 'Picks a spring.'], ['When to use', 'Several can serve.'], ['Example', 'Two springs, one site.'],
+    ]);
+  });
+
+  it('says what the chosen Thing does under its port, and every explained choice where the person unfolds them', () => {
+    inspect('decide', decide({ chosen: { 'decide.strategy': 's2' } }), explaining({}));
+
+    expect(linesOf(screen.getByLabelText('What Cheapest first does'))).toEqual([['What it does', 'Takes the cheapest.']]);
+    const every = screen.getByText('Explain all choices').closest('details')!;
+    expect(every).not.toHaveAttribute('open');
+    expect([...every.querySelectorAll('dl')].map((list) => list.getAttribute('aria-label'))).toEqual(['Nearest first', 'Cheapest first']);
+    expect(every).toHaveTextContent('Distance matters most.');
+  });
+
+  it('lists what each choice applies to, and how many in all where it does not name every one', () => {
+    inspect('decide', decide(), explaining({
+      appliesTo: { s1: { names: ['North catchment', 'East catchment'], count: 12 }, s2: { names: ['South catchment'], count: 1 } },
+    }));
+
+    expect(linesOf(screen.getByLabelText('Applies to'))).toEqual([
+      ['Nearest first', 'North catchment, East catchment … 12 in all'], ['Cheapest first', 'South catchment'],
+    ]);
+  });
+
+  it('says only how many a choice applies to while none of their names is here', () => {
+    inspect('decide', decide(), explaining({ appliesTo: { s1: { names: [], count: 3 } } }));
+
+    expect(linesOf(screen.getByLabelText('Applies to'))).toEqual([['Nearest first', '3 in all']]);
+  });
+
+  it('draws a box as before where neither its service nor what it offers is explained', () => {
+    inspect('decide', decide({ chosen: { 'decide.strategy': 's2' } }), offering);
+
+    expect(screen.queryAllByRole('term')).toEqual([]);
+    expect(screen.queryByText('Explain all choices')).not.toBeInTheDocument();
+    expect(screen.queryByText('Applies to')).not.toBeInTheDocument();
+  });
+
   it('lists only the offered Things for a choice to compare with until every Thing is searched', () => {
     inspect('decide', decide({ choices: [{ id: 'c1', name: 'Accept', when: '', comparesWith: [] }] }), offering);
     fireEvent.focus(screen.getByPlaceholderText('Add a Thing for choice 1 to compare with'));
@@ -232,7 +293,8 @@ describe('NodeInspector', () => {
     const { unmount } = render(<NodeInspector nodeId="decide" data={decide({ choices })} wiredInputs={new Set()}
       offeredByPort={offering.offeredByPort} widerList={[nearest, cheapest, site]} onWiden={onWiden} nameOf={(id) => names.get(id) ?? id}
       standsForOptions={[]} onSetStandsFor={vi.fn()} onSetPorts={vi.fn()} onSetBinding={vi.fn()} onSetChosen={vi.fn()} onSetChoices={vi.fn()} onSetRule={vi.fn()}
-      waitChoices={NO_WAIT_CHOICES} onSetWait={vi.fn()} relateChoices={NO_RELATE_CHOICES} onSetRetry={vi.fn()} outsideEditorLinksOf={() => []} onClose={vi.fn()} />);
+      waitChoices={NO_WAIT_CHOICES} onSetWait={vi.fn()} relateChoices={NO_RELATE_CHOICES} onSetRetry={vi.fn()} outsideEditorLinksOf={() => []}
+      explanations={NO_EXPLANATIONS} onClose={vi.fn()} />);
     expect(onWiden).toHaveBeenLastCalledWith(false);
     expect(screen.queryByRole('status')).not.toBeInTheDocument();
 
@@ -307,6 +369,48 @@ describe('a wait box in the inspector', () => {
     expect(onSetWait).toHaveBeenLastCalledWith('wait', { waitsAtMostMinutes: 120 });
     fireEvent.change(limit, { target: { value: '' } });
     expect(onSetWait).toHaveBeenLastCalledWith('wait', { waitsAtMostMinutes: undefined });
+  });
+
+  it('changes a limit in real minutes to another number of real minutes, and an empty field waits with no limit', () => {
+    const onSetWait = vi.fn();
+    inspect('wait', { ...waitBox('decided'), waitsAtMostRealMinutes: 10 }, { waitChoices: { states, predicatesFrom }, onSetWait });
+
+    expect(screen.getByRole('combobox', { name: 'Counted in' })).toHaveValue('real');
+    const limit = screen.getByRole('spinbutton', { name: 'Waits at most (real minutes)' });
+    expect(limit).toHaveValue(10);
+    fireEvent.change(limit, { target: { value: '15' } });
+    expect(onSetWait).toHaveBeenLastCalledWith('wait', { waitsAtMostRealMinutes: 15 });
+    fireEvent.change(limit, { target: { value: '' } });
+    expect(onSetWait).toHaveBeenLastCalledWith('wait', { waitsAtMostRealMinutes: undefined });
+  });
+
+  it('moves a limit to the other clock, so the box holds one clock only', () => {
+    const onSetWait = vi.fn();
+    inspect('wait', { ...waitBox('decided'), waitsAtMostRealMinutes: 10 }, { waitChoices: { states, predicatesFrom }, onSetWait });
+
+    const clock = screen.getByRole('combobox', { name: 'Counted in' });
+    expect(within(clock).getAllByRole('option').map((option) => option.textContent)).toEqual(['model minutes', 'real minutes']);
+    fireEvent.change(clock, { target: { value: 'model' } });
+    expect(onSetWait).toHaveBeenLastCalledWith('wait', { waitsAtMostMinutes: 10, waitsAtMostRealMinutes: undefined });
+  });
+
+  it('moves a limit in model minutes to real minutes', () => {
+    const onSetWait = vi.fn();
+    inspect('wait', { ...waitBox('decided'), waitsAtMostMinutes: 90 }, { waitChoices: { states, predicatesFrom }, onSetWait });
+
+    expect(screen.getByRole('combobox', { name: 'Counted in' })).toHaveValue('model');
+    fireEvent.change(screen.getByRole('combobox', { name: 'Counted in' }), { target: { value: 'real' } });
+    expect(onSetWait).toHaveBeenLastCalledWith('wait', { waitsAtMostMinutes: undefined, waitsAtMostRealMinutes: 90 });
+  });
+
+  it('sets a first limit in real minutes on a box with none', () => {
+    const onSetWait = vi.fn();
+    inspect('wait', waitBox('decided'), { waitChoices: { states, predicatesFrom }, onSetWait });
+
+    fireEvent.change(screen.getByRole('combobox', { name: 'Counted in' }), { target: { value: 'real' } });
+    expect(onSetWait).not.toHaveBeenCalled();
+    fireEvent.change(screen.getByRole('spinbutton', { name: 'Waits at most (real minutes)' }), { target: { value: '20' } });
+    expect(onSetWait).toHaveBeenLastCalledWith('wait', { waitsAtMostRealMinutes: 20 });
   });
 });
 

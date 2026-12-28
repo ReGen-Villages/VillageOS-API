@@ -76,6 +76,7 @@ function indexWithAService() {
       thing('binds', 'binds'),
       thing(ROLE.Connection, 'connection role'),
       thing(ROLE.Service, 'service role'),
+      thing(ROLE.RunsOn, 'runs on role'),
       thing('connectionArchetype', 'Connection', {}, true),
       thing('serviceArchetype', 'Service', {}, true),
       thing('measures', 'measures'),
@@ -86,6 +87,7 @@ function indexWithAService() {
     [
       relationship('b1', ROLE.Connection, 'binds', 'connectionArchetype'),
       relationship('b2', ROLE.Service, 'binds', 'serviceArchetype'),
+      relationship('b3', ROLE.RunsOn, 'binds', 'runs'),
       relationship('w1', 'measures', 'is', 'connectionArchetype'),
       relationship('w2', 'measures', 'runs', 'meteringService'),
       relationship('w3', 'meteringService', 'is', 'serviceArchetype'),
@@ -373,7 +375,7 @@ describe('EntityDetailWindow', () => {
     expect(screen.queryByText('sourcing-0')).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByText('Earlier decisions (1)'));
-    expect(screen.getByText('sourcing-0')).toBeInTheDocument();
+    expect(await screen.findByText('sourcing-0')).toBeInTheDocument();
     expect(screen.getAllByText(/2026-09-21/).length).toBeGreaterThan(0);
   });
 });
@@ -383,7 +385,7 @@ function catchmentWithACallRecord() {
   return buildModelIndex(...withRoles(
     [
       thing('is', 'is'),
-      thing('has', 'has'),
+      thing('has', 'has', playing(ROLE.RunsOn)),
       thing('connectionArchetype', 'a connection', playing(ROLE.Connection), true),
       thing('serviceArchetype', 'a service', playing(ROLE.Service), true),
       thing('handledBy', 'handledBy', playing(CALL_RECORD_ROLE_ID)),
@@ -440,6 +442,7 @@ describe('EntityDetailWindow, retrying a call', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Retry the call to rainfall-estimator' }));
     if (reason !== undefined) fireEvent.change(screen.getByRole('textbox', { name: 'Why retry it (optional)' }), { target: { value: reason } });
     fireEvent.click(screen.getByRole('button', { name: 'Send the retry' }));
+    await waitFor(() => expect(screen.queryByRole('textbox', { name: 'Why retry it (optional)' })).not.toBeInTheDocument());
   }
 
   it('shows a failed call on a Catchment with its reason and a Retry button', async () => {
@@ -513,13 +516,28 @@ describe('EntityDetailWindow, retrying a call', () => {
     expect(screen.queryByRole('button', { name: /retry/i })).not.toBeInTheDocument();
   });
 
-  it('says in plain words that a call no longer failed or blocked was not retried', async () => {
-    mockRetry.mockRejectedValue(new ApiError(409, '{"error":"the record is Sent"}'));
+  it('says that a call in another state was not retried, in the words the platform gave', async () => {
+    const words = 'Only a failed or blocked service call can be retried, and this one is Sent.';
+    mockRetry.mockRejectedValue(new ApiError(409, JSON.stringify({ error: words })));
     openTheCatchment(true);
 
     await sendTheRetry();
 
-    expect(await screen.findByText('This call is no longer failed or blocked, so it was not retried.')).toBeInTheDocument();
+    expect(await screen.findByText(`The call was not retried: ${words}`)).toBeInTheDocument();
+  });
+
+  it.each([
+    "'__CallRetryReason' of record is held by another process until it writes or its time runs out; send this again after that.",
+    'The model was replaced while this request was under way, so nothing was written; read the model again before sending it.',
+  ])('Bug10737 gives the words of a 409 that leaves the call failed, and does not say it is no longer failed: %s', async (words) => {
+    mockRetry.mockRejectedValue(new ApiError(409, JSON.stringify({ error: words })));
+    openTheCatchment(true);
+
+    await sendTheRetry('the rainfall reading is back');
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(words);
+    expect(screen.getByRole('alert')).not.toHaveTextContent('no longer failed or blocked');
+    expect(screen.getByText('Failed')).toBeInTheDocument();
   });
 
   it('says in plain words that the user may not retry the call', async () => {

@@ -1,5 +1,6 @@
 using FluentAssertions;
 using vos.Service.Tributary.Services;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Time.Testing;
 using Xunit;
 
@@ -21,7 +22,167 @@ public class DiskResponseCacheTests : IDisposable
 
     private readonly FakeTimeProvider _clock = new(new DateTimeOffset(2026, 8, 18, 12, 0, 0, TimeSpan.Zero));
 
-    private DiskResponseCache Cache() => new(_root, _clock);
+    private static readonly TimeSpan OneDay = TimeSpan.FromDays(1);
+
+    private DiskResponseCache Cache(long limitInBytes = DiskResponseCache.DefaultLimitInBytes) => new(_root, limitInBytes, _clock);
+
+    private static string KeyOf(int number) => DiskResponseCache.CacheKey(new Uri($"https://api.test/{number}"), null);
+
+    private static byte[] Answer(int length) => new byte[length];
+
+    private void WriteOneAMinute(DiskResponseCache cache, string endpointName, int from, int count, int length)
+    {
+        foreach (var number in Enumerable.Range(from, count))
+        {
+            cache.Write(endpointName, KeyOf(number), Answer(length), "application/json", OneDay);
+            _clock.Advance(TimeSpan.FromMinutes(1));
+        }
+    }
+
+    private int[] KeptOf(DiskResponseCache cache, string endpointName, int count) =>
+        [.. Enumerable.Range(0, count).Where(number => cache.TryRead(endpointName, KeyOf(number), OneDay) is not null)];
+
+    [Fact]
+    public void Write_PastTheLimit_RemovesTheOldestUntilNineTenthsOfItAreLeft()
+    {
+        var cache = Cache(limitInBytes: 1000);
+
+        WriteOneAMinute(cache, "First", 0, 6, length: 100);
+        WriteOneAMinute(cache, "Second", 6, 5, length: 100);
+
+        KeptOf(cache, "First", 11).Should().Equal([2, 3, 4, 5], "eleven hundred bytes pass the limit, and nine hundred are kept");
+        KeptOf(cache, "Second", 11).Should().Equal([6, 7, 8, 9, 10]);
+    }
+
+    [Fact]
+    public void Write_AtTheLimit_RemovesNothing()
+    {
+        var cache = Cache(limitInBytes: 1000);
+
+        WriteOneAMinute(cache, "EP", 0, 10, length: 100);
+
+        KeptOf(cache, "EP", 10).Should().HaveCount(10);
+    }
+
+    [Fact]
+    public void Write_AfterARestart_CountsWhatWasKeptBefore()
+    {
+        WriteOneAMinute(Cache(limitInBytes: 1000), "EP", 0, 10, length: 100);
+        var restarted = Cache(limitInBytes: 1000);
+
+        WriteOneAMinute(restarted, "EP", 10, 1, length: 100);
+
+        KeptOf(restarted, "EP", 11).Should().Equal(2, 3, 4, 5, 6, 7, 8, 9, 10);
+    }
+
+    [Fact]
+    public void Write_ReplacingAnAnswer_CountsItOnce()
+    {
+        var cache = Cache(limitInBytes: 1000);
+        WriteOneAMinute(cache, "EP", 0, 5, length: 100);
+
+        for (var again = 0; again < 20; again++) WriteOneAMinute(cache, "EP", 0, 1, length: 100);
+
+        KeptOf(cache, "EP", 5).Should().HaveCount(5);
+    }
+
+    [Fact]
+    public void Write_AnAnswerLargerThanATenthOfTheLimit_IsNotKept()
+    {
+        var cache = Cache(limitInBytes: 1000);
+
+        WriteOneAMinute(cache, "EP", 0, 1, length: 101);
+        WriteOneAMinute(cache, "EP", 1, 1, length: 100);
+
+        KeptOf(cache, "EP", 2).Should().Equal(1);
+    }
+
+    [Fact]
+    public void Write_RemovesTheFoldersAnswersPastTheirTime()
+    {
+        var cache = Cache();
+        cache.Write("EP", KeyOf(0), PngBytes, "application/x-lerc", OneDay);
+        cache.Write("Other", KeyOf(0), PngBytes, "image/png", OneDay);
+        _clock.Advance(OneDay + TimeSpan.FromMinutes(1));
+
+        cache.Write("EP", KeyOf(1), PngBytes, "image/png", OneDay);
+
+        Directory.GetFiles(Path.Combine(_root, "EP")).Select(Path.GetFileName).Should().Equal(KeyOf(1) + ".png");
+        Directory.GetFiles(Path.Combine(_root, "Other")).Should().ContainSingle("only the folder written to is cleared");
+    }
+
+    [Fact]
+    public void Write_LooksForAnswersPastTheirTimeOnceAnHour()
+    {
+        var cache = Cache();
+        var shortLife = TimeSpan.FromMinutes(5);
+        cache.Write("EP", KeyOf(0), PngBytes, "image/png", shortLife);
+        _clock.Advance(TimeSpan.FromMinutes(59));
+
+        cache.Write("EP", KeyOf(1), PngBytes, "image/png", shortLife);
+        Directory.GetFiles(Path.Combine(_root, "EP")).Should().HaveCount(2);
+
+        _clock.Advance(TimeSpan.FromMinutes(1));
+        cache.Write("EP", KeyOf(2), PngBytes, "image/png", shortLife);
+        Directory.GetFiles(Path.Combine(_root, "EP")).Should().HaveCount(2, "the first is past its time, the second is not");
+    }
+
+    [Fact]
+    public void Write_NeverRemovesAFileThatIsNotAnAnswer()
+    {
+        var budgets = Directory.CreateDirectory(Path.Combine(_root, "request-budgets"));
+        var keptWindow = Path.Combine(budgets.FullName, Guid.NewGuid() + ".json");
+        File.WriteAllBytes(keptWindow, Answer(5000));
+        File.SetLastWriteTimeUtc(keptWindow, _clock.GetUtcNow().UtcDateTime - TimeSpan.FromDays(30));
+        var cache = Cache(limitInBytes: 1000);
+
+        WriteOneAMinute(cache, "request-budgets", 0, 10, length: 100);
+
+        File.Exists(keptWindow).Should().BeTrue();
+        KeptOf(cache, "request-budgets", 10).Should().HaveCount(10, "a file that is not an answer does not count either");
+    }
+
+    [Fact]
+    public async Task TryRead_WhileTheSameAnswerIsWritten_GetsAWholeAnswer()
+    {
+        var cache = Cache();
+        var whole = Enumerable.Repeat((byte)7, 200_000).ToArray();
+        cache.Write("EP", KeyOf(0), whole, "application/json", OneDay);
+
+        var writing = Task.Run(() =>
+        {
+            for (var again = 0; again < 300; again++) cache.Write("EP", KeyOf(0), whole, "application/json", OneDay);
+        });
+        var reads = 0;
+        while (!writing.IsCompleted)
+        {
+            cache.TryRead("EP", KeyOf(0), OneDay)!.Value.Bytes.Length.Should().Be(whole.Length);
+            reads++;
+        }
+        await writing;
+
+        reads.Should().BePositive();
+    }
+
+    [Theory]
+    [InlineData(null, DiskResponseCache.DefaultLimitInBytes)]
+    [InlineData("500000", 500_000L)]
+    public void LimitFrom_ReadsTheSettingOrTakesTheDefault(string? stated, long expected) =>
+        DiskResponseCache.LimitFrom(Settings(stated)).Should().Be(expected);
+
+    [Theory]
+    [InlineData("0")]
+    [InlineData("-1")]
+    [InlineData("plenty")]
+    public void LimitFrom_ASettingThatIsNotAWholeNumberAboveNought_IsRefusedByName(string stated)
+    {
+        var reading = () => DiskResponseCache.LimitFrom(Settings(stated));
+
+        reading.Should().Throw<InvalidOperationException>().WithMessage($"*{DiskResponseCache.LimitSetting}*");
+    }
+
+    private static IConfiguration Settings(string? limit) =>
+        new ConfigurationBuilder().AddInMemoryCollection([new(DiskResponseCache.LimitSetting, limit)]).Build();
 
     [Fact]
     public void CacheKey_SameAddressAndAccept_IsStable()
@@ -52,7 +213,7 @@ public class DiskResponseCacheTests : IDisposable
         var cache = Cache();
         var key = DiskResponseCache.CacheKey(new Uri("https://tiles.test/t"), null);
 
-        cache.Write("WorldImagery", key, PngBytes, "image/png");
+        cache.Write("WorldImagery", key, PngBytes, "image/png", OneDay);
         var hit = cache.TryRead("WorldImagery", key, TimeSpan.FromMinutes(5));
 
         hit.Should().NotBeNull();
@@ -67,7 +228,7 @@ public class DiskResponseCacheTests : IDisposable
         var cache = Cache();
         var key = DiskResponseCache.CacheKey(new Uri("https://api.test/data"), null);
 
-        cache.Write("EP", key, PngBytes, "image/jpeg; profile=x");
+        cache.Write("EP", key, PngBytes, "image/jpeg; profile=x", OneDay);
         var hit = cache.TryRead("EP", key, TimeSpan.FromMinutes(5));
 
         File.Exists(Path.Combine(_root, "EP", key + ".jpg")).Should().BeTrue();
@@ -80,7 +241,7 @@ public class DiskResponseCacheTests : IDisposable
         var cache = Cache();
         var key = DiskResponseCache.CacheKey(new Uri("https://api.test/lerc"), null);
 
-        cache.Write("EP", key, PngBytes, "application/x-lerc");
+        cache.Write("EP", key, PngBytes, "application/x-lerc", OneDay);
         var hit = cache.TryRead("EP", key, TimeSpan.FromMinutes(5));
 
         File.Exists(Path.Combine(_root, "EP", key + ".bin")).Should().BeTrue();
@@ -93,14 +254,14 @@ public class DiskResponseCacheTests : IDisposable
     {
         var cache = Cache();
         var key = DiskResponseCache.CacheKey(new Uri("https://tiles.test/t"), null);
-        cache.Write("EP", key, PngBytes, "image/png");
+        cache.Write("EP", key, PngBytes, "image/png", OneDay);
 
         _clock.Advance(TimeSpan.FromMinutes(10));
 
         cache.TryRead("EP", key, TimeSpan.FromMinutes(5)).Should().BeNull();
 
         var fresher = new byte[] { 1, 2, 3 };
-        cache.Write("EP", key, fresher, "image/webp");
+        cache.Write("EP", key, fresher, "image/webp", OneDay);
         var hit = cache.TryRead("EP", key, TimeSpan.FromMinutes(5));
 
         hit!.Value.Bytes.Should().Equal(fresher);
@@ -115,13 +276,25 @@ public class DiskResponseCacheTests : IDisposable
         Cache().TryRead("EP", new string('0', 64), TimeSpan.FromMinutes(5)).Should().BeNull();
     }
 
+    // A link to a missing file is found but cannot be read, like an answer that a write removes in between.
+    [Fact]
+    public void TryRead_AnAnswerRemovedAfterItWasFound_Misses()
+    {
+        var found = Path.Combine(_root, "EP", KeyOf(0) + ".json");
+        Directory.CreateDirectory(Path.GetDirectoryName(found)!);
+        File.CreateSymbolicLink(found, Path.Combine(_root, "removed.json"));
+        File.Exists(found).Should().BeTrue("the read must find the answer before it misses it");
+
+        Cache().TryRead("EP", KeyOf(0), OneDay).Should().BeNull();
+    }
+
     [Fact]
     public void EndpointName_WithPathHostileCharacters_IsSanitizedIntoOneDirectory()
     {
         var cache = Cache();
         var key = DiskResponseCache.CacheKey(new Uri("https://api.test/x"), null);
 
-        cache.Write(@"A/B:C..\D", key, PngBytes, "image/png");
+        cache.Write(@"A/B:C..\D", key, PngBytes, "image/png", OneDay);
 
         Directory.GetDirectories(_root).Should().HaveCount(1,
             "a hostile endpoint name must stay one directory under the root, not traverse out of it");

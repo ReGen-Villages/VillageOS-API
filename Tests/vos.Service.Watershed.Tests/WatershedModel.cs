@@ -19,6 +19,7 @@ public sealed class WatershedModel
     public static readonly Guid SlopeClassShareArchetype = Guid.NewGuid();
     public static readonly Guid AspectShareArchetype = Guid.NewGuid();
     public static readonly Guid SiteLayerFeatureArchetype = Guid.NewGuid();
+    public static readonly Guid SiteStudyArchetype = Guid.NewGuid();
     public static readonly Guid Study = Guid.NewGuid();
     public static readonly Guid Site = Guid.NewGuid();
     public static readonly Guid Parcel = Guid.NewGuid();
@@ -51,6 +52,8 @@ public sealed class WatershedModel
     public static readonly Guid Country = Guid.NewGuid();
     public const long StandingWaterGridCode = 3;
     public static readonly long[] RunoffGridCodes = [0, 1, 2, StandingWaterGridCode];
+
+    public const string HollowLeastDepth = "hollowLeastDepthMetres";
 
     public static readonly Dictionary<string, double> RunoffInputs = new()
     {
@@ -93,9 +96,13 @@ public sealed class WatershedModel
         if (bindsAHeightsSource) Bind(LandIntakeRoles.BorderElevation, HeightsSource);
         Thing(HeightsLicence, "heights source terms");
         Relate(HeightsSource, Needs, HeightsLicence);
-        HoldsHeightsBudgets((PerSecondBudgetName, 1, 1, 0.8), ("heights budget per day", 1000, 86400, 0.8));
+        HoldsHeightsBudgets((PerSecondBudgetName, 1, 1), ("heights budget per day", 1000, 86400));
 
+        Thing(SiteStudyArchetype, "SiteStudy", isArchetype: true);
+        Bind(LandIntakeRoles.SiteStudy, SiteStudyArchetype);
+        States(SiteStudyArchetype, HollowLeastDepth, 0.5);
         Thing(Study, "Willow Bend Site Study");
+        Relate(Study, Is, SiteStudyArchetype);
         Thing(Site, "Willow Bend");
         Thing(Parcel, "Willow Bend Parcel-01", properties: border is null ? new() : new()
         {
@@ -173,20 +180,22 @@ public sealed class WatershedModel
     public bool AskedForTheHeightsBudgets =>
         SnapshotsAsked.Any(selector => selector.Contains(PlatformRoles.Licence.Id.ToString(), StringComparison.Ordinal));
 
-    public void HoldsHeightsBudgets(params (string Name, long? RequestCount, long? WindowSeconds, double? ArrivalMarginSeconds)[] budgets)
+    public bool AskedForTheSiteStudyKind =>
+        SnapshotsAsked.Any(selector => selector.Contains(LandIntakeRoles.SiteStudy.Id.ToString(), StringComparison.Ordinal));
+
+    public void HoldsHeightsBudgets(params (string Name, long? RequestCount, long? WindowSeconds)[] budgets)
     {
         foreach (var held in _edges.Where(edge => edge.SubjectId == HeightsLicence && edge.PredicateId == Has).ToList())
         {
             _edges.Remove(held);
             _things.Remove(held.TargetId);
         }
-        foreach (var (name, requestCount, windowSeconds, arrivalMarginSeconds) in budgets)
+        foreach (var (name, requestCount, windowSeconds) in budgets)
         {
             var id = Guid.NewGuid();
             var stated = new Dictionary<string, SnapshotProperty>();
             if (requestCount is { } count) stated["requestCount"] = new(JsonSerializer.SerializeToElement(count), "vos.LongInteger", "Fact");
             if (windowSeconds is { } seconds) stated["windowSeconds"] = new(JsonSerializer.SerializeToElement(seconds), "vos.LongInteger", "Fact");
-            if (arrivalMarginSeconds is { } margin) stated["arrivalMarginSeconds"] = new(JsonSerializer.SerializeToElement(margin), "vos.Double", "Fact");
             Thing(id, name, properties: stated);
             Relate(HeightsLicence, Has, id);
         }
@@ -202,6 +211,15 @@ public sealed class WatershedModel
         _things[thing].Properties[property] = new SnapshotProperty(JsonSerializer.SerializeToElement(value), "vos.Double", "Fact");
 
     public void Unstates(Guid thing, string property) => _things[thing].Properties.Remove(property);
+
+    public void StatesTheRunoffInputsOnTheSiteStudyKindOnly()
+    {
+        foreach (var (property, value) in RunoffInputs)
+        {
+            Unstates(Study, property);
+            States(SiteStudyArchetype, property, value);
+        }
+    }
 
     public void HoldsRunoffVocabulary(bool siteIsInAPlace = true, bool holdsRunoffClasses = true)
     {
@@ -288,6 +306,15 @@ public sealed class WatershedModel
         foreach (var (condition, value) in conditions) States(id, condition, value);
         Relate(id, Is, RunoffClassArchetype);
         return id;
+    }
+
+    public void DeclaresBeneathANarrowerKind(Guid member, Guid kind)
+    {
+        var narrower = Guid.NewGuid();
+        Thing(narrower, $"Narrower{_things[kind].Name}", isArchetype: true);
+        Relate(narrower, Is, kind);
+        _edges.RemoveAll(edge => edge.SubjectId == member && edge.PredicateId == Is && edge.TargetId == kind);
+        Relate(member, Is, narrower);
     }
 
     public Guid HoldsAShareOfAnotherKind()

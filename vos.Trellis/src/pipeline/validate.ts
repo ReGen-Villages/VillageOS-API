@@ -15,6 +15,7 @@ export interface ValidationNode {
   standsFor?: { name: string; kind: EndKind; mayStart: boolean; mayEnd: boolean; published?: boolean };
   waitsFor?: string;
   waitsAtMostMinutes?: number;
+  waitsAtMostRealMinutes?: number;
   retry?: RetrySettings;
   /** Absent until a relate box stands for something. */
   relates?: { refusal?: string };
@@ -30,7 +31,7 @@ export interface ValidationEdge {
 type ValidationIssue =
   | { kind: 'unbound-required-input'; nodeId: string; port: string; message: string }
   | {
-      kind: 'wait-without-state' | 'wait-without-thing' | 'wait-limit-not-whole-minutes'
+      kind: 'wait-without-state' | 'wait-without-thing' | 'wait-limit-not-whole-minutes' | 'wait-limit-on-both-clocks'
         | 'relate-without-predicate' | 'relate-refused' | 'relate-without-thing' | 'retry-out-of-range';
       nodeId: string;
       message: string;
@@ -147,11 +148,14 @@ export function validatePipeline(nodes: ValidationNode[], edges: ValidationEdge[
         issues.push({ kind: 'relate-without-thing', nodeId: n.id, message: i18n.t('pipeline.relateWithoutThing', { node: n.label }) });
     }
     const limit = n.waitsAtMostMinutes;
-    if (limit !== undefined && !(Number.isInteger(limit) && limit >= 1))
-      issues.push({
-        kind: 'wait-limit-not-whole-minutes', nodeId: n.id,
-        message: i18n.t('pipeline.waitLimitNotWholeMinutes', { node: n.label, minutes: limit }),
-      });
+    for (const [minutes, wording] of [
+      [limit, 'pipeline.waitLimitNotWholeMinutes'],
+      [n.waitsAtMostRealMinutes, 'pipeline.waitLimitNotWholeRealMinutes'],
+    ] as const)
+      if (minutes !== undefined && !(Number.isInteger(minutes) && minutes >= 1))
+        issues.push({ kind: 'wait-limit-not-whole-minutes', nodeId: n.id, message: i18n.t(wording, { node: n.label, minutes }) });
+    if (limit !== undefined && n.waitsAtMostRealMinutes !== undefined)
+      issues.push({ kind: 'wait-limit-on-both-clocks', nodeId: n.id, message: i18n.t('pipeline.waitLimitOnBothClocks', { node: n.label }) });
   }
 
   for (const n of nodes)

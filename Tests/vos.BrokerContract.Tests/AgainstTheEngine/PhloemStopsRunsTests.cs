@@ -35,6 +35,7 @@ public class PhloemStopsRunsTests : IClassFixture<TheEngine>
     {
         foreach (var predicate in new[] { PlatformPredicates.Is, ModelNames.Has, ModelNames.Of, ModelNames.Binds })
             await _engine.DeclareOnceAsync(predicate);
+        await _engine.BindOnceAsync(PlatformRoles.Holding, await _engine.TheOnlyThingNamedAsync(ModelNames.Has));
         await BindOnceAsync(PipelineRoles.PipelineRun, () => _engine.DeclareAsync($"{PipelineRoles.PipelineRun.Word} bound", isArchetype: true));
         await BindOnceAsync(PipelineRoles.RunSubject, () => _engine.DeclareAsync($"{PipelineRoles.RunSubject.Word} bound"));
         await BindOnceAsync(PipelineRoles.StoppedBy, () => _engine.DeclareAsync($"{PipelineRoles.StoppedBy.Word} bound"));

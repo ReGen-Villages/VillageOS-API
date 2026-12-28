@@ -167,5 +167,6 @@ public class RelatedThingsTests
         selector.Traverse.Should().Contain(RoleBindings.FollowBindings);
         selector.Traverse.Should().Contain(rule => rule.Predicate == PlatformPredicates.Is);
         selector.IncludeRelationships.Should().BeTrue();
+        selector.Relationships.Should().Contain(RoleBindings.CarryBindings);
     }
 }

@@ -25,8 +25,9 @@ public enum StopDelivery { NotAStop, NotYetAnswered, Answered }
 
 // The two relationships a waiting node run holds, to the Thing it waits for and to the range that Thing must enter.
 // The platform answers a node run holding both when the Thing enters the range. Either may be missing from the model.
-// Until is the model instant the wait fails at, for a box that waits at most a while.
-public sealed record Watch(Guid? AwaitedId, Guid? RangeId, DateTimeOffset? Until = null)
+// Until is the model instant the wait fails at, for a box that waits at most a while; RealUntil is the real instant,
+// for a box that waits at most a number of real minutes.
+public sealed record Watch(Guid? AwaitedId, Guid? RangeId, DateTimeOffset? Until = null, DateTimeOffset? RealUntil = null)
 {
     public bool IsWhole => AwaitedId is not null && RangeId is not null;
 }

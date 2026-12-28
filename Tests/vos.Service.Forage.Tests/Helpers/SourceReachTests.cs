@@ -233,4 +233,10 @@ public class SourceReachTests
             .Should().BeEquivalentTo([RoleBindings.BindsPredicateName, PlatformPredicates.Is]);
         selector.Relationships.Should().OnlyContain(rule => rule.Direction == "outgoing");
     }
+
+    [Fact]
+    public void SelectorForSource_CarriesTheSharedRuleForBinds()
+    {
+        CoveringSourceResolver.SelectorForSource(Guid.NewGuid()).Relationships.Should().Contain(RoleBindings.CarryBindings);
+    }
 }

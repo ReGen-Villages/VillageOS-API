@@ -1,6 +1,7 @@
 using vos.Service.Intake.Helpers;
 using vos.Service.Intake.Models;
 using vos.Service.Shared.Geometry;
+using vos.StableIdentifiers;
 
 namespace vos.Service.Intake.Services;
 
@@ -34,6 +35,7 @@ public static class SubmissionFragmentComposer
 {
     public const string HasPredicateName = "has";
     public const string IsPredicateName = "is";
+    public const string SubmissionIdProperty = "submissionId";
 
     // What the submission record's identifier is derived under. Public because the service derives
     // the same identifier to ask whether the record is already there.
@@ -41,6 +43,7 @@ public static class SubmissionFragmentComposer
     public const string SiteRole = "site";
     public const string ParcelRole = "parcel";
     public const string StudyRole = "study";
+    public const string ContactRole = "contact";
 
     // arrivedAt: When this submission reached the service, or null when the model already
     // holds its record and its arrival is already recorded.
@@ -48,7 +51,7 @@ public static class SubmissionFragmentComposer
     // holds it.
     public static ComposedSubmission Compose(
         Submission submission, ResolvedPredicates predicates, ResolvedArchetypes archetypes,
-        DeclaredVocabulary vocabulary, DateTime? arrivedAt, AnsweredElevation? elevation)
+        DeclaredVocabulary vocabulary, DateTime? arrivedAt, AnsweredElevation? elevation, DateTime? borderMovedAt = null)
     {
         var submissionId = Required(submission.SubmissionId, "submissionId",
             "every identifier derives from it, so a submission posted twice without one would build a second site");
@@ -63,7 +66,7 @@ public static class SubmissionFragmentComposer
         var things = new List<FragmentThing>
         {
             new(siteThing.Id, siteThing.Name, SiteProperties(site, elevation)),
-            new(studyThing.Id, studyThing.Name, StudyProperties()),
+            new(studyThing.Id, studyThing.Name, StudyProperties(borderMovedAt)),
         };
         var relationships = new List<FragmentRelationship>();
         var mintedPredicates = new Dictionary<Guid, FragmentThing>();
@@ -109,6 +112,15 @@ public static class SubmissionFragmentComposer
             servedBefore.Add(demandThing);
         }
 
+        foreach (var kind in vocabulary.KindsEachStudyHolds)
+        {
+            var held = new NamedThing(
+                StableIdentifier.DeriveVersion5(studyThing.Id, $"{kind.IdentityPrefix}:{kind.Id}"), $"{studyThing.Name} {kind.Name}");
+            things.Add(new FragmentThing(held.Id, held.Name, new Dictionary<string, TypedValue>()));
+            Relate(studyThing, predicates.Has, held);
+            BeArchetype(held, new DeclaredTerm(kind.Name, kind.Id));
+        }
+
         // Discovery walks outwards from the site through this relationship to find which sources cover it, so a
         // site related to no Place reaches none and every source reads as covering nowhere — which is
         // indistinguishable from a model holding no source at all, and reports neither a resolved source
@@ -151,7 +163,7 @@ public static class SubmissionFragmentComposer
         BeArchetype(projectThing, archetypes.Project);
 
         var contactThing = new NamedThing(
-            StableIdentity.Derive(submissionId, "contact"),
+            StableIdentity.Derive(submissionId, ContactRole),
             Required(contact.Name, "contact.name", "a Thing is created under a name"));
         var emailAddress = Required(contact.EmailAddress, "contact.emailAddress",
             "it is where what was decided about the submission is sent").Trim();
@@ -353,14 +365,19 @@ public static class SubmissionFragmentComposer
     private static Dictionary<string, TypedValue> SubmissionProperties(string submissionId, DateTime? arrivedAt)
     {
         var properties = new Dictionary<string, TypedValue>();
-        Write(properties, "submissionId", VosTypeNames.String, submissionId);
+        Write(properties, SubmissionIdProperty, VosTypeNames.String, submissionId);
         Write(properties, "submittedAt", VosTypeNames.DateTime, arrivedAt);
         return properties;
     }
 
-    // A study states nothing of its own: readers find it through the role binding its archetype, and every
+    // A study states only when its border moved: readers find it through the role binding its archetype, and every
     // computed output is declared on that archetype, where a declaration here could only disagree with it.
-    private static Dictionary<string, TypedValue> StudyProperties() => new();
+    private static Dictionary<string, TypedValue> StudyProperties(DateTime? borderMovedAt)
+    {
+        var properties = new Dictionary<string, TypedValue>();
+        Write(properties, StudyMarks.BorderMovedAt, VosTypeNames.DateTime, borderMovedAt);
+        return properties;
+    }
 
     private static Dictionary<string, TypedValue> ProjectProperties(SubmittedProject project)
     {
@@ -423,7 +440,7 @@ public static class SubmissionFragmentComposer
             ?? throw new SubmissionError(RefusalCode.FieldMissing,
                 "'parcel.boundary' is missing: a parcel is the boundary it encloses. Leave 'parcel' out until one has been drawn.",
                 Refusal.With(("field", "parcel.boundary")));
-        if (boundary.Count < 3)
+        if (boundary.Count < SubmissionLimits.FewestBoundaryCorners)
             throw new SubmissionError(RefusalCode.BoundaryTooFewCorners,
                 $"'parcel.boundary' has {boundary.Count} corner(s): a boundary needs at least three.",
                 Refusal.With(("corners", boundary.Count)));

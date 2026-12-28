@@ -1,4 +1,4 @@
-import type { TableColumn } from '@tendril-ui/tendril';
+import { propertyReference, type TableColumn } from '@tendril-ui/tendril';
 import type { Row } from '@tendril-ui/tendril';
 
 /** Property columns a breakdown table draws beside the name and the measure. A Thing can hold
@@ -18,11 +18,13 @@ interface BreakdownTable {
  *  carry, then its name, so the same rows draw the same table. Labels after the first are the model's keys,
  *  untranslated. */
 export function breakdownTable(rows: Row[], measure: string | null, nameLabel: string): BreakdownTable {
+  const measureName = measure === null ? null : propertyReference(measure).name;
   const rowsHolding = new Map<string, number>();
   const distinct = new Map<string, Set<unknown>>();
   for (const row of rows) {
     for (const [key, value] of Object.entries(row)) {
-      if (key === 'id' || key === 'name' || key === measure) continue;
+      if (key === 'id' || key === 'name' || key === measure || key === measureName) continue;
+      if (propertyReference(key).source !== undefined) continue;
       if (value === null || value === undefined || value === '') continue;
       rowsHolding.set(key, (rowsHolding.get(key) ?? 0) + 1);
       const seen = distinct.get(key);
@@ -38,7 +40,7 @@ export function breakdownTable(rows: Row[], measure: string | null, nameLabel: s
   );
 
   const columns: TableColumn[] = [{ key: 'name', label: nameLabel, render: 'id' }];
-  if (measure) columns.push({ key: measure, label: measure, numeric: true });
+  if (measure) columns.push({ key: measure, label: measureName!, numeric: true });
   for (const key of ranked.slice(0, MAXIMUM_PROPERTY_COLUMNS)) {
     columns.push({ key, label: key, numeric: numericThroughout(rows, key) });
   }

@@ -22,9 +22,10 @@ public class PhloemQueuesRunsTests : IClassFixture<TheEngine>
     {
         foreach (var predicate in new[] { PlatformPredicates.Is, ModelNames.Has, ModelNames.Of, ModelNames.Binds })
             await _engine.DeclareOnceAsync(predicate);
+        await _engine.BindOnceAsync(PlatformRoles.Holding, await _engine.TheOnlyThingNamedAsync(ModelNames.Has));
         await _engine.PlayingAsync(PipelineRoles.PipelineRun, "PipelineRun", isArchetype: true);
         await _engine.PlayingAsync(PipelineRoles.NodeRun, "NodeRun", isArchetype: true);
-        await _engine.PlayingAsync(PipelineRoles.Orchestrator, "Phloem prototype", isArchetype: true);
+        await _engine.PlayingAsync(PipelineRoles.Orchestrator, "PhloemPrototype", isArchetype: true);
         return await _engine.DeclareAsync($"Pipeline {Guid.NewGuid():N}");
     }
 

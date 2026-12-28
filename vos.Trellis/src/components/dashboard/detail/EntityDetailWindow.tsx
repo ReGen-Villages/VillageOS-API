@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next';
 import type { TFunction } from 'i18next';
 import { X, GripHorizontal, LayoutGrid } from 'lucide-react';
 import type { Entered, ModelIndex } from '@tendril-ui/tendril';
-import { AskedFields, effectiveProperties } from '@tendril-ui/tendril';
+import { AskedFields, effectiveProperties, propertiesByReference, propertyReference } from '@tendril-ui/tendril';
 import { formatGuid, formatPropertyValue, formatTimestamp } from '../../../utils/formatters';
 import { outsideEditorLinks, outsideEditorsIn } from '../../../api/outsideEditors';
 import { OutsideEditorLinks } from '../../common/OutsideEditorLinks';
@@ -84,7 +84,6 @@ function CoverageNote({ coverage }: { coverage: StateHistoryCoverage }) {
 const REASON = 'reason';
 
 function retryRefusal(error: unknown, t: TFunction): string {
-  if (error instanceof ApiError && error.status === 409) return t('entityDetail.retry.notFailedOrBlocked');
   if (error instanceof ApiError && error.status === 403) return t('entityDetail.retry.mayNotChange');
   return t('entityDetail.retry.refused', { reason: error instanceof Error ? error.message : String(error) });
 }
@@ -316,11 +315,15 @@ export function EntityDetailWindow({ modelIndex, thingId, detail, nonce, offset,
   const numbers = useNumberDisplaySettings();
 
   const props = root ? effectiveProperties(root, modelIndex) : {};
-  const title = (detail.titleProperty && (props[detail.titleProperty] as string)) || root?.Name || formatGuid(thingId);
-  const subtitle = detail.subtitleProperty ? (props[detail.subtitleProperty] as string) : undefined;
+  const byReference = root ? propertiesByReference(root, modelIndex) : {};
+  const title = (detail.titleProperty && (byReference[detail.titleProperty] as string)) || root?.Name || formatGuid(thingId);
+  const subtitle = detail.subtitleProperty ? (byReference[detail.subtitleProperty] as string) : undefined;
 
   const groups = detail.propertyGroups?.length
-    ? detail.propertyGroups.map((g) => ({ label: g.label, entries: g.keys.filter((k) => k in props).map((k) => [k, props[k]] as const) }))
+    ? detail.propertyGroups.map((g) => ({
+      label: g.label,
+      entries: g.keys.filter((k) => k in byReference).map((k) => [propertyReference(k).name, byReference[k]] as const),
+    }))
     : [{ label: t('entityDetail.properties'), entries: Object.entries(props) }];
 
   const [position, setPosition] = useState({ x: 120 + offset * 28, y: 90 + offset * 28 });

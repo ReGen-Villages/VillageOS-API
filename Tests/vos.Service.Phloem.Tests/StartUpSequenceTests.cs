@@ -161,7 +161,8 @@ public class StartUpSequenceTests
                 new PerCallHttpClientFactory(new MockHttpMessageHandler(answerRegistration)),
                 _gatewayLog, "http://localhost:7243", new ModelClock(), new LaunchToken("svc-token"));
             Sequence = new StartUpSequence(
-                broker, new PipelineExecutor(Model, NullLogger<PipelineExecutor>.Instance, new ModelClock(), beginnings: Beginnings), Beginnings,
+                broker, new PipelineExecutor(Model, NullLogger<PipelineExecutor>.Instance, new ModelClock(),
+                    served: new ServedModels(new ModelTokens(), launchBeginnings: Beginnings)), Beginnings,
                 _sequenceLog, port: 7300,
                 pause: (length, stopping) =>
                 {

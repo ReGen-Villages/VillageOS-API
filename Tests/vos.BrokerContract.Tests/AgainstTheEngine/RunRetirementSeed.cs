@@ -48,7 +48,11 @@ internal static class RunRetirementSeed
         Bind(PipelineRoles.PipelineRun, runKind);
         Bind(PipelineRoles.NodeRun, Thing("NodeRun", isArchetype: true));
         Bind(PipelineRoles.Attempt, Thing("Attempt", isArchetype: true));
-        Bind(PipelineRoles.Orchestrator, Thing("Phloem prototype", isArchetype: true));
+        var serviceKind = Thing("Service", isArchetype: true);
+        Bind(PipelineRoles.Service, serviceKind);
+        var orchestrator = Thing("PhloemPrototype", isArchetype: true);
+        Relate(orchestrator, @is, serviceKind);
+        Bind(PipelineRoles.Orchestrator, orchestrator);
 
         Bind(StateRecordRole, Thing("heldState"));
         var retiredFrom = Thing("retiredFrom");

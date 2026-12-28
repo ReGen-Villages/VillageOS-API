@@ -3,6 +3,7 @@ using System.Net.Http.Json;
 using System.Text;
 using System.Text.Json;
 using FluentAssertions;
+using Microsoft.Extensions.Time.Testing;
 using vos.Service.Shared.Roles;
 using Xunit;
 
@@ -58,8 +59,8 @@ public class TicketRenewalTests
         var first = await TicketFor(factory, client, AnasAddress);
 
         // The renewed ticket's age runs from the act that handed it back, so the act has to happen
-        // later than the exchange — nine minutes of slider-thinking here — for renewal to buy anything.
-        factory.Clock.Advance(TimeSpan.FromMinutes(9));
+        // later than the exchange — a minute short of the ticket's life here — for renewal to buy anything.
+        factory.Clock.Advance(SubmissionTicket.ValidFor - TimeSpan.FromMinutes(1));
         var accepted = await PostAsync(client, first);
         accepted.StatusCode.Should().Be(HttpStatusCode.OK);
         var renewed = accepted.Headers.GetValues(TicketHeader).Single();
@@ -72,6 +73,20 @@ public class TicketRenewalTests
         carriedOn.StatusCode.Should().Be(HttpStatusCode.OK,
             "the act it was handed back on keeps a live exchange live");
         carriedOn.Headers.Contains(TicketHeader).Should().BeTrue("every accepted act hands one back");
+    }
+
+    [Fact]
+    public void Bug10365_A_ticket_left_idle_twenty_nine_minutes_is_accepted_and_one_left_thirty_one_is_refused()
+    {
+        var clock = new FakeTimeProvider(new DateTimeOffset(2026, 8, 22, 9, 30, 0, TimeSpan.Zero));
+        var tickets = new SubmissionTicket(clock);
+        var ticket = tickets.Issue(AnasAddress);
+
+        clock.Advance(TimeSpan.FromMinutes(29));
+        tickets.WhyRefused(ticket).Should().BeNull("a study page left alone for most of half an hour still reads");
+
+        clock.Advance(TimeSpan.FromMinutes(2));
+        tickets.WhyRefused(ticket).Should().NotBeNull();
     }
 
     // A refused submission hands nothing back: the act it would have ridden on did not happen, and a
@@ -118,7 +133,7 @@ public class TicketRenewalTests
         var address = BrokerSnapshot.AddressOn("Willow Bend");
         var ticket = await TicketFor(factory, client, address);
 
-        factory.Clock.Advance(TimeSpan.FromMinutes(9));
+        factory.Clock.Advance(SubmissionTicket.ValidFor - TimeSpan.FromMinutes(1));
         var read = await AskForFindingsAsync(client, address, ticket);
         read.StatusCode.Should().Be(HttpStatusCode.OK);
         var renewed = read.Headers.GetValues(TicketHeader).Single();

@@ -23,6 +23,10 @@ public sealed record PlatformAnswer(PlatformOutcome Outcome, HttpStatusCode Stat
 
     public string? ErrorWords() => ErrorWordsIn(Body);
 
+    // An answer with no error words is often a page from something between the client and the broker, too long to be a reason.
+    public static string RefusalOf(HttpStatusCode status, string body) =>
+        ErrorWordsIn(body) is { } words ? $"{(int)status}: {words}" : $"HTTP {(int)status}";
+
     public static string? ErrorWordsIn(string body)
     {
         try

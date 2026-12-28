@@ -14,7 +14,10 @@ import { modelWithOutsideEditors } from '../api/outsideEditors.test.fixture';
 
 // Every archetype here has a name the editor has never seen and says what it is through its role Thing, so a
 // fixture that resolves at all shows that nothing is found by name.
-function demoModel(): { model: PipelineModel; pipelineId: string; pipelineArchetypeId: string } {
+function demoModel({ anotherService = false } = {}): {
+  model: PipelineModel; pipelineId: string; pipelineArchetypeId: string;
+  echoConnectionId: string; echoServiceId: string; echoBindingId: string;
+} {
   const things: VosThing[] = [];
   const relationships: VosRelationship[] = [];
   let n = 0;
@@ -26,7 +29,8 @@ function demoModel(): { model: PipelineModel; pipelineId: string; pipelineArchet
   const R = (s: string, p: string, t: string, props: Record<string, unknown> = {}) =>
     relationships.push({ Id: `r${++n}`, Name: '', SubjectId: s, PredicateId: p, TargetId: t, Properties: props });
 
-  const is = T('is'), has = T('has'), carries = T('carries', playing(ROLE.WirePredicate));
+  const is = T('is'), has = T('has', anotherService ? {} : playing(ROLE.RunsOn)), carries = T('carries', playing(ROLE.WirePredicate));
+  const runsOn = anotherService ? T('runsOn', playing(ROLE.RunsOn)) : has;
   const pipelineA = T('Workflow', playing(ROLE.Pipeline)),
     nodeA = T('Step', playing(ROLE.PipelineNode)),
     connA = T('Endpoint', playing(ROLE.Connection)),
@@ -48,15 +52,27 @@ function demoModel(): { model: PipelineModel; pipelineId: string; pipelineArchet
   const generatorService = T('genSvc'), echoService = T('echSvc');
   R(generatorService.Id, is.Id, proto.Id);
   R(echoService.Id, is.Id, proto.Id);
-  const genConn = T('genConn', { Subdomain: 'generate' }), echConn = T('echConn', { Subdomain: 'echo' });
+  const genConn = T('genConn', { Subdomain: 'generate' });
+  const echConn = T('echConn', { Subdomain: 'echo', wording: JSON.stringify({ en: 'Echo back', de: 'Zurückgeben' }) });
   R(genConn.Id, is.Id, connA.Id);
   R(echConn.Id, is.Id, connA.Id);
-  R(genConn.Id, has.Id, generatorService.Id);
-  R(echConn.Id, has.Id, echoService.Id);
+  R(genConn.Id, runsOn.Id, generatorService.Id);
+  if (anotherService) {
+    const displayProto = T('DisplayProto');
+    R(displayProto.Id, is.Id, serviceA.Id);
+    const shown = T('d.in', { direction: 'in', type: 'string', portName: 'shown' });
+    R(shown.Id, is.Id, portA.Id);
+    R(displayProto.Id, has.Id, shown.Id);
+    const displayService = T('displaySvc');
+    R(displayService.Id, is.Id, displayProto.Id);
+    R(echConn.Id, has.Id, displayService.Id);
+  }
+  R(echConn.Id, runsOn.Id, echoService.Id);
+  const echoBindingId = relationships[relationships.length - 1].Id;
   const orchestratorService = T('orchestratorSvc'), orchestratorConn = T('runsPipeline', { Subdomain: 'phloem' });
   R(orchestratorService.Id, is.Id, serviceA.Id);
   R(orchestratorConn.Id, is.Id, connA.Id);
-  R(orchestratorConn.Id, has.Id, orchestratorService.Id);
+  R(orchestratorConn.Id, runsOn.Id, orchestratorService.Id);
 
   const gen = T('Generate'), ech = T('Echo');
   R(gen.Id, is.Id, nodeA.Id);
@@ -75,7 +91,10 @@ function demoModel(): { model: PipelineModel; pipelineId: string; pipelineArchet
   R(wire.Id, takesFrom.Id, pOut.Id);
   R(wire.Id, deliversTo.Id, pIn.Id);
 
-  return { model: new PipelineModel(...withRoles(things, relationships)), pipelineId: pipe.Id, pipelineArchetypeId: pipelineA.Id };
+  return {
+    model: new PipelineModel(...withRoles(things, relationships)), pipelineId: pipe.Id, pipelineArchetypeId: pipelineA.Id,
+    echoConnectionId: echConn.Id, echoServiceId: echoService.Id, echoBindingId,
+  };
 }
 
 // Wired by Things rather than relationships, and twice, which a relationship cannot express because the model
@@ -122,6 +141,34 @@ describe('PipelineModel', () => {
     const gen = conns.find((c) => c.subdomain === 'generate')!;
     expect(gen.ports.find((p) => p.portName === 'message')?.direction).toBe('in');
     expect(gen.ports.find((p) => p.portName === 'echo')?.direction).toBe('out');
+  });
+
+  it('shows each callable connection in the palette by its words in the reader\'s language, or by its name when it has none', () => {
+    const { model } = demoModel();
+    const shown = (language: string) => Object.fromEntries(model.paletteIn(language).map((c) => [c.subdomain, c.name]));
+    expect(shown('de')).toEqual({ echo: 'Zurückgeben', generate: 'genConn' });
+    expect(shown('fr')).toEqual({ echo: 'Echo back', generate: 'genConn' });
+  });
+
+  it('says in the palette what a connection\'s service does, in the reader\'s language, and nothing for a service that does not say', () => {
+    const { model, echoServiceId } = demoModel();
+    model.thing(echoServiceId)!.Properties.explanation = JSON.stringify({ en: 'Hands back what it was given.', de: 'Gibt zurück, was es bekam.' });
+    const said = (language: string) => Object.fromEntries(model.paletteIn(language).map((c) => [c.subdomain, c.explanation]));
+    expect(said('de')).toEqual({ echo: 'Gibt zurück, was es bekam.', generate: undefined });
+    expect(said('nl')).toEqual({ echo: 'Hands back what it was given.', generate: undefined });
+  });
+
+  it('lists a connection with the service it runs on and that service\'s ports, not another Service it has', () => {
+    const { model, echoServiceId } = demoModel({ anotherService: true });
+    const echo = model.connections().find((c) => c.subdomain === 'echo')!;
+    expect(echo.serviceId).toBe(echoServiceId);
+    expect(echo.ports.map((p) => p.portName).sort()).toEqual(['echo', 'message']);
+  });
+
+  it('shows a catalyst bound to the service its connection runs on, not another Service it has', () => {
+    const { model, echoConnectionId, echoServiceId, echoBindingId } = demoModel({ anotherService: true });
+    const echo = model.catalystConnections().find((c) => c.connectionId === echoConnectionId)!;
+    expect(echo).toMatchObject({ serviceId: echoServiceId, serviceName: 'echSvc', bindingId: echoBindingId });
   });
 
   it('identifies the wire predicate by the role that binds it, not by name', () => {
@@ -227,13 +274,14 @@ describe('the vocabulary the editor holds', () => {
   /** Only the page reads these. The range, trigger and judged-Thing roles are the platform's, which the
    *  orchestrator never walks; it does not yet act on a kind of message or what a system sends or is told; its
    *  prototype role is how the page finds the service to bind a state to; a waiting node run's connection is
-   *  named by its archetype; when a call is finished is the platform's to judge; and the orchestrator follows any
+   *  named by its archetype; when a call is finished is the platform's to judge; what a choice applies to
+   *  is shown to a person and decides nothing in a run; and the orchestrator follows any
    *  relationship from a wire to a node, so only the page, which writes new wires, needs the wire predicate. */
   const READ_BY_THE_PAGE_ALONE = new Set<string>([
     ROLE.Range, ROLE.MessageKind, ROLE.Orchestrator,
     ROLE.Trigger, ROLE.HttpTrigger, ROLE.GraphTrigger, ROLE.StateTrigger,
     ROLE.JudgedThing, ROLE.Sends, ROLE.Told, ROLE.ArrivesAt, ROLE.RunResumption,
-    ROLE.CallCompletion, ROLE.CompletesWhen, ROLE.WirePredicate, ROLE.Revises,
+    ROLE.CallCompletion, ROLE.CompletesWhen, ROLE.WirePredicate, ROLE.Revises, ROLE.ChoiceAppliesTo,
   ]);
 
   it('reads every shared role under the identifier the orchestrator reads it by', () => {
@@ -255,6 +303,7 @@ describe('the vocabulary the editor holds', () => {
     [ROLE.CompletesWhen, 'completesWhen'],
     [ROLE.WirePredicate, 'wirePredicate'],
     [ROLE.Revises, 'revises'],
+    [ROLE.ChoiceAppliesTo, 'choiceAppliesTo'],
   ])('names the role %s by the version 5 identifier of its word, %s', (roleId, word) => {
     expect(roleId).toBe(roleIdentityOf(word));
   });
@@ -682,6 +731,46 @@ describe('what a node chose, and what a choice may compare with', () => {
   it('lists every Thing of the kinds through the chain of kinds, never a kind itself', () => {
     expect(offeringModel().thingsOfKinds(['STRATEGY']).map((thing) => thing.Id).sort()).toEqual(['LOOSE', 'S1', 'S2']);
     expect(offeringModel().thingsOfKinds([])).toEqual([]);
+  });
+});
+
+describe('what a choice does, when to use it and what it applies to', () => {
+  function explainedModel(appliesToRole: Record<string, unknown> = playing(ROLE.ChoiceAppliesTo)): PipelineModel {
+    const things: VosThing[] = [
+      { Id: 'suits', Name: 'suits', Properties: appliesToRole },
+      { Id: 'other', Name: 'other', Properties: {} },
+      {
+        Id: 'driest', Name: 'DriestYear',
+        Properties: {
+          explanation: JSON.stringify({ en: 'Sizes for the driest year.', nl: 'Rekent met het droogste jaar.' }),
+          whenToUse: JSON.stringify({ en: 'The site has no other supply.' }),
+          example: 'not words by language',
+        },
+      },
+      { Id: 'average', Name: 'AverageYear', Properties: {} },
+      { Id: 'north', Name: 'North catchment', Properties: {} },
+    ];
+    const relate = (Id: string, SubjectId: string, PredicateId: string, TargetId: string): VosRelationship =>
+      ({ Id, Name: '', SubjectId, PredicateId, TargetId, Properties: {} });
+    return new PipelineModel(...withRoles(things, [
+      relate('r1', 'driest', 'suits', 'north'), relate('r2', 'driest', 'suits', 'east'), relate('r3', 'driest', 'other', 'average'),
+    ]));
+  }
+
+  it('reads each text in the reader\'s language, in English where that language has none, and leaves out what is not worded', () => {
+    expect(explainedModel().textsOf('driest', 'nl')).toEqual({
+      explanation: 'Rekent met het droogste jaar.', whenToUse: 'The site has no other supply.',
+    });
+    expect(explainedModel().textsOf('average', 'nl')).toEqual({});
+  });
+
+  it('counts every Thing a choice applies to, also one the page does not hold, in the order of their identifiers', () => {
+    expect(explainedModel().choiceAppliesTo('driest')).toEqual(['east', 'north']);
+    expect(explainedModel().choiceAppliesTo('average')).toEqual([]);
+  });
+
+  it('finds nothing a choice applies to where the model binds no such predicate', () => {
+    expect(explainedModel({}).choiceAppliesTo('driest')).toEqual([]);
   });
 });
 

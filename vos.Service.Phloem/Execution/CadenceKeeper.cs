@@ -1,5 +1,6 @@
 using System.Text.Json;
 using vos.Service.Phloem.Model;
+using vos.Service.Phloem.Services;
 using vos.Service.Shared;
 using vos.Service.Shared.Hosting;
 
@@ -12,21 +13,21 @@ public sealed class CadenceKeeper : BackgroundService
     private readonly IMyceliumGateway _gateway;
     private readonly PipelineStarter _starter;
     private readonly PipelineExecutor _executor;
-    private readonly ModelClock _clock;
+    private readonly ModelClock _launchClock;
     private readonly TimeProvider _real;
     private readonly ILogger<CadenceKeeper> _logger;
-    private readonly Dictionary<Guid, string> _reported = new();
-    private (DateTimeOffset Model, DateTimeOffset Real)? _lastLook;
+    private readonly ServedModels _served;
 
     public CadenceKeeper(IMyceliumGateway gateway, PipelineStarter starter, PipelineExecutor executor, ModelClock clock,
-        ILogger<CadenceKeeper> logger, TimeProvider? real = null)
+        ILogger<CadenceKeeper> logger, TimeProvider? real = null, ServedModels? served = null)
     {
         _gateway = gateway;
         _starter = starter;
         _executor = executor;
-        _clock = clock;
+        _launchClock = clock;
         _logger = logger;
         _real = real ?? TimeProvider.System;
+        _served = served ?? new ServedModels(new ModelTokens());
     }
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
@@ -70,14 +71,22 @@ public sealed class CadenceKeeper : BackgroundService
     // was jumped over. The first look covers nothing behind it.
     public async Task<IReadOnlyList<Task<PipelineRunResult>>> LookAsync(CancellationToken cancellationToken)
     {
-        var now = _clock.GetUtcNow();
-        var realNow = _real.GetUtcNow();
-        var coveredFrom = _lastLook is { } last
-            ? Later(last.Model, now - 2 * (realNow - last.Real + ServiceHost.ModelClockReconnectDelay) * _clock.Rate)
-            : now;
-        _lastLook = (now, realNow);
-
         var runs = new List<Task<PipelineRunResult>>();
+        await _served.ForEachAsync(() => LookInTheModelInHandAsync(runs, cancellationToken));
+        return runs;
+    }
+
+    private async Task LookInTheModelInHandAsync(List<Task<PipelineRunResult>> runs, CancellationToken cancellationToken)
+    {
+        var model = _served.OfTheWorkInHand();
+        var clock = _served.ClockOfTheWorkInHand(_launchClock);
+        var now = clock.GetUtcNow();
+        var realNow = _real.GetUtcNow();
+        var coveredFrom = model.LastCadenceLook is { } last
+            ? Later(last.Model, now - 2 * (realNow - last.Real + ServiceHost.ModelClockReconnectDelay) * clock.Rate)
+            : now;
+        model.LastCadenceLook = (now, realNow);
+
         foreach (var cadence in await _gateway.CadencesAsync(cancellationToken))
         {
             var due = CadenceSchedule.DueAt(cadence, now, coveredFrom);
@@ -90,17 +99,17 @@ public sealed class CadenceKeeper : BackgroundService
             }
             catch (Exception ex) when (!cancellationToken.IsCancellationRequested)
             {
-                ReportUnlessAlreadySaid(cadence, ex,"Cadence '{Cadence}' could not be marked due, so nothing is started from it");
+                ReportUnlessAlreadySaid(model, cadence, ex, "Cadence '{Cadence}' could not be marked due, so nothing is started from it");
                 continue;
             }
 
             var start = await _starter.ResolveAsync(cadence.Id, null, null, cancellationToken);
             if (!start.Started)
             {
-                ReportUnlessAlreadySaid(cadence, null,"Cadence '{Cadence}' starts nothing: " + start.Refusal);
+                ReportUnlessAlreadySaid(model, cadence, null, "Cadence '{Cadence}' starts nothing: " + start.Refusal);
                 continue;
             }
-            if (_reported.Remove(cadence.Id)) _logger.LogInformation("Cadence '{Cadence}' starts runs again", cadence.Name);
+            if (model.ReportedCadences.Remove(cadence.Id)) _logger.LogInformation("Cadence '{Cadence}' starts runs again", cadence.Name);
             var subject = new RunSubject(cadence.Id, cadence.Name);
             foreach (var instant in due)
             {
@@ -108,16 +117,15 @@ public sealed class CadenceKeeper : BackgroundService
                 runs.Add(Task.Run(() => _executor.RunAsync(start.PipelineId!.Value, parameters, CancellationToken.None, subject: subject)));
             }
         }
-        return runs;
     }
 
     private static DateTimeOffset Later(DateTimeOffset first, DateTimeOffset second) => first > second ? first : second;
 
     // Looked at every second, so a cadence is reported when what is wrong with it changes, not on every look.
-    private void ReportUnlessAlreadySaid(Cadence cadence, Exception? failure, string message)
+    private void ReportUnlessAlreadySaid(ServedModel model, Cadence cadence, Exception? failure, string message)
     {
-        if (_reported.TryGetValue(cadence.Id, out var said) && said == message) return;
-        _reported[cadence.Id] = message;
+        if (model.ReportedCadences.TryGetValue(cadence.Id, out var said) && said == message) return;
+        model.ReportedCadences[cadence.Id] = message;
         _logger.LogWarning(failure, message, cadence.Name);
     }
 }

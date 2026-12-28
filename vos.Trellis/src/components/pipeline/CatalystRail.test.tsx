@@ -10,7 +10,7 @@ function rail() {
   const onOpenPipeline = vi.fn();
   const onHandOver = vi.fn();
   const onShowSettings = vi.fn();
-  render(<CatalystRail groups={catalystRail(model)} onPlace={onPlace} onOpenPipeline={onOpenPipeline} onHandOver={onHandOver} onShowSettings={onShowSettings} />);
+  render(<CatalystRail groups={catalystRail(model, 'en')} onPlace={onPlace} onOpenPipeline={onOpenPipeline} onHandOver={onHandOver} onShowSettings={onShowSettings} />);
   return { id, onPlace, onOpenPipeline, onHandOver, onShowSettings };
 }
 

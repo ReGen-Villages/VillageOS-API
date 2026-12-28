@@ -13,7 +13,7 @@ interface CatalystFixture {
   id: Record<
     | 'intakeConnection' | 'spareConnection' | 'weatherStation' | 'hourlyReading' | 'reportingOffice' | 'dailyDigest'
     | 'runningLow' | 'overdue' | 'reservoir' | 'feeds' | 'readingsArrive' | 'refill' | 'digest'
-    | 'readingsStart' | 'readingsEnd' | 'refillStart' | 'digestEnd' | 'standsFor' | 'is' | 'has' | 'binds'
+    | 'readingsStart' | 'readingsEnd' | 'refillStart' | 'digestEnd' | 'standsFor' | 'is' | 'has' | 'runsOn' | 'binds'
     | 'watcher' | 'watchesRunningLow' | 'runningLowBinding' | 'conductor' | 'surplus' | 'drought' | 'storeSurplus'
     | 'dry' | 'watchesDry' | 'resumes' | 'everyHour' | 'readingsWire' | 'takenOn' | 'success' | 'fail'
     | 'offers' | 'comparesWith' | 'daily' | 'rhythm' | 'weekly' | 'tellKind' | 'followOnKind' | 'stopKind' | 'officeLine'
@@ -32,10 +32,14 @@ interface FixtureOptions {
   drawsTheCadence?: boolean;
   /** Also gives `overflows called` the one state that proves it, so the page can relate along `overflows`. */
   bindsRelate?: boolean;
+  /** The predicate each connection names its service along: `has` as every template has it, one of its own, or
+   *  `has` with the `runsOn` role bound to nothing. */
+  runsOnAlong?: 'has' | 'runsOn' | 'nothing';
 }
 
 export function catalystFixture({
   orchestrators = 1, bindsTellFollowOnAndStop = true, bindsRequestedBy = true, drawsTheCadence = true, bindsRelate = false,
+  runsOnAlong = 'has',
 }: FixtureOptions = {}): CatalystFixture {
   const things: VosThing[] = [];
   const relationships: VosRelationship[] = [];
@@ -50,7 +54,8 @@ export function catalystFixture({
     relationships.push({ Id: id, Name: '', SubjectId: subject, PredicateId: predicate, TargetId: target, Properties: properties });
     return id;
   };
-  const is = thing('is'), has = thing('has');
+  const is = thing('is'), has = thing('has', runsOnAlong === 'has' ? playing(ROLE.RunsOn) : {});
+  const runsOn = runsOnAlong === 'runsOn' ? thing('runsOn', playing(ROLE.RunsOn)) : has;
 
   const triggeredBy = thing('triggeredBy', playing(ROLE.Trigger));
   const watches = thing('watches', playing(ROLE.StateWatch));
@@ -121,7 +126,7 @@ export function catalystFixture({
     const id = thing(name, properties);
     relate(id, is, connectionArchetype);
     relate(id, triggeredBy, trigger);
-    bindings.set(id, relate(id, has, boundService));
+    bindings.set(id, relate(id, runsOn, boundService));
     return id;
   };
   const intakeConnection = connection('intake', http, reader, { Subdomain: 'intake' });
@@ -263,7 +268,7 @@ export function catalystFixture({
     id: {
       intakeConnection, spareConnection, weatherStation, hourlyReading, reportingOffice, dailyDigest,
       runningLow, overdue, reservoir, feeds, readingsArrive, refill, digest,
-      readingsStart, readingsEnd, refillStart, digestEnd, standsFor, is, has, binds: BINDS_ID,
+      readingsStart, readingsEnd, refillStart, digestEnd, standsFor, is, has, runsOn, binds: BINDS_ID,
       watcher, watchesRunningLow, runningLowBinding: bindings.get(watchesRunningLow)!, conductor, surplus, drought, storeSurplus,
       dry, watchesDry, resumes, everyHour, readingsWire, takenOn, success, fail,
       offers, comparesWith, daily, rhythm, weekly, tellKind, followOnKind, stopKind, officeLine, officeLineConnection, notifies,

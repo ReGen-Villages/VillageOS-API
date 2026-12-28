@@ -26,11 +26,14 @@ public class ThePressToolsTests
     private const string HandMadePage = HandMadePages.FirstPageId;
     private const string Waiting = "Waiting";
     private const string NorthPond = "00000000-0000-4000-8000-000000000301";
+    private const string Spring = "700d486e-c25b-570f-8d03-838e669b3d37";
+    private const string FlowOfASpring = $"%7B{Spring}%7D.flowM3PerDay";
+    private const string DecidedAtOfASpring = $"%7B{Spring}%7D.decidedAt";
 
     private static readonly string s_catchmentsPage = MyceliumAnsweringFromTheRecording.FirstPage.GetProperty("pageId").GetString()!;
 
     [Fact]
-    public async Task An_editor_in_a_model_with_pages_is_listed_both_tools_and_the_press_is_marked_as_destroying()
+    public async Task An_editor_in_a_model_with_pages_is_listed_the_tools_and_only_the_press_is_marked_as_destroying()
     {
         await using var server = await StartAsync(MyceliumFor(() => "editor", ModelTakingPresses().Answer));
 
@@ -38,7 +41,11 @@ public class ThePressToolsTests
 
         (await server.ListedToolNamesAsync()).Should().BeEquivalentTo(
             ["list_models", "describe_model", "find_things", "list_relationships", "walk", "get_thing", "read_property", "list_pages", "read_page", "explain", "list_actions", "press",
-             "publish_page", "list_inputs", "compare", "set_input", "set_shared_input", "reset_input"]);
+             "check_form", "publish_page", "list_inputs", "compare", "set_input", "set_shared_input", "reset_input"]);
+        tools["check_form"].ReadOnlyHint.Should().BeFalse("the server cannot know what the service does with a post");
+        tools["check_form"].DestructiveHint.Should().BeFalse();
+        tools["check_form"].IdempotentHint.Should().BeTrue();
+        tools["check_form"].OpenWorldHint.Should().BeTrue();
         tools["list_actions"].ReadOnlyHint.Should().BeTrue();
         tools["press"].ReadOnlyHint.Should().BeFalse();
         tools["press"].DestructiveHint.Should().BeTrue();
@@ -216,6 +223,40 @@ public class ThePressToolsTests
     }
 
     [Fact]
+    public async Task A_press_that_needs_a_side_chosen_for_each_line_answers_the_lines_says_where_they_are_decided_and_stamps_nothing()
+    {
+        const string lines = """[{"thing":"00000000-0000-4000-8000-000000000301","thingName":"North pond","property":"depthMetres","predicate":null,"lastCopied":4,"project":3.5,"submission":5}]""";
+        var model = ModelTakingPresses(refusingEndpointsWith: $$"""{"error":"Send the same request again with one choice for each line.","toChoose":{{lines}}}""");
+        await using var server = await StartAsync(MyceliumFor(() => "editor", model.Answer));
+
+        var answer = await PressedAsync(server, "listed:1", new Dictionary<string, object> { ["days"] = 3, ["reservoir"] = "North pond" });
+
+        answer.GetProperty("sent").GetBoolean().Should().BeFalse();
+        answer.GetProperty("toChoose").GetRawText().Should().Be(lines);
+        answer.GetProperty("refusal").GetString().Should().Be(PressTools.DecidedLineByLineOnThePage)
+            .And.NotContain("Send the same request again");
+        model.Writes.Select(write => write.Route).Should().Equal("POST /api/endpoints/echo");
+        model.Reports.Should().ContainSingle().Which.Should().Contain("send a form to echo");
+    }
+
+    [Theory]
+    [InlineData("""{"error":"The spring is already tapped"}""")]
+    [InlineData("""{"error":"The spring is already tapped","toChoose":[]}""")]
+    [InlineData("The spring is already tapped")]
+    public async Task A_press_refused_with_no_line_to_choose_fails_with_the_reason(string refusal)
+    {
+        var model = ModelTakingPresses(refusingEndpointsWith: refusal);
+        await using var server = await StartAsync(MyceliumFor(() => "editor", model.Answer));
+        var answers = new Dictionary<string, object> { ["days"] = 3, ["reservoir"] = "North pond" };
+        var digest = await DigestOfAsync(server, "listed:1", answers);
+
+        var answer = await server.Client.CallToolAsync("press", Pressing("listed:1", preview: false, digest: digest, answers: answers));
+
+        answer.IsError.Should().BeTrue();
+        TextOf(answer).Should().Contain("The spring is already tapped");
+    }
+
+    [Fact]
     public async Task A_press_to_a_platform_route_that_is_not_listed_is_not_sent_the_row_is_not_stamped_and_the_answer_names_the_route()
     {
         var model = ModelTakingPresses();
@@ -305,6 +346,40 @@ public class ThePressToolsTests
     }
 
     [Fact]
+    public async Task A_forms_check_posts_the_fields_under_the_checks_act_and_answers_what_the_service_said()
+    {
+        var model = ModelTakingPresses();
+        var called = new ConcurrentQueue<(string Method, string Path)>();
+        await using var server = await StartAsync(Recorded(MyceliumFor(() => "editor", model.Answer), called));
+
+        var answer = Parsed(await server.Client.CallToolAsync("check_form", CheckingTheForm(MossSpring())));
+
+        answer.GetProperty("said").GetString().Should().Be("A flow test is booked");
+        model.Writes.Should().ContainSingle().Which.Should().Be(
+            ("POST /api/endpoints/echo", """{"view":"checkSpring","name":"Moss spring","flowM3PerDay":4.5,"catchment":"Upper terrace"}"""));
+        model.Reports.Should().BeEmpty("a check writes nothing to the model");
+        EveryRouteIsStatedByAToolOrExcludedForAReasonTests.CallsNotStated("check_form", called).Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task A_forms_check_with_a_required_field_missing_is_refused_and_nothing_is_posted()
+    {
+        var model = ModelTakingPresses();
+        await using var server = await StartAsync(MyceliumFor(() => "editor", model.Answer));
+        var answers = MossSpring();
+        answers.Remove("name");
+
+        var answer = await server.Client.CallToolAsync("check_form", CheckingTheForm(answers));
+
+        answer.IsError.Should().BeTrue();
+        TextOf(answer).Should().Contain("\"name\"");
+        model.Writes.Should().BeEmpty();
+    }
+
+    private static Dictionary<string, object?> CheckingTheForm(Dictionary<string, object> answers) =>
+        new() { ["page"] = s_catchmentsPage, ["widget"] = "Report a spring", ["answers"] = answers };
+
+    [Fact]
     public async Task A_press_on_a_row_already_decided_writes_nothing_and_says_what_was_decided()
     {
         var model = ModelTakingPresses();
@@ -327,7 +402,7 @@ public class ThePressToolsTests
         var previewed = Parsed(await server.Client.CallToolAsync("press", Pressing(Capped)));
 
         previewed.GetProperty("composed").GetProperty("row").GetProperty("id").GetString().Should().Be(ColdSpring);
-        StateReads(server).Should().Equal($"/api/states/SpringAwaitingDecision/things?type=Spring&thing={ColdSpring}&properties=flowM3PerDay");
+        StateReads(server).Should().Equal($"/api/states/SpringAwaitingDecision/things?type={Spring}&thing={ColdSpring}&properties={FlowOfASpring}");
     }
 
     [Fact]
@@ -343,8 +418,8 @@ public class ThePressToolsTests
         answer.IsError.Should().BeTrue();
         TextOf(answer).Should().Contain("Old spring").And.Contain("already decided").And.Contain("capped");
         StateReads(server).Should().Equal(
-            $"/api/states/SpringAwaitingDecision/things?type=Spring&thing={OldSpring}&properties=flowM3PerDay",
-            $"/api/states/SpringDecided/things?type=Spring&thing={OldSpring}&properties=decidedAt");
+            $"/api/states/SpringAwaitingDecision/things?type={Spring}&thing={OldSpring}&properties={FlowOfASpring}",
+            $"/api/states/SpringDecided/things?type={Spring}&thing={OldSpring}&properties={DecidedAtOfASpring}");
         model.Writes.Should().BeEmpty();
     }
 
@@ -361,8 +436,8 @@ public class ThePressToolsTests
         answer.IsError.Should().BeTrue();
         TextOf(answer).Should().Contain("lists no row").And.Contain(NorthPond);
         StateReads(server).Should().Equal(
-            $"/api/states/SpringAwaitingDecision/things?type=Spring&thing={NorthPond}&properties=flowM3PerDay",
-            $"/api/states/SpringDecided/things?type=Spring&thing={NorthPond}&properties=decidedAt");
+            $"/api/states/SpringAwaitingDecision/things?type={Spring}&thing={NorthPond}&properties={FlowOfASpring}",
+            $"/api/states/SpringDecided/things?type={Spring}&thing={NorthPond}&properties={DecidedAtOfASpring}");
         model.Writes.Should().BeEmpty();
     }
 
@@ -376,7 +451,7 @@ public class ThePressToolsTests
         var previewed = Parsed(await server.Client.CallToolAsync("press", arguments));
 
         previewed.GetProperty("composed").GetProperty("row").GetProperty("id").GetString().Should().Be(ColdSpring);
-        StateReads(server).Should().Equal("/api/states/SpringAwaitingDecision/things?type=Spring&properties=flowM3PerDay");
+        StateReads(server).Should().Equal($"/api/states/SpringAwaitingDecision/things?type={Spring}&properties={FlowOfASpring}");
     }
 
     // Without a cap the same press asks for the one row, so the whole read under a cap is the cap's doing.
@@ -563,6 +638,20 @@ public class ThePressToolsTests
         PageRoles.Page.Should().Be("a18768bc-b4e7-513c-864f-842d674c1858");
 
     // A report's description is itself sent as JSON, which writes the quotes around the reason as ".
+    [Fact]
+    public async Task Each_call_an_agreed_press_makes_reaches_a_route_the_tool_states()
+    {
+        var model = ModelTakingPresses();
+        var called = new ConcurrentQueue<(string Method, string Path)>();
+        await using var server = await StartAsync(Recorded(MyceliumFor(() => "editor", model.Answer), called));
+        var digest = Parsed(await server.Client.CallToolAsync("press", PressingTheForm(MossSpring()))).GetProperty("digest").GetString();
+
+        await server.Client.CallToolAsync("press", PressingTheForm(MossSpring(), preview: false, digest: digest));
+
+        model.Reports.Should().ContainSingle();
+        EveryRouteIsStatedByAToolOrExcludedForAReasonTests.CallsNotStated("press", called).Should().BeEmpty();
+    }
+
     private static string QuotedInAReport(string text) => $"\\u0022{text}\\u0022";
 
     private static Dictionary<string, object?> Pressing(
@@ -645,10 +734,11 @@ public class ThePressToolsTests
         return JsonDocument.Parse(TextOf(result)).RootElement;
     }
 
-    private static RecordedModelTakingPresses ModelTakingPresses(bool bindsThePageRole = true, bool takingReports = true, bool takingWrites = true) =>
-        new(bindsThePageRole, takingReports, takingWrites);
+    private static RecordedModelTakingPresses ModelTakingPresses(
+        bool bindsThePageRole = true, bool takingReports = true, bool takingWrites = true, string? refusingEndpointsWith = null) =>
+        new(bindsThePageRole, takingReports, takingWrites, refusingEndpointsWith);
 
-    private sealed class RecordedModelTakingPresses(bool bindsThePageRole, bool takingReports, bool takingWrites)
+    private sealed class RecordedModelTakingPresses(bool bindsThePageRole, bool takingReports, bool takingWrites, string? refusingEndpointsWith)
     {
         public List<(string Route, string Body)> Writes { get; } = [];
         public List<string> Reports { get; } = [];
@@ -681,6 +771,7 @@ public class ThePressToolsTests
             if (request.Method == HttpMethod.Put || (request.Method == HttpMethod.Post && path.StartsWith("/api/endpoints/", StringComparison.Ordinal)))
             {
                 Writes.Add(($"{request.Method} {path}", body));
+                if (refusingEndpointsWith is not null) return Json(refusingEndpointsWith, HttpStatusCode.Conflict);
                 return Json(path.StartsWith("/api/endpoints/", StringComparison.Ordinal) ? """{"said":"A flow test is booked"}""" : $$"""{"Id":"{{ColdSpring}}"}""");
             }
             if (request.Method == HttpMethod.Get && ThingAskedAbout(request.RequestUri) is { } thing)
@@ -698,7 +789,7 @@ public class ThePressToolsTests
         public HttpResponseMessage Answer(HttpRequestMessage request)
         {
             var path = request.RequestUri!.AbsolutePath;
-            if (request.Method == HttpMethod.Get && path == "/api/things" && request.RequestUri.Query.Contains("boundBy="))
+            if (request.Method == HttpMethod.Get && path == "/api/things" && request.RequestUri.Query.Contains("boundBy=" + PageRoles.Page))
                 return Json($$"""{"Id":"{{PageRoles.Page}}","Name":"Page"}""");
             if (path == "/api/snapshots") return Json($$"""{"watermark":1,"snapshot":{{Selection()}}}""");
             if (path == $"/api/states/{Waiting}/things")

@@ -1,6 +1,7 @@
 using System.Net;
 using System.Text.Json;
 using FluentAssertions;
+using Microsoft.Extensions.Logging.Abstractions;
 using NSubstitute;
 using NSubstitute.ExceptionExtensions;
 using vos.Service.Shared;
@@ -32,17 +33,17 @@ public class RelatedThingsIngestTests
 
     public RelatedThingsIngestTests()
     {
-        _client.ApplyFragmentAsync(Arg.Do<object>(_fragments.Add), Arg.Any<CancellationToken>()).Returns(true);
-        _client.RelateUnlessHeldAsync(default, default, default, default).ReturnsForAnyArgs(true);
-        _client.SubmitObservationsAsync(default, default!, default).ReturnsForAnyArgs(true);
+        _client.ApplyFragmentAsync(Arg.Do<object>(_fragments.Add), Arg.Any<CancellationToken>()).Returns(Task.CompletedTask);
+        _client.SubmitObservationsAsync(default, default!, default).ReturnsForAnyArgs(BrokerAnswer.Done);
         _client.FindThingByNameAsync(PlatformPredicates.Is, Arg.Any<CancellationToken>())
-            .Returns(new MyceliumClient.MyceliumThing(Is, PlatformPredicates.Is));
+            .Returns(ThingLookup.Found(new MyceliumClient.MyceliumThing(Is, PlatformPredicates.Is)));
         _snapshots.ReadSnapshotAsync(Arg.Any<SubscriptionSelector>(), Arg.Any<CancellationToken>())
             .Returns(new SnapshotReadResult(0, Model()));
     }
 
-    private Task<ObservationIngestResult> Ingest(string reading, bool observedPredicateKnown = true) =>
-        new ObservationIngestService(_client, _snapshots, new ModelClock()).CreateObservationsAsync(
+    private Task<ObservationIngestResult> Ingest(
+        string reading, bool observedPredicateKnown = true, ISubscriptionClient? snapshots = null) =>
+        new ObservationIngestService(_client, snapshots ?? _snapshots, new ModelClock()).CreateObservationsAsync(
             _endpoint, new JsonataTransform(reading), "{\"x\":1}", Assessment,
             alreadyObserved: new ObservedEdges(
                 observedPredicateKnown ? ObservedEdges.CreatedPredicateId : null, new HashSet<Guid> { Assessment }, null));
@@ -226,6 +227,21 @@ public class RelatedThingsIngestTests
     }
 
     [Fact]
+    public async Task A_read_of_the_related_Things_before_the_broker_gives_a_token_fails_as_one_to_try_again_and_writes_nothing()
+    {
+        var snapshots = new SubscriptionClient(
+            Substitute.For<IHttpClientFactory>(), NullLogger.Instance, "http://broker.invalid",
+            tokenProvider: () => Task.FromResult<string?>(null));
+
+        var result = await Ingest(BothRelated, snapshots: snapshots);
+
+        result.Success.Should().BeFalse();
+        result.CanBeTriedAgain.Should().BeTrue();
+        await _client.DidNotReceiveWithAnyArgs().SubmitObservationsAsync(default, default!, default);
+        _fragments.Should().BeEmpty();
+    }
+
+    [Fact]
     public async Task A_reading_naming_no_related_Thing_reads_nothing_more_and_writes_no_fragment()
     {
         var result = await Ingest($"{{{Grading}}}");
@@ -295,25 +311,27 @@ public class RelatedThingsIngestTests
     }
 
     [Fact]
-    public async Task A_refused_related_fragment_fails_the_call()
+    public async Task A_refused_related_fragment_fails_the_call_with_the_brokers_reason()
     {
-        _client.ApplyFragmentAsync(Arg.Any<object>(), Arg.Any<CancellationToken>()).Returns(false);
+        _client.ApplyFragmentAsync(Arg.Any<object>(), Arg.Any<CancellationToken>())
+            .ThrowsAsync(new HttpRequestException("400: a related Thing names no kind", null, HttpStatusCode.BadRequest));
 
         var result = await Ingest(BothRelated);
 
         result.Success.Should().BeFalse();
-        result.Error.Should().Contain("related");
+        result.Error.Should().Contain("related").And.Contain("a related Thing names no kind");
     }
 
     [Fact]
-    public async Task A_related_write_whose_observed_predicate_the_model_refuses_fails_the_call_naming_the_predicate()
+    public async Task A_related_write_whose_observed_predicate_the_model_refuses_fails_the_call_naming_the_predicate_and_the_reason()
     {
-        _client.ApplyFragmentAsync(Arg.Any<object>(), Arg.Any<CancellationToken>()).Returns(false);
+        _client.ApplyFragmentAsync(Arg.Any<object>(), Arg.Any<CancellationToken>())
+            .ThrowsAsync(new HttpRequestException("400: the predicate is refused", null, HttpStatusCode.BadRequest));
 
         var result = await Ingest(BothRelated, observedPredicateKnown: false);
 
         result.Success.Should().BeFalse();
-        result.Error.Should().Contain($"'{ObservedEdges.PredicateName}' predicate");
+        result.Error.Should().Contain($"'{ObservedEdges.PredicateName}' predicate").And.Contain("the predicate is refused");
     }
 
     [Fact]

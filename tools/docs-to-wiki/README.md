@@ -59,7 +59,7 @@ should appear) and `excluded` (documents that deliberately have no page, each wi
 
 `organisation` and `project` say where the wiki lives; `repository` is the name the banner gives;
 `repositoryFileAddress` is the address a repository-relative path is appended to, for the banner
-and for links to files that have no wiki page; `name` is the wiki published to. All five are
+and for links to files that have no wiki page; `name` is the wiki published to. Each of these is
 required — a manifest missing one is refused rather than publishing a page whose banner names
 nothing.
 
@@ -112,7 +112,7 @@ and removals are unaffected.
 ### When the token is refused
 
 The run stops and says so, naming `AZURE_DEVOPS_PAT` rather than whatever it was sending at the
-time. Three refusals read differently because they need different fixes:
+time. The refusals read differently because they need different fixes:
 
 | What the run says | What to do |
 | --- | --- |

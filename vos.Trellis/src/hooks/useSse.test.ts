@@ -1,8 +1,8 @@
 import { renderHook, act, waitFor } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import {
-  SUBSCRIPTION_CHANGING, SUBSCRIPTION_OPENED, addToSubscription, removeFromSubscription, resubscribe, useSse, useSubscription,
-  useDefaultSubscription,
+  SUBSCRIPTION_CHANGING, SUBSCRIPTION_OPENED, addToSubscription, inTurn, removeFromSubscription, resubscribe, useSse,
+  useSubscription, useDefaultSubscription,
 } from './useSse';
 import { apiClient } from '../api/client';
 import type { SubscriptionSelector, SubscriptionOpened } from '../types/subscription';
@@ -219,6 +219,24 @@ describe('useSse', () => {
     unmount();
   });
 
+  it('says why an open failed, is lost, and opens again after the first wait', async () => {
+    vi.mocked(apiClient.mintStreamToken).mockRejectedValueOnce(new Error('Sign in again to continue.'));
+    const warned = vi.spyOn(console, 'warn');
+    vi.useFakeTimers();
+    const { result, unmount } = renderHook(() => useSse());
+    await act(() => vi.advanceTimersByTimeAsync(0));
+    expect(warned).toHaveBeenCalledWith('SSE open failed; will retry:', 'Sign in again to continue.');
+    expect(result.current.connection).toBe('lost');
+    expect(objectStreams()).toHaveLength(0);
+
+    await act(() => vi.advanceTimersByTimeAsync(1000));
+    vi.useRealTimers();
+    await waitFor(() => expect(objectStreams()).toHaveLength(1));
+    act(() => objectStreams()[0].onopen?.());
+    expect(result.current.connection).toBe('live');
+    unmount();
+  });
+
   // A page changing what the subscription covers closes the streams on purpose. Nothing is
   // arriving while the new ones open, and nothing has gone wrong.
   it('is connecting, not live or lost, while a changed declaration reopens the streams', async () => {
@@ -414,10 +432,10 @@ describe('useSse', () => {
     globalThis.fetch = vi.fn().mockResolvedValue({ ok: false, status: 503 }) as unknown as typeof fetch;
     vi.useFakeTimers();
     const { unmount } = renderHook(() => useSse());
-    await vi.advanceTimersByTimeAsync(0);
+    await act(() => vi.advanceTimersByTimeAsync(0));
     expect(subscriptionsOpened().length).toBe(1);
 
-    await vi.advanceTimersByTimeAsync(1000); // the first wait before retrying
+    await act(() => vi.advanceTimersByTimeAsync(1000)); // the first wait before retrying
     vi.useRealTimers();
 
     expect(subscriptionsOpened().length).toBe(2);
@@ -535,6 +553,57 @@ describe('useSse', () => {
       expect(covered!.things).toEqual([{ Id: 'k1', Name: 'Strategy', Properties: { rank: 2 }, PropertyTypes: { rank: 'vos.Int32' }, States: ['current'] }]);
       expect(covered!.relationships).toHaveLength(1);
       expect(covered!.thingStates).toEqual(new Map([['k1', ['current']]]));
+      expect(covered!.watermark).toBe(9);
+      unmount();
+    });
+
+    it('answers null when another subscription opened before the answer came', async () => {
+      const { unmount } = renderHook(() => useSse());
+      await waitFor(() => expect(objectStreams().length).toBe(1));
+      let answer: (response: Response) => void = () => {};
+      vi.mocked(globalThis.fetch).mockReturnValueOnce(new Promise((resolve) => { answer = resolve; }));
+      const covered = addToSubscription({ typeIds: ['k1'] });
+      await waitFor(() => expect(requests()).toHaveLength(1));
+
+      vi.mocked(globalThis.fetch).mockResolvedValue({ ok: true, json: async () => ({ subscriptionId: 's2', watermark: 12 }) } as Response);
+      act(() => resubscribe());
+      await waitFor(() => expect(objectStreams().length).toBe(2));
+      answer({ ok: true, json: async () => ({ watermark: 9, snapshot: {} }) } as Response);
+
+      expect(await covered).toBeNull();
+      unmount();
+    });
+
+    it('drops a change meant for a closed subscription, and lets none that never ends hold up the next one', async () => {
+      const { unmount } = renderHook(() => useSse());
+      await waitFor(() => expect(objectStreams().length).toBe(1));
+      const neverEnds = vi.fn(() => new Promise<void>(() => {}));
+      const forTheClosedOne = vi.fn().mockResolvedValue(undefined);
+      void inTurn(neverEnds);
+      void inTurn(forTheClosedOne);
+      await waitFor(() => expect(neverEnds).toHaveBeenCalled());
+
+      act(() => resubscribe());
+      await waitFor(() => expect(objectStreams().length).toBe(2));
+      const forTheNextOne = vi.fn().mockResolvedValue(undefined);
+      await inTurn(forTheNextOne);
+
+      expect(forTheNextOne).toHaveBeenCalledOnce();
+      expect(forTheClosedOne).not.toHaveBeenCalled();
+      unmount();
+    });
+
+    it('makes the next change although the one before it failed', async () => {
+      const { unmount } = renderHook(() => useSse());
+      await waitFor(() => expect(objectStreams().length).toBe(1));
+      const next = vi.fn().mockResolvedValue(undefined);
+
+      const failed = inTurn(() => Promise.reject(new Error('refused')));
+      const made = inTurn(next);
+
+      await expect(failed).rejects.toThrow('refused');
+      await made;
+      expect(next).toHaveBeenCalledOnce();
       unmount();
     });
 

@@ -1,12 +1,13 @@
 import type {
   Binding, ComposedColumn, Composition, ComputedColumn, DashboardSpecification, RelationStep, TableColumn, TableWidget,
 } from '@tendril-ui/tendril';
-import type { ModelIndex } from '@tendril-ui/tendril';
+import { propertyReference, type ModelIndex } from '@tendril-ui/tendril';
 
 /**
  * A composed table is a `thingList` binding with computed columns, as a seeded roster is, so the dashboard's
  * own table draws it and it is kept as the same `Dashboard` Thing. Every word comes from choices the model
- * declares, so nothing here names a kind, a property or a state.
+ * declares, so nothing here names a kind, a property or a state. Kinds and links are held by identifier and
+ * properties by full path.
  */
 
 /** The row's own identity, always the first column. */
@@ -42,7 +43,7 @@ export function hopsOf(column: ComposedColumn): number {
 function tableColumn(column: ComposedColumn): TableColumn {
   const key = columnKey(column);
   switch (column.source) {
-    case 'property': return { key, label: column.name, numeric: column.numeric };
+    case 'property': return { key, label: propertyReference(column.name).name, numeric: column.numeric };
     case 'state': return { key, label: STATE_COLUMN, render: 'badge' };
     case 'path': return { key, label: column.label };
   }
@@ -70,7 +71,7 @@ function stateless(composition: Composition): Composition {
   return { ...composition, columns, inState: undefined, sortKey };
 }
 
-export function tableOf(chosen: Composition, title: string): TableWidget {
+export function tableOf(chosen: Composition, title: string, kindName: string): TableWidget {
   const composition = stateless(chosen);
   const rows: Binding = {
     kind: 'thingList',
@@ -82,7 +83,7 @@ export function tableOf(chosen: Composition, title: string): TableWidget {
   return {
     type: 'table',
     title,
-    columns: [{ key: NAME_COLUMN, label: composition.kind, render: 'id' }, ...composition.columns.map(tableColumn)],
+    columns: [{ key: NAME_COLUMN, label: kindName, render: 'id' }, ...composition.columns.map(tableColumn)],
     rows,
     sortKey: composition.sortKey,
     sortDirection: composition.sortDirection,
@@ -92,31 +93,31 @@ export function tableOf(chosen: Composition, title: string): TableWidget {
   };
 }
 
-export function pageOf(composition: Composition, name: string): DashboardSpecification {
+export function pageOf(composition: Composition, name: string, kindName: string): DashboardSpecification {
   return {
     title: name,
     icon: PAGE_ICON,
-    sections: [{ layout: 'single', widgets: [tableOf(composition, name)] }],
+    sections: [{ layout: 'single', widgets: [tableOf(composition, name, kindName)] }],
     composed: composition,
   };
 }
 
-/** In the order the seed would report them. The seed refuses a page naming an undeclared Thing or a state
+/** In the order the seed would report them. The seed refuses a page naming a Thing it does not hold or a state
  *  no range derives, so a kind removed since it was chosen is refused here rather than written. */
-export function unresolvedNames(composition: Composition, modelIndex: ModelIndex, declaredStates: ReadonlySet<string>): string[] {
+export function unresolvedReferences(composition: Composition, modelIndex: ModelIndex, declaredStates: ReadonlySet<string>): string[] {
   const unresolved: string[] = [];
-  const thingNamed = (name: string | undefined) => {
-    if (name && !modelIndex.byName.has(name)) unresolved.push(name);
+  const thingHeld = (identifier: string | undefined) => {
+    if (identifier && !modelIndex.byId.has(identifier)) unresolved.push(identifier);
   };
   const stateNamed = (name: string | undefined) => {
     if (name && !declaredStates.has(name)) unresolved.push(name);
   };
-  thingNamed(composition.kind);
+  thingHeld(composition.kind);
   for (const column of composition.columns) {
     if (column.source === 'path') {
       for (const step of column.steps) {
-        thingNamed(step.predicate);
-        thingNamed(step.archetype);
+        thingHeld(step.predicate);
+        thingHeld(step.archetype);
         stateNamed(step.inState);
         stateNamed(step.notInState);
       }
