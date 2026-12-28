@@ -491,6 +491,7 @@ public class HandleEndpointTests
         {
             var binds = Guid.NewGuid();
             var keepsNodeRun = Guid.NewGuid();
+            var recordsStep = Guid.NewGuid();
             var isPredicate = Guid.NewGuid();
             var nodeRunArchetype = Guid.NewGuid();
             var run = Guid.NewGuid();
@@ -500,10 +501,9 @@ public class HandleEndpointTests
                 {
                     things = new object[]
                     {
-                        new { id = WaitingNodeRun, name = "NodeRun Review", properties = new Dictionary<string, object>
-                        {
-                            ["nodeId"] = new { typeInfo = "vos.String", value = Guid.NewGuid().ToString() },
-                        } },
+                        new { id = WaitingNodeRun, name = "NodeRun Review", properties = new Dictionary<string, object>() },
+                        new { id = PipelineRoles.NodeRunOf.Id, name = "nodeRunOf role", properties = new Dictionary<string, object>() },
+                        new { id = recordsStep, name = "recordsStep", properties = new Dictionary<string, object>() },
                         new { id = PipelineRoles.NodeRun.Id, name = "nodeRun role", properties = new Dictionary<string, object>() },
                         new { id = nodeRunArchetype, name = "NodeRun", properties = new Dictionary<string, object>() },
                         new { id = isPredicate, name = "is", properties = new Dictionary<string, object>() },
@@ -518,6 +518,8 @@ public class HandleEndpointTests
                         new { id = Guid.NewGuid(), subjectId = WaitingNodeRun, predicateId = isPredicate, targetId = nodeRunArchetype },
                         new { id = Guid.NewGuid(), subjectId = PipelineRoles.HoldsNodeRun.Id, predicateId = binds, targetId = keepsNodeRun },
                         new { id = Guid.NewGuid(), subjectId = run, predicateId = keepsNodeRun, targetId = WaitingNodeRun },
+                        new { id = Guid.NewGuid(), subjectId = PipelineRoles.NodeRunOf.Id, predicateId = binds, targetId = recordsStep },
+                        new { id = Guid.NewGuid(), subjectId = WaitingNodeRun, predicateId = recordsStep, targetId = Guid.NewGuid() },
                     },
                 },
             });
