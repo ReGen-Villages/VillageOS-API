@@ -10,6 +10,8 @@ export interface ValidationNode {
   label: string;
   ports: PortInformation[];
   parameterBindings?: Record<string, string>;
+  /** In-port identifier → the Thing the node chose among those that port offers. */
+  chosen?: Record<string, string>;
   kind?: NodeKind;
   /** What a node stands for, and which end it may be. */
   standsFor?: { name: string; kind: EndKind; mayStart: boolean; mayEnd: boolean; published?: boolean };
@@ -117,7 +119,7 @@ export function validatePipeline(nodes: ValidationNode[], edges: ValidationEdge[
   for (const n of nodes) {
     for (const p of n.ports) {
       if (p.direction !== 'in' || !p.required) continue;
-      const satisfied = wiredInputs.has(key(n.id, p.portName)) || Boolean(n.parameterBindings?.[p.portName]);
+      const satisfied = wiredInputs.has(key(n.id, p.portName)) || Boolean(n.parameterBindings?.[p.portName]) || Boolean(n.chosen?.[p.portId]);
       if (!satisfied) {
         issues.push({
           kind: 'unbound-required-input',

@@ -1192,7 +1192,7 @@ The **Pipelines** page in the console is the editor.
   node has them.
 - **Parameters.** An unwired input can be bound to a run parameter by name; the parameters appear
   in a bar above the canvas where values are typed at run time.
-- **Validation** runs before every run: a required input neither wired nor bound, a wire with a
+- **Validation** runs before every run: a required input that no wire, parameter or choice fills, a wire with a
   loose end, a wait node with no state, a relate node with no predicate or one the orchestrator would
   refuse (with the reason), a wait or relate node with nothing wired into its port, a limit that is
   not a whole number of minutes above zero, and a retry number out of range each disable Run, **Try
