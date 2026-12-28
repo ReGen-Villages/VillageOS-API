@@ -126,7 +126,8 @@ class JoiningRoleTests(unittest.TestCase):
         for word in JOINING_ROLES:
             self.assertEqual(bound_in_seed(seed, word), ["target-joins"], word)
         kit_names = {kit_name for kit_name, word in G.PREDICATE_ROLE.items() if word in JOINING_ROLES}
-        self.assertEqual([t["Name"] for t in seed["Things"] if t["Name"] in kit_names], [])
+        roles = {G.role_id(word) for word in JOINING_ROLES}
+        self.assertEqual([t["Name"] for t in seed["Things"] if t["Name"] in kit_names and t["Id"] not in roles], [])
         joins = [(r["Subject"], r["Predicate"], r["Target"]) for r in seed["Relationships"]]
         self.assertEqual(len(joins), len(set(joins)))
         run = CatalystVocabularyTests.validate(seed)

@@ -1226,7 +1226,7 @@ public class MyceliumGatewayTests
 
         await gateway.CreateRunAsync(Guid.NewGuid(), Guid.NewGuid(), CancellationToken.None);
 
-        (await CreatedRelationships(handler)).Should().OnlyContain(edge => edge.Predicate == PredicateId);
+        (await CreatedRelationships(handler)).Select(edge => edge.Predicate).Should().BeEquivalentTo([PredicateId, RunOfPredicateId, HoldsRunPredicateId]);
     }
 
     // The subject is a Thing the model holds, so the run reaches it by a relationship along the predicate

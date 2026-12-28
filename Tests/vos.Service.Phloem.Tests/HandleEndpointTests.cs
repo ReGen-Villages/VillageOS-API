@@ -532,6 +532,7 @@ public class HandleEndpointTests
             var connectionArchetype = Guid.NewGuid();
             var isPredicate = Guid.NewGuid();
             var containsBox = Guid.NewGuid();
+            var runsPipeline = Guid.NewGuid();
             var standsFor = Guid.NewGuid();
             var arrival = Guid.NewGuid();
             var binds = Guid.NewGuid();
@@ -558,6 +559,8 @@ public class HandleEndpointTests
                         Thing(isPredicate, "is"),
                         Thing(containsBox, "containsBox"),
                         Thing(PipelineRoles.HoldsBox.Id, "holdsBox role"),
+                        Thing(runsPipeline, "runsPipeline"),
+                        Thing(PipelineRoles.RunOf.Id, "runOf role"),
                         Thing(binds, "binds"),
                         Thing(standsFor, "standsFor"),
                         Thing(PipelineRoles.Pipeline.Id, "pipeline role"),
@@ -587,6 +590,7 @@ public class HandleEndpointTests
                         Edge(PipelineRoles.PipelineRun.Id, binds, runArchetype),
                         Edge(PipelineRoles.NodeRun.Id, binds, nodeRunArchetype),
                         Edge(PipelineRoles.HoldsBox.Id, binds, containsBox),
+                        Edge(PipelineRoles.RunOf.Id, binds, runsPipeline),
                         Edge(Watching, isPredicate, connectionArchetype),
                         Edge(Loose, isPredicate, connectionArchetype),
                         Edge(arrival, isPredicate, startArchetype),
