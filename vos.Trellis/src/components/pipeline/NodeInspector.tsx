@@ -98,6 +98,19 @@ export function NodeInspector({
       </div>
       <ExplanationTexts label={t('pipeline.explained.of', { name: data.label })} texts={explanations.service} />
       {data.standsForId && <OutsideEditorLinks links={outsideEditorLinksOf(data.standsForId)} />}
+      {data.standsForIds && (
+        <div className="mb-2">
+          <div className="text-zinc-400">{t('pipeline.worksBy')}</div>
+          <ul aria-label={t('pipeline.worksBy')}>
+            {data.standsForIds.map((thingId) => (
+              <li key={thingId}>
+                <span className="block break-words text-zinc-600 dark:text-zinc-300">{nameOf(thingId)}</span>
+                <OutsideEditorLinks links={outsideEditorLinksOf(thingId)} />
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
       {data.kind === 'wait' ? (
         <WaitSettings nodeId={nodeId} data={data} choices={waitChoices} nameOf={nameOf} onSetWait={onSetWait} />
       ) : data.kind === 'relate' ? (

@@ -1462,6 +1462,7 @@ export const nl: PartialResources = {
     portName: "Poortnaam {{index}}",
     removePort: "Poort {{name}} verwijderen",
     addPort: "+ poort toevoegen",
+    worksBy: "Werkt volgens",
     tells: "Meldt aan",
     starts: "Start",
     passesOn: "Geeft door:",

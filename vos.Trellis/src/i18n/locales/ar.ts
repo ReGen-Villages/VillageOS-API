@@ -1560,6 +1560,7 @@ export const ar: WithArabicPluralForms<Resources> = {
     portName: "اسم المنفذ {{index}}",
     removePort: "إزالة المنفذ {{name}}",
     addPort: "+ إضافة منفذ",
+    worksBy: "تعمل وفق",
     tells: "تُبلغ",
     starts: "تبدأ",
     passesOn: "تمرّر:",

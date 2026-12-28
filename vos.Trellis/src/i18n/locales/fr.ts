@@ -1462,6 +1462,7 @@ export const fr: PartialResources = {
     portName: "Nom du port {{index}}",
     removePort: "Retirer le port {{name}}",
     addPort: "+ ajouter un port",
+    worksBy: "Travaille selon",
     tells: "Avertit",
     starts: "Lance",
     passesOn: "Transmet :",

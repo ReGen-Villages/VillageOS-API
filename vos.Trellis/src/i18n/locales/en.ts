@@ -1462,6 +1462,7 @@ export const en = {
     portName: "Port {{index}} name",
     removePort: "Remove port {{name}}",
     addPort: "+ add port",
+    worksBy: "Works by",
     tells: "Tells",
     starts: "Starts",
     passesOn: "Passes on:",

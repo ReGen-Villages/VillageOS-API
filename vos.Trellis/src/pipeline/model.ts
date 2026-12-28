@@ -644,6 +644,10 @@ export class PipelineModel implements OutsideEditors {
     return undefined;
   }
 
+  everyThingStoodFor(nodeId: string): string[] {
+    return [...new Set(this.reachedAlong(nodeId, ROLE.StandsFor).map((thing) => thing.Id))];
+  }
+
   /** The pipeline drawn for a catalyst or an outcome: the one whose boundary node stands for the Thing,
    *  at the given end. */
   pipelineWhoseEndStandsFor(thingId: string, end: 'input' | 'output'): PipelineNamed | undefined {

@@ -34,6 +34,8 @@ export interface EditorNode {
   /** The Thing a node stands for — its catalyst at the start, its outcome at the end, the system a tell node tells, the
    *  pipeline a follow-on node starts — written as a relationship through the predicate the model binds to that role. */
   standsForId?: string;
+  /** Every Thing a node calling a service stands for, which the person reads and does not change here. */
+  standsForIds?: string[];
   choices?: ChoiceInformation[];
   /** In-port identifier → the Thing the node chose among those that port offers. */
   chosen?: Record<string, string>;
@@ -203,7 +205,7 @@ function rolesForSaving(nodes: EditorNode[], model: PipelineModel, options: Save
   if (nodes.some((n) => n.kind && (!kindArchetype(n.kind) || (!portsAreTheKinds(n.kind) && !portArchetype))))
     throw new Error(i18n.t('pipeline.noPortRoles'));
   const standsForId = model.boundTo(ROLE.StandsFor);
-  if (nodes.some((n) => n.standsForId) && !standsForId)
+  if (nodes.some((n) => n.standsForId || n.standsForIds?.length) && !standsForId)
     throw new Error(i18n.t('pipeline.noStandsForRole'));
   const choiceArchetype = model.boundTo(ROLE.DecisionPath);
   if (nodes.some((n) => n.choices?.length) && !choiceArchetype)
@@ -334,6 +336,11 @@ function addNodeOfAKind(
 
 function addConnectionNode(n: EditorNode, thingId: string, roles: SavingRoles, model: PipelineModel, fragment: PipelineFragment) {
   fragment.relationships.push({ Name: roles.callsThrough.name, Subject: thingId, Predicate: roles.callsThrough.id, Target: n.connectionId });
+  // Only added, never retracted: a draft saved before drafts kept them would otherwise take them off the live step.
+  const alreadyStoodFor = new Set(model.everyThingStoodFor(thingId));
+  for (const stoodForId of n.standsForIds ?? [])
+    if (!alreadyStoodFor.has(stoodForId))
+      fragment.relationships.push({ Name: 'standsFor', Subject: thingId, Predicate: roles.standsForId!, Target: stoodForId });
   const held = new Set((n.choices ?? []).map((choice) => choice.id));
   for (const choice of n.choices ?? [])
     addHeldThing(fragment, roles, thingId, roles.holdsPath,
@@ -529,8 +536,9 @@ export function loadPipeline(pipelineId: string, model: PipelineModel): LoadedPi
     const conn = model.reachedAlong(t.Id, ROLE.CallsThrough).find((c) => model.isOf(c.Id, ROLE.Connection));
     const ports = conn ? connectionsById.get(conn.Id)?.ports ?? [] : [];
     const retry = retrySettingsOf(stated);
+    const standsForIds = model.everyThingStoodFor(t.Id);
     return {
-      ...base, connectionId: conn?.Id ?? '', ports,
+      ...base, connectionId: conn?.Id ?? '', ports, ...(standsForIds.length > 0 ? { standsForIds } : {}),
       choices: model.choicesOf(t.Id), chosen: model.chosenForEachInPort(t.Id, ports),
       ...(retry ? { retry } : {}),
     };

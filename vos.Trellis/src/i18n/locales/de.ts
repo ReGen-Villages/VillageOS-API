@@ -1462,6 +1462,7 @@ export const de: PartialResources = {
     portName: "Port-{{index}}-Name",
     removePort: "Port {{name}} entfernen",
     addPort: "+ Port hinzufügen",
+    worksBy: "Arbeitet nach",
     tells: "Benachrichtigt",
     starts: "Startet",
     passesOn: "Gibt weiter:",

@@ -1169,6 +1169,10 @@ The **Pipelines** page in the console is the editor.
   uses. The wire's inspector has two fields, each saying what it sees: an **item transform** sees one
   item, which goes on by itself, and a **list transform** sees every item at once, so the items meet on
   that wire. An invalid expression is caught before the run.
+- **What a service step works by.** A step that calls a service may stand for Things it is configured by,
+  such as a table of ranges, along the predicate the `StandsFor` role binds. The inspector names each one
+  under *Works by*, for reading only. A draft's step stands for the same Things as the live step it copies,
+  and a save adds a missing relationship but never removes one.
 - **A tell or follow-on node** chooses what it stands for, and edits each value it passes on as one in
   and one out port. A **stop node** binds its in ports to run parameters.
 - **A wait node** chooses the state it waits for (every declared state, grouped by the kind it
@@ -1573,7 +1577,8 @@ the nearest kinds along `is` that relate to a page. The link opens in a new tab 
 with the Thing's identifier in place of `{id}`. An address is accepted only when it is a path on this
 host that holds `{id}`, does not start with `/api`, and holds no space, control character or backslash.
 The Thing detail window shows the same link, and so does the Pipelines page's step inspector, under the
-node's name for the Thing the node stands for and under each Thing a step chose.
+node's name for the Thing the node stands for, under each Thing a service step works by, and under each
+Thing a step chose.
 
 **Right-click a node** for a menu: view details, expand its relationships, show or hide the logical
 Things under it, view it in 3D, copy its identifier, and delete it after a confirmation. Right-click

@@ -68,7 +68,7 @@ on arrival. On the right are the **outputs** and, under them, the **services**.
 - **History** — past runs of the loaded pipeline; selecting one replays its node statuses onto the canvas.
 - **Inspector** — click a node to bind its inputs to run parameters (or edit a boundary node's ports), to
   edit its choices and the Things each choice compares with, and to change which offered Thing it chose for
-  each in port that offers Things; click the Output node for its rule; click a wire to set what it is taken
+  each in port that offers Things; a service step also names each Thing it works by; click the Output node for its rule; click a wire to set what it is taken
   on, its field paths, an item transform (sees one item, which goes on by itself) and a list transform
   (sees every item at once). A tell or follow-on node chooses what it stands for and edits each value it
   passes on as one in and one out port; a stop node binds its in ports to run parameters.
