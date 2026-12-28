@@ -276,6 +276,7 @@ public class PhloemHoldsAWaitTests : IClassFixture<TheEngine>
         {
             ids = new[] { runId },
             names = new[] { ModelNames.Has },
+            traverse = new object[] { new { predicate = ModelNames.Has, direction = "outgoing", depth = 1 } },
             includeIsAncestors = false,
             includeRelationships = true,
             relationships = new object[] { new { predicate = ModelNames.Has, direction = "outgoing" } },
