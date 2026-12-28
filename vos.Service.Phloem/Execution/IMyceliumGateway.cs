@@ -32,7 +32,7 @@ public interface IMyceliumGateway
     // The predicate a relationship was written along, or none when the model does not hold it.
     Task<Guid?> PredicateOfAsync(Guid relationshipId, CancellationToken cancellationToken);
 
-    // A message the run leaves for an external system: written, held by the run, then related to the system
+    // A message the run leaves for an external system: in one commit it is written, held by the run and related to the system
     // along the predicate it is told through, which the broker delivers to the connection that predicate names.
     Task SendMessageAsync(Guid runId, Telling telling, JsonElement payload, CancellationToken cancellationToken);
 
@@ -91,8 +91,8 @@ public interface IMyceliumGateway
 
     Task MarkStopAnsweredAsync(Guid relationshipId, CancellationToken cancellationToken);
 
-    // A stop request a stop node writes, related to the run that wrote it and then to the Thing, which the broker sends
-    // back as a stop.
+    // A stop request a stop node writes, related in one commit to the run that wrote it and to the Thing, which the broker
+    // sends back as a stop.
     Task WriteStopRequestAsync(Guid runId, Guid thingId, string? reason, CancellationToken cancellationToken);
 
     // The reason a stop request carries, and the runs it stops: the target itself when it is a run, otherwise the

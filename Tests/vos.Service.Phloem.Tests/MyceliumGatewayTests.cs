@@ -1352,6 +1352,82 @@ public class MyceliumGatewayTests
             property.Value.GetProperty("typeInfo").GetString().Should().Be("vos.String");
     }
 
+    [Fact]
+    public async Task A_step_that_reports_after_its_run_was_released_changes_its_node_run_and_the_run_is_not_remembered_again()
+    {
+        var nodeId = Guid.NewGuid();
+        var (gateway, handler) = NewGateway();
+        var runId = await AStartedRunAsync(gateway);
+        await gateway.SetNodeRunStatusAsync(runId, nodeId, "Echo", RunStatus.Running, null, CancellationToken.None);
+        var goingOnBeforeTheEnd = gateway.RunsGoingOn;
+        await gateway.SetRunStatusAsync(runId, RunStatus.Cancelled, CancellationToken.None);
+
+        await gateway.SetNodeRunStatusAsync(runId, nodeId, "Echo", RunStatus.Succeeded, null, CancellationToken.None);
+
+        goingOnBeforeTheEnd.Should().Be(1);
+        gateway.RunsGoingOn.Should().Be(0);
+        var late = await ReadJson(WritesTo(handler).Last());
+        Ends(late, "relationships").Should().BeEmpty();
+        late.GetProperty("things").EnumerateArray().Single().GetProperty("properties").EnumerateObject().Select(property => property.Name)
+            .Should().BeEquivalentTo([ModelNames.Status, ModelNames.FinishedUtc]);
+    }
+
+    [Fact]
+    public async Task A_run_owing_a_report_is_remembered_until_it_is_released_and_a_refused_one_never()
+    {
+        var (gateway, _) = NewGateway();
+        var runId = Guid.NewGuid();
+        await gateway.CreateRunAsync(Guid.NewGuid(), Guid.NewGuid(), CancellationToken.None, refusal: "Pipeline is invalid.");
+        await gateway.CreateRunAsync(runId, Guid.NewGuid(), CancellationToken.None, callRecordId: Guid.NewGuid());
+        await gateway.SetRunStatusAsync(runId, RunStatus.Succeeded, CancellationToken.None, heldUntilReported: true);
+        var goingOnWhileTheReportIsOwed = gateway.RunsGoingOn;
+
+        await gateway.ReleaseRunAsync(runId, CancellationToken.None);
+
+        goingOnWhileTheReportIsOwed.Should().Be(1);
+        gateway.RunsGoingOn.Should().Be(0);
+    }
+
+    [Theory]
+    [InlineData(RunStatus.Running, RunStatus.Running, 1)]
+    [InlineData(RunStatus.Failed, RunStatus.Interrupted, 1)]
+    [InlineData(RunStatus.Succeeded, RunStatus.Succeeded, 0)]
+    public async Task A_run_read_back_is_remembered_with_its_node_runs_only_while_it_can_go_on(string status, string nodeStatus, int remembered)
+    {
+        var (runId, pipelineId, nodeId, hasId, ofId) = (Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid());
+        var (before, writing) = NewGateway();
+        await before.CreateRunAsync(runId, pipelineId, CancellationToken.None);
+        await before.SetNodeRunStatusAsync(runId, nodeId, "Echo", RunStatus.Running, null, CancellationToken.None);
+        var nodeRunId = (await CreatedNodeRuns(writing)).Single().GetProperty("id").GetGuid();
+        static object Text(string value) => new { typeInfo = "vos.String", value };
+        object Relates(Guid subject, Guid predicate, Guid target) => new { id = Guid.NewGuid(), subjectId = subject, predicateId = predicate, targetId = target };
+        var snapshot = JsonSerializer.Serialize(new
+        {
+            snapshot = new
+            {
+                things = new object[]
+                {
+                    new { id = runId, name = "PipelineRun", properties = new { status = Text(status) } },
+                    new { id = pipelineId, name = "Reservoir check", properties = new { } },
+                    new { id = nodeRunId, name = "NodeRun Echo", properties = new { nodeId = Text(nodeId.ToString()), status = Text(nodeStatus) } },
+                    new { id = hasId, name = "has", properties = new { } },
+                    new { id = ofId, name = "of", properties = new { } },
+                },
+                relationships = new[] { Relates(runId, hasId, nodeRunId), Relates(runId, ofId, pipelineId) },
+            },
+        });
+        var (restarted, handler) = NewGateway(request =>
+            request.RequestUri!.AbsolutePath == "/api/snapshots" && request.Content!.ReadAsStringAsync().Result.Contains(runId.ToString())
+                ? Json(HttpStatusCode.OK, snapshot)
+                : RespondLikeAModelThatBindsItsRoles(request));
+
+        await restarted.ReadRunRecordAsync(runId, CancellationToken.None);
+        await restarted.SetNodeRunStatusAsync(runId, nodeId, "Echo", RunStatus.Succeeded, null, CancellationToken.None);
+
+        restarted.RunsGoingOn.Should().Be(remembered);
+        Ends(await ReadJson(WritesTo(handler).Single()), "relationships").Should().BeEmpty("the node run is already in the model");
+    }
+
     // The animation in the browser watches one Thing change status; a second create would show as a
     // separate node rather than the same one moving on.
     [Fact]

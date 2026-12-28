@@ -96,10 +96,6 @@ public sealed class PipelineGraph
         Into(target).Where(rel => Thing(rel.PredicateId) is { } predicate
             && string.Equals(predicate.Name, predicateName, StringComparison.Ordinal));
 
-    public IEnumerable<GraphRelationship> RelationshipsFrom(GraphThing subject, string predicateName) =>
-        From(subject).Where(rel => Thing(rel.PredicateId) is { } predicate
-            && string.Equals(predicate.Name, predicateName, StringComparison.Ordinal));
-
     public IReadOnlyCollection<GraphThing> Things => _things.Values;
 
     public GraphThing? Thing(Guid id) => _things.TryGetValue(id, out var t) ? t : null;

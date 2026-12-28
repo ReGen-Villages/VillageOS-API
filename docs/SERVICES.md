@@ -1586,8 +1586,10 @@ taken on, more than one choice without a rule on one node, an Output node standi
 pipeline, a node standing for the pipeline it is in, and a rule on the Output node that does not
 compile. Every problem is listed, each node's own among them, and a refused run is written once with
 status `refused` and every reason in `error`, before any node is called; (4) **record the run**: the
-run with its `is` and `of`, and each node run with its `is` and `has`, are written as one fragment. A
-run the broker refuses to record does not start, and its result carries the broker's reason;
+run with its `is` and `of`, the relationship that holds it and those to its subject, to the run that
+started it and to the run it repeats are written as one fragment, and so is each node run with its `is`
+and `has`. A run the broker refuses to record does not start and leaves nothing in the model, and its
+result carries the broker's reason;
 (5) run — each node starts as soon as every node wired into it has finished; nodes that do not depend
 on each other run at the same time, up to a limit, each called through Mycelium's endpoint route, with each wire that carries to the
 input it feeds. A node every wire into which carried nothing is recorded `notTaken` and never called;
@@ -1596,7 +1598,9 @@ input it feeds. A node every wire into which carried nothing is recorded `notTak
 `NodeRun` Thing per node** (its identifier is worked out from the run and the node, so a page following the change stream sees a property
 change, not duplicate Things), each change of state written as one fragment; a Thing answered under an
 out port marked `produces` is related from the node run along the predicate the `ProducedThing` role
-binds; the run itself keeps `parameters` as given and writes `finishedUtc` when it ends.
+binds, all that one answer named in one fragment, so none is related when the broker refuses one; the
+run itself keeps `parameters` as given, and the fragment that writes `finishedUtc` when it ends also
+retracts the relationship that holds it, unless a report on it is still owed.
 
 **The broker retires finished runs.** The orchestrator reads no finished run and deletes none. The run
 kind's template declares, along the predicate the `RetiringState` role binds, the state a run must be

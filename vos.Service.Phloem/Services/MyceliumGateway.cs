@@ -26,7 +26,9 @@ public sealed class MyceliumGateway : MyceliumClientBase, IMyceliumGateway, IAsy
         .Concat(PlatformRoles.All.Select(role => role.Id))
         .ToHashSet();
 
-    private readonly ConcurrentDictionary<Guid, byte> _createdNodeRuns = new();
+    // A run is in here from its start or its reading back until its release. The status of a node run whose run is not in here
+    // comes late, and is written as a change.
+    private readonly ConcurrentDictionary<Guid, ConcurrentDictionary<Guid, byte>> _nodeRunsOfRunsGoingOn = new();
     private readonly CancellationTokenSource _stopping = new();
     private int _disposed;
 
@@ -213,28 +215,25 @@ public sealed class MyceliumGateway : MyceliumClientBase, IMyceliumGateway, IAsy
             (runId, await ResolveByNameAsync(ModelNames.Of, cancellationToken), pipelineId),
         };
         if (refusal is null || callRecordId is not null) relationships.AddRange(await HoldingAsync(runId, cancellationToken));
+        if (startedBy is { } starter) relationships.AddRange(await RelatingIfBoundAsync(runId, PipelineRoles.StartingRun, starter, cancellationToken));
+        if (repeats is { } repeated) relationships.AddRange(await RelatingIfBoundAsync(runId, PipelineRoles.RepeatedRun, repeated, cancellationToken));
+        if (subject is { } about) relationships.AddRange(await RelatingIfBoundAsync(runId, PipelineRoles.RunSubject, about.Id, cancellationToken));
         await WriteThingInOneFragmentAsync(runId, RunName(runId), properties, relationships, cancellationToken);
-
-        if (startedBy is { } starter) await RelateIfBoundAsync(runId, PipelineRoles.StartingRun, starter, cancellationToken);
-        if (repeats is { } repeated) await RelateIfBoundAsync(runId, PipelineRoles.RepeatedRun, repeated, cancellationToken);
-        if (subject is { } about) await RelateIfBoundAsync(runId, PipelineRoles.RunSubject, about.Id, cancellationToken);
+        if (refusal is null) _nodeRunsOfRunsGoingOn.TryAdd(runId, new());
     }
 
     public Task BeginQueuedRunAsync(Guid runId, CancellationToken cancellationToken) =>
         WriteThingInOneFragmentAsync(runId, RunName(runId),
             new Dictionary<string, string?> { [ModelNames.Status] = RunStatus.Running, [ModelNames.StartedUtc] = Now() }, [], cancellationToken);
 
-    // A run is recorded without the relationship rather than refused, since the run has already begun.
-    private async Task RelateIfBoundAsync(Guid runId, Role role, Guid targetId, CancellationToken cancellationToken)
+    // None when the model binds nothing to the role, so the run is recorded without the relationship rather than refused.
+    private async Task<IReadOnlyList<(Guid Subject, Guid Predicate, Guid Target)>> RelatingIfBoundAsync(
+        Guid runId, Role role, Guid targetId, CancellationToken cancellationToken)
     {
-        var predicateId = await TryBoundAsync(role, cancellationToken);
-        if (predicateId is null)
-        {
-            Logger.LogWarning("The model binds nothing to the role {Role}; run {RunId} is recorded without its relationship to {TargetId}",
-                role.Word, runId, targetId);
-            return;
-        }
-        await RelateAsync(runId, predicateId.Value, targetId, cancellationToken);
+        if (await TryBoundAsync(role, cancellationToken) is { } predicateId) return [(runId, predicateId, targetId)];
+        Logger.LogWarning("The model binds nothing to the role {Role}; run {RunId} is recorded without its relationship to {TargetId}",
+            role.Word, runId, targetId);
+        return [];
     }
 
     public async Task SetNodeRunStatusAsync(Guid runId, Guid nodeId, string nodeName, string status, string? error, CancellationToken cancellationToken, int? index = null, int total = 0,
@@ -242,7 +241,7 @@ public sealed class MyceliumGateway : MyceliumClientBase, IMyceliumGateway, IAsy
     {
         var nodeRunId = index is int i ? DeterministicGuid(runId, nodeId, i) : DeterministicGuid(runId, nodeId);
         var (watched, retracted) = await WatchEdgesAsync(nodeRunId, status, watch, cancellationToken);
-        if (_createdNodeRuns.TryAdd(nodeRunId, 0))
+        if (_nodeRunsOfRunsGoingOn.TryGetValue(runId, out var written) && written.TryAdd(nodeRunId, 0))
         {
             // First status for this NodeRun — create the Thing and wire it into the run, declaring every
             // property a later transition writes.
@@ -360,8 +359,7 @@ public sealed class MyceliumGateway : MyceliumClientBase, IMyceliumGateway, IAsy
     private static string OutputsText(IReadOnlyDictionary<string, JsonElement> outputs) =>
         JsonSerializer.Serialize(outputs);
 
-    // The broker takes an edge it already holds as nothing new, so holding the run travels in the status fragment at
-    // no extra call.
+    // The broker takes an edge it already holds as nothing new, so the status fragment of a run not released always holds it.
     public async Task SetRunStatusAsync(Guid runId, string status, CancellationToken cancellationToken, string? error = null, bool heldUntilReported = false)
     {
         var changed = new Dictionary<string, string?> { [ModelNames.Status] = status };
@@ -369,44 +367,34 @@ public sealed class MyceliumGateway : MyceliumClientBase, IMyceliumGateway, IAsy
         var finished = RunStatus.IsFinished(status);
         if (finished) changed[ModelNames.FinishedUtc] = Now();
         var released = finished && !heldUntilReported;
-        await WriteThingInOneFragmentAsync(runId, RunName(runId), changed, released ? [] : await HoldingAsync(runId, cancellationToken), cancellationToken);
-        if (released) await ReleaseRunAsync(runId, cancellationToken);
+        await WriteFragmentAsync(RunName(runId), [(runId, RunName(runId), changed)],
+            released ? [] : await HoldingAsync(runId, cancellationToken),
+            released ? await HeldByTheOrchestratorAsync(runId, cancellationToken) : [], cancellationToken);
+        if (released) _nodeRunsOfRunsGoingOn.TryRemove(runId, out _);
     }
 
     private async Task<IReadOnlyList<(Guid Subject, Guid Predicate, Guid Target)>> HoldingAsync(Guid runId, CancellationToken cancellationToken)
     {
-        if (await TryBoundAsync(PipelineRoles.Orchestrator, cancellationToken) is not { } orchestrator)
-        {
+        var holding = await HeldByTheOrchestratorAsync(runId, cancellationToken);
+        if (holding.Count == 0)
             Logger.LogWarning("The model binds nothing to the role {Role}; run {RunId} is recorded unheld, so a restart cannot recover it",
                 PipelineRoles.Orchestrator.Word, runId);
-            return [];
-        }
-        return [(orchestrator, await BoundAsync(PlatformRoles.Holding, cancellationToken), runId)];
+        return holding;
     }
 
-    // The broker names the edge, so it has to be found among the orchestrator's relationships before it can be deleted.
+    private async Task<IReadOnlyList<(Guid Subject, Guid Predicate, Guid Target)>> HeldByTheOrchestratorAsync(Guid runId, CancellationToken cancellationToken) =>
+        await TryBoundAsync(PipelineRoles.Orchestrator, cancellationToken) is { } orchestrator
+            ? [(orchestrator, await BoundAsync(PlatformRoles.Holding, cancellationToken), runId)]
+            : [];
+
     public async Task ReleaseRunAsync(Guid runId, CancellationToken cancellationToken)
     {
-        if (await TryBoundAsync(PipelineRoles.Orchestrator, cancellationToken) is not { } orchestrator) return;
-        var selector = new
-        {
-            ids = new[] { orchestrator },
-            names = new[] { ModelNames.Has },
-            includeIsAncestors = false,
-            includeRelationships = true,
-            relationships = new object[] { new { predicate = ModelNames.Has, direction = "outgoing" } },
-        };
-        var graph = await LoadSnapshotAsync(selector, TimeSpan.FromSeconds(15), cancellationToken);
-        if (graph.Thing(orchestrator) is not { } holder) return;
-
-        var client = await CreateAuthenticatedClientAsync(TimeSpan.FromSeconds(15));
-        foreach (var held in graph.RelationshipsFrom(holder, ModelNames.Has).Where(held => held.TargetId == runId).ToList())
-        {
-            var response = await client.DeleteAsync($"{MyceliumUrl}/api/relationships/{held.Id}", cancellationToken);
-            if (response.StatusCode != HttpStatusCode.NotFound)
-                await EnsureAcceptedAsync(response, "the removal of a held relationship", cancellationToken);
-        }
+        var held = await HeldByTheOrchestratorAsync(runId, cancellationToken);
+        if (held.Count > 0) await WriteFragmentAsync($"Release of {RunName(runId)}", [], [], held, cancellationToken);
+        _nodeRunsOfRunsGoingOn.TryRemove(runId, out _);
     }
+
+    public int RunsGoingOn => _nodeRunsOfRunsGoingOn.Count;
 
     public async Task<RunRecord?> ReadRunRecordAsync(Guid runId, CancellationToken cancellationToken)
     {
@@ -441,10 +429,11 @@ public sealed class MyceliumGateway : MyceliumClientBase, IMyceliumGateway, IAsy
 
         var nodes = new Dictionary<Guid, NodeRecord>();
         var items = new Dictionary<Guid, SortedList<int, NodeRecord>>();
+        var written = new List<Guid>();
         foreach (var held in graph.OutgoingTargets(run, ModelNames.Has))
         {
             if (!Guid.TryParse(held.PropertyString(ModelNames.NodeId), out var nodeId)) continue;
-            _createdNodeRuns.TryAdd(held.Id, 0);
+            written.Add(held.Id);
             var record = new NodeRecord(held.PropertyString(ModelNames.Status) ?? string.Empty, OutputsOf(held), AttemptsOf(graph, held),
                 held.PropertyString(ModelNames.Error),
                 Decision: Guid.TryParse(held.PropertyString(ModelNames.Decision), out var decision) ? decision : null,
@@ -461,8 +450,15 @@ public sealed class MyceliumGateway : MyceliumClientBase, IMyceliumGateway, IAsy
         foreach (var (nodeId, ofNode) in items)
             if (nodes.TryGetValue(nodeId, out var aggregate))
                 nodes[nodeId] = aggregate with { Items = ofNode.Values.ToList() };
+        var status = run.PropertyString(ModelNames.Status) ?? string.Empty;
+        // A run a restart stopped part way through a call is finished, and a person can still have it carried on.
+        if (!RunStatus.IsFinished(status) || nodes.Values.Any(node => node.Status == RunStatus.Interrupted))
+        {
+            var known = _nodeRunsOfRunsGoingOn.GetOrAdd(runId, _ => new());
+            foreach (var nodeRunId in written) known.TryAdd(nodeRunId, 0);
+        }
         return new RunRecord(runId, pipelineId, JsonOf(run.PropertyString(ModelNames.Parameters)), nodes, run.CarriesFlag(ModelNames.Rehearsal),
-            run.PropertyString(ModelNames.Status) ?? string.Empty, repeatedBy, CallRecordOf(run));
+            status, repeatedBy, CallRecordOf(run));
     }
 
     private static Guid? PipelineNamedBy(GraphThing run) =>
@@ -494,13 +490,17 @@ public sealed class MyceliumGateway : MyceliumClientBase, IMyceliumGateway, IAsy
             [ModelNames.Status] = attempt.Status,
             [ModelNames.Error] = attempt.Error,
         };
+        var name = $"Attempt {attempt.Number} {nodeRunId:N}";
         var attemptKind = await BoundAsync(PipelineRoles.Attempt, cancellationToken);
-        await WriteThingInOneFragmentAsync(attemptId, $"Attempt {attempt.Number} {nodeRunId:N}", properties,
+        await WriteFragmentAsync(name,
+        [
+            (attemptId, name, properties),
+            (nodeRunId, $"NodeRun {nodeRunId:N}", new Dictionary<string, string?> { [ModelNames.Attempts] = attempt.Number.ToString(CultureInfo.InvariantCulture) }),
+        ],
         [
             (attemptId, await ResolveByNameAsync(PlatformPredicates.Is, cancellationToken), attemptKind),
             (nodeRunId, await BoundAsync(PlatformRoles.Holding, cancellationToken), attemptId),
-        ], cancellationToken);
-        await SetPropertyAsync(nodeRunId, ModelNames.Attempts, attempt.Number.ToString(CultureInfo.InvariantCulture), cancellationToken);
+        ], [], cancellationToken);
     }
 
     // Attempts are numbered under their node run, so their identifiers are derived in a space of their own.
@@ -645,8 +645,8 @@ public sealed class MyceliumGateway : MyceliumClientBase, IMyceliumGateway, IAsy
             return;
         }
         var nodeRunId = index is int i ? DeterministicGuid(runId, nodeId, i) : DeterministicGuid(runId, nodeId);
-        foreach (var producedId in producedThingIds)
-            await RelateAsync(nodeRunId, predicateId.Value, producedId, cancellationToken);
+        await WriteFragmentAsync($"What NodeRun {nodeRunId:N} produced", [],
+            producedThingIds.Distinct().Select(producedId => (nodeRunId, predicateId.Value, producedId)).ToList(), [], cancellationToken);
     }
 
     public Task SetRunResultAsync(Guid runId, JsonElement result, CancellationToken cancellationToken) =>
@@ -667,8 +667,8 @@ public sealed class MyceliumGateway : MyceliumClientBase, IMyceliumGateway, IAsy
     public Task MarkStopAnsweredAsync(Guid relationshipId, CancellationToken cancellationToken) =>
         PutPropertyAsync($"relationships/{relationshipId}", ModelNames.AnsweredUtc, Now(), cancellationToken, "vos.DateTime");
 
-    // Related to the Thing last: that is the write the broker sends back as a stop, and by then the request already
-    // names the run that wrote it, so that run is never stopped by it.
+    // The broker sends the relationship to the Thing back as a stop only once the whole fragment is written, so the request
+    // already names the run that wrote it, and that run is never stopped by it.
     public async Task WriteStopRequestAsync(Guid runId, Guid thingId, string? reason, CancellationToken cancellationToken)
     {
         var requestId = Guid.NewGuid();
@@ -676,8 +676,8 @@ public sealed class MyceliumGateway : MyceliumClientBase, IMyceliumGateway, IAsy
         [
             (requestId, await ResolveByNameAsync(PlatformPredicates.Is, cancellationToken), await BoundAsync(PipelineRoles.StopRequest, cancellationToken)),
             (requestId, await BoundAsync(PipelineRoles.RequestedBy, cancellationToken), runId),
+            (requestId, await BoundAsync(PipelineRoles.RunStopping, cancellationToken), thingId),
         ], cancellationToken);
-        await RelateAsync(requestId, await BoundAsync(PipelineRoles.RunStopping, cancellationToken), thingId, cancellationToken);
     }
 
     public async Task<StopRequested> StopRequestedAsync(Guid stopRequestId, Guid targetId, CancellationToken cancellationToken)
@@ -716,8 +716,11 @@ public sealed class MyceliumGateway : MyceliumClientBase, IMyceliumGateway, IAsy
         return new StopRequested(stopRequestId, reason, going);
     }
 
-    public Task RelateStoppedByAsync(Guid runId, Guid stopRequestId, CancellationToken cancellationToken) =>
-        RelateIfBoundAsync(runId, PipelineRoles.StoppedBy, stopRequestId, cancellationToken);
+    public async Task RelateStoppedByAsync(Guid runId, Guid stopRequestId, CancellationToken cancellationToken)
+    {
+        foreach (var (run, stoppedBy, request) in await RelatingIfBoundAsync(runId, PipelineRoles.StoppedBy, stopRequestId, cancellationToken))
+            await RelateAsync(run, stoppedBy, request, cancellationToken);
+    }
 
     public async Task<RunSubject?> SubjectAsync(Guid thingId, CancellationToken cancellationToken)
     {
@@ -749,8 +752,6 @@ public sealed class MyceliumGateway : MyceliumClientBase, IMyceliumGateway, IAsy
             ? predicateId
             : null;
 
-    // Related to the system last: that write is the one the broker sends, and the sender it reaches reads
-    // a message already whole and already held by its run.
     public async Task SendMessageAsync(Guid runId, Telling telling, JsonElement payload, CancellationToken cancellationToken)
     {
         var messageId = Guid.NewGuid();
@@ -760,8 +761,8 @@ public sealed class MyceliumGateway : MyceliumClientBase, IMyceliumGateway, IAsy
         [
             (messageId, await ResolveByNameAsync(PlatformPredicates.Is, cancellationToken), messageKind),
             (runId, await BoundAsync(PlatformRoles.Holding, cancellationToken), messageId),
+            (messageId, telling.PredicateId, telling.SystemId),
         ], cancellationToken);
-        await RelateAsync(messageId, telling.PredicateId, telling.SystemId, cancellationToken);
     }
 
     public async Task<NodeCallResult> CallAsync(string subdomain, JsonElement envelope, CancellationToken cancellationToken)

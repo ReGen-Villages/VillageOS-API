@@ -282,7 +282,7 @@ public class PhloemHoldsAWaitTests : IClassFixture<TheEngine>
         });
         read.EnsureSuccessStatusCode();
         var graph = SnapshotParser.Parse(await read.Content.ReadFromJsonAsync<JsonElement>());
-        return graph.RelationshipsFrom(graph.Thing(runId)!, ModelNames.Has).Single().TargetId;
+        return graph.OutgoingTargets(graph.Thing(runId)!, ModelNames.Has).Single().Id;
     }
 
     [FactAgainstTheEngine]
