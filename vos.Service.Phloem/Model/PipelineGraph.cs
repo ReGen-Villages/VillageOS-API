@@ -44,13 +44,11 @@ public sealed class GraphRelationship
 }
 
 // The pipeline subgraph loaded from a Mycelium subscription snapshot: Things + Relationships, with the
-// model traversals the orchestrator needs. is, has and binds are the built-in generic predicates and are matched
+// model traversals the orchestrator needs. is and binds are the built-in generic predicates and are matched
 // by name; everything else is reached through the role Thing that binds it, so a model may name its
-// archetypes and its wire predicates whatever it likes.
+// archetypes and its predicates whatever it likes.
 public sealed class PipelineGraph
 {
-    private const string HasPredicate = "has";
-
     private const string BindsPredicate = ModelNames.Binds;
 
     private readonly Dictionary<Guid, GraphThing?> _bound = new();
@@ -92,10 +90,6 @@ public sealed class PipelineGraph
     public IEnumerable<GraphRelationship> RelationshipsIntoAlong(GraphThing target, Role role) =>
         Bound(role) is { } predicate ? Into(target).Where(rel => rel.PredicateId == predicate.Id) : [];
 
-    public IEnumerable<GraphRelationship> RelationshipsInto(GraphThing target, string predicateName) =>
-        Into(target).Where(rel => Thing(rel.PredicateId) is { } predicate
-            && string.Equals(predicate.Name, predicateName, StringComparison.Ordinal));
-
     public IReadOnlyCollection<GraphThing> Things => _things.Values;
 
     public GraphThing? Thing(Guid id) => _things.TryGetValue(id, out var t) ? t : null;
@@ -135,8 +129,7 @@ public sealed class PipelineGraph
         return false;
     }
 
-    // Targets reached from subject via a predicate matched by name (use for the
-    // built-in is/has).
+    // For the built-in is and binds only; every other predicate is followed along the role that binds it.
     public IEnumerable<GraphThing> OutgoingTargets(GraphThing subject, string predicateName)
     {
         foreach (var rel in From(subject))
@@ -153,18 +146,6 @@ public sealed class PipelineGraph
 
     public IEnumerable<Guid> TargetIdsFromAlong(GraphThing subject, Guid predicateId) =>
         From(subject).Where(rel => rel.PredicateId == predicateId).Select(rel => rel.TargetId);
-
-    // Subjects reaching the target via a predicate matched by name (use for the built-in is/has).
-    public IEnumerable<GraphThing> IncomingSubjects(GraphThing target, string predicateName)
-    {
-        foreach (var rel in Into(target))
-        {
-            var predicate = Thing(rel.PredicateId);
-            if (predicate != null && string.Equals(predicate.Name, predicateName, StringComparison.Ordinal)
-                && Thing(rel.SubjectId) is { } subject)
-                yield return subject;
-        }
-    }
 
     // Targets reached from the subject along the predicate a role binds — the predicates the platform calls services
     // and records along, as against a wire's predicate, which `is` the wire archetype.
@@ -184,14 +165,14 @@ public sealed class PipelineGraph
                 yield return subject;
     }
 
-    // Things the subject has that play the held role, each with the Thing it points at that plays the target
-    // role — how a wire held as a Thing is found, and where it goes, without naming either predicate.
+    // Things the subject holds along the holding role that play the held role, each with the Thing it points at that
+    // plays the target role — how a wire held as a Thing is found, and where it goes, without naming either predicate.
     //
     // A wire that points at no such Thing is skipped rather than reported: it is half-drawn, and the shape
     // this reads is one an editor writes a piece at a time.
-    public IEnumerable<(GraphThing Held, GraphThing Target)> HeldThingsOf(GraphThing subject, Role heldRole, Role targetRole)
+    public IEnumerable<(GraphThing Held, GraphThing Target)> HeldThingsOf(GraphThing subject, Role holdingRole, Role heldRole, Role targetRole)
     {
-        foreach (var held in OutgoingTargets(subject, HasPredicate))
+        foreach (var held in OutgoingAlong(subject, holdingRole))
         {
             if (!IsOf(held, heldRole)) continue;
             foreach (var rel in From(held))

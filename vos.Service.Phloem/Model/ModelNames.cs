@@ -1,14 +1,11 @@
 namespace vos.Service.Phloem.Model;
 
-// The fixed model vocabulary the orchestrator reads: the built-in generic predicates (has, of, binds; `is` is
-// PlatformPredicates.Is),
+// The fixed model vocabulary the orchestrator reads: the built-in predicate binds (`is` is PlatformPredicates.Is),
 // property names, and the port-direction values. These are the platform's own words, the same ones
-// Mycelium spells out for itself. Which Thing plays which role is not among them — that is read from the
-// role Thing that binds it, in PipelineRoles.
+// Mycelium spells out for itself. Which Thing plays which role, and which predicate a pipeline's parts and a run's
+// records are joined along, is not among them — that is read from the role Thing that binds it, in PipelineRoles.
 public static class ModelNames
 {
-    public const string Has = "has";
-    public const string Of = "of";
     // A role Thing reaches the Thing playing it along this.
     public const string Binds = "binds";
 
@@ -36,14 +33,12 @@ public static class ModelNames
     public const string RunsAtOnce = "runsAtOnce";
     // On a queued run: queued runs begin lowest first, and a number given after a restart is above those given before it.
     public const string QueueNumber = "queueNumber";
-    public const string PipelineId = "pipelineId";
     // The pipeline's published result — the Output boundary node's collected inputs, stored on the PipelineRun.
     public const string Result = "result";
     // The run's record: its parameters as given, and when it and each node run started and finished. A
     // node run also keeps its outputs, which a resumed run reads back, and its attempts.
     public const string Parameters = "parameters";
     public const string Status = "status";
-    public const string NodeId = "nodeId";
     // A fan-out's node run for one item carries its index and how many items there were.
     public const string Index = "index";
     public const string Total = "total";

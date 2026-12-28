@@ -14,8 +14,18 @@ public sealed record NodeRecord(string Status, IReadOnlyDictionary<string, JsonE
 }
 
 // A run as the model holds it, read back so a waiting run resumes from its record rather than from memory.
-public sealed record RunRecord(Guid RunId, Guid PipelineId, JsonElement Parameters, IReadOnlyDictionary<Guid, NodeRecord> Nodes, bool Rehearsal = false,
-    string Status = "", Guid? RepeatedBy = null, Guid? CallRecordId = null);
+// Deleting a Thing takes its relationships with it, so a run of a deleted pipeline names none, and the node runs of
+// deleted nodes are held apart from Nodes.
+public sealed record RunRecord(Guid RunId, Guid? PipelineId, JsonElement Parameters, IReadOnlyDictionary<Guid, NodeRecord> Nodes, bool Rehearsal = false,
+    string Status = "", Guid? RepeatedBy = null, Guid? CallRecordId = null)
+{
+    public IReadOnlyList<DeletedNodesRun> OfDeletedNodes { get; init; } = [];
+
+    public bool HasAnInterruptedNodeRun =>
+        Nodes.Values.Concat(OfDeletedNodes.Select(nodeRun => nodeRun.Record)).Any(record => record.Status == RunStatus.Interrupted);
+}
+
+public sealed record DeletedNodesRun(Guid NodeRunId, NodeRecord Record);
 
 public sealed record OwedReport(Guid RunId, Guid CallRecordId, string Status, string? Error);
 
@@ -36,14 +46,14 @@ public enum WaitAnswer { None, Done, Underway }
 
 // A node run waiting for a Thing, with its watch as the model holds it, how far the platform's answer to it got, and the
 // error the answer carries when the call the node run waited on failed for good.
-public sealed record HeldWait(Guid RunId, Guid NodeId, Watch Watching, WaitAnswer Answer = WaitAnswer.None, string? CallFailedWith = null);
+public sealed record HeldWait(Guid RunId, Guid? NodeId, Watch Watching, WaitAnswer Answer = WaitAnswer.None, string? CallFailedWith = null);
 
-public sealed record HeldNodeRun(Guid RunId, Guid NodeId);
+public sealed record HeldNodeRun(Guid RunId, Guid? NodeId);
 
 // A node run, or one of its items, paused between attempts or caught in the middle of a call.
-public sealed record UnfinishedNodeRun(Guid RunId, Guid NodeId);
+public sealed record UnfinishedNodeRun(Guid RunId, Guid? NodeId);
 
-public sealed record QueuedRun(Guid RunId, Guid PipelineId, long QueueNumber, Guid? CallRecordId = null);
+public sealed record QueuedRun(Guid RunId, Guid? PipelineId, long QueueNumber, Guid? CallRecordId = null);
 
 // What the orchestrator holds when it starts, read once, so the start-up recovery works only on runs an earlier orchestrator left.
 public sealed record HeldRunsListing(

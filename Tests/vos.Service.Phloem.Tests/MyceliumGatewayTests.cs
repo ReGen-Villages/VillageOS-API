@@ -1030,6 +1030,43 @@ public class MyceliumGatewayTests
     }
 
     [Fact]
+    public async Task WhereOnePredicateHoldsRunsNodeRunsAndMessages_NeitherARunNorAMessageIsReadAsADeletedNodesRun()
+    {
+        var (run, message, binds, keeps) = (Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid());
+        object Thing(Guid id, string name, object properties) => new { id, name, properties };
+        object Text(string value) => new { value, typeInfo = "vos.String" };
+        object Edge(Guid subject, Guid predicate, Guid target) => new { id = Guid.NewGuid(), subjectId = subject, predicateId = predicate, targetId = target, properties = new { } };
+        var snapshot = JsonSerializer.Serialize(new
+        {
+            snapshot = new
+            {
+                things = new[]
+                {
+                    Thing(binds, ModelNames.Binds, new { }), Thing(keeps, "keeps", new { }),
+                    Thing(PipelineRoles.Orchestrator.Id, "orchestrator role", new { }), Thing(OrchestratorId, "Phloem", new { }),
+                    Thing(PipelineRoles.HoldsRun.Id, "holdsRun role", new { }), Thing(PipelineRoles.HoldsNodeRun.Id, "holdsNodeRun role", new { }),
+                    Thing(PipelineRoles.HoldsAttempt.Id, "holdsAttempt role", new { }),
+                    Thing(PipelineRoles.NodeRunOf.Id, "nodeRunOf role", new { }), Thing(NodeRunOfPredicateId, "recordsStep", new { }),
+                    Thing(PipelineRoles.RunOf.Id, "runOf role", new { }), Thing(RunOfPredicateId, "runFor", new { }),
+                    Thing(run, "PipelineRun", new { status = Text(RunStatus.Running) }),
+                    Thing(message, "Message to the pump", new { payload = Text("{}") }),
+                },
+                relationships = new[]
+                {
+                    Edge(PipelineRoles.Orchestrator.Id, binds, OrchestratorId), Edge(PipelineRoles.HoldsRun.Id, binds, keeps),
+                    Edge(PipelineRoles.HoldsNodeRun.Id, binds, keeps), Edge(PipelineRoles.HoldsAttempt.Id, binds, keeps),
+                    Edge(PipelineRoles.NodeRunOf.Id, binds, NodeRunOfPredicateId), Edge(PipelineRoles.RunOf.Id, binds, RunOfPredicateId),
+                    Edge(OrchestratorId, keeps, run), Edge(run, keeps, message),
+                },
+            },
+        });
+        var (gateway, _) = NewGateway(_ => Json(HttpStatusCode.OK, snapshot));
+
+        (await gateway.ListHeldRunsAsync(CancellationToken.None)).Unfinished.Should().BeEmpty();
+        (await gateway.ReadRunRecordAsync(run, CancellationToken.None))!.OfDeletedNodes.Should().BeEmpty();
+    }
+
+    [Fact]
     public async Task ListHeldRunsAsync_ListsAWaitAndACaughtCallOfADeletedNode_WithTheirNodeRunsAndNoNode()
     {
         var (run, waiting, caught, binds, keepsNodeRun) = (Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid());
@@ -1975,7 +2012,7 @@ public class MyceliumGatewayTests
     }
 
     [Fact]
-    public async Task SetRunStatusAsync_HoldsEachModelsRunAlongThePredicateThatModelBindsToTheHoldingRole()
+    public async Task SetRunStatusAsync_HoldsEachModelsRunAlongThePredicateThatModelBindsToHoldRunsAlong()
     {
         var (firstHas, secondHas) = (Guid.NewGuid(), Guid.NewGuid());
         var (firstRun, secondRun) = (Guid.NewGuid(), Guid.NewGuid());
@@ -1986,8 +2023,8 @@ public class MyceliumGatewayTests
             {
                 var selector = request.Content!.ReadAsStringAsync().Result;
                 if (selector.Contains(PipelineRoles.Orchestrator.Id.ToString())) return BoundSnapshot(PipelineRoles.Orchestrator, OrchestratorId);
-                if (selector.Contains(PlatformRoles.Holding.Id.ToString()))
-                    return BoundSnapshot(PlatformRoles.Holding, request.Headers.Authorization?.Parameter == secondModel ? secondHas : firstHas);
+                if (selector.Contains(PipelineRoles.HoldsRun.Id.ToString()))
+                    return BoundSnapshot(PipelineRoles.HoldsRun, request.Headers.Authorization?.Parameter == secondModel ? secondHas : firstHas);
             }
             return RespondLikeAModelThatBindsItsRoles(request);
         });

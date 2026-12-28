@@ -24,19 +24,15 @@ public class PipelineGraphNamesTests
         var graph = _fixture.Build();
 
         graph.OutgoingTargets(pipeline, "is").Should().ContainSingle().Which.Id.Should().Be(node.Id);
-        graph.IncomingSubjects(node, "is").Should().ContainSingle().Which.Id.Should().Be(pipeline.Id);
-        graph.RelationshipsInto(node, "is").Should().ContainSingle();
     }
 
     [Fact]
     public void A_predicate_whose_name_differs_only_in_case_is_another_predicate()
     {
-        var (pipeline, node) = HeldAlong("Is");
+        var (pipeline, _) = HeldAlong("Is");
 
         var graph = _fixture.Build();
 
         graph.OutgoingTargets(pipeline, "is").Should().BeEmpty("Thing names are matched exactly, case included");
-        graph.IncomingSubjects(node, "is").Should().BeEmpty();
-        graph.RelationshipsInto(node, "is").Should().BeEmpty();
     }
 }

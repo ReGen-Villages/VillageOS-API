@@ -76,7 +76,7 @@ public static class PipelineRoles
     // A predicate reaches the connection the platform calls for a relationship along it.
     public static readonly Role NotifiedConnection = new("notifiedConnection", new("8ac302e3-3de9-51db-8960-65f33396838e"));
     public static readonly Role Cadence = new("cadence", new("f3883eaf-4e52-5c0c-887b-1bc696578812"));
-    // Holds each run along `has` from its first write until its finish, so a restart reads the runs under way rather
+    // Holds each run along holdsRun from its first write until its finish, so a restart reads the runs under way rather
     // than every run ever recorded.
     public static readonly Role Orchestrator = new("orchestrator", new("da0ee18e-c157-5f94-b2f8-cca2d7337929"));
     // A stop request reaches a run, or any Thing whose runs it stops, along the orchestrator's own runStopping
@@ -103,7 +103,7 @@ public static class PipelineRoles
     // pipeline is loaded, so its archetype is looked up at the point of writing.
     public static readonly IReadOnlyList<Role> DagRoles =
         [Connection, Service, RunsOn, Pipeline, PipelineNode, PipelineInput, PipelineOutput, Port, PipelineWire, InputConnector, OutputConnector,
-            TakenOn, Success, Fail, ErrorPort, DecisionPath, ComparesWith];
+            TakenOn, Success, Fail, ErrorPort, DecisionPath, ComparesWith, HoldsBox, HoldsPort, CallsThrough, HoldsWire, HoldsPath];
 
     // Left unbound, every question this orchestrator asks of the drawing answers "no", and a pipeline fully
     // described in the model would read as one with nothing in it.

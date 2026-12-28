@@ -13,11 +13,14 @@ public sealed class PipelineModelException : Exception
 }
 
 // Resolves a loaded PipelineGraph + pipelineId into a PipelineDag:
-// nodes, the subdomain they are called at (node has Connection, Subdomain property), ports (walk the
-// bound service's is-chain), and wires (Things the node has, related to the two ports they connect).
+// nodes, the subdomain they are called at (the connection a node calls through, Subdomain property), ports (walk the
+// bound service's is-chain), and wires (Things the node holds, related to the two ports they connect).
 // Every role is read from the role Thing that binds it, never from a name.
 public static class PipelineDagBuilder
 {
+    private static readonly Role[] NodePartJoins =
+        [PipelineRoles.HoldsWire, PipelineRoles.HoldsPort, PipelineRoles.CallsThrough, PipelineRoles.HoldsPath];
+
     public static PipelineDag Build(PipelineGraph graph, Guid pipelineId)
     {
         PipelineRoles.RequireRolesAreBound(graph);
@@ -27,7 +30,7 @@ public static class PipelineDagBuilder
         if (!graph.IsOf(pipeline, PipelineRoles.Pipeline))
             throw new PipelineModelException($"Thing {pipelineId} ('{pipeline.Name}') is not a pipeline.");
 
-        var nodeThings = graph.OutgoingTargets(pipeline, ModelNames.Has)
+        var nodeThings = graph.OutgoingAlong(pipeline, PipelineRoles.HoldsBox)
             .Where(t => graph.IsOf(t, PipelineRoles.PipelineNode))
             .ToList();
         if (nodeThings.Count == 0)
@@ -43,21 +46,22 @@ public static class PipelineDagBuilder
 
         // A wire leaving the pipeline, or touching a node that could not be read, is left out; the node's problem is
         // already listed. Nothing legitimate relates two nodes of one pipeline to each other, so a node-to-node
-        // relationship along anything but `is` or `has` is a wire held as an edge; the drawing read carries no
-        // predicate to judge it by.
+        // relationship along anything but `is` or a predicate a node's own parts are joined along is a wire held as an
+        // edge; the drawing read carries no predicate to judge it by.
         var wires = new List<(Guid Id, DagWire Wire)>();
         foreach (var nodeThing in nodeThings)
         {
             if (!nodesById.TryGetValue(nodeThing.Id, out var from)) continue;
 
-            var heldOrKind = graph.OutgoingTargets(nodeThing, ModelNames.Has).Concat(graph.OutgoingTargets(nodeThing, PlatformPredicates.Is))
+            var heldOrKind = NodePartJoins.SelectMany(role => graph.OutgoingAlong(nodeThing, role))
+                .Concat(graph.OutgoingTargets(nodeThing, PlatformPredicates.Is))
                 .Select(reached => reached.Id).ToHashSet();
             foreach (var targetId in graph.TargetIdsFrom(nodeThing).Distinct())
                 if (!heldOrKind.Contains(targetId) && nodesById.TryGetValue(targetId, out var to))
                     problems.Add($"The wire from '{from.Name}' to '{to.Name}' is drawn as a relationship between the two nodes; "
                         + "a wire is a Thing the node it leaves has, related to the two ports it connects.");
 
-            foreach (var (wire, target) in graph.HeldThingsOf(nodeThing, PipelineRoles.PipelineWire, PipelineRoles.PipelineNode))
+            foreach (var (wire, target) in graph.HeldThingsOf(nodeThing, PipelineRoles.HoldsWire, PipelineRoles.PipelineWire, PipelineRoles.PipelineNode))
                 if (nodesById.TryGetValue(target.Id, out var to) && WireFrom(graph, wire, from, to, problems) is { } built)
                     wires.Add((wire.Id, built));
         }
@@ -131,7 +135,7 @@ public static class PipelineDagBuilder
     private static DagNode BuildNode(PipelineGraph graph, GraphThing nodeThing, DagPort errorPort, List<string> problems)
     {
         // Boundary nodes bind no Connection or Service: they declare their own ports (each a Port they
-        // `has`) and are an Input source, turning run parameters into outputs, or an Output sink, turning
+        // hold) and are an Input source, turning run parameters into outputs, or an Output sink, turning
         // inputs into the run's result.
         if (graph.IsOf(nodeThing, PipelineRoles.PipelineInput))
             return BuildBoundaryNode(graph, nodeThing, DagNodeKind.Input, problems);
@@ -153,7 +157,7 @@ public static class PipelineDagBuilder
         if (graph.IsOf(nodeThing, PipelineRoles.PipelineRelate))
             return BuildRelateNode(graph, nodeThing, errorPort, problems);
 
-        var connection = graph.OutgoingTargets(nodeThing, ModelNames.Has)
+        var connection = graph.OutgoingAlong(nodeThing, PipelineRoles.CallsThrough)
             .FirstOrDefault(t => graph.IsOf(t, PipelineRoles.Connection))
             ?? throw new PipelineModelException($"Node '{nodeThing.Name}' binds no service connection.");
 
@@ -237,7 +241,7 @@ public static class PipelineDagBuilder
     }
 
     private static IReadOnlyList<DagDecisionPath> DecisionPathsOf(PipelineGraph graph, GraphThing nodeThing) =>
-        graph.OutgoingTargets(nodeThing, ModelNames.Has)
+        graph.OutgoingAlong(nodeThing, PipelineRoles.HoldsPath)
             .Where(held => graph.IsOf(held, PipelineRoles.DecisionPath))
             .DistinctBy(path => path.Id)
             .Select(path => new DagDecisionPath(path.Id, path.Name, RuleOf(nodeThing, path), JsonSerializer.SerializeToElement(
@@ -278,7 +282,7 @@ public static class PipelineDagBuilder
         return new DagWait(states[0].Id, states[0].Name, port.PortName, limit, realLimit);
     }
 
-    // A boundary node: ports are declared on the node itself (its own has → Port chain),
+    // A boundary node: ports are declared on the node itself (the Ports it holds),
     // there is no subdomain to call, and its DagNodeKind tells the executor to seed from params
     // (Input) or collect into the run result (Output).
     private static DagNode BuildBoundaryNode(PipelineGraph graph, GraphThing nodeThing, DagNodeKind kind, List<string> problems)
@@ -422,7 +426,7 @@ public static class PipelineDagBuilder
             .FirstOrDefault(target => graph.IsOf(target, PipelineRoles.Pipeline));
         if (pipeline is null) return null;
 
-        var own = graph.RelationshipsInto(node, ModelNames.Has).Any(held => held.SubjectId == pipeline.Id);
+        var own = graph.IncomingAlong(node, PipelineRoles.HoldsBox).Any(holder => holder.Id == pipeline.Id);
         if (own)
             throw new PipelineModelException(
                 $"Node '{node.Name}' {reaching} '{pipeline.Name}', the pipeline it is in, so a run would start another of itself without end.");
@@ -526,7 +530,7 @@ public static class PipelineDagBuilder
     // Collect Port child-Things by walking the owner's is-chain — relationships do not
     // inherit through is, so ports resolve at read time at each level of the chain.
     private static IEnumerable<GraphThing> ResolvePortThings(PipelineGraph graph, GraphThing owner) =>
-        UpTheIsChain(graph, owner).SelectMany(level => graph.OutgoingTargets(level, ModelNames.Has)
+        UpTheIsChain(graph, owner).SelectMany(level => graph.OutgoingAlong(level, PipelineRoles.HoldsPort)
             .Where(t => graph.IsOf(t, PipelineRoles.Port)));
 
     // The Thing itself first, then each kind above it once.

@@ -75,28 +75,33 @@ public sealed class MyceliumGateway : MyceliumClientBase, IMyceliumGateway, IAsy
     [
         PipelineRoles.Pipeline, PipelineRoles.PipelineInput, PipelineRoles.Connection,
         PipelineRoles.StateWatch, PipelineRoles.StandsFor, PipelineRoles.PipelineStart,
-        PipelineRoles.MessageKind, PipelineRoles.ExternalSystem, PipelineRoles.NotifiedConnection,
+        PipelineRoles.MessageKind, PipelineRoles.ExternalSystem, PipelineRoles.NotifiedConnection, PipelineRoles.HoldsBox,
     ];
 
     public async Task<PipelineGraph> LoadPipelineSubgraphAsync(Guid pipelineId, CancellationToken cancellationToken)
     {
         // The predicate Things and the role Things are asked for outright: includeRelationships does not pull predicate
         // Things, and a role missing from the snapshot has to mean the model binds it to nothing. The rules run in
-        // order: the `has` walk, then one `is` step for the kind a service or node is, then one `has` step for that
-        // kind's ports, which the walk from the pipeline never reaches because includeIsAncestors closes over `is`
-        // only after the traversal. The told-through step comes before the notifies step, so a told-through predicate's
-        // connection is read.
+        // order: one step along each predicate a pipeline's parts are joined along, from the pipeline out to its
+        // services, then one `is` step for the kind a service or node is, then one step for that kind's ports, which
+        // the walk from the pipeline never reaches because includeIsAncestors closes over `is` only after the
+        // traversal. The told-through step comes before the notifies step, so a told-through predicate's connection
+        // is read, and the last step reaches that connection's service.
         // Only outgoing relationships travel: every edge the drawing is read along runs outward from a Thing in the
         // answer, and without the rule the broker also returns every `is` written to an ancestor such as Connection.
         var selector = new
         {
             ids = DrawingRoles.Select(role => role.Id).Prepend(pipelineId).ToArray(),
-            names = new[] { PlatformPredicates.Is, ModelNames.Has, ModelNames.Binds },
+            names = new[] { PlatformPredicates.Is, ModelNames.Binds },
             traverse = new object[]
             {
-                new { predicate = ModelNames.Has, direction = "outgoing", depth = 8 },
+                new { predicateRole = PipelineRoles.HoldsBox.Id, direction = "outgoing", depth = 1 },
+                new { predicateRole = PipelineRoles.CallsThrough.Id, direction = "outgoing", depth = 1 },
+                new { predicateRole = PipelineRoles.RunsOn.Id, direction = "outgoing", depth = 1 },
+                new { predicateRole = PipelineRoles.HoldsWire.Id, direction = "outgoing", depth = 1 },
+                new { predicateRole = PipelineRoles.HoldsPath.Id, direction = "outgoing", depth = 1 },
                 new { predicate = PlatformPredicates.Is, direction = "outgoing", depth = 1 },
-                new { predicate = ModelNames.Has, direction = "outgoing", depth = 1 },
+                new { predicateRole = PipelineRoles.HoldsPort.Id, direction = "outgoing", depth = 1 },
                 FollowBindingsAsSent,
                 new { predicateRole = PipelineRoles.InputConnector.Id, direction = "outgoing", depth = 1 },
                 new { predicateRole = PipelineRoles.OutputConnector.Id, direction = "outgoing", depth = 1 },
@@ -107,7 +112,7 @@ public sealed class MyceliumGateway : MyceliumClientBase, IMyceliumGateway, IAsy
                 new { predicateRole = PipelineRoles.CompletionRange.Id, direction = "outgoing", depth = 1 },
                 new { predicateRole = PipelineRoles.ComparesWith.Id, direction = "outgoing", depth = 1 },
                 new { predicateRole = PipelineRoles.ReachedAlong.Id, direction = "outgoing", depth = 1 },
-                new { predicate = ModelNames.Has, direction = "outgoing", depth = 1 },
+                new { predicateRole = PipelineRoles.RunsOn.Id, direction = "outgoing", depth = 1 },
             },
             includeIsAncestors = true,
             includeRelationships = true,
@@ -127,7 +132,7 @@ public sealed class MyceliumGateway : MyceliumClientBase, IMyceliumGateway, IAsy
         var selector = new
         {
             ids = StartRoles.Select(role => role.Id).Prepend(targetId).Concat(arrivingRelatesTo).ToArray(),
-            names = new[] { PlatformPredicates.Is, ModelNames.Has, ModelNames.Binds },
+            names = new[] { PlatformPredicates.Is, ModelNames.Binds },
             boundTypes = new[] { PipelineRoles.PipelineInput.Id, PipelineRoles.Pipeline.Id },
             traverse = new object[]
             {
@@ -145,7 +150,7 @@ public sealed class MyceliumGateway : MyceliumClientBase, IMyceliumGateway, IAsy
                 new { predicateRole = PipelineRoles.StateWatch.Id, direction = "outgoing" },
                 new { predicateRole = PipelineRoles.NotifiedConnection.Id, direction = "outgoing" },
                 new { predicateRole = PipelineRoles.StandsFor.Id, direction = "outgoing" },
-                new { predicate = ModelNames.Has, direction = "incoming", farEndRole = new[] { PipelineRoles.Pipeline.Id } },
+                new { predicateRole = PipelineRoles.HoldsBox.Id, direction = "incoming", farEndRole = new[] { PipelineRoles.Pipeline.Id } },
                 new { predicateRole = PipelineRoles.PipelineStart.Id, direction = "outgoing" },
             },
         };
@@ -200,7 +205,6 @@ public sealed class MyceliumGateway : MyceliumClientBase, IMyceliumGateway, IAsy
         var properties = new Dictionary<string, string?>
         {
             [ModelNames.Status] = refusal is not null ? RunStatus.Refused : queueNumber is null ? RunStatus.Running : RunStatus.Queued,
-            [ModelNames.PipelineId] = pipelineId.ToString(),
             [ModelNames.StartedUtc] = now,
             [ModelNames.FinishedUtc] = refusal is null ? null : now,
             [ModelNames.Parameters] = parameters is { ValueKind: not JsonValueKind.Undefined } given ? given.GetRawText() : null,
@@ -215,7 +219,7 @@ public sealed class MyceliumGateway : MyceliumClientBase, IMyceliumGateway, IAsy
         var relationships = new List<(Guid, Guid, Guid)>
         {
             (runId, await ResolveByNameAsync(PlatformPredicates.Is, cancellationToken), runKind),
-            (runId, await ResolveByNameAsync(ModelNames.Of, cancellationToken), pipelineId),
+            (runId, await BoundAsync(PipelineRoles.RunOf, cancellationToken), pipelineId),
         };
         if (refusal is null || callRecordId is not null) relationships.AddRange(await HoldingAsync(runId, cancellationToken));
         if (startedBy is { } starter) relationships.AddRange(await RelatingIfBoundAsync(runId, PipelineRoles.StartingRun, starter, cancellationToken));
@@ -254,7 +258,6 @@ public sealed class MyceliumGateway : MyceliumClientBase, IMyceliumGateway, IAsy
             var properties = new Dictionary<string, string?>
             {
                 [ModelNames.Status] = status,
-                [ModelNames.NodeId] = nodeId.ToString(),
                 [ModelNames.Error] = error,
                 [ModelNames.StartedUtc] = toWrite.StartedUtc,
                 [ModelNames.FinishedUtc] = RunStatus.IsFinished(status) ? now : null,
@@ -274,7 +277,8 @@ public sealed class MyceliumGateway : MyceliumClientBase, IMyceliumGateway, IAsy
             await WriteFragmentAsync(toWrite.Name, [(nodeRunId, toWrite.Name, properties)],
             [
                 (nodeRunId, await ResolveByNameAsync(PlatformPredicates.Is, cancellationToken), nodeRunKind),
-                (runId, await BoundAsync(PlatformRoles.Holding, cancellationToken), nodeRunId),
+                (runId, await BoundAsync(PipelineRoles.HoldsNodeRun, cancellationToken), nodeRunId),
+                (nodeRunId, await BoundAsync(PipelineRoles.NodeRunOf, cancellationToken), nodeId),
                 .. watched,
             ], retracted, cancellationToken);
             nodeRuns[nodeRunId] = null;
@@ -286,6 +290,13 @@ public sealed class MyceliumGateway : MyceliumClientBase, IMyceliumGateway, IAsy
         if (ranOverNoItems) changed[ModelNames.Total] = NoItems;
         await WriteFragmentAsync(NodeRunName(nodeName, index), [(nodeRunId, NodeRunName(nodeName, index), changed)],
             watched, retracted, cancellationToken);
+    }
+
+    public async Task SetStatusOfADeletedNodesRunAsync(Guid nodeRunId, string status, string? error, Watch? watch, CancellationToken cancellationToken)
+    {
+        var (watched, retracted) = await WatchEdgesAsync(nodeRunId, status, watch, cancellationToken);
+        var name = $"NodeRun {nodeRunId:N}";
+        await WriteFragmentAsync(name, [(nodeRunId, name, ChangedOnANodeRun(status, error, outputs: null, decision: null))], watched, retracted, cancellationToken);
     }
 
     private const string NoItems = "0";
@@ -334,12 +345,12 @@ public sealed class MyceliumGateway : MyceliumClientBase, IMyceliumGateway, IAsy
     {
         var selector = new
         {
-            ids = new[] { thingId, PipelineRoles.NodeRun.Id },
-            names = new[] { PlatformPredicates.Is, ModelNames.Binds, ModelNames.Has },
+            ids = new[] { thingId, PipelineRoles.NodeRun.Id, PipelineRoles.HoldsNodeRun.Id, PipelineRoles.NodeRunOf.Id },
+            names = new[] { PlatformPredicates.Is, ModelNames.Binds },
             traverse = new object[]
             {
                 FollowBindingsAsSent,
-                new { predicate = ModelNames.Has, direction = "incoming", depth = 1 },
+                new { predicateRole = PipelineRoles.HoldsNodeRun.Id, direction = "incoming", depth = 1 },
             },
             includeIsAncestors = false,
             includeRelationships = true,
@@ -347,16 +358,23 @@ public sealed class MyceliumGateway : MyceliumClientBase, IMyceliumGateway, IAsy
             {
                 new { predicate = PlatformPredicates.Is, direction = "outgoing" },
                 CarryBindingsAsSent,
-                new { predicate = ModelNames.Has, direction = "incoming" },
+                new { predicateRole = PipelineRoles.HoldsNodeRun.Id, direction = "incoming" },
+                new { predicateRole = PipelineRoles.NodeRunOf.Id, direction = "outgoing" },
             },
         };
         var graph = await LoadSnapshotAsync(selector, TimeSpan.FromSeconds(15), cancellationToken);
         if (graph.Thing(thingId) is not { } nodeRun || !graph.IsOf(nodeRun, PipelineRoles.NodeRun)
-            || !Guid.TryParse(nodeRun.PropertyString(ModelNames.NodeId), out var nodeId)
-            || graph.RelationshipsInto(nodeRun, ModelNames.Has).FirstOrDefault() is not { } held)
+            || graph.RelationshipsIntoAlong(nodeRun, PipelineRoles.HoldsNodeRun).FirstOrDefault() is not { } held)
             return null;
-        return new HeldNodeRun(held.SubjectId, nodeId);
+        return new HeldNodeRun(held.SubjectId, UndeletedTarget(graph, nodeRun, PipelineRoles.NodeRunOf));
     }
+
+    // Deleting a Thing takes its relationships with it, so a missing one means the target is deleted. That holds only
+    // while the role is bound, so an unbound role fails the read.
+    private static Guid? UndeletedTarget(PipelineGraph graph, GraphThing record, Role role) =>
+        graph.Bound(role) is null
+            ? throw new InvalidOperationException($"The model binds nothing to the role {role.Word}.")
+            : graph.RelationshipsAlong(record, role).Select(rel => (Guid?)rel.TargetId).FirstOrDefault();
 
     private static string NodeRunName(string nodeName, int? index) =>
         index is int item ? $"NodeRun {nodeName} #{item}" : $"NodeRun {nodeName}";
@@ -384,14 +402,15 @@ public sealed class MyceliumGateway : MyceliumClientBase, IMyceliumGateway, IAsy
     {
         var holding = await HeldByTheOrchestratorAsync(runId, cancellationToken);
         if (holding.Count == 0)
-            Logger.LogWarning("The model binds nothing to the role {Role}; run {RunId} is recorded unheld, so a restart cannot recover it",
-                PipelineRoles.Orchestrator.Word, runId);
+            Logger.LogWarning("The model does not bind both roles {Orchestrator} and {HoldsRun}; run {RunId} is recorded unheld, so a restart cannot recover it",
+                PipelineRoles.Orchestrator.Word, PipelineRoles.HoldsRun.Word, runId);
         return holding;
     }
 
     private async Task<IReadOnlyList<(Guid Subject, Guid Predicate, Guid Target)>> HeldByTheOrchestratorAsync(Guid runId, CancellationToken cancellationToken) =>
         await TryBoundAsync(PipelineRoles.Orchestrator, cancellationToken) is { } orchestrator
-            ? [(orchestrator, await BoundAsync(PlatformRoles.Holding, cancellationToken), runId)]
+        && await TryBoundAsync(PipelineRoles.HoldsRun, cancellationToken) is { } holdsRun
+            ? [(orchestrator, holdsRun, runId)]
             : [];
 
     public async Task ReleaseRunAsync(Guid runId, CancellationToken cancellationToken)
@@ -407,12 +426,16 @@ public sealed class MyceliumGateway : MyceliumClientBase, IMyceliumGateway, IAsy
     {
         var selector = new
         {
-            ids = new[] { runId, PipelineRoles.RepeatedRun.Id, PipelineRoles.AwaitedThing.Id, PipelineRoles.StateWatch.Id },
-            names = new[] { ModelNames.Has, ModelNames.Of, ModelNames.Binds },
+            ids = new[]
+            {
+                runId, PipelineRoles.RepeatedRun.Id, PipelineRoles.AwaitedThing.Id, PipelineRoles.StateWatch.Id,
+                PipelineRoles.HoldsNodeRun.Id, PipelineRoles.HoldsAttempt.Id, PipelineRoles.RunOf.Id, PipelineRoles.NodeRunOf.Id,
+            },
+            names = new[] { ModelNames.Binds },
             traverse = new object[]
             {
-                new { predicate = ModelNames.Has, direction = "outgoing", depth = 2 },
-                new { predicate = ModelNames.Of, direction = "outgoing", depth = 1 },
+                new { predicateRole = PipelineRoles.HoldsNodeRun.Id, direction = "outgoing", depth = 1 },
+                new { predicateRole = PipelineRoles.HoldsAttempt.Id, direction = "outgoing", depth = 1 },
                 FollowBindingsAsSent,
                 new { predicateRole = PipelineRoles.RepeatedRun.Id, direction = "incoming", depth = 1 },
             },
@@ -420,8 +443,10 @@ public sealed class MyceliumGateway : MyceliumClientBase, IMyceliumGateway, IAsy
             includeRelationships = true,
             relationships = new object[]
             {
-                new { predicate = ModelNames.Has, direction = "outgoing" },
-                new { predicate = ModelNames.Of, direction = "outgoing" },
+                new { predicateRole = PipelineRoles.HoldsNodeRun.Id, direction = "outgoing" },
+                new { predicateRole = PipelineRoles.HoldsAttempt.Id, direction = "outgoing" },
+                new { predicateRole = PipelineRoles.RunOf.Id, direction = "outgoing" },
+                new { predicateRole = PipelineRoles.NodeRunOf.Id, direction = "outgoing" },
                 CarryBindingsAsSent,
                 new { predicateRole = PipelineRoles.RepeatedRun.Id, direction = "incoming" },
                 new { predicateRole = PipelineRoles.AwaitedThing.Id, direction = "outgoing" },
@@ -429,22 +454,27 @@ public sealed class MyceliumGateway : MyceliumClientBase, IMyceliumGateway, IAsy
             },
         };
         var graph = await LoadSnapshotAsync(selector, TimeSpan.FromSeconds(15), cancellationToken);
-        // The relationship to the pipeline goes when the pipeline is deleted, and a run left without it still has to be ended.
-        if (graph.Thing(runId) is not { } run || (graph.OutgoingTargets(run, ModelNames.Of).FirstOrDefault()?.Id ?? PipelineNamedBy(run)) is not { } pipelineId)
-            return null;
+        if (graph.Thing(runId) is not { } run) return null;
         var repeatedBy = graph.IncomingAlong(run, PipelineRoles.RepeatedRun).FirstOrDefault()?.Id;
 
         var nodes = new Dictionary<Guid, NodeRecord>();
+        var ofDeletedNodes = new List<DeletedNodesRun>();
         var items = new Dictionary<Guid, SortedList<int, NodeRecord>>();
         var written = new List<Guid>();
-        foreach (var held in graph.OutgoingTargets(run, ModelNames.Has))
+        foreach (var held in graph.OutgoingAlong(run, PipelineRoles.HoldsNodeRun))
         {
-            if (!Guid.TryParse(held.PropertyString(ModelNames.NodeId), out var nodeId)) continue;
-            written.Add(held.Id);
-            var record = new NodeRecord(held.PropertyString(ModelNames.Status) ?? string.Empty, OutputsOf(held), AttemptsOf(graph, held),
+            // A model may bind one predicate to holdsNodeRun and holdsMessage, and a message has no status.
+            if (held.PropertyString(ModelNames.Status) is not { } nodeStatus) continue;
+            var record = new NodeRecord(nodeStatus, OutputsOf(held), AttemptsOf(graph, held),
                 held.PropertyString(ModelNames.Error),
                 Decision: Guid.TryParse(held.PropertyString(ModelNames.Decision), out var decision) ? decision : null,
                 Watching: WatchOf(graph, held) is { AwaitedId: null, RangeId: null } ? null : WatchOf(graph, held));
+            if (UndeletedTarget(graph, held, PipelineRoles.NodeRunOf) is not { } nodeId)
+            {
+                ofDeletedNodes.Add(new DeletedNodesRun(held.Id, record));
+                continue;
+            }
+            written.Add(held.Id);
             if (!int.TryParse(held.PropertyString(ModelNames.Index), out var index))
             {
                 nodes[nodeId] = held.PropertyString(ModelNames.Total) == NoItems ? record with { Items = [] } : record;
@@ -457,24 +487,24 @@ public sealed class MyceliumGateway : MyceliumClientBase, IMyceliumGateway, IAsy
         foreach (var (nodeId, ofNode) in items)
             if (nodes.TryGetValue(nodeId, out var aggregate))
                 nodes[nodeId] = aggregate with { Items = ofNode.Values.ToList() };
-        var status = run.PropertyString(ModelNames.Status) ?? string.Empty;
+        var read = new RunRecord(runId, UndeletedTarget(graph, run, PipelineRoles.RunOf), JsonOf(run.PropertyString(ModelNames.Parameters)), nodes,
+            run.CarriesFlag(ModelNames.Rehearsal), run.PropertyString(ModelNames.Status) ?? string.Empty, repeatedBy, CallRecordOf(run))
+        {
+            OfDeletedNodes = ofDeletedNodes,
+        };
         // A run a restart stopped part way through a call is finished, and a person can still have it carried on.
-        if (!RunStatus.IsFinished(status) || nodes.Values.Any(node => node.Status == RunStatus.Interrupted))
+        if (!RunStatus.IsFinished(read.Status) || read.HasAnInterruptedNodeRun)
         {
             var known = _nodeRunsOfRunsGoingOn.GetOrAdd(runId, _ => new());
             foreach (var nodeRunId in written) known[nodeRunId] = null;
         }
-        return new RunRecord(runId, pipelineId, JsonOf(run.PropertyString(ModelNames.Parameters)), nodes, run.CarriesFlag(ModelNames.Rehearsal),
-            status, repeatedBy, CallRecordOf(run));
+        return read;
     }
-
-    private static Guid? PipelineNamedBy(GraphThing run) =>
-        Guid.TryParse(run.PropertyString(ModelNames.PipelineId), out var pipelineId) ? pipelineId : null;
 
     private static IReadOnlyList<AttemptRecord> AttemptsOf(PipelineGraph graph, GraphThing nodeRun)
     {
         var attempts = new List<AttemptRecord>();
-        foreach (var held in graph.OutgoingTargets(nodeRun, ModelNames.Has))
+        foreach (var held in graph.OutgoingAlong(nodeRun, PipelineRoles.HoldsAttempt))
         {
             if (!int.TryParse(held.PropertyString(ModelNames.Number), out var number)
                 || !DateTimeOffset.TryParse(held.PropertyString(ModelNames.StartedUtc), CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var started)
@@ -508,7 +538,7 @@ public sealed class MyceliumGateway : MyceliumClientBase, IMyceliumGateway, IAsy
         ],
         [
             (attemptId, await ResolveByNameAsync(PlatformPredicates.Is, cancellationToken), attemptKind),
-            (nodeRunId, await BoundAsync(PlatformRoles.Holding, cancellationToken), attemptId),
+            (nodeRunId, await BoundAsync(PipelineRoles.HoldsAttempt, cancellationToken), attemptId),
         ], [], cancellationToken);
     }
 
@@ -526,13 +556,21 @@ public sealed class MyceliumGateway : MyceliumClientBase, IMyceliumGateway, IAsy
         var unfinished = new List<UnfinishedNodeRun>();
         foreach (var nodeRun in graph.Things)
         {
-            if (nodeRun.PropertyString(ModelNames.Status) is not (RunStatus.Trying or RunStatus.Running)
-                || !Guid.TryParse(nodeRun.PropertyString(ModelNames.NodeId), out var nodeId)
-                || graph.RelationshipsInto(nodeRun, ModelNames.Has).FirstOrDefault() is not { } held)
+            if (nodeRun.PropertyString(ModelNames.Status) is not (RunStatus.Trying or RunStatus.Running) || RunHolding(graph, nodeRun) is not { } runId)
                 continue;
-            unfinished.Add(new UnfinishedNodeRun(held.SubjectId, nodeId));
+            unfinished.Add(new UnfinishedNodeRun(runId, UndeletedTarget(graph, nodeRun, PipelineRoles.NodeRunOf)));
         }
         return unfinished;
+    }
+
+    // A model may bind one predicate to holdsRun and holdsNodeRun, and what the orchestrator holds is a run.
+    private static Guid? RunHolding(PipelineGraph graph, GraphThing nodeRun)
+    {
+        var orchestrator = graph.Bound(PipelineRoles.Orchestrator)?.Id;
+        return graph.RelationshipsIntoAlong(nodeRun, PipelineRoles.HoldsNodeRun)
+            .Where(held => held.SubjectId != orchestrator)
+            .Select(held => (Guid?)held.SubjectId)
+            .FirstOrDefault();
     }
 
     private static IReadOnlyDictionary<string, JsonElement> OutputsOf(GraphThing nodeRun) =>
@@ -558,11 +596,10 @@ public sealed class MyceliumGateway : MyceliumClientBase, IMyceliumGateway, IAsy
         var waits = new List<HeldWait>();
         foreach (var nodeRun in graph.Things)
         {
-            if (nodeRun.PropertyString(ModelNames.Status) != RunStatus.Waiting
-                || !Guid.TryParse(nodeRun.PropertyString(ModelNames.NodeId), out var nodeId)
-                || graph.RelationshipsInto(nodeRun, ModelNames.Has).FirstOrDefault() is not { } held)
+            if (nodeRun.PropertyString(ModelNames.Status) != RunStatus.Waiting || RunHolding(graph, nodeRun) is not { } runId)
                 continue;
-            waits.Add(new HeldWait(held.SubjectId, nodeId, WatchOf(graph, nodeRun), AnswerOf(graph, nodeRun), CallFailedWithOf(graph, nodeRun)));
+            waits.Add(new HeldWait(runId, UndeletedTarget(graph, nodeRun, PipelineRoles.NodeRunOf), WatchOf(graph, nodeRun), AnswerOf(graph, nodeRun),
+                CallFailedWithOf(graph, nodeRun)));
         }
         return waits;
     }
@@ -597,7 +634,7 @@ public sealed class MyceliumGateway : MyceliumClientBase, IMyceliumGateway, IAsy
     private static List<OwedReport> OwedIn(PipelineGraph graph)
     {
         if (graph.Bound(PipelineRoles.Orchestrator) is not { } orchestrator) return [];
-        return graph.OutgoingTargets(orchestrator, ModelNames.Has)
+        return graph.OutgoingAlong(orchestrator, PipelineRoles.HoldsRun)
             .Select(run => CallRecordOf(run) is { } callRecordId
                 ? new OwedReport(run.Id, callRecordId, run.PropertyString(ModelNames.Status) ?? string.Empty, run.PropertyString(ModelNames.Error))
                 : null)
@@ -608,11 +645,10 @@ public sealed class MyceliumGateway : MyceliumClientBase, IMyceliumGateway, IAsy
     private static List<QueuedRun> QueuedIn(PipelineGraph graph)
     {
         if (graph.Bound(PipelineRoles.Orchestrator) is not { } orchestrator) return [];
-        return graph.OutgoingTargets(orchestrator, ModelNames.Has)
+        return graph.OutgoingAlong(orchestrator, PipelineRoles.HoldsRun)
             .Where(run => run.PropertyString(ModelNames.Status) == RunStatus.Queued)
-            .Select(run => PipelineNamedBy(run) is { } pipelineId
-                && long.TryParse(run.PropertyString(ModelNames.QueueNumber), NumberStyles.Integer, CultureInfo.InvariantCulture, out var queueNumber)
-                ? new QueuedRun(run.Id, pipelineId, queueNumber, CallRecordOf(run))
+            .Select(run => long.TryParse(run.PropertyString(ModelNames.QueueNumber), NumberStyles.Integer, CultureInfo.InvariantCulture, out var queueNumber)
+                ? new QueuedRun(run.Id, UndeletedTarget(graph, run, PipelineRoles.RunOf), queueNumber, CallRecordOf(run))
                 : null)
             .OfType<QueuedRun>()
             .ToList();
@@ -622,19 +658,27 @@ public sealed class MyceliumGateway : MyceliumClientBase, IMyceliumGateway, IAsy
     {
         var selector = new
         {
-            ids = new[] { PipelineRoles.Orchestrator.Id, PipelineRoles.AwaitedThing.Id, PipelineRoles.StateWatch.Id, PlatformRoles.CallRecord.Id },
-            names = new[] { ModelNames.Binds, ModelNames.Has },
+            ids = new[]
+            {
+                PipelineRoles.Orchestrator.Id, PipelineRoles.AwaitedThing.Id, PipelineRoles.StateWatch.Id, PlatformRoles.CallRecord.Id,
+                PipelineRoles.HoldsRun.Id, PipelineRoles.HoldsNodeRun.Id, PipelineRoles.RunOf.Id, PipelineRoles.NodeRunOf.Id,
+            },
+            names = new[] { ModelNames.Binds },
             traverse = new object[]
             {
                 FollowBindingsAsSent,
-                new { predicate = ModelNames.Has, direction = "outgoing", depth = 2 },
+                new { predicateRole = PipelineRoles.HoldsRun.Id, direction = "outgoing", depth = 1 },
+                new { predicateRole = PipelineRoles.HoldsNodeRun.Id, direction = "outgoing", depth = 1 },
             },
             includeIsAncestors = false,
             includeRelationships = true,
             relationships = new object[]
             {
                 CarryBindingsAsSent,
-                new { predicate = ModelNames.Has, direction = "outgoing" },
+                new { predicateRole = PipelineRoles.HoldsRun.Id, direction = "outgoing" },
+                new { predicateRole = PipelineRoles.HoldsNodeRun.Id, direction = "outgoing" },
+                new { predicateRole = PipelineRoles.RunOf.Id, direction = "outgoing" },
+                new { predicateRole = PipelineRoles.NodeRunOf.Id, direction = "outgoing" },
                 new { predicateRole = PipelineRoles.AwaitedThing.Id, direction = "outgoing" },
                 new { predicateRole = PipelineRoles.StateWatch.Id, direction = "outgoing" },
                 new { predicateRole = PlatformRoles.CallRecord.Id, direction = "incoming" },
@@ -769,7 +813,7 @@ public sealed class MyceliumGateway : MyceliumClientBase, IMyceliumGateway, IAsy
             new Dictionary<string, string?> { [ModelNames.Payload] = payload.GetRawText() },
         [
             (messageId, await ResolveByNameAsync(PlatformPredicates.Is, cancellationToken), messageKind),
-            (runId, await BoundAsync(PlatformRoles.Holding, cancellationToken), messageId),
+            (runId, await BoundAsync(PipelineRoles.HoldsMessage, cancellationToken), messageId),
             (messageId, telling.PredicateId, telling.SystemId),
         ], cancellationToken);
     }

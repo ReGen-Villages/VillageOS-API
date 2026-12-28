@@ -49,7 +49,6 @@ public interface IMyceliumGateway
 
     Task BeginQueuedRunAsync(Guid runId, CancellationToken cancellationToken);
 
-    // One read of the runs the orchestrator holds; a queued run's pipeline is named whether or not the model still holds it.
     Task<HeldRunsListing> ListHeldRunsAsync(CancellationToken cancellationToken);
 
     // Upsert a NodeRun Thing and set its status — running before its service is called, then the terminal
@@ -61,6 +60,8 @@ public interface IMyceliumGateway
     // relationships in the same commit; any other status retracts them there, so a wait never outlives its node run.
     Task SetNodeRunStatusAsync(Guid runId, Guid nodeId, string nodeName, string status, string? error, CancellationToken cancellationToken, int? index = null, int total = 0,
         IReadOnlyDictionary<string, JsonElement>? outputs = null, Guid? decision = null, Watch? watch = null, bool ranOverNoItems = false);
+
+    Task SetStatusOfADeletedNodesRunAsync(Guid nodeRunId, string status, string? error, Watch? watch, CancellationToken cancellationToken);
 
     // In one commit: the node run succeeds with its outputs, its watch is retracted and its run is running again.
     Task ResumeFromWaitAsync(Guid runId, Guid nodeId, string nodeName, IReadOnlyDictionary<string, JsonElement> outputs, Guid? decision, Watch watch,
