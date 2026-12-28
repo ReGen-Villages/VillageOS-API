@@ -145,7 +145,7 @@ beforeEach(async () => {
   ));
 });
 
-async function findAndConfirmSite() {
+async function findDrawAndConfirm() {
   fireEvent.change(await screen.findByRole('searchbox', { name: 'Address or coordinates' }), { target: { value: 'Willow Bend' } });
   fireEvent.click(screen.getByRole('button', { name: 'Find' }));
   await screen.findByRole('button', { name: 'Draw border' });
@@ -158,6 +158,10 @@ async function findAndConfirmSite() {
   corners.forEach((corner) => act(() => shown.onEdit!({ kind: 'place', corner })));
   act(() => shown.onEdit!({ kind: 'close' }));
   fireEvent.click(await screen.findByRole('button', { name: 'Confirm site' }));
+}
+
+async function findAndConfirmSite() {
+  await findDrawAndConfirm();
   await screen.findByRole('heading', { name: 'Location findings' });
 }
 
@@ -493,6 +497,20 @@ describe('the Data step', () => {
     await theDataPageIsDrawn('710');
 
     expect(vi.mocked(intakeApi.formOptions).mock.calls).toEqual([['ticket-1']]);
+  });
+
+  it('asks for the form’s options again on the next step when they were refused on Location', async () => {
+    vi.mocked(intakeApi.formOptions).mockRejectedValueOnce(new Error('The intake cannot read the model.'));
+    render(<StudyPage />);
+    await signIn();
+    fireEvent.click(screen.getByRole('button', { name: 'Pro' }));
+    expect(await screen.findByText('The intake cannot read the model.')).toBeVisible();
+    await findDrawAndConfirm();
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Next' })).toBeEnabled());
+
+    fireEvent.click(screen.getByRole('button', { name: 'Data' }));
+
+    await theDataPageIsDrawn();
   });
 
   it('names each site of a file confirmed together, shows the first, and shows the one pressed', async () => {
