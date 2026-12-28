@@ -80,6 +80,7 @@ const CONFIRMED_SITE: LocationSite = {
 
 const confirmed = vi.fn();
 const sitesShown: (LocationSite | null)[] = [];
+const readForm = () => intakeApi.formOptions(SESSION.ticket);
 
 function Page({
   confirmedAtStart = null,
@@ -95,6 +96,7 @@ function Page({
     <LocationPage
       session={SESSION}
       ticket={ticket}
+      readForm={readForm}
       submissionId={submissionId}
       site={site}
       onSiteChange={(changed) => {

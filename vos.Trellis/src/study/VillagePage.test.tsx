@@ -64,6 +64,7 @@ async function draw() {
         submissionId="submission-1"
         page={LAND_INTAKE_ROLE.SubmitterProVillagePage}
         ticket={{ current: 'ticket-4' }}
+        readForm={() => intakeApi.formOptions('ticket-4')}
       />
     </StrictMode>,
   );

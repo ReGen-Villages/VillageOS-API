@@ -94,10 +94,18 @@ const FORM = {
   basemapSources: [],
 } as unknown as FormOptions;
 
+const readForm = () => intakeApi.formOptions('ticket-4');
+
 function draw(ticket = { current: 'ticket-4' }) {
   render(
     <StrictMode>
-      <DataPage session={SESSION} submissionId="submission-1" page={LAND_INTAKE_ROLE.SubmitterProDataPage} ticket={ticket} />
+      <DataPage
+        session={SESSION}
+        submissionId="submission-1"
+        page={LAND_INTAKE_ROLE.SubmitterProDataPage}
+        ticket={ticket}
+        readForm={readForm}
+      />
     </StrictMode>,
   );
   return ticket;
