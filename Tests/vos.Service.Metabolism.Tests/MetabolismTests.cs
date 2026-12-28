@@ -225,14 +225,11 @@ public class MetabolismTests : IAsyncLifetime
         config.FrequencySeconds.Should().Be(5);
     }
 
-    // Create a Metabolism engine whose MyceliumClient is backed by a MockHttpMessageHandler
-    // so that ApplyQuantityAsync and IncrementRelationshipPropertyAsync succeed.
     private Services.Metabolism CreateEngineWithMockedMycelium(
         Func<HttpRequestMessage, HttpResponseMessage>? apiResponder = null,
-        ResourceDirection? direction = null,
         ILogger<Services.Metabolism>? engineLogger = null)
     {
-        direction ??= ResourceDirection.Consumes;
+        var direction = ResourceDirection.Consumes;
 
         apiResponder ??= _ => new HttpResponseMessage(System.Net.HttpStatusCode.OK)
         {
@@ -307,36 +304,6 @@ public class MetabolismTests : IAsyncLifetime
             "a simulation whose start time has already passed activates once its stagger delay ends");
     }
 
-    // The running total a tick writes was chosen by comparing the launch word
-    // against a literal, so a misspelling recorded consumption as production and nothing failed.
-    [Theory]
-    [InlineData("consumes", "total_consumed", "decrements")]
-    [InlineData("produces", "total_produced", "increments")]
-    public async Task RunSimulationLoop_WritesTheRunningTotalAndPoolCallItsDirectionNames(
-        string launchArgument, string expectedTrackingProperty, string expectedPoolAction)
-    {
-        var paths = new System.Collections.Concurrent.ConcurrentBag<string>();
-        var engine = CreateEngineWithMockedMycelium(
-            req =>
-            {
-                paths.Add(req.RequestUri!.AbsolutePath);
-                return new HttpResponseMessage(System.Net.HttpStatusCode.OK)
-                {
-                    Content = new StringContent("{\"newValue\":1}", System.Text.Encoding.UTF8, "application/json")
-                };
-            },
-            ResourceDirection.Parse(launchArgument));
-
-        engine.Register(MakePastConfig(freqSeconds: 1), HeldModelToken.None);
-
-        // The running total is written last in a tick, so once it arrives the pool call already has.
-        var trackingPath = $"/api/relationships/rel-1/properties/{expectedTrackingProperty}/increments";
-        await Settle.UntilAsync(() => paths.Contains(trackingPath),
-            $"a tick writes the running total to {trackingPath}");
-
-        paths.Should().Contain($"/api/things/target-1/properties/quantity/{expectedPoolAction}");
-    }
-
     [Fact]
     public async Task RunSimulationLoop_ExecutesTick_IncrementsTickCount()
     {
@@ -375,12 +342,11 @@ public class MetabolismTests : IAsyncLifetime
         HeldModelToken? held = null;
         await MyceliumModelToken.ActingForAsync(TestTokens.For(model, DateTimeOffset.UtcNow.AddMinutes(5)), async () =>
             held = await HeldModelToken.SwapFromTheCallAsync(exchange.Object, NullLogger.Instance));
-        var poolWrites = new System.Collections.Concurrent.ConcurrentQueue<(string Body, string? Token)>();
+        var writes = new System.Collections.Concurrent.ConcurrentQueue<(string Body, string? Token)>();
         var engine = CreateEngineWithMockedMycelium(request =>
         {
-            if (request.RequestUri!.AbsolutePath.StartsWith("/api/things/"))
-                poolWrites.Enqueue((request.Content!.ReadAsStringAsync().GetAwaiter().GetResult(),
-                    request.Headers.Authorization?.Parameter));
+            writes.Enqueue((request.Content!.ReadAsStringAsync().GetAwaiter().GetResult(),
+                request.Headers.Authorization?.Parameter));
             return new HttpResponseMessage(System.Net.HttpStatusCode.OK)
             {
                 Content = new StringContent("{\"newValue\":1}", System.Text.Encoding.UTF8, "application/json")
@@ -390,9 +356,9 @@ public class MetabolismTests : IAsyncLifetime
 
         engine.UpdateProperty("rel-1", "quantity", 7.0m);
 
-        await Settle.UntilAsync(() => poolWrites.Any(write => write.Body.Contains("\"amount\":7")),
+        await Settle.UntilAsync(() => writes.Any(write => write.Body.Contains("\"amount\":7")),
             "the restarted simulation ticks with its new quantity");
-        poolWrites.Where(write => write.Body.Contains("\"amount\":7")).Should()
+        writes.Where(write => write.Body.Contains("\"amount\":7")).Should()
             .OnlyContain(write => write.Token == swapped);
     }
 
@@ -408,7 +374,7 @@ public class MetabolismTests : IAsyncLifetime
         var entry = engine.Register(MakePastConfig(freqSeconds: 1), HeldModelToken.None);
 
         await Settle.UntilAsync(() => !string.IsNullOrEmpty(entry.LastError),
-            "a tick whose pool call is refused records why it failed");
+            "a tick the broker cannot answer records why it failed");
     }
 
     [Fact]

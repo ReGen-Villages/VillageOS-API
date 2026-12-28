@@ -32,7 +32,7 @@ public class MetabolismLaunchSettingsTests
         result.Should().NotBeNull();
         result!.Direction.Should().BeSameAs(ResourceDirection.Consumes);
         result.Direction.TrackingPropertyName.Should().Be("total_consumed");
-        result.Direction.PoolAction.Should().Be("decrements");
+        result.Direction.LowersTheTarget.Should().BeTrue();
     }
 
     [Fact]

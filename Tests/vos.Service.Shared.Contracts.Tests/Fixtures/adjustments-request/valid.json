@@ -1,0 +1,6 @@
+{
+  "entries": [
+    { "thingId": "reservoir-1", "propertyName": "quantity", "amount": 1.5, "decrement": true },
+    { "relationshipId": "draw-1", "propertyName": "total_consumed", "amount": 1.5 }
+  ]
+}
