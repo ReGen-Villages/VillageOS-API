@@ -21,6 +21,6 @@ public sealed record MetabolismLaunchSettings(ServiceLaunchSettings Service, Res
 
     public static string UsageMessage => ServiceLaunchSettings.BuildUsageMessage(
         $" --mode=<{string.Join("|", ResourceDirection.All.Select(d => d.LaunchArgument))}>",
-        $"\n  --mode         Whether the service {ResourceDirection.Consumes.PoolAction} "
-        + $"({ResourceDirection.Consumes}) or {ResourceDirection.Produces.PoolAction} ({ResourceDirection.Produces})");
+        $"\n  --mode         Whether the service lowers ({ResourceDirection.Consumes}) "
+        + $"or raises ({ResourceDirection.Produces}) a quantity on its target");
 }

@@ -22,7 +22,7 @@ public class HandleRequestProcessor
             return (null, "Missing required fields: subjectId and targetId are required");
 
         var config = ExtractConfig(request);
-        if (SimulationConfig.RefusalOfFrequency(config.FrequencySeconds) is { } refusal)
+        if (config.Refusal is { } refusal)
             return (null, refusal);
 
         var entry = _engine.Register(config, token);

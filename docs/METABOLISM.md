@@ -102,9 +102,10 @@ stateDiagram-v2
 
 **active**: The main loop. On each tick:
 
-1. Call Mycelium's `POST /api/things/{targetId}/properties/{propertyPath}/decrements` (or `/increments`) with body `{ "amount": <quantity> }`
-2. Increment `total_consumed` (or `total_produced`) on the relationship itself (best-effort)
-3. Sleep for `frequencySeconds`
+1. Send Mycelium one `POST /api/adjustments` with two entries: `quantity` is taken from the target's property (or added to it, for `produces`), and added to `total_consumed` (or `total_produced`) on the relationship. Mycelium writes both in one commit or refuses both, so the two always agree. A refused tick is logged, and its reason stands as `lastError` until a tick succeeds
+2. Sleep for `frequencySeconds`
+
+A `quantity` of zero pauses the flow: it still ticks, but sends nothing. Under zero, `/handle` answers `400`.
 
 **completed**: A simulation reads `completed` only when its end time is reached.
 
@@ -118,7 +119,7 @@ The handler receives `RelationshipPropertyChanged` events over its Mycelium subs
 
 | Property | Effect |
 |----------|--------|
-| `quantity` | Changes the amount applied per tick |
+| `quantity` | Changes the amount applied per tick; a change to under zero is refused and logged, and the amount is kept |
 | `frequencySeconds` | Changes the tick interval; a change under one second is refused and logged, and the interval is kept |
 | `unit` | Updates the unit label |
 | `propertyPath` | Changes which property on the target is modified |

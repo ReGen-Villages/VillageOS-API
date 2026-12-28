@@ -290,7 +290,7 @@ brought. A service that uses the values in the answer adds its objects before it
 does, or calls `StreamAsync` again from `added.Watermark` after applying the answer. The console does the second.
 [SERVICE_CONTRACT.md](SERVICE_CONTRACT.md) gives the rule under "Mutable membership".
 
-A subclass adds the service's own calls (`ApplyQuantityAsync`, …). A subclass
+A subclass adds the service's own calls (Metabolism's `MoveQuantityAsync`). A subclass
 that registers also gives a `RegisterUntilSettledAsync(port, cancellationToken)`
 overload that calls the base with its `(serviceName, startCommand)`. Phloem's
 gateway is the example:
@@ -692,8 +692,7 @@ embedded as resources in the shared assembly. The validator runtime lives in
 | `mycelium-register-request` | a registering microservice → Mycelium `POST /api/mycelium/register` | `MyceliumClientBase.RegisterAsync`, which sends the optional `logFilePrefix` when the host writes a log file, and `logDirectory` when the service was given a log folder |
 | `token-response` | Mycelium `POST /oauth/token` → a microservice: `access_token`, `token_type`, `expires_in`, and `issued_token_type` for a token exchange | No client checks a reply against it now: the key exchange (`ApiKeyTokenSource`) reads the same reply without the schema check |
 | `handle-request-metabolism` | Mycelium → Metabolism `POST /handle` | `vos.Service.Metabolism.Models.HandleRequest` |
-| `apply-quantity-request` | Metabolism → Mycelium `POST /api/things/{id}/properties/{path}/{decrements\|increments}` | `vos.Service.Metabolism.Services.MyceliumClient.ApplyQuantityAsync` |
-| `relationship-property-increment-request` | Metabolism → Mycelium `POST /api/relationships/{id}/properties/{path}/increments` | `vos.Service.Metabolism.Services.MyceliumClient.IncrementRelationshipPropertyAsync` |
+| `adjustments-request` | Metabolism → Mycelium `POST /api/adjustments` | `vos.Service.Metabolism.Services.MyceliumClient.MoveQuantityAsync` |
 | `fact-write-request`, `observation-write-request`, `observation-batch-request`, `sediment-deposit-request` | a microservice → Mycelium's write routes | The write helpers on `MyceliumClientBase` (§15) |
 
 Each schema uses `additionalProperties: false` on every object subschema —
@@ -780,11 +779,11 @@ on every call. What a violation does is set by
 Tests pin both paths regardless of build configuration through the virtual
 `OutboundViolationMode` on `MyceliumClientBase`.
 
-### 9.6 Metabolism's own calls
+### 9.6 Metabolism's own call
 
-`ApplyQuantityAsync` and `IncrementRelationshipPropertyAsync` validate their
-outbound bodies on every tick, through the `protected` `ValidateOutbound` any
-subclass can call, under the same policy as §9.5. Inbound
+`MoveQuantityAsync` validates its outbound body on every tick, through the
+`protected` `ValidateOutbound` any subclass can call, under the same policy as
+§9.5. Inbound
 `RelationshipPropertyChanged` events arriving over the change stream are not
 schema-validated — `MetabolismSubscriptionService` applies them directly.
 

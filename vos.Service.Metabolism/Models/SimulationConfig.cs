@@ -14,13 +14,15 @@ public record SimulationConfig(
     decimal StartDelaySeconds = 0m
 )
 {
-    // Each tick makes two writes, so this holds a simulation to two writes a second.
+    // Each tick is a write, so this holds a simulation to one write a second.
     public const decimal ShortestFrequencySeconds = 1m;
 
     public TimeSpan Interval => TimeSpan.FromSeconds((double)FrequencySeconds);
 
-    public static string? RefusalOfFrequency(decimal frequencySeconds) =>
-        frequencySeconds < ShortestFrequencySeconds
-            ? $"frequencySeconds must be at least {ShortestFrequencySeconds} second; it was {frequencySeconds}"
-            : null;
+    public string? Refusal =>
+        FrequencySeconds < ShortestFrequencySeconds
+            ? $"frequencySeconds must be at least {ShortestFrequencySeconds} second; it was {FrequencySeconds}"
+        : Quantity < 0m
+            ? $"quantity must be zero or more; it was {Quantity}"
+        : null;
 }
