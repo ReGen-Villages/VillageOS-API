@@ -490,7 +490,7 @@ public class HandleEndpointTests
         private static string TheWaitingNodeRun()
         {
             var binds = Guid.NewGuid();
-            var has = Guid.NewGuid();
+            var keepsNodeRun = Guid.NewGuid();
             var isPredicate = Guid.NewGuid();
             var nodeRunArchetype = Guid.NewGuid();
             var run = Guid.NewGuid();
@@ -508,14 +508,16 @@ public class HandleEndpointTests
                         new { id = nodeRunArchetype, name = "NodeRun", properties = new Dictionary<string, object>() },
                         new { id = isPredicate, name = "is", properties = new Dictionary<string, object>() },
                         new { id = binds, name = "binds", properties = new Dictionary<string, object>() },
-                        new { id = has, name = "has", properties = new Dictionary<string, object>() },
+                        new { id = keepsNodeRun, name = "keepsNodeRun", properties = new Dictionary<string, object>() },
+                        new { id = PipelineRoles.HoldsNodeRun.Id, name = "holdsNodeRun role", properties = new Dictionary<string, object>() },
                         new { id = run, name = "PipelineRun", properties = new Dictionary<string, object>() },
                     },
                     relationships = new[]
                     {
                         new { id = Guid.NewGuid(), subjectId = PipelineRoles.NodeRun.Id, predicateId = binds, targetId = nodeRunArchetype },
                         new { id = Guid.NewGuid(), subjectId = WaitingNodeRun, predicateId = isPredicate, targetId = nodeRunArchetype },
-                        new { id = Guid.NewGuid(), subjectId = run, predicateId = has, targetId = WaitingNodeRun },
+                        new { id = Guid.NewGuid(), subjectId = PipelineRoles.HoldsNodeRun.Id, predicateId = binds, targetId = keepsNodeRun },
+                        new { id = Guid.NewGuid(), subjectId = run, predicateId = keepsNodeRun, targetId = WaitingNodeRun },
                     },
                 },
             });
@@ -527,7 +529,7 @@ public class HandleEndpointTests
             var startArchetype = Guid.NewGuid();
             var connectionArchetype = Guid.NewGuid();
             var isPredicate = Guid.NewGuid();
-            var hasPredicate = Guid.NewGuid();
+            var containsBox = Guid.NewGuid();
             var standsFor = Guid.NewGuid();
             var arrival = Guid.NewGuid();
             var binds = Guid.NewGuid();
@@ -552,7 +554,8 @@ public class HandleEndpointTests
                         Thing(startArchetype, "Beginning"),
                         Thing(connectionArchetype, "Binding"),
                         Thing(isPredicate, "is"),
-                        Thing(hasPredicate, "has"),
+                        Thing(containsBox, "containsBox"),
+                        Thing(PipelineRoles.HoldsBox.Id, "holdsBox role"),
                         Thing(binds, "binds"),
                         Thing(standsFor, "standsFor"),
                         Thing(PipelineRoles.Pipeline.Id, "pipeline role"),
@@ -581,17 +584,18 @@ public class HandleEndpointTests
                         Edge(PipelineRoles.StandsFor.Id, binds, standsFor),
                         Edge(PipelineRoles.PipelineRun.Id, binds, runArchetype),
                         Edge(PipelineRoles.NodeRun.Id, binds, nodeRunArchetype),
+                        Edge(PipelineRoles.HoldsBox.Id, binds, containsBox),
                         Edge(Watching, isPredicate, connectionArchetype),
                         Edge(Loose, isPredicate, connectionArchetype),
                         Edge(arrival, isPredicate, startArchetype),
                         Edge(arrival, standsFor, Watching),
-                        Edge(Drawn, hasPredicate, arrival),
+                        Edge(Drawn, containsBox, arrival),
                         Edge(Drawn, isPredicate, pipelineArchetype),
                         Edge(PipelineRoles.NotifiedConnection.Id, binds, notifies),
                         Edge(Drains, notifies, Watching),
                         Edge(arrivalAlongDrains, isPredicate, startArchetype),
                         Edge(arrivalAlongDrains, standsFor, Drains),
-                        Edge(DrawnFromDrains, hasPredicate, arrivalAlongDrains),
+                        Edge(DrawnFromDrains, containsBox, arrivalAlongDrains),
                         Edge(DrawnFromDrains, isPredicate, pipelineArchetype),
                     },
                 },

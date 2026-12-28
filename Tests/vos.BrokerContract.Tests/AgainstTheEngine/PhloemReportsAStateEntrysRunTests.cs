@@ -89,17 +89,20 @@ public sealed class PhloemReportsAStateEntrysRunTests : IClassFixture<TheEngine>
         // The host is shared by the class, so the vocabulary is written once and each case arranges its own Catchment kind.
         public static async Task<StateEntryModel> ArrangeAsync(TheEngine engine, int orchestratorPort, bool drawsAWholePipeline)
         {
-            foreach (var predicate in new[] { PlatformPredicates.Is, ModelNames.Has, ModelNames.Of, ModelNames.Binds })
+            foreach (var predicate in new[] { PlatformPredicates.Is, ModelNames.Binds })
                 await engine.DeclareOnceAsync(predicate);
-            await engine.BindOnceAsync(PlatformRoles.Holding, await engine.TheOnlyThingNamedAsync(ModelNames.Has));
+            await engine.BindTheRunRecordRolesAsync();
             var vocabulary = new Vocabulary(engine);
             var firstCase = await engine.FindAsync($"{PipelineRoles.PipelineInput.Word} role") is null;
             var isPredicate = await engine.TheOnlyThingNamedAsync(PlatformPredicates.Is);
-            var has = await engine.TheOnlyThingNamedAsync(ModelNames.Has);
+            var holdsBox = await engine.JoinedAlongAsync(PipelineRoles.HoldsBox);
+            var holdsPort = await engine.JoinedAlongAsync(PipelineRoles.HoldsPort);
+            var holdsWire = await engine.JoinedAlongAsync(PipelineRoles.HoldsWire);
+            await engine.JoinedAlongAsync(PipelineRoles.CallsThrough);
+            await engine.JoinedAlongAsync(PipelineRoles.HoldsPath);
 
             var connectionKind = await vocabulary.PlayingAsync(PipelineRoles.Connection, "PlatformServiceConnection", isArchetype: true);
             var serviceKind = await vocabulary.PlayingAsync(PipelineRoles.Service, "Service", isArchetype: true);
-            await engine.BindOnceAsync(PipelineRoles.RunsOn, has);
             var range = await vocabulary.PlayingAsync(RangeRole, "Range", isArchetype: true);
             var judges = await vocabulary.PlayingAsync(JudgedThingRole, "judges");
             var watches = await vocabulary.PlayingAsync(PipelineRoles.StateWatch, "watches");
@@ -161,29 +164,29 @@ public sealed class PhloemReportsAStateEntrysRunTests : IClassFixture<TheEngine>
             var arrival = await engine.DeclareAsync("Arrival");
             await engine.RelateAsync(arrival, isPredicate, input);
             await engine.RelateAsync(arrival, standsFor, estimateRainfall);
-            await engine.RelateAsync(pipeline, has, arrival);
+            await engine.RelateAsync(pipeline, holdsBox, arrival);
             var subjectPort = await engine.DeclareAsync("arrival.subject", properties: new Dictionary<string, object?>
             {
                 [ModelNames.Direction] = ModelNames.DirectionOut, [ModelNames.PortType] = "any", [ModelNames.PortName] = PipelineExecutor.SubjectParam,
             });
             await engine.RelateAsync(subjectPort, isPredicate, port);
-            await engine.RelateAsync(arrival, has, subjectPort);
+            await engine.RelateAsync(arrival, holdsPort, subjectPort);
 
             // A pipeline with no end node cannot be built, so its run is refused at its start and fails with that reason.
             if (drawsAWholePipeline)
             {
                 var end = await engine.DeclareAsync("Rainfall estimated");
                 await engine.RelateAsync(end, isPredicate, output);
-                await engine.RelateAsync(pipeline, has, end);
+                await engine.RelateAsync(pipeline, holdsBox, end);
                 var resultPort = await engine.DeclareAsync("end.result", properties: new Dictionary<string, object?>
                 {
                     [ModelNames.Direction] = ModelNames.DirectionIn, [ModelNames.PortType] = "any", [ModelNames.PortName] = "result",
                 });
                 await engine.RelateAsync(resultPort, isPredicate, port);
-                await engine.RelateAsync(end, has, resultPort);
+                await engine.RelateAsync(end, holdsPort, resultPort);
                 var wire = await engine.DeclareAsync("arrival.subject to end.result");
                 await engine.RelateAsync(wire, isPredicate, wireKind);
-                await engine.RelateAsync(arrival, has, wire);
+                await engine.RelateAsync(arrival, holdsWire, wire);
                 await engine.RelateAsync(wire, carries, end);
                 await engine.RelateAsync(wire, inputConnector, subjectPort);
                 await engine.RelateAsync(wire, outputConnector, resultPort);

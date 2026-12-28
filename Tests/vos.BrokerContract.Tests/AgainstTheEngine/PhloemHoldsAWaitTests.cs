@@ -33,9 +33,9 @@ public class PhloemHoldsAWaitTests : IClassFixture<TheEngine>
     // Every case arranges this and the host is shared by the class, so the vocabulary is written once.
     private async Task<Village> AVillageWithAPlotToWaitForAsync()
     {
-        foreach (var predicate in new[] { PlatformPredicates.Is, ModelNames.Has, ModelNames.Of, ModelNames.Binds })
+        foreach (var predicate in new[] { PlatformPredicates.Is, ModelNames.Binds })
             await _engine.DeclareOnceAsync(predicate);
-        await _engine.BindOnceAsync(PlatformRoles.Holding, await _engine.TheOnlyThingNamedAsync(ModelNames.Has));
+        await _engine.BindTheRunRecordRolesAsync();
         var isPredicate = await _engine.TheOnlyThingNamedAsync(PlatformPredicates.Is);
 
         await _engine.BindOnceAsync(PipelineRoles.PipelineRun, await _engine.DeclareOnceAsync("PipelineRun", isArchetype: true));
@@ -274,16 +274,20 @@ public class PhloemHoldsAWaitTests : IClassFixture<TheEngine>
     {
         var read = await _engine.Admin.PostAsJsonAsync("/api/snapshots", new
         {
-            ids = new[] { runId },
-            names = new[] { ModelNames.Has },
-            traverse = new object[] { new { predicate = ModelNames.Has, direction = "outgoing", depth = 1 } },
+            ids = new[] { runId, PipelineRoles.HoldsNodeRun.Id },
+            names = new[] { ModelNames.Binds },
+            traverse = new object[] { new { predicate = ModelNames.Binds, direction = "outgoing", depth = 1 } },
             includeIsAncestors = false,
             includeRelationships = true,
-            relationships = new object[] { new { predicate = ModelNames.Has, direction = "outgoing" } },
+            relationships = new object[]
+            {
+                new { predicate = ModelNames.Binds, direction = "outgoing" },
+                new { predicateRole = PipelineRoles.HoldsNodeRun.Id, direction = "outgoing" },
+            },
         });
         read.EnsureSuccessStatusCode();
         var graph = SnapshotParser.Parse(await read.Content.ReadFromJsonAsync<JsonElement>());
-        return graph.OutgoingTargets(graph.Thing(runId)!, ModelNames.Has).Single().Id;
+        return graph.RelationshipsAlong(graph.Thing(runId)!, PipelineRoles.HoldsNodeRun).Single().TargetId;
     }
 
     [FactAgainstTheEngine]

@@ -87,7 +87,7 @@ public sealed class RecordingSnapshots(HttpMessageHandler inner) : DelegatingHan
 public sealed class StartDrawings
 {
     private readonly TheEngine _engine;
-    private Guid _is, _has, _references, _connectionKind;
+    private Guid _is, _holdsBox, _references, _connectionKind;
 
     private StartDrawings(TheEngine engine) => _engine = engine;
 
@@ -99,10 +99,9 @@ public sealed class StartDrawings
         var drawings = new StartDrawings(engine)
         {
             _is = await engine.DeclareOnceAsync(PlatformPredicates.Is),
-            _has = await engine.DeclareOnceAsync(ModelNames.Has),
         };
         await engine.DeclareOnceAsync(ModelNames.Binds);
-        await engine.BindOnceAsync(PlatformRoles.Holding, drawings._has);
+        drawings._holdsBox = await engine.JoinedAlongAsync(PipelineRoles.HoldsBox);
         await engine.PlayingAsync(PipelineRoles.Pipeline, "Pipeline", isArchetype: true);
         await engine.PlayingAsync(PipelineRoles.PipelineInput, "PipelineInput", isArchetype: true);
         await engine.PlayingAsync(PipelineRoles.MessageKind, "MessageKind", isArchetype: true);
@@ -147,7 +146,7 @@ public sealed class StartDrawings
             properties: new Dictionary<string, object?> { [ModelNames.Published] = published });
         await _engine.RelateAsync(pipeline, _is, await _engine.TheOnlyThingNamedAsync("Pipeline"));
         var start = await MemberAsync($"{name} · start", startKind ?? await _engine.TheOnlyThingNamedAsync("PipelineInput"));
-        await _engine.RelateAsync(pipeline, _has, start);
+        await _engine.RelateAsync(pipeline, _holdsBox, start);
         foreach (var stood in standsFor) await _engine.RelateAsync(start, _references, stood);
         return pipeline;
     }

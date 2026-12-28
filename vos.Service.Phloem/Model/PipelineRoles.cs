@@ -86,6 +86,19 @@ public static class PipelineRoles
     public static readonly Role StoppedBy = new("stoppedBy", new("65242d23-fbb9-5110-b014-0facdbe50b3f"));
     public static readonly Role RequestedBy = new("requestedBy", new("f0511a24-8925-5ac0-8f8e-971202c1741a"));
 
+    // Each of these binds a predicate rather than a kind: the one a pipeline's parts or a run's records are joined along.
+    public static readonly Role HoldsBox = new("holdsBox", new("0051aae1-0884-5838-af9b-cae7451261d8"));
+    public static readonly Role HoldsPort = new("holdsPort", new("b0efc52b-ee5a-5192-9069-250423ad14d2"));
+    public static readonly Role CallsThrough = new("callsThrough", new("edf50757-fad6-5410-8c87-9f1462a720f6"));
+    public static readonly Role HoldsWire = new("holdsWire", new("241800f1-71f5-5362-807a-cd34516d4c85"));
+    public static readonly Role HoldsPath = new("holdsPath", new("21e54e9b-9943-5415-9168-d0d426a0e4f2"));
+    public static readonly Role HoldsRun = new("holdsRun", new("922b3231-0e45-5d03-b28e-8c2f3a127af8"));
+    public static readonly Role HoldsNodeRun = new("holdsNodeRun", new("c49135c3-826c-5b9a-9ec6-916d303000fd"));
+    public static readonly Role HoldsAttempt = new("holdsAttempt", new("a6c367fb-a84a-52af-b1f6-8363cd49f54a"));
+    public static readonly Role HoldsMessage = new("holdsMessage", new("5cd64796-d9ba-5f73-a871-529cc48fa1a8"));
+    public static readonly Role RunOf = new("runOf", new("ac3bb71f-b074-554a-a694-4b89dc0cd9e9"));
+    public static readonly Role NodeRunOf = new("nodeRunOf", new("74f6a9ce-bd9d-5395-a857-679e0224e2ff"));
+
     // The roles a DAG is resolved from. The run roles are not among them: a run Thing is written before the
     // pipeline is loaded, so its archetype is looked up at the point of writing.
     public static readonly IReadOnlyList<Role> DagRoles =

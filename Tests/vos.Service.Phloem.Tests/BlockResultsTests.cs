@@ -200,7 +200,7 @@ public class BlockResultsTests
     {
         var (fx, pipelineId) = TestGraphs.DemoPipeline();
         var end = fx.Get("Demo end");
-        fx.Unrelate(fx.Get("Demo"), fx.Get("has"), end);
+        fx.Unrelate(fx.Get("Demo"), fx.Vocabulary.HoldsBox, end);
 
         DagValidator.Validate(PipelineDagBuilder.Build(fx.Build(), pipelineId)).Should().Contain(
             "'Demo' has 0 Output nodes; every path ends at one, which reports how the run ended.");
@@ -222,7 +222,7 @@ public class BlockResultsTests
     {
         var drawn = TestGraphs.ResultPathsPipeline();
         var fx = drawn.Fixture;
-        fx.Unrelate(drawn.Tell, fx.Get("has"), fx.WireFrom(drawn.Tell, drawn.End));
+        fx.Unrelate(drawn.Tell, fx.Vocabulary.HoldsWire, fx.WireFrom(drawn.Tell, drawn.End));
 
         DagValidator.Validate(PipelineDagBuilder.Build(fx.Build(), drawn.PipelineId)).Should().Contain(
             "'Tell operator' cannot reach 'Reservoir check end', so a run taking its path would end without reporting how.");

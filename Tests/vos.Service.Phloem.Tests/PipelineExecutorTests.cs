@@ -497,7 +497,7 @@ public class PipelineExecutorTests
         var fx = telling.Fixture;
         var heard = fx.Thing("Out.heard", ("direction", "in"), ("type", "string"), ("portName", "heard"));
         fx.Rel(heard, fx.Get("is"), fx.Get("Port"));
-        fx.Rel(fx.Get("Out"), fx.Get("has"), heard);
+        fx.Rel(fx.Get("Out"), fx.Vocabulary.HoldsPort, heard);
         var failWire = fx.WireBetween(fx.Get(TestGraphs.TellNode), fx.Get("error"), fx.Get("Out"), heard);
         fx.TakeOn(failWire, fx.Get("fail"));
         var gateway = new FakeGateway(fx.Build())
@@ -597,7 +597,7 @@ public class PipelineExecutorTests
         {
             var port = fx.Thing($"{prototype}.context", ("direction", "in"), ("type", "string"), ("portName", "context"), ("required", "true"));
             fx.Rel(port, fx.Get("is"), fx.Get("Port"));
-            fx.Rel(fx.Get(prototype), fx.Get("has"), port);
+            fx.Rel(fx.Get(prototype), fx.Vocabulary.HoldsPort, port);
         }
         var gateway = new FakeGateway(fx.Build());
         var executor = new PipelineExecutor(gateway, NullLogger<PipelineExecutor>.Instance, new ModelClock());
@@ -947,7 +947,7 @@ public class PipelineExecutorTests
         var end = fx.Get("FanDemo end");
         var reached = fx.Thing("end.parts", ("direction", "in"), ("type", "any"), ("portName", "parts"));
         fx.Rel(reached, fx.Get("is"), fx.Get("Port"));
-        fx.Rel(end, fx.Get("has"), reached);
+        fx.Rel(end, fx.Vocabulary.HoldsPort, reached);
         fx.Wire(fx.Get("Scorer"), "parts", end, "parts");
         var gateway = new FakeGateway(fx.Build())
         {

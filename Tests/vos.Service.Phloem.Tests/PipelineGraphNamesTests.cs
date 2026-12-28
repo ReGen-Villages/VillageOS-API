@@ -19,24 +19,24 @@ public class PipelineGraphNamesTests
     [Fact]
     public void A_predicate_matched_by_name_is_matched_exactly()
     {
-        var (pipeline, node) = HeldAlong("has");
+        var (pipeline, node) = HeldAlong("is");
 
         var graph = _fixture.Build();
 
-        graph.OutgoingTargets(pipeline, "has").Should().ContainSingle().Which.Id.Should().Be(node.Id);
-        graph.IncomingSubjects(node, "has").Should().ContainSingle().Which.Id.Should().Be(pipeline.Id);
-        graph.RelationshipsInto(node, "has").Should().ContainSingle();
+        graph.OutgoingTargets(pipeline, "is").Should().ContainSingle().Which.Id.Should().Be(node.Id);
+        graph.IncomingSubjects(node, "is").Should().ContainSingle().Which.Id.Should().Be(pipeline.Id);
+        graph.RelationshipsInto(node, "is").Should().ContainSingle();
     }
 
     [Fact]
     public void A_predicate_whose_name_differs_only_in_case_is_another_predicate()
     {
-        var (pipeline, node) = HeldAlong("Has");
+        var (pipeline, node) = HeldAlong("Is");
 
         var graph = _fixture.Build();
 
-        graph.OutgoingTargets(pipeline, "has").Should().BeEmpty("Thing names are matched exactly, case included");
-        graph.IncomingSubjects(node, "has").Should().BeEmpty();
-        graph.RelationshipsInto(node, "has").Should().BeEmpty();
+        graph.OutgoingTargets(pipeline, "is").Should().BeEmpty("Thing names are matched exactly, case included");
+        graph.IncomingSubjects(node, "is").Should().BeEmpty();
+        graph.RelationshipsInto(node, "is").Should().BeEmpty();
     }
 }

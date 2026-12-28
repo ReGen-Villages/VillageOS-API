@@ -23,9 +23,9 @@ public class PhloemWritesARunWholeAndReleasesItTests : IClassFixture<TheEngine>
 
     private async Task<Guid> APipelineInAModelThatBindsItsRunRolesAsync()
     {
-        foreach (var predicate in new[] { PlatformPredicates.Is, ModelNames.Has, ModelNames.Of, ModelNames.Binds })
+        foreach (var predicate in new[] { PlatformPredicates.Is, ModelNames.Binds })
             await _engine.DeclareOnceAsync(predicate);
-        await _engine.BindOnceAsync(PlatformRoles.Holding, await _engine.TheOnlyThingNamedAsync(ModelNames.Has));
+        await _engine.BindTheRunRecordRolesAsync();
         await _engine.PlayingAsync(PipelineRoles.PipelineRun, "PipelineRun", isArchetype: true);
         await _engine.PlayingAsync(PipelineRoles.NodeRun, "NodeRun", isArchetype: true);
         await _engine.PlayingAsync(PipelineRoles.Orchestrator, "PhloemPrototype", isArchetype: true);
@@ -110,16 +110,24 @@ public class PhloemWritesARunWholeAndReleasesItTests : IClassFixture<TheEngine>
     {
         var read = await _engine.Admin.PostAsJsonAsync("/api/snapshots", new
         {
-            ids = new[] { runId },
-            names = new[] { ModelNames.Has },
-            traverse = new object[] { new { predicate = ModelNames.Has, direction = "outgoing", depth = 1 } },
+            ids = new[] { runId, PipelineRoles.HoldsNodeRun.Id },
+            names = new[] { ModelNames.Binds },
+            traverse = new object[]
+            {
+                new { predicate = ModelNames.Binds, direction = "outgoing", depth = 1 },
+                new { predicateRole = PipelineRoles.HoldsNodeRun.Id, direction = "outgoing", depth = 1 },
+            },
             includeIsAncestors = false,
             includeRelationships = true,
-            relationships = new object[] { new { predicate = ModelNames.Has, direction = "outgoing" } },
+            relationships = new object[]
+            {
+                new { predicate = ModelNames.Binds, direction = "outgoing" },
+                new { predicateRole = PipelineRoles.HoldsNodeRun.Id, direction = "outgoing" },
+            },
         });
         read.EnsureSuccessStatusCode();
         var graph = SnapshotParser.Parse(await read.Content.ReadFromJsonAsync<JsonElement>());
-        return graph.OutgoingTargets(graph.Thing(runId)!, ModelNames.Has).ToList();
+        return graph.OutgoingAlong(graph.Thing(runId)!, PipelineRoles.HoldsNodeRun).ToList();
     }
 
     private sealed class LosingAnswers(HttpMessageHandler inner) : DelegatingHandler(inner)

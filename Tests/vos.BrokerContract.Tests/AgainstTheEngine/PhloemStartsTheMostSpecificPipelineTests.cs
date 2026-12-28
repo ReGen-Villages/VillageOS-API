@@ -29,12 +29,12 @@ public class PhloemStartsTheMostSpecificPipelineTests : IClassFixture<TheEngine>
     private async Task<Guid> PublishedAsync(string name, params Guid[] standsFor)
     {
         var isPredicate = await _engine.TheOnlyThingNamedAsync(PlatformPredicates.Is);
-        var has = await _engine.TheOnlyThingNamedAsync(ModelNames.Has);
-        var pipeline = await _engine.DeclareAsync(name, properties: new Dictionary<string, object?> { [ModelNames.Published] = true });
+        var holdsBox = await _engine.JoinedAlongAsync(PipelineRoles.HoldsBox);
+        var pipeline =await _engine.DeclareAsync(name, properties: new Dictionary<string, object?> { [ModelNames.Published] = true });
         await _engine.RelateAsync(pipeline, isPredicate, await _engine.TheOnlyThingNamedAsync("Pipeline"));
         var start = await _engine.DeclareAsync($"{name} · start");
         await _engine.RelateAsync(start, isPredicate, await _engine.TheOnlyThingNamedAsync("PipelineInput"));
-        await _engine.RelateAsync(pipeline, has, start);
+        await _engine.RelateAsync(pipeline, holdsBox, start);
         foreach (var stood in standsFor)
             await _engine.RelateAsync(start, await _engine.TheOnlyThingNamedAsync("standsFor"), stood);
         return pipeline;
@@ -42,9 +42,8 @@ public class PhloemStartsTheMostSpecificPipelineTests : IClassFixture<TheEngine>
 
     private async Task<Arrivals> AConnectionWithAStandardAndAWaterBoardPipelineAsync()
     {
-        foreach (var predicate in new[] { PlatformPredicates.Is, ModelNames.Has, ModelNames.Binds })
+        foreach (var predicate in new[] { PlatformPredicates.Is, ModelNames.Binds })
             await _engine.DeclareOnceAsync(predicate);
-        await _engine.BindOnceAsync(PlatformRoles.Holding, await _engine.TheOnlyThingNamedAsync(ModelNames.Has));
         await _engine.BindOnceAsync(PipelineRoles.Pipeline, await _engine.DeclareOnceAsync("Pipeline", isArchetype: true));
         await _engine.BindOnceAsync(PipelineRoles.PipelineInput, await _engine.DeclareOnceAsync("PipelineInput", isArchetype: true));
         await _engine.BindOnceAsync(PipelineRoles.StandsFor, await _engine.DeclareOnceAsync("standsFor"));
