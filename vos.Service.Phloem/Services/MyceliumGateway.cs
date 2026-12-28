@@ -574,7 +574,7 @@ public sealed class MyceliumGateway : MyceliumClientBase, IMyceliumGateway, IAsy
         : WaitAnswer.Underway;
 
     private static string? CallFailedWithOf(PipelineGraph graph, GraphThing nodeRun) =>
-        graph.RelationshipsIntoAlong(nodeRun, PipelineRoles.CallRecord).FirstOrDefault() is { } record
+        graph.RelationshipsIntoAlong(nodeRun, PlatformRoles.CallRecord).FirstOrDefault() is { } record
         && record.Properties.TryGetValue(ModelNames.CallFailedWith, out var error) && error.ValueKind == JsonValueKind.String
             ? error.GetString()
             : null;
