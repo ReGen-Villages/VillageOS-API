@@ -46,7 +46,7 @@ public class PhloemRecordsAnAttemptAndAMessageWhoseKindsDeclareTheirPropertiesTe
     {
         var gateway = Gateway();
         var runId = await ARunWhoseKindsDeclareTheirPropertiesAsync(gateway);
-        var nodeId = Guid.NewGuid();
+        var nodeId = await _engine.DeclareANodeAsync();
         await gateway.SetNodeRunStatusAsync(runId, nodeId, "Echo", RunStatus.Running, null, CancellationToken.None);
 
         await gateway.RecordAttemptAsync(runId, nodeId, null,

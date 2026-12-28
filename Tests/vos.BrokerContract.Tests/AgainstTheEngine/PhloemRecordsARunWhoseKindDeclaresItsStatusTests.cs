@@ -53,7 +53,7 @@ public class PhloemRecordsARunWhoseKindDeclaresItsStatusTests : IClassFixture<Th
     {
         var pipelineId = await AModelWhoseRunKindsDeclareTheirStatusAsync();
         var runId = Guid.NewGuid();
-        var nodeId = Guid.NewGuid();
+        var nodeId = await _engine.DeclareANodeAsync();
         var gateway = Gateway();
         await gateway.CreateRunAsync(runId, pipelineId, CancellationToken.None);
 

@@ -84,7 +84,7 @@ public class PhloemWritesARunWholeAndReleasesItTests : IClassFixture<TheEngine>
     {
         var pipelineId = await APipelineInAModelThatBindsItsRunRolesAsync();
         await _engine.PlayingAsync(PipelineRoles.Attempt, "Attempt", isArchetype: true);
-        var (runId, nodeId, started) = (Guid.NewGuid(), Guid.NewGuid(), DateTimeOffset.UtcNow);
+        var (runId, nodeId, started) = (Guid.NewGuid(), await _engine.DeclareANodeAsync(), DateTimeOffset.UtcNow);
         var transport = new LosingAnswers(_engine.Transport);
         var gateway = new MyceliumGateway(
             new PerCallHttpClientFactory(transport), NullLogger<MyceliumGateway>.Instance, TheEngine.Url, new ModelClock(), new LaunchToken(_engine.AdminToken));

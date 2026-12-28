@@ -87,10 +87,10 @@ public class PhloemHoldsAWaitTests : IClassFixture<TheEngine>
     private static readonly IReadOnlyDictionary<string, JsonElement> Noticed =
         new Dictionary<string, JsonElement> { ["notice"] = JsonSerializer.SerializeToElement("sent for review") };
 
-    private static async Task<(Guid RunId, Guid NodeId)> AWaitingNodeRunAsync(MyceliumGateway gateway, Village village)
+    private async Task<(Guid RunId, Guid NodeId)> AWaitingNodeRunAsync(MyceliumGateway gateway, Village village)
     {
         var runId = Guid.NewGuid();
-        var nodeId = Guid.NewGuid();
+        var nodeId = await _engine.DeclareANodeAsync();
         await gateway.CreateRunAsync(runId, village.PipelineId, CancellationToken.None,
             parameters: JsonSerializer.SerializeToElement(new { subject = new { id = village.Plot, name = "Plot 7" } }));
         await gateway.SetNodeRunStatusAsync(runId, nodeId, "Review", RunStatus.Running, null, CancellationToken.None);
@@ -136,7 +136,7 @@ public class PhloemHoldsAWaitTests : IClassFixture<TheEngine>
         var transport = new RecordingTransport(_engine.Transport);
         var gateway = Gateway(transport);
         var runId = Guid.NewGuid();
-        var nodeId = Guid.NewGuid();
+        var nodeId = await _engine.DeclareANodeAsync();
         var until = new DateTimeOffset(2030, 6, 1, 13, 30, 0, TimeSpan.Zero);
         await gateway.CreateRunAsync(runId, village.PipelineId, CancellationToken.None);
         await gateway.SetNodeRunStatusAsync(runId, nodeId, "Review", RunStatus.Running, null, CancellationToken.None);
@@ -169,7 +169,7 @@ public class PhloemHoldsAWaitTests : IClassFixture<TheEngine>
         var transport = new RecordingTransport(_engine.Transport);
         var gateway = Gateway(transport);
         var runId = Guid.NewGuid();
-        var nodeId = Guid.NewGuid();
+        var nodeId = await _engine.DeclareANodeAsync();
         await gateway.CreateRunAsync(runId, village.PipelineId, CancellationToken.None);
         await gateway.SetNodeRunStatusAsync(runId, nodeId, "Review", RunStatus.Running, null, CancellationToken.None);
         var watch = new Watch(village.Plot, village.Decided);
@@ -296,7 +296,7 @@ public class PhloemHoldsAWaitTests : IClassFixture<TheEngine>
         var village = await AVillageWithAPlotToWaitForAsync();
         var gateway = Gateway();
         var runId = Guid.NewGuid();
-        var nodeId = Guid.NewGuid();
+        var nodeId = await _engine.DeclareANodeAsync();
         await gateway.CreateRunAsync(runId, village.PipelineId, CancellationToken.None);
         await gateway.SetNodeRunStatusAsync(runId, nodeId, "Review", RunStatus.Running, null, CancellationToken.None);
         var gone = Guid.NewGuid();
@@ -317,7 +317,7 @@ public class PhloemHoldsAWaitTests : IClassFixture<TheEngine>
         for (var run = 0; run < 25; run++)
         {
             var runId = Guid.NewGuid();
-            var nodeId = Guid.NewGuid();
+            var nodeId = await _engine.DeclareANodeAsync();
             await gateway.CreateRunAsync(runId, village.PipelineId, CancellationToken.None);
             await gateway.SetNodeRunStatusAsync(runId, nodeId, "Review", RunStatus.Running, null, CancellationToken.None);
             await gateway.SetNodeRunStatusAsync(runId, nodeId, "Review", RunStatus.Succeeded, null, CancellationToken.None, outputs: Noticed);

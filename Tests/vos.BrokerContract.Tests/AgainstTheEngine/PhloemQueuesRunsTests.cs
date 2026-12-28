@@ -45,7 +45,7 @@ public class PhloemQueuesRunsTests : IClassFixture<TheEngine>
     }
 
     [FactAgainstTheEngine]
-    public async Task A_queued_run_whose_pipeline_is_deleted_still_names_it_so_it_can_be_ended()
+    public async Task A_queued_run_whose_pipeline_is_deleted_is_read_without_one_so_it_can_be_ended()
     {
         var pipelineId = await APipelineInAModelThatBindsItsRunRolesAsync();
         var runId = Guid.NewGuid();
@@ -53,7 +53,9 @@ public class PhloemQueuesRunsTests : IClassFixture<TheEngine>
 
         (await _engine.Admin.DeleteAsync($"/api/things/{pipelineId}")).EnsureSuccessStatusCode();
 
-        (await Gateway().ListHeldRunsAsync(CancellationToken.None)).Queued.Should().Contain(new QueuedRun(runId, pipelineId, 7));
-        (await Gateway().ReadRunRecordAsync(runId, CancellationToken.None))!.PipelineId.Should().Be(pipelineId);
+        (await Gateway().ListHeldRunsAsync(CancellationToken.None)).Queued.Should().Contain(new QueuedRun(runId, null, 7));
+        var record = await Gateway().ReadRunRecordAsync(runId, CancellationToken.None);
+        record.Should().NotBeNull();
+        record!.PipelineId.Should().BeNull();
     }
 }

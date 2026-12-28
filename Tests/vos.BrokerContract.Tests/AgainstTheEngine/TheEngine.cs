@@ -189,6 +189,9 @@ public sealed class TheEngine : IAsyncLifetime
             await JoinedAlongAsync(role);
     }
 
+    // The engine refuses a node run related to a node the model does not hold.
+    public Task<Guid> DeclareANodeAsync() => DeclareAsync($"Node {Guid.NewGuid():N}");
+
     public async Task RelateToItsServiceAsync(Guid connection, Guid service) =>
         await RelateAsync(connection, await JoinedAlongAsync(RunsOn), service);
 
