@@ -1596,7 +1596,8 @@ input it feeds. A node every wire into which carried nothing is recorded `notTak
 (6) **keep the run current** — the node run is created with `startedUtc` and declares `outputs`,
 `finishedUtc` and `attempts`, and its final status writes `outputs` and `finishedUtc`, on **one
 `NodeRun` Thing per node** (its identifier is worked out from the run and the node, so a page following the change stream sees a property
-change, not duplicate Things), each change of state written as one fragment; a Thing answered under an
+change, not duplicate Things), each change of state written as one fragment, and a node run whose first
+write failed written whole with its next status and the time it started; a Thing answered under an
 out port marked `produces` is related from the node run along the predicate the `ProducedThing` role
 binds, all that one answer named in one fragment, so none is related when the broker refuses one; the
 run itself keeps `parameters` as given, and the fragment that writes `finishedUtc` when it ends also

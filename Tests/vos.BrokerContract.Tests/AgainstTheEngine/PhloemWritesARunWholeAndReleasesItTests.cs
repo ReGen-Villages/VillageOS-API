@@ -7,6 +7,7 @@ using vos.Service.Phloem.Model;
 using vos.Service.Phloem.Services;
 using vos.Service.Shared;
 using vos.Service.Shared.Roles;
+using vos.Tests.Shared;
 using Xunit;
 
 namespace vos.BrokerContract.Tests.AgainstTheEngine;

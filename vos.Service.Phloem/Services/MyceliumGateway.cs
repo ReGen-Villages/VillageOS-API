@@ -28,7 +28,10 @@ public sealed class MyceliumGateway : MyceliumClientBase, IMyceliumGateway, IAsy
 
     // A run is in here from its start or its reading back until its release. The status of a node run whose run is not in here
     // comes late, and is written as a change.
-    private readonly ConcurrentDictionary<Guid, ConcurrentDictionary<Guid, byte>> _nodeRunsOfRunsGoingOn = new();
+    private readonly ConcurrentDictionary<Guid, ConcurrentDictionary<Guid, NodeRunToWrite?>> _nodeRunsOfRunsGoingOn = new();
+
+    // A node run whose first write the broker has not answered as done; null in its place once it has.
+    private sealed record NodeRunToWrite(string Name, string StartedUtc);
     private readonly CancellationTokenSource _stopping = new();
     private int _disposed;
 
@@ -241,22 +244,25 @@ public sealed class MyceliumGateway : MyceliumClientBase, IMyceliumGateway, IAsy
     {
         var nodeRunId = index is int i ? DeterministicGuid(runId, nodeId, i) : DeterministicGuid(runId, nodeId);
         var (watched, retracted) = await WatchEdgesAsync(nodeRunId, status, watch, cancellationToken);
-        if (_nodeRunsOfRunsGoingOn.TryGetValue(runId, out var written) && written.TryAdd(nodeRunId, 0))
+        var now = Now();
+        var nodeRuns = _nodeRunsOfRunsGoingOn.GetValueOrDefault(runId);
+        var firstTried = nodeRuns?.TryAdd(nodeRunId, new NodeRunToWrite(NodeRunName(nodeName, index), now)) ?? false;
+        if (nodeRuns?[nodeRunId] is { } toWrite)
         {
-            // First status for this NodeRun — create the Thing and wire it into the run, declaring every
+            // Not written yet — create the Thing and wire it into the run, declaring every
             // property a later transition writes.
-            var now = Now();
             var properties = new Dictionary<string, string?>
             {
                 [ModelNames.Status] = status,
                 [ModelNames.NodeId] = nodeId.ToString(),
                 [ModelNames.Error] = error,
-                [ModelNames.StartedUtc] = now,
+                [ModelNames.StartedUtc] = toWrite.StartedUtc,
                 [ModelNames.FinishedUtc] = RunStatus.IsFinished(status) ? now : null,
                 [ModelNames.Outputs] = outputs is null ? null : OutputsText(outputs),
-                [ModelNames.Attempts] = null,
                 [ModelNames.Decision] = decision?.ToString(),
             };
+            // After a failed first write an attempt may already have written the count.
+            if (firstTried) properties[ModelNames.Attempts] = null;
             foreach (var (name, instant) in DeadlinesOf(status, watch)) properties[name] = instant;
             if (index is int idx)
             {
@@ -265,12 +271,13 @@ public sealed class MyceliumGateway : MyceliumClientBase, IMyceliumGateway, IAsy
             }
             if (ranOverNoItems) properties[ModelNames.Total] = NoItems;
             var nodeRunKind = await BoundAsync(PipelineRoles.NodeRun, cancellationToken);
-            await WriteFragmentAsync(NodeRunName(nodeName, index), [(nodeRunId, NodeRunName(nodeName, index), properties)],
+            await WriteFragmentAsync(toWrite.Name, [(nodeRunId, toWrite.Name, properties)],
             [
                 (nodeRunId, await ResolveByNameAsync(PlatformPredicates.Is, cancellationToken), nodeRunKind),
                 (runId, await BoundAsync(PlatformRoles.Holding, cancellationToken), nodeRunId),
                 .. watched,
             ], retracted, cancellationToken);
+            nodeRuns[nodeRunId] = null;
             return;
         }
 
@@ -455,7 +462,7 @@ public sealed class MyceliumGateway : MyceliumClientBase, IMyceliumGateway, IAsy
         if (!RunStatus.IsFinished(status) || nodes.Values.Any(node => node.Status == RunStatus.Interrupted))
         {
             var known = _nodeRunsOfRunsGoingOn.GetOrAdd(runId, _ => new());
-            foreach (var nodeRunId in written) known.TryAdd(nodeRunId, 0);
+            foreach (var nodeRunId in written) known[nodeRunId] = null;
         }
         return new RunRecord(runId, pipelineId, JsonOf(run.PropertyString(ModelNames.Parameters)), nodes, run.CarriesFlag(ModelNames.Rehearsal),
             status, repeatedBy, CallRecordOf(run));
@@ -491,11 +498,13 @@ public sealed class MyceliumGateway : MyceliumClientBase, IMyceliumGateway, IAsy
             [ModelNames.Error] = attempt.Error,
         };
         var name = $"Attempt {attempt.Number} {nodeRunId:N}";
+        // The broker names a Thing when it creates it and keeps that name, so a node run not written yet is given its own here.
+        var nodeRunName = _nodeRunsOfRunsGoingOn.GetValueOrDefault(runId)?.GetValueOrDefault(nodeRunId)?.Name ?? $"NodeRun {nodeRunId:N}";
         var attemptKind = await BoundAsync(PipelineRoles.Attempt, cancellationToken);
         await WriteFragmentAsync(name,
         [
             (attemptId, name, properties),
-            (nodeRunId, $"NodeRun {nodeRunId:N}", new Dictionary<string, string?> { [ModelNames.Attempts] = attempt.Number.ToString(CultureInfo.InvariantCulture) }),
+            (nodeRunId, nodeRunName, new Dictionary<string, string?> { [ModelNames.Attempts] = attempt.Number.ToString(CultureInfo.InvariantCulture) }),
         ],
         [
             (attemptId, await ResolveByNameAsync(PlatformPredicates.Is, cancellationToken), attemptKind),
