@@ -55,8 +55,8 @@ variables:
   # over the dotnet an agent was running, and macOS then killed it on every start.
   - name: dotnetSdkVersion
     value: '10.0.405'
-  # Git reads both from its environment and gives up a download slower than this many bytes a second
-  # for this many seconds, because the agent fetches again only once git has given up.
+  # The agent repeats a checkout's download only once git gives up, and without these two git can wait
+  # ten minutes on one that has stopped.
   - name: GIT_HTTP_LOW_SPEED_LIMIT
     value: '10000'
   - name: GIT_HTTP_LOW_SPEED_TIME
