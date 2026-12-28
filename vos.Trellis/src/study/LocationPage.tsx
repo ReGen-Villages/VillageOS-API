@@ -78,6 +78,7 @@ type ElevationLookup = { readonly kind: 'loading' } | { readonly kind: 'found'; 
 export function LocationPage({
   session,
   ticket,
+  readForm,
   submissionId,
   site,
   onSiteChange,
@@ -86,6 +87,7 @@ export function LocationPage({
   session: StudySession;
   /** Renewed from every answer the intake gives, so each request carries the newest, on this step and the next. */
   ticket: HeldTicket;
+  readForm: () => Promise<FormOptions>;
   /** Null until the site is confirmed, since the findings are read from, and a data layer is sent to, the submission the confirmation posted. */
   submissionId: string | null;
   site: LocationSite | null;
@@ -98,14 +100,14 @@ export function LocationPage({
 
   useEffect(() => {
     let live = true;
-    intakeApi.formOptions().then(
+    readForm().then(
       (loaded) => live && setForm(loaded),
       (error: unknown) => live && setRefusal(messageOf(error)),
     );
     return () => {
       live = false;
     };
-  }, []);
+  }, [readForm]);
 
   const [query, setQuery] = useState('');
   const [searchNotice, setSearchNotice] = useState<string | null>(null);

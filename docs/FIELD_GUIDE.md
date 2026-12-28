@@ -2838,7 +2838,8 @@ once, with its credit and licences from `GET /submissions/form`; each basemap's 
 libraries the console ships. The study page sets its own tab title, language, reading direction and
 dark theme, since it is served with no application shell.
 Every request after sign-in carries the ticket, renewed from each answer, so the page is counted
-against the signed-in budget. A ticket lapses after 30 minutes without an answered request. A request
+against the signed-in budget. The form's options are read once for each study and shared by its steps
+and sites; reloading the page reads them again. A ticket lapses after 30 minutes without an answered request. A request
 refused for its ticket brings back the sign-in, with the address and project filled in; the step and
 topic stay open behind it, and the request is asked again once the person has signed in. A test reads the build's pages from `vite.public.config.ts` and walks every
 import of every script they load, and fails if one leads to the server client, the signed-in state,
