@@ -15,15 +15,15 @@ def seed(predicate_names):
 
 class PredicateNamesAreMatchedExactly(unittest.TestCase):
     def test_a_predicate_named_exactly_is_followed(self):
-        model = V.Model(seed(["has", "binds"]))
+        model = V.Model(seed(["is", "binds"]))
 
-        self.assertEqual([thing["Id"] for thing in model.outgoing("subject", "has")], ["target"])
+        self.assertEqual([thing["Id"] for thing in model.outgoing("subject", "is")], ["target"])
         self.assertEqual(model.bound.get("subject"), ["target"])
 
     def test_a_predicate_whose_name_differs_only_in_case_is_another_predicate(self):
-        model = V.Model(seed(["Has", "Binds"]))
+        model = V.Model(seed(["Is", "Binds"]))
 
-        self.assertEqual(model.outgoing("subject", "has"), [])
+        self.assertEqual(model.outgoing("subject", "is"), [])
         self.assertIsNone(model.bound.get("subject"))
 
 
@@ -61,12 +61,12 @@ class ThePaletteListsServicesAStepCanWire(unittest.TestCase):
         [connection_kind] = [tid for tid, role in kit.role_of.items() if role == G.role_id("connection")]
         [service_kind] = [tid for tid, role in kit.role_of.items() if role == G.role_id("service")]
         [is_] = [tid for tid, t in kit.things.items() if t["Name"] == "is"]
-        [has] = [tid for tid, t in kit.things.items() if t["Name"] == "has"]
+        [reaches_service] = [tid for tid, role in kit.role_of.items() if role == G.role_id("runsOn")]
         service = kit.thing("portless-service", "registersEndpoint service")
         connection = kit.thing("portless-connection", "registersEndpoint", {"Subdomain": G.typed("delta", "vos.String")})
         kit.rel(service, is_, service_kind)
         kit.rel(connection, is_, connection_kind)
-        kit.rel(connection, has, service)
+        kit.rel(connection, reaches_service, service)
 
         listed = [c["subdomain"] for c in V.Model(G.as_fragment(kit)).connections()]
 
