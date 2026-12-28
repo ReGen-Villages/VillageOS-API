@@ -31,6 +31,19 @@ describe('validatePipeline', () => {
     expect(validatePipeline(nodes, edges)).toEqual([]);
   });
 
+  it('accepts a required input filled by the Thing the node chose for that port', () => {
+    const nodes = [{ ...node('measure', [port('method', 'in', true, 'measure.in.method')]), chosen: { 'measure.in.method': 'S2' } }];
+    expect(validatePipeline(nodes, [])).toEqual([]);
+  });
+
+  it('still reports a required input when the node chose a Thing for another of its ports', () => {
+    const ports = [port('method', 'in', true, 'measure.in.method'), port('unit', 'in', false, 'measure.in.unit')];
+    const nodes = [{ ...node('measure', ports), chosen: { 'measure.in.unit': 'S2' } }];
+    expect(validatePipeline(nodes, [])).toEqual([
+      expect.objectContaining({ kind: 'unbound-required-input', nodeId: 'measure', port: 'method' }),
+    ]);
+  });
+
   it('accepts a wire from an out port whose node also has an in port of that name, telling the two apart by identifier', () => {
     const nodes = [
       node('upper', [port('text', 'in', true, 'upper.in.text'), port('text', 'out', false, 'upper.out.text')]),

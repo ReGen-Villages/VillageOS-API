@@ -304,6 +304,24 @@ describe('usePipelineDrawing — a wait limited in real minutes', () => {
   });
 });
 
+describe('usePipelineDrawing — a required input filled by a choice', () => {
+  it('finds nothing wrong with a loaded node that chose a Thing for it, until the choice is taken off', () => {
+    const { result } = renderHook(() => usePipelineDrawing({ model: liveAndDraft(), connections: [], setError: vi.fn() }));
+    vi.mocked(loadPipeline).mockReturnValueOnce({
+      name: 'Climate', edges: [],
+      nodes: [{
+        id: 'MEASURE', label: 'Measure', connectionId: '', x: 0, y: 0, chosen: { 'measure.in.method': 'S2' },
+        ports: [{ portId: 'measure.in.method', portName: 'method', direction: 'in', type: '', required: true }],
+      }],
+    });
+    act(() => { result.current.load('L'); });
+
+    expect(result.current.validationIssues).toEqual([]);
+    act(() => result.current.setChosen('MEASURE', {}));
+    expect(result.current.validationIssues.map((issue) => issue.kind)).toEqual(['unbound-required-input']);
+  });
+});
+
 describe('usePipelineDrawing — a refused change', () => {
   beforeEach(async () => {
     vi.clearAllMocks();
