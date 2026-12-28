@@ -1,3 +1,5 @@
+using System.Net.Http.Json;
+using System.Text.Json;
 using FluentAssertions;
 using Microsoft.Extensions.Logging.Abstractions;
 using vos.Service.Phloem.Execution;
@@ -74,5 +76,60 @@ public class PhloemWritesARunWholeAndReleasesItTests : IClassFixture<TheEngine>
 
         (await RunsOwingAReportAsync()).Should().NotContain(runId);
         (await Gateway().ReadRunRecordAsync(runId, CancellationToken.None))!.Status.Should().Be(RunStatus.Succeeded);
+    }
+
+    [FactAgainstTheEngine]
+    public async Task Bug10789_a_node_run_whose_first_write_arrived_although_its_answer_was_lost_is_one_node_run_and_keeps_its_attempts()
+    {
+        var pipelineId = await APipelineInAModelThatBindsItsRunRolesAsync();
+        await _engine.PlayingAsync(PipelineRoles.Attempt, "Attempt", isArchetype: true);
+        var (runId, nodeId, started) = (Guid.NewGuid(), Guid.NewGuid(), DateTimeOffset.UtcNow);
+        var transport = new LosingAnswers(_engine.Transport);
+        var gateway = new MyceliumGateway(
+            new PerCallHttpClientFactory(transport), NullLogger<MyceliumGateway>.Instance, TheEngine.Url, new ModelClock(), new LaunchToken(_engine.AdminToken));
+        await gateway.CreateRunAsync(runId, pipelineId, CancellationToken.None);
+        transport.Losing = true;
+        var starting = () => gateway.SetNodeRunStatusAsync(runId, nodeId, "Echo", RunStatus.Running, null, CancellationToken.None);
+        await starting.Should().ThrowAsync<HttpRequestException>();
+        transport.Losing = false;
+        var arrived = await NodeRunsOfAsync(runId);
+        await gateway.RecordAttemptAsync(runId, nodeId, null, new AttemptRecord(1, started, started.AddSeconds(1), RunStatus.Failed, null), CancellationToken.None);
+
+        await gateway.SetNodeRunStatusAsync(runId, nodeId, "Echo", RunStatus.Trying, null, CancellationToken.None);
+
+        var nodeRun = (await NodeRunsOfAsync(runId)).Should().ContainSingle().Subject;
+        nodeRun.Id.Should().Be(arrived.Should().ContainSingle().Subject.Id);
+        nodeRun.PropertyString(ModelNames.Status).Should().Be(RunStatus.Trying);
+        nodeRun.PropertyString(ModelNames.Attempts).Should().Be("1");
+        nodeRun.PropertyString(ModelNames.StartedUtc).Should().Be(arrived[0].PropertyString(ModelNames.StartedUtc));
+        (await Gateway().ReadRunRecordAsync(runId, CancellationToken.None))!.Nodes[nodeId].Attempts.Should().ContainSingle();
+    }
+
+    private async Task<IReadOnlyList<GraphThing>> NodeRunsOfAsync(Guid runId)
+    {
+        var read = await _engine.Admin.PostAsJsonAsync("/api/snapshots", new
+        {
+            ids = new[] { runId },
+            names = new[] { ModelNames.Has },
+            traverse = new object[] { new { predicate = ModelNames.Has, direction = "outgoing", depth = 1 } },
+            includeIsAncestors = false,
+            includeRelationships = true,
+            relationships = new object[] { new { predicate = ModelNames.Has, direction = "outgoing" } },
+        });
+        read.EnsureSuccessStatusCode();
+        var graph = SnapshotParser.Parse(await read.Content.ReadFromJsonAsync<JsonElement>());
+        return graph.OutgoingTargets(graph.Thing(runId)!, ModelNames.Has).ToList();
+    }
+
+    private sealed class LosingAnswers(HttpMessageHandler inner) : DelegatingHandler(inner)
+    {
+        public bool Losing { get; set; }
+
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            var answer = await base.SendAsync(request, cancellationToken);
+            if (Losing && request.RequestUri!.AbsolutePath == "/api/model/fragment") throw new HttpRequestException("the answer was lost");
+            return answer;
+        }
     }
 }

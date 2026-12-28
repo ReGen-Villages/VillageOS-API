@@ -1352,6 +1352,78 @@ public class MyceliumGatewayTests
             property.Value.GetProperty("typeInfo").GetString().Should().Be("vos.String");
     }
 
+    private static (MyceliumGateway Gateway, MockHttpMessageHandler Handler, Action<bool> SetAway) AGatewayWhoseBrokerCanBeAway(TimeProvider? clock = null)
+    {
+        var broker = new BrokerApplyingItsWriteRules();
+        var away = false;
+        var (gateway, handler) = NewGateway(request => away && request.RequestUri!.AbsolutePath == "/api/model/fragment"
+            ? new HttpResponseMessage(HttpStatusCode.InternalServerError)
+            : broker.Respond(request), clock: clock);
+        return (gateway, handler, value => away = value);
+    }
+
+    [Fact]
+    public async Task Bug10789_a_node_run_whose_first_write_failed_is_written_whole_with_its_next_status_and_the_time_it_started()
+    {
+        var nodeId = Guid.NewGuid();
+        var clock = AnchoredAtTheStartOf2030();
+        var (gateway, handler, setAway) = AGatewayWhoseBrokerCanBeAway(clock);
+        var runId = await AStartedRunAsync(gateway);
+        setAway(true);
+        var starting = () => gateway.SetNodeRunStatusAsync(runId, nodeId, "Echo", RunStatus.Running, null, CancellationToken.None);
+        await starting.Should().ThrowAsync<Exception>();
+        setAway(false);
+        clock.AnchorTo(new DateTimeOffset(2031, 1, 1, 0, 0, 0, TimeSpan.Zero), rate: 1.0);
+
+        await gateway.SetNodeRunStatusAsync(runId, nodeId, "Echo", RunStatus.Succeeded, null, CancellationToken.None);
+
+        var fragment = await ReadJson(WritesTo(handler).Last());
+        var written = fragment.GetProperty("things").EnumerateArray().Single();
+        var nodeRunId = written.GetProperty("id").GetGuid();
+        Ends(fragment, "relationships").Select(edge => (edge.Item1, edge.Item3)).Should().Contain((runId, nodeRunId)).And.HaveCount(2);
+        written.GetProperty("properties").GetProperty(ModelNames.NodeId).GetProperty("value").GetString().Should().Be(nodeId.ToString());
+        Stamp(written, ModelNames.StartedUtc).Should().StartWith("2030-01-01");
+        Stamp(written, ModelNames.FinishedUtc).Should().StartWith("2031-01-01");
+    }
+
+    [Fact]
+    public async Task Bug10789_once_a_later_status_wrote_the_node_run_whole_the_next_one_is_a_change()
+    {
+        var nodeId = Guid.NewGuid();
+        var (gateway, handler, setAway) = AGatewayWhoseBrokerCanBeAway();
+        var runId = await AStartedRunAsync(gateway);
+        setAway(true);
+        var starting = () => gateway.SetNodeRunStatusAsync(runId, nodeId, "Echo", RunStatus.Running, null, CancellationToken.None);
+        await starting.Should().ThrowAsync<Exception>();
+        setAway(false);
+        await gateway.SetNodeRunStatusAsync(runId, nodeId, "Echo", RunStatus.Trying, null, CancellationToken.None);
+
+        await gateway.SetNodeRunStatusAsync(runId, nodeId, "Echo", RunStatus.Succeeded, null, CancellationToken.None);
+
+        Ends(await ReadJson(WritesTo(handler).Last()), "relationships").Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task Bug10789_an_attempt_recorded_before_the_node_run_was_written_names_the_node_run_and_its_count_is_not_blanked()
+    {
+        var nodeId = Guid.NewGuid();
+        var noon = new DateTimeOffset(2026, 12, 28, 12, 0, 0, TimeSpan.Zero);
+        var (gateway, handler, setAway) = AGatewayWhoseBrokerCanBeAway();
+        var runId = await AStartedRunAsync(gateway);
+        setAway(true);
+        var starting = () => gateway.SetNodeRunStatusAsync(runId, nodeId, "Echo", RunStatus.Running, null, CancellationToken.None);
+        await starting.Should().ThrowAsync<Exception>();
+        setAway(false);
+
+        await gateway.RecordAttemptAsync(runId, nodeId, null, new AttemptRecord(1, noon, noon.AddSeconds(1), RunStatus.Failed, null), CancellationToken.None);
+        await gateway.SetNodeRunStatusAsync(runId, nodeId, "Echo", RunStatus.Trying, null, CancellationToken.None);
+
+        var attempted = await ReadJson(WritesTo(handler)[^2]);
+        attempted.GetProperty("things").EnumerateArray().Select(thing => thing.GetProperty("name").GetString()).Should().Contain("NodeRun Echo");
+        var whole = await ReadJson(WritesTo(handler).Last());
+        whole.GetProperty("things").EnumerateArray().Single().GetProperty("properties").TryGetProperty(ModelNames.Attempts, out _).Should().BeFalse();
+    }
+
     [Fact]
     public async Task A_step_that_reports_after_its_run_was_released_changes_its_node_run_and_the_run_is_not_remembered_again()
     {
