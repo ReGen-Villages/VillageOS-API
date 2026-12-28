@@ -375,6 +375,21 @@ public class WaitingRunTests
     }
 
     [Fact]
+    public async Task An_answer_to_a_node_run_whose_node_is_deleted_leaves_a_run_that_has_ended_as_it_is()
+    {
+        var (waiting, gateway, executor) = Arrange();
+        var runId = await WaitingRunAsync(waiting, executor);
+        await gateway.SetRunStatusAsync(runId, RunStatus.Cancelled, CancellationToken.None);
+        gateway.DeletedNodes.Add(waiting.Review.Id);
+        gateway.Answers[(runId, waiting.Review.Id)] = WaitAnswer.Done;
+
+        await new PipelineExecutor(gateway, NullLogger<PipelineExecutor>.Instance, new ModelClock()).RecoverWaitsAsync();
+
+        gateway.RunStatusOf(runId).Should().Be(RunStatus.Cancelled);
+        gateway.WrittenOfDeletedNodes.Should().BeEmpty();
+    }
+
+    [Fact]
     public async Task An_answered_wait_of_a_run_whose_pipeline_is_deleted_ends_the_run_with_that_reason()
     {
         var (waiting, gateway, executor) = Arrange();
