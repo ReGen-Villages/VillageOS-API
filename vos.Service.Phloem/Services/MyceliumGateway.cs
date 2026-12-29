@@ -787,6 +787,9 @@ public sealed class MyceliumGateway : MyceliumClientBase, IMyceliumGateway, IAsy
             TryGetPropertyCaseInsensitive(thing, "Name", out var name) && name.ValueKind == JsonValueKind.String ? name.GetString()! : string.Empty);
     }
 
+    public async Task<bool> IsDeletedAsync(Guid thingId, CancellationToken cancellationToken) =>
+        await SubjectAsync(thingId, cancellationToken) is null;
+
     public async Task<Guid?> PredicateOfAsync(Guid relationshipId, CancellationToken cancellationToken) =>
         await ReadRelationshipAsync(relationshipId, cancellationToken) is { } relationship ? PredicateOf(relationship) : null;
 

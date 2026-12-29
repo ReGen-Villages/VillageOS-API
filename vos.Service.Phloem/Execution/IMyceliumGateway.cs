@@ -26,8 +26,11 @@ public interface IMyceliumGateway
     // Each Thing a Thing relates to along one predicate.
     Task<IReadOnlyList<RunSubject>> ReachedAlongAsync(Guid thingId, Guid predicateId, CancellationToken cancellationToken);
 
-    // None when the model holds no such Thing.
+    // None when the model holds no such Thing, or holds one Phloem may not read.
     Task<RunSubject?> SubjectAsync(Guid thingId, CancellationToken cancellationToken);
+
+    // Only a proven deletion: a Thing Phloem may not read is not one.
+    Task<bool> IsDeletedAsync(Guid thingId, CancellationToken cancellationToken);
 
     // The predicate a relationship was written along, or none when the model does not hold it.
     Task<Guid?> PredicateOfAsync(Guid relationshipId, CancellationToken cancellationToken);
