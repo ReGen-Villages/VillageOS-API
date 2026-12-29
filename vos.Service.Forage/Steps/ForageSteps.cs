@@ -46,8 +46,8 @@ public sealed class ForageSteps : DagNodeService
         ]),
         new(ResolveWords, "resolve words",
         [
-            PortDescriptor.Input("resolved", "object", required: true), PortDescriptor.Output("written", "object"),
-            PortDescriptor.Output("unknownWords", "object"), PortDescriptor.Output("refusedWords", "object"),
+            PortDescriptor.Input("resolved", "object", required: true), PortDescriptor.Input("site", "object"),
+            PortDescriptor.Output("written", "object"), PortDescriptor.Output("unknownWords", "object"), PortDescriptor.Output("refusedWords", "object"),
         ]),
         new(MarkDiscovered, "mark discovered",
         [
@@ -217,7 +217,9 @@ public sealed class ForageSteps : DagNodeService
             .Select(result => new SourceOutcome(result.Source, true, null, result.Subject, result.SubjectId, result.Written, result.SourceId))
             .ToList();
 
-        var words = await _vocabularyEdges.ResolveAsync(new DiscoveryReport(resolved, []), cancellationToken)
+        // A drawing need not wire it: then only the words of this run's calls are resolved.
+        Guid? siteId = context.Input("site") is null or { ValueKind: JsonValueKind.Null } ? null : ThingIdOn(context, "site");
+        var words = await _vocabularyEdges.ResolveAsync(new DiscoveryReport(resolved, []), cancellationToken, siteId)
             ?? throw new FailureCanBeTriedAgainException("Could not read the vocabulary declarations the fetched words resolve by.");
 
         var outputs = new Dictionary<string, object?>
@@ -271,6 +273,9 @@ public sealed class ForageSteps : DagNodeService
                 $"The model declares no coverage archetype, so source {sourceId} cannot be offered to the sites it covers.");
 
         var outstanding = await _ledger.OutstandingAsync(coverage, cancellationToken);
+        if (outstanding.Where(call => call.CoverageId is null).ToList() is { Count: > 0 } unrecorded)
+            throw new FailureCanBeTriedAgainException(
+                $"Could not record source {unrecorded[0].Source.Name} as outstanding for: {string.Join(", ", unrecorded.Select(call => call.Call.SubjectName))}.");
         if (!await _ledger.StampWorkedOutAsync(sourceId, cancellationToken))
             throw new FailureCanBeTriedAgainException($"Could not stamp source {sourceId} as offered.");
 

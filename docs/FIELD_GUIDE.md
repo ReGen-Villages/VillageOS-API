@@ -1066,7 +1066,8 @@ Its boxes, in order:
    no relationship and is reported as unknown. A relationship the platform refuses for good is reported
    in `refusedWords` and the step succeeds; one it rejects makes Forage read the vocabulary again,
    failing at once on the same refusal, failing so it may be tried again where a member changed, and
-   reporting the word as unknown where its member is gone.
+   reporting the word as unknown where its member is gone. Told the site, the box also resolves the
+   words an earlier run left without a relationship on the site and on the Things it has.
 7. **Mark discovered** writes `coverageMatchedAt` on the site and answers the site's one study.
 
 Partial failure is normal. A source that fails leaves its value undiscovered and its coverage
@@ -2009,6 +2010,14 @@ matched exactly, case included, so two Things whose names differ only in case ar
 names, not an ambiguous one. A name shared by two Things is refused with both identifiers listed. Add
 `--showguids` (or `-g`) anywhere in a command to print identifiers beside names. Timestamps are
 written `2026-01-15T12:30:00Z`, in universal time, or as `now`.
+
+**Text with a space.** Put double quotation marks around a name, a value, a criterion or a path that
+holds a space: `set "Site Study" note "Holds the winter rain"`. An option's value is quoted after its
+equals sign: `--type="Site Study"`. The marks are not part of the text; a mark inside a word, as in
+`12"`, is. A mark that is opened and never closed is refused, and nothing is sent. A JSON body and the
+reason of `retry call` or `pipeline cancel` are the rest of the line, sent as typed. A new name, a
+criterion to validate and the file of `apply` are the rest of the line too, and marks around the
+whole of it are taken off.
 
 ### 61. The commands
 | Command | What it does |

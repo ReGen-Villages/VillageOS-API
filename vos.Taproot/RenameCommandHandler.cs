@@ -21,14 +21,11 @@ public class RenameCommandHandler
 
     public async Task ExecuteAsync()
     {
-        var trimmed = _arg.Trim();
-        var space = trimmed.IndexOf(' ');
-        if (space < 0) throw new CommandRefusedException(Usage);
-
-        var target = trimmed[..space];
-        var newName = trimmed[(space + 1)..].Trim();
+        var (words, rest) = CommandWords.Leading(_arg, 1);
+        var newName = CommandWords.WithoutMarksAround(rest);
         if (string.IsNullOrWhiteSpace(newName)) throw new CommandRefusedException(Usage);
 
+        var target = words[0];
         var thing = await _resolver.ResolveThingAsync(target);
         if (!thing.IsSuccess) throw new CommandRefusedException(thing.ErrorMessage);
 

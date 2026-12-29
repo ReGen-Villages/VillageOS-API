@@ -27,13 +27,15 @@ public class RangeCommandHandler
         ["list"] = HandleListAsync,
         ["get"] = HandleGetAsync,
         ["delete"] = HandleDeleteAsync,
-        ["remove"] = HandleDeleteAsync,
-        ["validate"] = HandleValidateAsync
+        ["remove"] = HandleDeleteAsync
     };
 
     public async Task ExecuteAsync()
     {
-        await Subcommands.RunAsync(_arg, _commandHandlers, Usage);
+        await Subcommands.RunAsync(_arg, _commandHandlers, Usage, new Dictionary<string, Func<string, Task>>(StringComparer.OrdinalIgnoreCase)
+        {
+            ["validate"] = HandleValidateAsync,
+        });
     }
 
     private async Task HandleCreateAsync(string[] args)
@@ -152,12 +154,12 @@ public class RangeCommandHandler
         _writer.WriteLine($"Deleted range '{args[1]}'");
     }
 
-    private async Task HandleValidateAsync(string[] args)
+    private async Task HandleValidateAsync(string typed)
     {
-        if (args.Length < 1)
+        var criteria = CommandWords.WithoutMarksAround(typed);
+        if (criteria.Length == 0)
             throw new CommandRefusedException(ValidateUsage);
 
-        var criteria = string.Join(" ", args);
         var result = await _client.ValidateCriteriaAsync(criteria);
         WriteValidationResult(result);
     }
