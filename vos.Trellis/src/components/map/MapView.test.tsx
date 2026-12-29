@@ -236,7 +236,7 @@ vi.mock('maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url', () => ({
 import { MapView } from './MapView';
 import { OwnServerRequestHeaders } from './ownServerRequests';
 import { useMapStore } from '../../stores/mapStore';
-import type { BoundaryPoint } from '../../utils/parcelGeometry';
+import type { BoundaryPoint } from '../../utils/borderGeometry';
 
 const maps = mocks.mapInstances as RecordedMap[];
 const markers = mocks.markerInstances as RecordedMarker[];
@@ -897,24 +897,25 @@ describe('the markers a page gives', () => {
     { latitude: 41.38, longitude: -70.64, element: place },
     { latitude: 41.39, longitude: -70.65, element: arrow, turnedDegrees: 150 },
   ];
-  const markerOf = (element: HTMLElement) => markers.filter((marker) => marker.options.element === element);
+  const drawnFor = (element: HTMLElement) => markers.filter((marker) => marker.options.element === element && onTheMap(marker));
 
   it('stand where the page puts them, a turned one keeping its direction on the ground', () => {
     render(<MapView {...POSITION} sources={[STREETS]} markers={given} />);
 
-    expect(markerOf(place)).toHaveLength(1);
-    expect(markerOf(place)[0].position).toEqual([-70.64, 41.38]);
-    expect(markerOf(place)[0].options).not.toHaveProperty('rotation');
-    expect(markerOf(arrow)[0].options).toMatchObject({ rotation: 150, rotationAlignment: 'map' });
+    expect(drawnFor(place)).toHaveLength(1);
+    expect(drawnFor(place)[0].position).toEqual([-70.64, 41.38]);
+    expect(drawnFor(place)[0].options).not.toHaveProperty('rotation');
+    expect(drawnFor(arrow)[0].options).toMatchObject({ rotation: 150, rotationAlignment: 'map' });
   });
 
   it('are taken off when the page gives others', () => {
     const { rerender } = render(<MapView {...POSITION} sources={[STREETS]} markers={given} />);
 
+    expect(drawnFor(arrow)).toHaveLength(1);
+
     rerender(<MapView {...POSITION} sources={[STREETS]} markers={[]} />);
 
-    expect(markerOf(place)[0].remove).toHaveBeenCalled();
-    expect(markerOf(arrow)[0].remove).toHaveBeenCalled();
+    expect([...drawnFor(place), ...drawnFor(arrow)]).toHaveLength(0);
   });
 });
 

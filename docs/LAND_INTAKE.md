@@ -164,7 +164,7 @@ That comparison matters. Someone types "60 acres" off a deed, draws what they be
 is, and the two disagree by half. Catching that here stops a wrong area reaching every calculation,
 because **every** later figure is proportional to it. The two read as a match when they are within 8% of each
 other: loose enough for hand-drawing and tight enough to catch a wrong unit. The figure is the
-constant `AREA_MATCH_TOLERANCE` in `vos.Trellis/src/utils/parcelGeometry.ts`.
+constant `AREA_MATCH_TOLERANCE` in `vos.Trellis/src/utils/borderGeometry.ts`.
 
 > **How an area is measured is the model's choice.** The Parcel archetype relates along `measuresAreaWith`
 > to one area method, which the intake recognises through the role that binds it. `MeanSphere`

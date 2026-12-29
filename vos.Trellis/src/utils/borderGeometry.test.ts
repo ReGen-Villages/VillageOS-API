@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { borderAreaHectares } from './borderArea';
-import { AREA_MATCH_TOLERANCE, areaMatch, circleOfAreaAround, draftSquareAround, middleOfExtent } from './parcelGeometry';
+import { AREA_MATCH_TOLERANCE, areaMatch, circleOfAreaAround, draftSquareAround, middleOfExtent } from './borderGeometry';
 
 describe('the middle of a border', () => {
   it('is the middle of the box round it, however its corners are spread', () => {

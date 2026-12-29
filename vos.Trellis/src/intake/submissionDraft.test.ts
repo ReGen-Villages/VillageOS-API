@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { borderAreaHectares } from '../utils/borderArea';
-import type { BoundaryPoint } from '../utils/parcelGeometry';
+import type { BoundaryPoint } from '../utils/borderGeometry';
 import {
   BOUNDARY_DRAWN_BY_HAND,
   BOUNDARY_GENERATED_FROM_STATED_AREA,

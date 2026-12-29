@@ -40,7 +40,7 @@ function Layout({ asked, findings, form, lines, writes, readAgain }: EditedStudy
   useReadAgain(
     asking === 'answered' && isDue && !refused,
     readAgain,
-    () => setWaited({ after: writes, reads: reads + 1, refused: false }),
+    () => setWaited((held) => ({ after: writes, reads: held.after === writes ? held.reads + 1 : 1, refused: false })),
     () => setWaited({ after: writes, reads, refused: true }),
     reads < QUICK_READS ? QUICK_READ_MILLISECONDS : undefined,
   );

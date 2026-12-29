@@ -21,7 +21,7 @@ import { toast } from '../components/common/toastStore';
 import type { BasemapSource } from '../types/basemap';
 import { locationFromMapLink, type MapLinkReading } from '../utils/mapLink';
 import { borderAreaHectares, type AreaMethod } from '../utils/borderArea';
-import { areaMatch, type BoundaryPoint } from '../utils/parcelGeometry';
+import { areaMatch, type BoundaryPoint } from '../utils/borderGeometry';
 import { freehandBoundary } from '../components/map/borderEdit';
 import {
   STEPS,

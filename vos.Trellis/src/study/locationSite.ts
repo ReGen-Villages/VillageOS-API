@@ -1,7 +1,7 @@
 import type { ImportedArea, RegisteredPlot } from '../api/intakeApi';
 import { boundarySourceOf, type SubmissionDocument, type SubmissionWords } from '../intake/submissionDraft';
 import { borderAreaHectares, type AreaMethod } from '../utils/borderArea';
-import { enclosesLand, type BoundaryPoint } from '../utils/parcelGeometry';
+import { enclosesLand, type BoundaryPoint } from '../utils/borderGeometry';
 import type { StudySession } from './SignIn';
 import { siteAfterImport } from './siteMove';
 

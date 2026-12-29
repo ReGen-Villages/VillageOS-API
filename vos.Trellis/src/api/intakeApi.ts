@@ -8,7 +8,7 @@ import type { StudySources } from '../study/AssumptionsRegister';
 import type { StudyChangeStep } from '../study/changeLog';
 import type { StudyEdit } from '../study/editsPerPause';
 import type { AreaMethod } from '../utils/borderArea';
-import type { BoundaryPoint } from '../utils/parcelGeometry';
+import type { BoundaryPoint } from '../utils/borderGeometry';
 import i18n from '../i18n';
 import { refusalFrom } from './refusals';
 

@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeAll, beforeEach } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { cleanup, render, screen } from '@testing-library/react';
 import type { Polygon } from 'geojson';
 import type { Binding, BindingResult, PlacesMapWidget, ResolveContext } from '@tendril-ui/tendril';
 
@@ -99,6 +99,7 @@ describe('a map of places', () => {
 
   it('opens one zoom further out for a site twice as wide', async () => {
     const near = await drawnMap(holding(border(0.005)));
+    cleanup();
     const far = await drawnMap(holding(border(0.01)));
 
     expect(near.initialZoom - far.initialZoom).toBeCloseTo(1, 2);

@@ -20,7 +20,7 @@ import { styleForSource } from '../../utils/basemapSources';
 import { useMapStore, resolveSelectedSource } from '../../stores/mapStore';
 import type { BasemapSource, RaisedGround } from '../../types/basemap';
 import type { ViewBox } from '../../api/intakeApi';
-import { circleOfAreaAround, enclosesLand, middleOfExtent, type BoundaryPoint } from '../../utils/parcelGeometry';
+import { circleOfAreaAround, enclosesLand, middleOfExtent, type BoundaryPoint } from '../../utils/borderGeometry';
 import { sideMidpoints, type BorderEdit } from './borderEdit';
 
 // Naming the worker is what makes the bundler emit it: maplibre's own address for it is computed at

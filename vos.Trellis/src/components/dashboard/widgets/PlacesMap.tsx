@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 import type { PlaceOnTheGround, PlacesMapReading, PlacesMapWidget, ResolveContext } from '@tendril-ui/tendril';
 import { placesMapReading, slotsOf } from '@tendril-ui/tendril';
 import { useElementWidth } from '../../../hooks/useElementWidth';
-import { circleOfRadiusAround, enclosesLand, middleOfExtent, type BoundaryPoint } from '../../../utils/parcelGeometry';
+import { circleOfRadiusAround, enclosesLand, middleOfExtent, type BoundaryPoint } from '../../../utils/borderGeometry';
 import type { DrawnMarker } from '../../map/MapView';
 import { FALLBACK_WIDTH } from './chartFrame';
 import { extentOf, mercator, outerRingsOf } from './gridGeometry';

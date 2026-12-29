@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { borderAreaHectares, type AreaMethod } from './borderArea';
-import type { BoundaryPoint } from './parcelGeometry';
+import type { BoundaryPoint } from './borderGeometry';
 
 // The same figures as vos.Service.Shared's BorderAreaTests, so the page and the intake measure a border alike.
 // The WGS84 figures are Karney's geodesic polygon areas on the WGS84 ellipsoid, from geographiclib 2.0.
