@@ -9,6 +9,8 @@ namespace vos.Service.Metabolism.Services;
 
 public class Metabolism
 {
+    private static readonly TimeSpan LongestStep = TimeSpan.FromDays(1);
+
     private readonly ConcurrentDictionary<string, SimulationEntry> _simulations = new();
     private readonly MyceliumClient _myceliumClient;
     private readonly ILogger<Metabolism> _logger;
@@ -76,6 +78,14 @@ public class Metabolism
             entry.Status = "cancelled";
             return;
         }
+        catch (Exception ex)
+        {
+            entry.LastError = ex.Message;
+            entry.Status = "failed";
+            _logger.LogError(ex, "Simulation {RelId}: failed after {Ticks} ticks",
+                entry.Config.RelationshipId, entry.TickCount);
+            return;
+        }
 
         entry.Status = "completed";
         _logger.LogInformation("Simulation {RelId}: completed after {Ticks} ticks",
@@ -89,11 +99,11 @@ public class Metabolism
 
         if (config.StartDelaySeconds > 0)
         {
-            var delay = TimeSpan.FromMilliseconds((int)(config.StartDelaySeconds * 1000m));
+            var delay = TimeSpan.FromSeconds((double)config.StartDelaySeconds);
             _logger.LogInformation("Simulation {RelId}: delaying {Seconds}s before start",
                 config.RelationshipId, config.StartDelaySeconds);
             entry.Status = "delayed";
-            await Task.Delay(delay, _time, ct);
+            await WaitAsync(delay, ct);
         }
 
         var waitTime = config.StartUtc - UtcNow;
@@ -102,7 +112,7 @@ public class Metabolism
             entry.Status = "waiting";
             _logger.LogInformation("Simulation {RelId}: waiting {Seconds}s until start time",
                 config.RelationshipId, waitTime.TotalSeconds);
-            await Task.Delay(waitTime, _time, ct);
+            await WaitAsync(waitTime, ct);
         }
         else
         {
@@ -133,8 +143,15 @@ public class Metabolism
                 _logger.LogWarning("Simulation {RelId} tick failed: {Error}", config.RelationshipId, ex.Message);
             }
 
-            await Task.Delay(config.Interval, _time, ct);
+            await WaitAsync(config.Interval, ct);
         }
+    }
+
+    // One Task.Delay takes no more than about 49 days.
+    private async Task WaitAsync(TimeSpan duration, CancellationToken ct)
+    {
+        for (var left = duration; left > TimeSpan.Zero; left -= LongestStep)
+            await Task.Delay(left < LongestStep ? left : LongestStep, _time, ct);
     }
 
     private DateTime UtcNow => _time.GetUtcNow().UtcDateTime;

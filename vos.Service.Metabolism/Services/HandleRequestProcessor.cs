@@ -21,7 +21,16 @@ public class HandleRequestProcessor
         if (string.IsNullOrEmpty(request.SubjectId) || string.IsNullOrEmpty(request.TargetId))
             return (null, "Missing required fields: subjectId and targetId are required");
 
-        var config = ExtractConfig(request);
+        SimulationConfig config;
+        try
+        {
+            config = ExtractConfig(request);
+        }
+        catch (FormatException unreadable)
+        {
+            return (null, unreadable.Message);
+        }
+
         if (config.Refusal is { } refusal)
             return (null, refusal);
 
@@ -60,10 +69,10 @@ public class HandleRequestProcessor
                 frequencySeconds = freqProp.GetDecimal();
 
             if (props.TryGetProperty("startUtc", out var startProp) && startProp.ValueKind == JsonValueKind.String)
-                startUtc = DateTime.Parse(startProp.GetString()!, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind);
+                startUtc = ReadUtc("startUtc", startProp.GetString()!);
 
             if (props.TryGetProperty("endUtc", out var endProp) && endProp.ValueKind == JsonValueKind.String)
-                endUtc = DateTime.Parse(endProp.GetString()!, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind);
+                endUtc = ReadUtc("endUtc", endProp.GetString()!);
 
             if (props.TryGetProperty("startDelaySeconds", out var delayProp) && delayProp.ValueKind == JsonValueKind.Number)
                 startDelaySeconds = delayProp.GetDecimal();
@@ -73,4 +82,10 @@ public class HandleRequestProcessor
             request.RelationshipId!, request.SubjectId, request.TargetId,
             quantity, unit, propertyPath, frequencySeconds, startUtc, endUtc, startDelaySeconds);
     }
+
+    private static DateTime ReadUtc(string property, string asWritten) =>
+        DateTime.TryParse(asWritten, CultureInfo.InvariantCulture,
+            DateTimeStyles.AdjustToUniversal | DateTimeStyles.AssumeUniversal, out var date)
+            ? date
+            : throw new FormatException($"{property} must be a date, such as 2027-03-01T10:00:00Z; it was \"{asWritten}\"");
 }
