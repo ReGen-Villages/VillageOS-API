@@ -3254,6 +3254,50 @@ public class MyceliumGatewayTests
             .Should().ThrowAsync<HttpRequestException>();
     }
 
+    private static bool AsksForTheStateHistory(HttpRequestMessage request) =>
+        request.RequestUri!.AbsolutePath.EndsWith("/state-transitions", StringComparison.Ordinal);
+
+    [Fact]
+    public async Task Bug10814_a_thing_phloem_may_not_read_is_not_taken_for_deleted()
+    {
+        var (gateway, _) = NewGateway(_ => new HttpResponseMessage(HttpStatusCode.NotFound));
+
+        (await gateway.IsDeletedAsync(Guid.NewGuid(), CancellationToken.None)).Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task A_thing_that_is_gone_and_whose_state_history_is_answered_is_deleted()
+    {
+        var thingId = Guid.NewGuid();
+        var (gateway, handler) = NewGateway(request => AsksForTheStateHistory(request)
+            ? Json(HttpStatusCode.OK, """{"Transitions":[]}""")
+            : new HttpResponseMessage(HttpStatusCode.NotFound));
+
+        (await gateway.IsDeletedAsync(thingId, CancellationToken.None)).Should().BeTrue();
+        handler.Requests.Select(request => request.RequestUri!.PathAndQuery)
+            .Should().Equal($"/api/things/{thingId}", $"/api/things/{thingId}/state-transitions");
+    }
+
+    [Fact]
+    public async Task A_thing_that_stands_is_not_deleted_and_its_state_history_is_not_read()
+    {
+        var thingId = Guid.NewGuid();
+        var (gateway, handler) = NewGateway(_ => Json(HttpStatusCode.OK, $$"""{"Id":"{{thingId}}","Name":"Reservoir 7"}"""));
+
+        (await gateway.IsDeletedAsync(thingId, CancellationToken.None)).Should().BeFalse();
+        handler.Requests.Should().ContainSingle();
+    }
+
+    [Fact]
+    public async Task Bug10814_a_state_history_the_broker_fails_to_answer_proves_no_deletion_and_throws()
+    {
+        var (gateway, _) = NewGateway(request => new HttpResponseMessage(
+            AsksForTheStateHistory(request) ? HttpStatusCode.InternalServerError : HttpStatusCode.NotFound));
+
+        await gateway.Invoking(g => g.IsDeletedAsync(Guid.NewGuid(), CancellationToken.None))
+            .Should().ThrowAsync<HttpRequestException>();
+    }
+
     [Fact]
     public async Task ServiceCallAsync_SendsTheEnvelopeToTheNamedEndpointAndReturnsWhatItSaid()
     {

@@ -1295,7 +1295,8 @@ the node run holds, and the node run stands at *trying* between attempts. A node
 like any other.
 
 When a call fails and the Thing the run is about has been deleted, the run ends: nothing further is called,
-and the run is recorded *cancelled*, saying the Thing was deleted.
+and the run is recorded *cancelled*, saying the Thing was deleted. A Thing that Phloem may no longer read is not
+taken for deleted, and its run goes on.
 
 **After a restart of the orchestrator** a run carries on from its record. A node or item caught in
 the middle of a call is called again only when its service says it may be called again; otherwise the

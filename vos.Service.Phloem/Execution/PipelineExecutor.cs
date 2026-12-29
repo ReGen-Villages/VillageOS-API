@@ -1891,7 +1891,7 @@ public sealed class PipelineExecutor
     {
         try
         {
-            return await _gateway.SubjectAsync(subject.Id, cancellationToken) is null;
+            return await _gateway.IsDeletedAsync(subject.Id, cancellationToken);
         }
         catch (Exception unread)
         {
