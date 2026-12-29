@@ -1,196 +1,222 @@
-import { asNumber, asRows, nullableNumber, resolveBinding, scaledRows, type BindingResult, type ResolveContext } from '../api/dashboardApi';
-import { missingPartsOf, slotsOf } from '../api/pageSelector';
+import { asNumber, asRows, type ResolveContext } from '../api/dashboardApi';
+import { missingPartsOf } from '../api/pageSelector';
+import { chartWordsIn, filledIn } from '../i18n/chartWords';
 import { BASE_LANGUAGE } from '../i18n/languages';
-import type { Binding, NumberFormat, TableColumn, Widget } from '../types/dashboard';
-import { figureText, originLines, leverSentence, verdictReadings, workingRuns, type OriginLine, type WorkingRun } from './figureReadings';
+import type { Binding, NumberFormat, Widget } from '../types/dashboard';
 import { MOST_CELLS_A_MAP_DRAWS, cellsIn, gridOf } from '../utils/gridValue';
+import {
+  answerTo, periodFigures, periodSeries, readBoxPlot, readBullet, readCheckList, readColumns, readCriteriaList, readDensityGrid, readDepthProfile,
+  readDivergingBar, readFunnel, readHeatmap, readInputs, readLeaderboard, readLineSeries, readListDetail, readPie, readPolarShares, readRangeBar,
+  readShareBoxes, readSmallMultiples, readStackedShares, slotsBeside, type DrawnSeries, type ReadingContext, type Slot,
+} from './drawnFigures';
+import { figureText, originLines, leverSentence, verdictReadings, workingRuns } from './figureReadings';
 import { formatNumberIn } from './formatNumber';
-import { cellCountWords, cellWords, gridLegend, raisedSurfaceRange, type GridLegend, type SurfaceRange } from './gridReading';
-import { placesMapReading, type PlacesMapReading } from './placesMap';
-import { profileFigures, profilePoints, profileSpanOf, profileWords, type ProfileFigures } from './profileReading';
+import { cellCountWords, cellWords, gridLegend, raisedSurfaceRange } from './gridReading';
+import { placesMapReading } from './placesMap';
+import { profileFigures, profilePoints, profileSpanOf, profileWords } from './profileReading';
+import { widgetWordBindings, widgetWords } from './widgetWords';
 
-interface Titled {
-  title?: string;
+type Drawn<Kind extends Widget['type']> = Extract<Widget, { type: Kind }>;
+
+async function readKpi(widget: Drawn<'kpi'>, context: ReadingContext, language: string) {
+  const value = await answerTo(widget.value, context);
+  const isAWord = typeof value === 'string' && value !== '';
+  return {
+    value,
+    worded: figureText(value, widget.format, language),
+    ...(widget.unit && !isAWord ? { unit: widget.unit } : {}),
+    origin: originLines(asRows(await answerTo(widget.origin, context))),
+  };
 }
 
-type Slot = { kind: string; result: BindingResult };
-
-type PeriodColumn = { label: string; unit?: string; periods: { key: string; value: number | null; worded: string }[] };
-
-type WidgetReading =
-  | (Titled & { type: 'kpi'; value: BindingResult; worded: string; unit?: string; origin: OriginLine[] })
-  | (Titled & {
-      type: 'verdict';
-      rows: { label: string; verdicts: { state: string; sentence: string; levers: string[] }[] }[];
-    })
-  | (Titled & {
-      type: 'working';
-      rows: { label: string; value: number | null; worded: string; unit?: string; runs: WorkingRun[] }[];
-    })
-  | (Titled & {
-      type: 'profileLine';
-      span: { from: number; to: number } | null;
-      figures: ProfileFigures | null;
-      worded: Record<keyof ProfileFigures, string> | null;
-    })
-  | (Titled & { type: 'historyTable'; columns: PeriodColumn[] })
-  | (Titled & { type: 'monthStrip'; columns: PeriodColumn[]; slots: Slot[] })
-  | (Titled & {
-      type: 'gridMap';
-      slots: Slot[];
-      cells: number | null;
-      drawn: boolean;
-      legend: GridLegend | null;
-      worded: { cells: string; most: string; legend: Record<keyof GridLegend, string> | null } | null;
-    })
-  | (Titled & { type: 'placesMap'; slots: Slot[] } & PlacesMapReading)
-  | (Titled & {
-      type: 'raisedSurface';
-      slots: Slot[];
-      cells: number | null;
-      tabled: boolean;
-      range: SurfaceRange | null;
-      worded: { cells: string; most: string; range: Record<keyof SurfaceRange, string> | null } | null;
-    })
-  | (Titled & { type: Widget['type']; columns?: TableColumn[]; slots: Slot[]; missingParts?: string[] });
-
-async function bindingsRead(bindings: Binding[], context: ResolveContext): Promise<Slot[]> {
-  const slots = [];
-  for (const binding of bindings) slots.push({ kind: binding.kind, result: await resolveBinding(binding, context) });
-  return slots;
+async function readVerdict(widget: Drawn<'verdict'>, context: ReadingContext, language: string) {
+  const rows = [];
+  for (const row of widget.rows) {
+    const verdicts = verdictReadings(row, asRows(await answerTo(row.verdicts, context)), language);
+    rows.push({
+      label: row.label,
+      verdicts: verdicts.map((verdict) => ({ state: verdict.state, sentence: verdict.sentence, levers: verdict.levers.map(leverSentence) })),
+    });
+  }
+  return { rows };
 }
 
-const slotsRead = (widget: Widget, context: ResolveContext): Promise<Slot[]> => bindingsRead(slotsOf(widget), context);
+async function readWorking(widget: Drawn<'working'>, context: ReadingContext, language: string) {
+  const rows = [];
+  for (const row of widget.rows) {
+    const value = asNumber(await answerTo(row.value, context));
+    rows.push({
+      label: row.label,
+      value,
+      worded: formatNumberIn(value, row.format, language),
+      ...(row.unit ? { unit: row.unit } : {}),
+      runs: workingRuns(asRows(await answerTo(row.working, context)), language),
+    });
+  }
+  return { rows };
+}
 
 async function periodColumn(
-  { label, value, format, unit, scale }: { label: string; value: Binding; format?: NumberFormat; unit?: string; scale?: number }, context: ResolveContext,
-): Promise<PeriodColumn> {
-  const periods = asRows(scaledRows(await resolveBinding(value, context), scale)).map((row) => {
-    const figure = nullableNumber(row.value);
-    return { key: String(row.key), value: figure, worded: formatNumberIn(figure, format, context.language ?? BASE_LANGUAGE) };
-  });
-  return { label, ...(unit ? { unit } : {}), periods };
+  { label, value, format, unit, scale }: { label: string; value: Binding; format?: NumberFormat; unit?: string; scale?: number },
+  context: ReadingContext, language: string,
+) {
+  return { label, ...(unit ? { unit } : {}), periods: periodFigures(await answerTo(value, context), { scale, format }, language) };
+}
+
+async function readHistoryTable(widget: Drawn<'historyTable'>, context: ReadingContext, language: string) {
+  const columns = [];
+  for (const series of widget.series) columns.push(await periodColumn(series, context, language));
+  return { columns };
+}
+
+async function readMonthStrip(widget: Drawn<'monthStrip'>, context: ReadingContext, language: string) {
+  const { value, low, note, format, unit, scale } = widget;
+  const columns = [await periodColumn({ label: 'value', value, format, unit, scale }, context, language)];
+  if (low) columns.push(await periodColumn({ label: 'low', value: low, format, unit, scale }, context, language));
+  if (note) columns.push(await periodColumn({ label: 'note', ...note }, context, language));
+  return { columns, slots: await slotsBeside(widget, [value, low, note?.value], context) };
+}
+
+async function readProfileLine(widget: Drawn<'profileLine'>, context: ReadingContext, language: string) {
+  const points = profilePoints(await answerTo(widget.profile, context));
+  const span = widget.span
+    ? profileSpanOf(await answerTo(widget.span.from, context), await answerTo(widget.span.to, context))
+    : null;
+  const figures = points ? profileFigures(points, span) : null;
+  return { span, figures, worded: figures ? profileWords(figures, widget.format, widget.unit, language) : null };
+}
+
+async function readGridMap(widget: Drawn<'gridMap'>, context: ReadingContext, language: string) {
+  const slots = await slotsBeside(widget, [], context);
+  const grid = gridOf(slots[0]?.result);
+  const legend = grid ? gridLegend(grid, widget) : null;
+  const worded = (value: number) => cellWords(value, widget.format, widget.unit, language);
+  return {
+    slots,
+    cells: grid ? cellsIn(grid) : null,
+    drawn: grid !== null && cellsIn(grid) <= MOST_CELLS_A_MAP_DRAWS,
+    legend,
+    worded: grid
+      ? { ...cellCountWords(grid, language), legend: legend ? { floor: worded(legend.floor), ceiling: worded(legend.ceiling) } : null }
+      : null,
+  };
+}
+
+async function readPlacesMap(widget: Drawn<'placesMap'>, context: ReadingContext) {
+  const slots = await slotsBeside(widget, [], context);
+  return { slots, ...placesMapReading(widget, slots.map((slot) => slot.result)) };
+}
+
+async function readRaisedSurface(widget: Drawn<'raisedSurface'>, context: ReadingContext, language: string) {
+  const slots = await slotsBeside(widget, [], context);
+  const grid = gridOf(slots[0]?.result);
+  const range = grid ? raisedSurfaceRange(grid) : null;
+  const worded = (value: number) => cellWords(value, widget.format, widget.unit, language);
+  return {
+    slots,
+    cells: grid ? cellsIn(grid) : null,
+    tabled: grid !== null && cellsIn(grid) <= MOST_CELLS_A_MAP_DRAWS,
+    range,
+    worded: grid
+      ? { ...cellCountWords(grid, language), range: range ? { lowest: worded(range.lowest), highest: worded(range.highest) } : null }
+      : null,
+  };
+}
+
+async function readTable(widget: Drawn<'table'>, context: ReadingContext) {
+  return { ...(widget.columns ? { columns: widget.columns } : {}), slots: await slotsBeside(widget, [], context) };
+}
+
+async function readAsAnswered(widget: Widget, context: ReadingContext) {
+  return { slots: await slotsBeside(widget, [], context) };
+}
+
+/** What each kind of widget draws. A kind left out does not compile; `readAsAnswered` is for one that writes no figure. */
+const READINGS = {
+  kpi: readKpi,
+  funnel: readFunnel,
+  bullet: readBullet,
+  table: readTable,
+  listDetail: readListDetail,
+  gantt: readAsAnswered,
+  leaderboard: readLeaderboard,
+  verdict: readVerdict,
+  working: readWorking,
+  exceptionBar: readAsAnswered,
+  rangeBar: readRangeBar,
+  boxPlot: readBoxPlot,
+  depthProfile: readDepthProfile,
+  polarShares: readPolarShares,
+  pie: readPie,
+  inputs: readInputs,
+  shareBoxes: readShareBoxes,
+  checkList: readCheckList,
+  criteriaList: readCriteriaList,
+  densityGrid: readDensityGrid,
+  gridMap: readGridMap,
+  placesMap: readPlacesMap,
+  profileLine: readProfileLine,
+  raisedSurface: readRaisedSurface,
+  lineSeries: readLineSeries,
+  columns: readColumns,
+  historyTable: readHistoryTable,
+  monthStrip: readMonthStrip,
+  overlayMap: readAsAnswered,
+  heatmap: readHeatmap,
+  stackedShares: readStackedShares,
+  divergingBar: readDivergingBar,
+  smallMultiples: readSmallMultiples,
+  action: readAsAnswered,
+  form: readAsAnswered,
+} satisfies { [Kind in Widget['type']]: (widget: Drawn<Kind>, context: ReadingContext, language: string) => Promise<object> };
+
+type FiguresRead = Awaited<ReturnType<(typeof READINGS)[Widget['type']]>>;
+type AnyReading = (widget: Widget, context: ReadingContext, language: string) => Promise<FiguresRead>;
+
+interface WordsAround {
+  title?: string;
+  /** The sentences under the widget, each with its figures filled in. */
+  says?: string[];
+  /** The figures a map's tag is written from, a series for each, under the sentence naming them. */
+  tag?: { reads: string; series: DrawnSeries[] }[];
+}
+
+type WidgetReading = WordsAround & { type: Widget['type'] } & (FiguresRead | { slots: Slot[]; missingParts: string[] });
+
+async function titleAndSentences(widget: Widget, context: ReadingContext, language: string): Promise<WordsAround> {
+  if (widget.figures === undefined && widget.says === undefined) return widget.title !== undefined ? { title: widget.title } : {};
+  const answers = [];
+  for (const binding of widgetWordBindings(widget)) answers.push(await answerTo(binding, context));
+  const { title, says } = widgetWords(widget, answers, language, (first, last) => filledIn(chartWordsIn(language).monthSpan, { first, last }));
+  return { ...(title !== null ? { title } : {}), ...(says.length > 0 ? { says } : {}) };
+}
+
+async function tagRead(widget: Widget, context: ReadingContext): Promise<WordsAround> {
+  if (!widget.overlayTag) return {};
+  const tag = [];
+  for (const { wordingKey, figures } of widget.overlayTag)
+    tag.push({ reads: wordingKey, series: await periodSeries(figures.map(({ key, ...figure }) => ({ label: key, ...figure })), context) });
+  return { tag };
 }
 
 /**
- * One widget read out for a reader with no screen. A widget that shows a figure comes back worded as
- * the console words it, from the same functions, and so does each period of a table of history questions
- * or of a month strip.
- * Any other widget draws a chart or a table, which no sentence stands for, so it comes back as what each of
- * its bindings resolved to, with the columns a table declares.
+ * One widget read out for a reader with no screen. Each figure comes back as the page writes it, by the name of
+ * its series and with its unit, from the same functions the console draws it with. `slots` holds what the
+ * widget's other bindings resolved to, and the rows a chart is drawn from, which name their Things.
  */
-export async function readWidget(widget: Widget, context: ResolveContext): Promise<WidgetReading> {
-  const language = context.language ?? BASE_LANGUAGE;
-  const titled: Titled = widget.title !== undefined ? { title: widget.title } : {};
+export async function readWidget(widget: Widget, pageContext: ResolveContext): Promise<WidgetReading> {
+  const { type } = widget;
+  const language = pageContext.language ?? BASE_LANGUAGE;
   const missingParts = missingPartsOf(widget);
-  if (missingParts.length > 0) return { ...titled, type: widget.type, slots: [], missingParts };
-  switch (widget.type) {
-    case 'kpi': {
-      const value = await resolveBinding(widget.value, context);
-      const origin = widget.origin ? asRows(await resolveBinding(widget.origin, context)) : [];
-      const isAWord = typeof value === 'string' && value !== '';
-      return {
-        ...titled,
-        type: 'kpi',
-        value,
-        worded: figureText(value, widget.format, language),
-        ...(widget.unit && !isAWord ? { unit: widget.unit } : {}),
-        origin: originLines(origin),
-      };
-    }
-    case 'verdict': {
-      const rows = [];
-      for (const row of widget.rows) {
-        const verdicts = verdictReadings(row, asRows(await resolveBinding(row.verdicts, context)), language);
-        rows.push({
-          label: row.label,
-          verdicts: verdicts.map((verdict) => ({ state: verdict.state, sentence: verdict.sentence, levers: verdict.levers.map(leverSentence) })),
-        });
-      }
-      return { ...titled, type: 'verdict', rows };
-    }
-    case 'working': {
-      const rows = [];
-      for (const row of widget.rows) {
-        const value = asNumber(await resolveBinding(row.value, context));
-        rows.push({
-          label: row.label,
-          value,
-          worded: formatNumberIn(value, row.format, language),
-          ...(row.unit ? { unit: row.unit } : {}),
-          runs: workingRuns(asRows(await resolveBinding(row.working, context)), language),
-        });
-      }
-      return { ...titled, type: 'working', rows };
-    }
-    case 'historyTable': {
-      const columns = [];
-      for (const series of widget.series) columns.push(await periodColumn(series, context));
-      return { ...titled, type: 'historyTable', columns };
-    }
-    case 'monthStrip': {
-      const { value, low, note, format, unit, scale } = widget;
-      const columns = [await periodColumn({ label: 'value', value, format, unit, scale }, context)];
-      if (low) columns.push(await periodColumn({ label: 'low', value: low, format, unit, scale }, context));
-      if (note) columns.push(await periodColumn({ label: 'note', ...note }, context));
-      const worded = [value, low, note?.value];
-      return { ...titled, type: 'monthStrip', columns, slots: await bindingsRead(slotsOf(widget).filter((binding) => !worded.includes(binding)), context) };
-    }
-    case 'profileLine': {
-      const points = profilePoints(await resolveBinding(widget.profile, context));
-      const span = widget.span
-        ? profileSpanOf(await resolveBinding(widget.span.from, context), await resolveBinding(widget.span.to, context))
-        : null;
-      const figures = points ? profileFigures(points, span) : null;
-      return {
-        ...titled,
-        type: 'profileLine',
-        span,
-        figures,
-        worded: figures ? profileWords(figures, widget.format, widget.unit, language) : null,
-      };
-    }
-    case 'gridMap': {
-      const slots = await slotsRead(widget, context);
-      const grid = gridOf(slots[0]?.result);
-      const legend = grid ? gridLegend(grid, widget) : null;
-      const worded = (value: number) => cellWords(value, widget.format, widget.unit, language);
-      return {
-        ...titled,
-        type: 'gridMap',
-        slots,
-        cells: grid ? cellsIn(grid) : null,
-        drawn: grid !== null && cellsIn(grid) <= MOST_CELLS_A_MAP_DRAWS,
-        legend,
-        worded: grid
-          ? { ...cellCountWords(grid, language), legend: legend ? { floor: worded(legend.floor), ceiling: worded(legend.ceiling) } : null }
-          : null,
-      };
-    }
-    case 'placesMap': {
-      const slots = await slotsRead(widget, context);
-      return { ...titled, type: 'placesMap', slots, ...placesMapReading(widget, slots.map((slot) => slot.result)) };
-    }
-    case 'raisedSurface': {
-      const slots = await slotsRead(widget, context);
-      const grid = gridOf(slots[0]?.result);
-      const range = grid ? raisedSurfaceRange(grid) : null;
-      const worded = (value: number) => cellWords(value, widget.format, widget.unit, language);
-      return {
-        ...titled,
-        type: 'raisedSurface',
-        slots,
-        cells: grid ? cellsIn(grid) : null,
-        tabled: grid !== null && cellsIn(grid) <= MOST_CELLS_A_MAP_DRAWS,
-        range,
-        worded: grid
-          ? { ...cellCountWords(grid, language), range: range ? { lowest: worded(range.lowest), highest: worded(range.highest) } : null }
-          : null,
-      };
-    }
-    default: {
-      const slots = await slotsRead(widget, context);
-      return { ...titled, type: widget.type, ...('columns' in widget && widget.columns ? { columns: widget.columns } : {}), slots };
-    }
-  }
+  if (missingParts.length > 0) return { ...(widget.title !== undefined ? { title: widget.title } : {}), type, slots: [], missingParts };
+  const context: ReadingContext = { ...pageContext, answers: new Map() };
+  const readings: Partial<Record<string, AnyReading>> = READINGS as Record<Widget['type'], AnyReading>;
+  // A page can name a kind of widget that a later build declares.
+  const read = readings[type] ?? readAsAnswered;
+  return {
+    ...await titleAndSentences(widget, context, language),
+    ...await tagRead(widget, context),
+    type,
+    ...await read(widget, context, language),
+  };
 }

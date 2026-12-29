@@ -1,45 +1,27 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import type { PieWidget, ResolveContext, Row } from '@tendril-ui/tendril';
-import { asRows, nullableNumber, useBindings } from '@tendril-ui/tendril';
+import type { PiePart, PieWidget, ResolveContext } from '@tendril-ui/tendril';
+import { asRows, pieNotUsed, pieParts, pieSlices, shareOfHundred, useBindings } from '@tendril-ui/tendril';
 import { ChartTooltip, SeriesTable } from './chartChrome';
 import { formatNumber } from './format';
-import { rowLabel } from './rowLabel';
 import { WidgetCard } from './WidgetCard';
 
 const SIZE = 220;
 const RADIUS = SIZE / 2;
-
-interface Part {
-  id: string;
-  label: string;
-  colour: string;
-  order: number;
-  percent: number | null;
-  laidOver: boolean;
-  amount: number | null;
-  whole: number | null;
-}
-
-type Slice = Part & { percent: number; start: number };
 
 export function Pie({ widget, context }: { widget: PieWidget; context: ResolveContext }) {
   const { t, i18n } = useTranslation();
   const [active, setActive] = useState<string | null>(null);
   const [rows] = useBindings([widget.rows], context);
 
-  const parts = asRows(rows.value)
-    .map((row) => partIn(row, widget, i18n.language))
-    .sort((one, other) => (one.order === other.order ? 0 : one.order - other.order));
-  const slices = slicesOf(parts);
-  const drawn = slices.reduce((sum, slice) => sum + slice.percent, 0);
-  const whole = Math.max(100, drawn);
-  const everyShareKnown = parts.every((part) => part.laidOver || part.percent !== null);
-  const notUsed = everyShareKnown && parts.length > 0 ? Math.max(0, Math.round((100 - drawn) * 10) / 10) : 0;
+  const parts = pieParts(asRows(rows.value), widget, i18n.language);
+  const slices = pieSlices(parts);
+  const whole = Math.max(100, slices.reduce((sum, slice) => sum + slice.percent, 0));
+  const notUsed = pieNotUsed(parts);
 
-  const share = (percent: number | null) => formatNumber(percent === null ? null : percent / 100, 'percent1');
+  const share = (percent: number | null) => formatNumber(shareOfHundred(percent), 'percent1');
   const amount = (value: number | null) => [formatNumber(value, widget.format), widget.unit].filter(Boolean).join(' ');
-  const amountOf = (part: Part) =>
+  const amountOf = (part: PiePart) =>
     part.amount === null || part.whole === null
       ? share(part.percent)
       : t('widgets.pie.amountOfWhole', { amount: amount(part.amount), whole: amount(part.whole), share: share(part.percent) });
@@ -100,28 +82,4 @@ export function Pie({ widget, context }: { widget: PieWidget; context: ResolveCo
       />
     </WidgetCard>
   );
-}
-
-function partIn(row: Row, widget: PieWidget, language: string): Part {
-  const numberAt = (key: string | undefined) => (key === undefined ? null : nullableNumber(row[key]));
-  return {
-    id: String(row.id),
-    label: rowLabel(row, widget.labelKey, widget.wordingKey, language),
-    colour: String(row[widget.colourKey] ?? ''),
-    order: numberAt(widget.orderKey) ?? Infinity,
-    percent: numberAt(widget.shareKey),
-    laidOver: (numberAt(widget.laidOverKey) ?? 0) > 0,
-    amount: numberAt(widget.amountKey),
-    whole: numberAt(widget.wholeKey),
-  };
-}
-
-function slicesOf(parts: readonly Part[]): Slice[] {
-  let start = 0;
-  return parts.flatMap(({ percent, ...part }) => {
-    if (part.laidOver || percent === null || percent <= 0) return [];
-    const slice = { ...part, percent, start };
-    start += percent;
-    return [slice];
-  });
 }

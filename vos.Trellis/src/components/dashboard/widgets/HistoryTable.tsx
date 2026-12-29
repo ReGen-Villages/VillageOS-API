@@ -1,8 +1,8 @@
 import { useTranslation } from 'react-i18next';
-import type { HistoryTableWidget, ResolveContext } from '@tendril-ui/tendril';
+import { groupsByKey, type HistoryTableWidget, type ResolveContext } from '@tendril-ui/tendril';
 import { FigureTable, HistoryWindow } from './chartChrome';
 import { formatNumber } from './format';
-import { groupsByKey, inPlatformOrder, periodNamesOf } from './historySeries';
+import { inPlatformOrder, periodNamesOf } from './historySeries';
 import { useChartBindings } from './useChartBindings';
 import { WidgetCard } from './WidgetCard';
 

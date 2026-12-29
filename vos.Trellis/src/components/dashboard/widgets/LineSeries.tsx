@@ -2,16 +2,15 @@ import { useState, type KeyboardEvent, type MouseEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { LineSeriesWidget } from '@tendril-ui/tendril';
 import type { ResolveContext } from '@tendril-ui/tendril';
-import { scaledRows } from '@tendril-ui/tendril';
+import { answeredRanges, groupsByKey, scaledRows } from '@tendril-ui/tendril';
 import { useChartBindings } from './useChartBindings';
 import { useReportDrawsNothing } from './smallPicture';
 import { useElementWidth } from '../../../hooks/useElementWidth';
 import { WidgetCard } from './WidgetCard';
 import { AxisLabel, AxisUnit, ChartBands, ChartLegend, ChartTooltip, HistoryWindow, SeriesTable, ValueGridlines } from './chartChrome';
-import { answeredRanges } from './chartClasses';
 import { frameOf } from './chartFrame';
 import { linearScale, paddedDomain } from './chartScale';
-import { foldsByMonthOfYear, groupNamesOf, groupsByKey, inPlatformOrder } from './historySeries';
+import { foldsByMonthOfYear, groupNamesOf, inPlatformOrder } from './historySeries';
 import { formatNumber } from './format';
 
 const LINE_WIDTH = 2;

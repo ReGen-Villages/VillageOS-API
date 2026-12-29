@@ -1,10 +1,9 @@
 import { useTranslation } from 'react-i18next';
-import type { Binding, RangeBand, ResolveContext } from '@tendril-ui/tendril';
+import { answeredRanges, groupsByKey, type Binding, type RangeBand, type ResolveContext } from '@tendril-ui/tendril';
 import { useChartBindings } from './useChartBindings';
 import { useReportDrawsNothing } from './smallPicture';
-import { answeredRanges } from './chartClasses';
 import { ANNUAL, paddedDomain } from './chartScale';
-import { groupsByKey, monthNames } from './historySeries';
+import { monthNames } from './historySeries';
 
 type MonthlyWidget<Part extends string> = {
   months: Record<Part, Binding>;

@@ -1,6 +1,5 @@
-import { statedForName, type TableColumn } from '@tendril-ui/tendril';
+import { rowLabel, statedForName, type TableColumn } from '@tendril-ui/tendril';
 import type { Row } from '@tendril-ui/tendril';
-import { rowLabel } from './rowLabel';
 
 /** A number is written as a number, not as the table draws it, because a spreadsheet cannot sum "45%" or
  *  "1,234". Line endings and quoting follow what every spreadsheet reads without being asked. */

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Binding } from '@tendril-ui/tendril';
-import { dayOfYearLabel, groupsByKey, monthNames, monthStarts, windowOf } from './historySeries';
+import { dayOfYearLabel, monthNames, monthStarts, windowOf } from './historySeries';
 
 const A_DAY = 86_400;
 const A_YEAR = 365 * A_DAY;
@@ -30,18 +30,6 @@ describe('the window a history binding reads', () => {
   it('is nothing for a binding that reads no window', () => {
     expect(windowOf({ kind: 'const', value: 1 })).toBeNull();
     expect(windowOf(undefined)).toBeNull();
-  });
-});
-
-describe('the groups a history binding resolved to', () => {
-  it('are read by key, skipping a row that carries no number', () => {
-    const groups = groupsByKey([{ key: '1', value: 27.4 }, { key: '2', value: null }, { key: '3', value: 26.1 }]);
-    expect([...groups.entries()]).toEqual([['1', 27.4], ['3', 26.1]]);
-  });
-
-  it('are none where the binding resolved to nothing or to a scalar', () => {
-    expect(groupsByKey(null).size).toBe(0);
-    expect(groupsByKey(42).size).toBe(0);
   });
 });
 

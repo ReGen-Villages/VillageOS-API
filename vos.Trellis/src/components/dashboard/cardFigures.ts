@@ -1,6 +1,5 @@
-import { asNumber, asRows, formatNumberIn } from '@tendril-ui/tendril';
+import { asNumber, asRows, formatNumberIn, rowLabel } from '@tendril-ui/tendril';
 import type { Binding, BindingResult, BindingState, CardDetailFigure, SectionCard } from '@tendril-ui/tendril';
-import { rowLabel } from './widgets/rowLabel';
 
 export interface CardFigures {
   reading: string | null;
