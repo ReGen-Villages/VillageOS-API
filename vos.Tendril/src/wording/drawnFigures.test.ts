@@ -312,12 +312,12 @@ describe('the figures of a chart, read out for a reader with no screen as the pa
 
   it('reads the layers of a depth profile in the order the widget names', async () => {
     const widget: Widget = {
-      type: 'depthProfile', rows: listOf('reservoir'), labelKey: 'name', orderKey: 'filled', parts: [{ label: 'Filled', key: 'filled', colour: '#00a' }],
+      type: 'depthProfile', rows: listOf('reservoir'), labelKey: 'name', orderKey: 'order', parts: [{ label: 'Filled', key: 'filled', colour: '#00a' }],
       format: 'percent', unit: '',
     };
 
     expect(await readWidget(widget, contextWith())).toMatchObject({
-      series: [{ label: 'Filled', figures: [{ key: 'lower', worded: '31%' }, { key: 'upper', worded: '62%' }] }],
+      series: [{ label: 'Filled', figures: [{ key: 'upper', worded: '62%' }, { key: 'lower', worded: '31%' }] }],
     });
   });
 
