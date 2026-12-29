@@ -160,6 +160,56 @@ public class OneRunPerRelationshipTests
     }
 
     [Fact]
+    public async Task Bug10807_Handle_ARelationshipWhoseRunCannotBeRecorded_IsAnsweredWithTheReason_AndStartsItsRunWhenSentAgain()
+    {
+        var (gateway, _, pipelineId) = ArrangeDemo();
+        gateway.RunCreationFailure = new HttpRequestException("The broker takes no writes now");
+        await using var factory = new FactoryOver(gateway);
+        var client = factory.CreateClient();
+        var relationship = Guid.NewGuid();
+
+        var first = await client.PostAsync("/handle", Delivery(pipelineId, relationship, Plot.Id));
+        gateway.RunCreationFailure = null;
+        var again = await client.PostAsync("/handle", Delivery(pipelineId, relationship, Plot.Id));
+
+        first.StatusCode.Should().Be(HttpStatusCode.ServiceUnavailable);
+        var body = await first.Content.ReadFromJsonAsync<JsonElement>();
+        body.TryGetProperty("accepted", out _).Should().BeFalse();
+        body.GetProperty("error").GetString().Should().Contain("The broker takes no writes now");
+        again.StatusCode.Should().Be(HttpStatusCode.OK);
+        RunsCreated(gateway).Should().Equal(PipelineExecutor.RunStartedBy(relationship));
+    }
+
+    [Fact]
+    public async Task Bug10807_Handle_ARelationshipSentAgainWhileItsRunIsBeingRecorded_BothAreAcceptedOnceItIs()
+    {
+        var (gateway, _, pipelineId) = ArrangeDemo();
+        var creation = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        gateway.RunCreationHeldUntil = creation.Task;
+        await using var factory = new FactoryOver(gateway);
+        var client = factory.CreateClient();
+        var relationship = Guid.NewGuid();
+        try
+        {
+            var first = client.PostAsync("/handle", Delivery(pipelineId, relationship, Plot.Id));
+            await Settle.UntilAsync(() => gateway.RunCreationStarted, "the first delivery is recording its run");
+            var again = client.PostAsync("/handle", Delivery(pipelineId, relationship, Plot.Id));
+            await Settle.BeforeAssertingAbsenceAsync(TimeSpan.FromMilliseconds(200));
+            first.IsCompleted.Should().BeFalse("the run is not recorded yet");
+            again.IsCompleted.Should().BeFalse("the run is not recorded yet");
+
+            creation.SetResult();
+            (await first).StatusCode.Should().Be(HttpStatusCode.OK);
+            (await again).StatusCode.Should().Be(HttpStatusCode.OK);
+        }
+        finally
+        {
+            creation.TrySetResult();
+        }
+        RunsCreated(gateway).Should().Equal(PipelineExecutor.RunStartedBy(relationship));
+    }
+
+    [Fact]
     public async Task Handle_AStopSentAgain_IsAnsweredAsAlreadyAnswered_AndLeavesARunStartedSinceGoing()
     {
         var (waiting, gateway) = ArrangeWaiting();
