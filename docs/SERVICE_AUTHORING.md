@@ -127,7 +127,8 @@ On startup, obtain a bearer token then register.
 writes its own log under, so the broker's log routes can find the newest one. A service that writes
 no log file leaves it out. `logDirectory` is optional too: the full path of the folder a service
 started with `--logDirectory` writes in; one writing to its default folder sends none. The broker
-refuses a folder outside the parent it allows. A 2xx means you're registered.
+refuses a folder outside the parent it allows. A 2xx means you're registered. While Mycelium starts it answers
+`503`: ask again, as [`SERVICE_CONTRACT.md`](SERVICE_CONTRACT.md#registration) says.
 
 ## Endpoints to expose
 

@@ -65,7 +65,7 @@ reconnects with replay if a stream is ever cut.
   is deliberate — see the "On subdomain" note in [`../docs/LAND_INTAKE.md`](../docs/LAND_INTAKE.md).
 - **The intake service names the form's origin.** The public form is served from a public site of its
   own — not from the main host and not by this service — so it posts across origins. Start the intake
-  service with `--publicFormOrigin=https://villageos.ai,https://regenvillages.com`, naming every site
+  service with `--publicFormOrigin=https://submit.example.org,https://www.example.org`, naming every site
   the form is served from. With none configured the service refuses every cross-origin caller.
 - **The intake service sends mail, and will not start without somewhere to send it.** A submission is
   accepted only from somebody who answered a code sent to the address on it, so the service is
