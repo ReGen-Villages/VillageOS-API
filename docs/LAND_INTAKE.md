@@ -997,9 +997,9 @@ answered. A division the
 portal holds no data about for a hazard is answered 404, so nothing is written and that hazard stays
 honestly unassessed. The proxy in front of the portal answers 404 too while the portal restarts; that
 one is refused rather than taken as an answer, and the grading is asked again on the next run. A site
-that carries no division code and whose position resolved to none has every
-hazard call refused before the provider is contacted and reported with the unfilled placeholder named,
-so the value missing from the model is named rather than reported as the portal being down.
+that carries no division code and whose position resolved to none has no hazard call made, and the
+coverage of each hazard says why. It is asked again on the next run after a search that failed, and not
+where the search was answered and no division matched.
 
 ---
 

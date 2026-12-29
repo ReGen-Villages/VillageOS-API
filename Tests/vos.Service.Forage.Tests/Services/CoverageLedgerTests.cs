@@ -228,6 +228,18 @@ public class CoverageLedgerTests
     }
 
     [Fact]
+    public async Task ACallSettledWithNothingToAskAboutKeepsItsReasonBeforeItIsStampedAnswered()
+    {
+        var coverageId = Guid.NewGuid();
+        var call = new OutstandingCall(SourceCalling(Guid.NewGuid(), SiteId), Call(SiteId), coverageId, 0);
+
+        await Ledger().RecordAsync(call, new SourceOutcome("ThinkHazard", true, "no division matches"), default);
+
+        _writer.Facts.Select(fact => fact.Property).Should().ContainInOrder("failureReason", "resolvedAt");
+        _writer.Facts.Should().Contain((coverageId, "failureReason", (object?)"no division matches"));
+    }
+
+    [Fact]
     public async Task ACopiedAnswerKeepsTheInstantItsSourceWasAskedWhileTheAttemptIsNow()
     {
         var coverageId = Guid.NewGuid();

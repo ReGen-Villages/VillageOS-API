@@ -83,6 +83,11 @@ public static class HazardDivision
         return codes;
     }
 
+    public static bool ListsDivisions(string reply) =>
+        ObjectIn(reply) is { } root
+        && root.TryGetProperty(SearchResultsField, out var results)
+        && results.ValueKind == JsonValueKind.Array;
+
     // Every division the search answered, in the order it gave them. An entry naming no code or no
     // country is left out: neither can address a call, and neither can be told apart from another
     // country's.

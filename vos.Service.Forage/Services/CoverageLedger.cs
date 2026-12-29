@@ -84,14 +84,12 @@ public sealed class CoverageLedger
         await WriteOntoCoverageAsync(outstanding, coverageId, LastAttemptAtProperty, now, cancellationToken);
         await WriteOntoCoverageAsync(outstanding, coverageId, AttemptsProperty, outstanding.Attempts + 1, cancellationToken);
 
+        // Before the stamp, so whoever sees the call answered finds why it found nothing.
+        if (!outcome.Resolved || outcome.Reason is not null)
+            await WriteOntoCoverageAsync(
+                outstanding, coverageId, CoveringSourceResolver.FailureReasonProperty, outcome.Reason ?? string.Empty, cancellationToken);
         if (outcome.Resolved)
-        {
             await WriteOntoCoverageAsync(outstanding, coverageId, CoveringSourceResolver.ResolvedAtProperty, outcome.AnsweredAt ?? now, cancellationToken);
-            return;
-        }
-
-        await WriteOntoCoverageAsync(
-            outstanding, coverageId, CoveringSourceResolver.FailureReasonProperty, outcome.Reason ?? string.Empty, cancellationToken);
     }
 
     // Sent once more when refused, because a coverage missing a stamp reads as a source never asked until
