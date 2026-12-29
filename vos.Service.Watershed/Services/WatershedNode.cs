@@ -150,7 +150,7 @@ public sealed class WatershedNode : DagNodeService
             await times.TimeAsync(ModelReadPart, () => ReadAsync(RunoffReading.Selector(ground.Site!.Id), cancellationToken)),
             ground.Site!.Id, border.Average(corner => corner.Longitude));
 
-        object Grid(IReadOnlyList<double> values) => StoredGrid.Written(layout, values);
+        object Grid(IReadOnlyList<double> values) => layout.GridOf(values).Written();
         var siteValues = new Dictionary<string, object>
         {
             [HeightGrid] = Grid(heights),
@@ -158,8 +158,8 @@ public sealed class WatershedNode : DagNodeService
             ["terrainAspectGrid"] = Grid(analysed.AspectDegrees),
             ["drainageAreaGrid"] = Grid(analysed.DrainageAreaHectares),
             ["hollowDepthGrid"] = Grid(analysed.HollowDepthMetres),
-            [WestToEastProfile] = StoredGrid.Written(westToEast, 1, [.. profileHeights.Take(ProfileLines.PointsAlongALine)]),
-            [SouthToNorthProfile] = StoredGrid.Written(southToNorth, ProfileLines.PointsAlongALine, [.. profileHeights.Skip(ProfileLines.PointsAlongALine)]),
+            [WestToEastProfile] = westToEast.GridOf(1, [.. profileHeights.Take(ProfileLines.PointsAlongALine)]).Written(),
+            [SouthToNorthProfile] = southToNorth.GridOf(ProfileLines.PointsAlongALine, [.. profileHeights.Skip(ProfileLines.PointsAlongALine)]).Written(),
             ["westToEastSpanFromMetres"] = westToEast.SiteFromMetres,
             ["westToEastSpanToMetres"] = westToEast.SiteToMetres,
             ["southToNorthSpanFromMetres"] = southToNorth.SiteFromMetres,

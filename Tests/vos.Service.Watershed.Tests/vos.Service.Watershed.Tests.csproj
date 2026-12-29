@@ -27,6 +27,9 @@
     <ProjectReference Include="..\vos.Tests.Shared\vos.Tests.Shared.csproj"/>
   </ItemGroup>
   <ItemGroup>
+    <Using Include="vos.Service.Shared.Geometry"/>
+  </ItemGroup>
+  <ItemGroup>
     <None Include="Recorded\reference-parcel.json" CopyToOutputDirectory="PreserveNewest"/>
     <None Include="Recorded\reference-parcel-runoff.json" CopyToOutputDirectory="PreserveNewest"/>
     <None Include="Recorded\sampled-coverage.json" CopyToOutputDirectory="PreserveNewest"/>

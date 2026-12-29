@@ -1,10 +1,13 @@
-namespace vos.Service.Watershed.SiteLayers;
+namespace vos.Service.Shared.Geometry;
 
 public readonly record struct PlanePoint(double X, double Y);
 
 public sealed record PlanePolygon(IReadOnlyList<PlanePoint> Outer, IReadOnlyList<IReadOnlyList<PlanePoint>> Holes);
 
-public sealed record PlaneLine(IReadOnlyList<PlanePoint> Points);
+public sealed record PlaneLine(IReadOnlyList<PlanePoint> Points)
+{
+    public double DistanceMetres(PlanePoint point) => PlaneShape.Nearest([point], PlaneShape.Segments(this));
+}
 
 // An overlap's area is the shoelace sum of the pieces of each outline lying inside the other; holes run clockwise, so they subtract.
 public sealed class PlaneShape
@@ -57,7 +60,7 @@ public sealed class PlaneShape
     private IEnumerable<(PlanePoint From, PlanePoint To)> Edges =>
         _rings.SelectMany(ring => ring.Select((corner, index) => (corner, ring[(index + 1) % ring.Length])));
 
-    private static IEnumerable<(PlanePoint From, PlanePoint To)> Segments(PlaneLine line) =>
+    internal static IEnumerable<(PlanePoint From, PlanePoint To)> Segments(PlaneLine line) =>
         line.Points.Zip(line.Points.Skip(1));
 
     private double ToleranceWith(PlaneShape other) => RelativeTolerance * Math.Max(1, Math.Max(_extent, other._extent));
@@ -102,7 +105,7 @@ public sealed class PlaneShape
         return false;
     }
 
-    private bool Encloses(PlanePoint point)
+    public bool Encloses(PlanePoint point)
     {
         var inside = false;
         foreach (var (from, to) in Edges)
@@ -126,7 +129,7 @@ public sealed class PlaneShape
         return Math.Abs(side) <= tolerance ? 0 : side;
     }
 
-    private static double Nearest(IEnumerable<PlanePoint> points, IEnumerable<(PlanePoint From, PlanePoint To)> segments)
+    internal static double Nearest(IEnumerable<PlanePoint> points, IEnumerable<(PlanePoint From, PlanePoint To)> segments)
     {
         var listed = segments.ToList();
         return points.SelectMany(point => listed.Select(segment => DistanceToSegment(point, segment.From, segment.To))).DefaultIfEmpty(double.PositiveInfinity).Min();
