@@ -1,5 +1,6 @@
 using vos.Service.Shared;
 using vos.Service.Shared.DagNode;
+using vos.Service.Shared.Roles;
 
 namespace vos.Service.Phyllotaxis.Services;
 
@@ -26,12 +27,15 @@ public sealed class PhyllotaxisNode(
         var reading = PlacementReading.Of(await ReadAsync(PlacementReading.Selector(studyId), cancellationToken), studyId);
         var inputs = PlacementInputs.Read(await InputsOfAsync(studyId, ServiceName, cancellationToken), reading.Reservoirs.Count);
 
-        var (ground, missing) = SiteGround.Of(reading, inputs.WaterDeeperThanMetres, inputs.WatercourseSetbackMetres, Logger);
+        var (ground, stormWaterNotLookedAt) = SiteGround.Of(reading, inputs.WaterDeeperThanMetres, inputs.WatercourseSetbackMetres, Logger);
+        List<Role> notKnown = [];
+        if (ground is null) notKnown.Add(PhyllotaxisRoles.GroundNotKnown);
+        if (inputs.Village is null) notKnown.Add(PhyllotaxisRoles.VillageSizeNotKnown);
         var places = ground is not null && inputs.Village is { } village
             ? FirstPlaces.WorkOut(ground, village, inputs, reading.Reservoirs.Count)
-            : FirstPlaces.None(inputs.Village is null ? [.. missing, PhyllotaxisRoles.VillageSizeNotKnown] : missing);
+            : FirstPlaces.None(notKnown);
 
-        await ApplyAsync(PlacesFragment.Of(reading, ground?.Frame, places, modelNow), "the places", cancellationToken);
+        await ApplyAsync(PlacesFragment.Of(reading, ground?.Frame, places, stormWaterNotLookedAt, modelNow), "the places", cancellationToken);
         return NodeResult.Ok(new Dictionary<string, object?> { [SubjectPort] = subject });
     }
 }

@@ -22,7 +22,8 @@ public sealed class PlacesFragment
 
     private PlacesFragment(PlacementReading reading) => (_reading, _studyName) = (reading, reading.Study.Name ?? reading.Study.Id.ToString());
 
-    public static object Of(PlacementReading reading, LocalFrame? frame, FirstPlaces places, ModelTimeReading modelNow)
+    public static object Of(
+        PlacementReading reading, LocalFrame? frame, FirstPlaces places, IReadOnlyList<Role> stormWaterNotLookedAt, ModelTimeReading modelNow)
     {
         var fragment = new PlacesFragment(reading);
         fragment._things.Add(new
@@ -39,7 +40,8 @@ public sealed class PlacesFragment
         foreach (var (reservoir, index) in reading.Reservoirs.Select((reservoir, index) => (reservoir, index)))
             fragment.RelateOnlyTo(reservoir.Id, PhyllotaxisRoles.StandsOn, index < reservoirPlaces.Count ? [reservoirPlaces[index]] : []);
 
-        IEnumerable<Role> notLookedAt = reading.SharesALayer ? [PhyllotaxisRoles.UnstableGround] : PhyllotaxisRoles.GroundNotLookedAt;
+        List<Role> notLookedAt = [PhyllotaxisRoles.UnstableGround, .. stormWaterNotLookedAt];
+        if (!reading.SharesALayer) notLookedAt.Add(PhyllotaxisRoles.ZonesProtectedAreasAndBrooks);
         fragment.RelateOnlyTo(reading.Study.Id, PhyllotaxisRoles.FoundNoPlaceBecause, places.FoundNoPlaceBecause.Select(reading.Bound));
         fragment.RelateOnlyTo(reading.Study.Id, PhyllotaxisRoles.DidNotLookAt, notLookedAt.Select(reading.Bound));
 
