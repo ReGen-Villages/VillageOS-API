@@ -1239,14 +1239,16 @@ graph LR
   PROTO -->|has| PORT["Port<br/>(direction/type/required)"]
 ```
 
-- A **PipelineNode** binds a **Connection** (`node ‑has→ Connection ‑runsOn→ Service`); the Connection reaches
-  its service along the predicate the `runsOn` role binds (`has` in every shipped template), never along
-  another predicate, and Phloem
-  names that role when the model binds no predicate to it. The Connection's `Subdomain` is the address
-  Phloem forwards each node's call to.
+- **A pipeline's parts are joined along predicates that roles bind.** A pipeline reaches its nodes along
+  the one `holdsBox` binds, a node its ports along `holdsPort`, its connection along `callsThrough`, its
+  wires along `holdsWire` and its choices along `holdsPath`, and a connection its service along `runsOn`.
+  Every shipped template binds `has` to each. Phloem follows the roles and never the name `has`, and a
+  pipeline in a model that leaves one of them unbound is refused, naming the role.
+- A **PipelineNode** binds a **Connection** (`node ‑callsThrough→ Connection ‑runsOn→ Service`). The
+  Connection's `Subdomain` is the address Phloem forwards each node's call to.
 - **Ports** are `Port` Things of their own on the service **prototype**, found by following the bound
   service's `is` chain (relationships are **not** inherited through `is`, so ports are found when read).
-- A **wire** is a Thing of the wire archetype that its node `has`. It reaches the node it feeds along
+- A **wire** is a Thing of the wire archetype that its node holds. It reaches the node it feeds along
   `carries`, the predicate the `WirePredicate` role binds, and Phloem follows whichever relationship
   from the wire reaches a node. It reaches the out port it takes its value from along the predicate the
   `InputConnector` role binds, and the in port it delivers to along the one the `OutputConnector` role
@@ -1461,13 +1463,17 @@ POST /api/endpoints/phloem   { "pipelineId": "<guid>", "parameters": { } }
 // → { "runId", "pipelineId", "success", "nodes": [ { "nodeId","name","status","outputs","error" } ], "error" }
 ```
 
-**Spawn — http, answered at once.** The Trellis editor spawns with `"async": true` so it gets the run id
-**immediately** and shows the run's progress from the stream of model changes instead of waiting:
+**Spawn — http, answered once the run is recorded.** The Trellis editor spawns with `"async": true` so it gets
+the run id **before the pipeline runs** and shows the run's progress from the stream of model changes instead
+of waiting for the result:
 
 ```jsonc
 POST /api/endpoints/phloem   { "pipelineId": "<guid>", "parameters": { }, "async": true }
 // → { "success": true, "accepted": true, "runId": "<guid>", "pipelineId": "<guid>" }
 ```
+
+A run that cannot be recorded does not start, and is answered `503` with the reason as `error`. A pipeline
+Phloem refuses is still accepted, because its run is recorded as refused, with the reason.
 
 **A subject in `parameters`.** Either spawn may name the run's subject as `parameters.subject`, an
 identifier or `{id, name}`. It is read from the model before any run is created: the run carries
@@ -1527,7 +1533,7 @@ cadence or by another pipeline reports nothing, which is why `RunsPipelineConnec
 reach the broker, or that the broker fails on with a `5xx`, is sent again after a pause that starts at
 one second, doubles each time and stops growing at five minutes, until the broker takes it; a `409` or
 `404` stops the sending, and any other `4xx` stops it with a warning, since the same report would be
-refused again. A run with a call record stays held by the orchestrator along `has` until its last
+refused again. A run with a call record stays held by the orchestrator until its last
 report is taken, even when the run is refused at its start, and on start, before recovering waits and
 unfinished runs, the orchestrator sends again what each such run owes: `received` for one still going,
 its end for one that has ended.
@@ -1586,17 +1592,23 @@ taken on, more than one choice without a rule on one node, an Output node standi
 pipeline, a node standing for the pipeline it is in, and a rule on the Output node that does not
 compile. Every problem is listed, each node's own among them, and a refused run is written once with
 status `refused` and every reason in `error`, before any node is called; (4) **record the run**: the
-run with its `is` and `of`, and each node run with its `is` and `has`, are written as one fragment. A
-run the broker refuses to record does not start, and its result carries the broker's reason;
+run with its `is`, the relationship to its pipeline along the predicate the `runOf` role binds, the one
+that holds it and those to its subject, to the run that started it and to the run it repeats are written
+as one fragment. So is each node run with its `is`, the relationship its run holds it by (`holdsNodeRun`)
+and the one to its node (`nodeRunOf`). A run the broker refuses to record does not start and leaves nothing in the model, and its
+result carries the broker's reason;
 (5) run — each node starts as soon as every node wired into it has finished; nodes that do not depend
 on each other run at the same time, up to a limit, each called through Mycelium's endpoint route, with each wire that carries to the
 input it feeds. A node every wire into which carried nothing is recorded `notTaken` and never called;
 (6) **keep the run current** — the node run is created with `startedUtc` and declares `outputs`,
 `finishedUtc` and `attempts`, and its final status writes `outputs` and `finishedUtc`, on **one
 `NodeRun` Thing per node** (its identifier is worked out from the run and the node, so a page following the change stream sees a property
-change, not duplicate Things), each change of state written as one fragment; a Thing answered under an
+change, not duplicate Things), each change of state written as one fragment, and a node run whose first
+write failed written whole with its next status and the time it started; a Thing answered under an
 out port marked `produces` is related from the node run along the predicate the `ProducedThing` role
-binds; the run itself keeps `parameters` as given and writes `finishedUtc` when it ends.
+binds, all that one answer named in one fragment, so none is related when the broker refuses one; the
+run itself keeps `parameters` as given, and the fragment that writes `finishedUtc` when it ends also
+retracts the relationship that holds it, unless a report on it is still owed.
 
 **The broker retires finished runs.** The orchestrator reads no finished run and deletes none. The run
 kind's template declares, along the predicate the `RetiringState` role binds, the state a run must be
@@ -1654,8 +1666,8 @@ written `attempts` that is not a whole number, or a written `pauseMinutes`, `pau
 `pauseSpread` or `tryingMinutes` that is not a number, refuses the drawing, naming the box, the setting
 and the value; one left out or blank means no retries, or that setting's default.
 
-**After a restart.** The orchestrator holds each run along `has`, from the Thing the `Orchestrator`
-role binds, from its first write until it finishes, so on start, and when the broker hands it a
+**After a restart.** The orchestrator holds each run along the predicate the `holdsRun` role binds, from the Thing the
+`Orchestrator` role binds, from its first write until it finishes, so on start, and when the broker hands it a
 further model, it reads that model's runs under way rather than every run ever recorded. It carries a trying node run on, and each item of a once-per-item node
 from its own record: an item that answered is not called again, a paused item's next attempt is
 numbered after those recorded, and an item with no record is called. A node or item caught in the
@@ -1665,6 +1677,13 @@ again, and the caught node is recorded `interrupted`. A start or end node caught
 tell, follow-on or stop node caught mid-step fails the run, because what it does may already be done.
 A run that already ended is left alone. Queued runs go back in the order of their `queueNumber`,
 behind the runs carried on, and a queued run whose pipeline is deleted is recorded refused.
+
+**When a pipeline or a node is deleted.** Its runs lose the relationship to it, and Phloem reads that as
+deleted. A run caught in a call fails on the next start when its pipeline or that node is gone, and the
+node run is recorded `interrupted`. A run waiting at a deleted node fails on the next start, or as soon as
+the answer or the deadline comes. A run waiting in a deleted pipeline fails when its answer or its deadline
+comes, not before. Such a run can be started again only while its pipeline exists. The Pipelines page still
+lists the run and leaves the deleted node out of it.
 
 **Starting again, or carrying on, a run a restart stopped.** Two more `/handle` shapes answer a run
 the restart failed with a node `interrupted`. `{"startAgain": runId}` starts a fresh run of the same
@@ -1723,7 +1742,7 @@ run before anything runs.
 
 **A relate node** — of the kind the `PipelineRelate` role binds — starts a service the way the model
 does. It stands for a predicate along `standsFor`, reads the connection that predicate names along
-`notifies`, and from it the service it `has` and the state it relates along `provenBy`. It relates the
+`notifies`, and from it the service it runs on and the state it relates along `provenBy`. It relates the
 Thing on its `thing` port along the predicate to that service, unless the relationship is there
 already, so the platform calls the service; a write refused because another run's write landed first counts as already related. It then
 waits for the connection's state as a wait node does, and gives the Thing on `thing` and, on
@@ -1738,7 +1757,7 @@ same change to the other.
 
 **A tell node** — of the kind the `PipelineTell` role binds — stands for an external system and sends it
 what reached the node: it writes a Thing under the archetype the `SentMessage` role binds, holding that
-value, held on the run along `has` and related to the system along the predicate the system is told
+value, held on the run along the predicate the `holdsMessage` role binds and related to the system along the predicate the system is told
 through (reached along the predicate the `ToldThrough` role binds), the message and its relationships as
 one fragment. The broker delivers it once to the connection that predicate names along `notifies`, as it
 does any relationship written along a predicate that names one. Only the told-through predicate's own

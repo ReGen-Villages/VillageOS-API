@@ -85,9 +85,10 @@ it, as `generate.py --into` does, and running it a second time changes nothing. 
 keeps the Input node it was given then.
 
 **A seed that already declares the service keeps its own Things.** The connection is found by its subdomain,
-the service as what the connection holds, and each port by its name and direction, on the service or a kind
-above it; what the manifest lists and the seed lacks is added, and the rest is left as it is. The
-vocabulary reconciles as the playground's does: through what the seed's role Things bind, then by name. The
+the service along the predicate the seed's `RunsOn` role binds, and each port along the one its `HoldsPort`
+role binds, by name and direction, on the service or a kind above it; what the manifest lists and the seed
+lacks is added, and the rest is left as it is. A seed binding neither role keeps its connection and gets the
+manifest's service and ports, because nothing says which of its own the connection runs on. The vocabulary reconciles as the playground's does: through what the seed's role Things bind, then by name. The
 tool prints what it found and what it added. `--remove` takes out what it added and leaves the seed's own
 Things and the shared vocabulary.
 
@@ -95,12 +96,16 @@ Things and the shared vocabulary.
 
 Every id is a version 5 identifier derived from a stable key, so running it again replaces the same Things
 rather than adding copies, and merging twice changes nothing. When merging, the target's own vocabulary is reused rather than doubled:
-the `is` / `has` / `of` predicates are matched **by name**, and each archetype or predicate playing a role is
+the `is` / `binds` predicates are matched **by name**, and each archetype or predicate playing a role is
 matched **through what the target's role Thing binds**, then by name — a match by name passes over role
 Things — so a model that calls its pipeline
 archetype something else keeps its own. One the target holds under the same name but has never bound comes
 to play the role as it reconciles, and the target's own role Things are kept — the binding is what says
-what an archetype is for, and the editor and the orchestrator both read it. A model that binds its own stop
+what an archetype is for, and the editor and the orchestrator both read it. The predicates a pipeline's parts
+and a run's records are joined along are matched the same way: a model whose roles all bind one predicate, such
+as `has`, gets the playground's drawings joined along that one. A model that binds none of these roles gets the
+playground's own predicates, and drawings of its own that are joined along `has` are then not found, because no
+role binds `has` there; bind the roles to it before merging. A model that binds its own stop
 kind keeps that kind's ports, and one that binds its own `stops` predicate keeps the connection it names: the playground adds neither the kind nor a `stops connection` to such a model,
 which would leave a required port unfilled on every stop node or send each stop request to a second
 service. The playground adds its orchestrator (the `Phloem prototype` kind, its service and the `phloem`
@@ -124,8 +129,8 @@ playground, and seed validation then holds the whole model to them.
 Those ids are the same in every seed by default, which is what you want for a standalone fragment but not
 when two model seeds carrying the playground load into one broker together — they would collide. Pass
 `--namespace <ModelName>` when merging to derive a per-model id root, so each seed's copy of the pipelines gets
-its own ids. Reconciliation stays name-based, so the shared vocabulary still folds onto the target's own
-`is` / `has` / archetypes either way. Role Things are the one set of identifiers `--namespace` does not
+its own ids. Reconciliation does not depend on the namespace, so the shared vocabulary still folds onto the
+target's own predicates and archetypes either way. Role Things are the one set of identifiers `--namespace` does not
 change, because every model declares them alike. Use the same `--namespace` with `--remove`.
 
 ## What's in the catalog
@@ -177,15 +182,19 @@ Model Bridge, which the catalog does not mark as writing nothing but their answe
 
 The contract read by `vos.Trellis/src/pipeline/model.ts` and `vos.Service.Phloem`:
 
-- A **pipeline** `is Pipeline` and `has` its nodes.
-- A **node** `is PipelineNode` and `has` a `PlatformServiceConnection` (a boundary node instead `is`
-  `PipelineInput` / `PipelineOutput` and declares its own `has → Port` children). A service node may also
-  `has` Port Things of its own, and an in port offers Things along the predicate the `Choice` role binds,
+Each part is joined along the predicate a role binds, never along one found by its name. The playground's own
+predicates are named below; each is bound by the role of the same word, except `reachesService`, which the
+`RunsOn` role binds.
+
+- A **pipeline** `is Pipeline` and `holdsBox` each of its nodes.
+- A **node** `is PipelineNode` and `callsThrough` a `PlatformServiceConnection` (a boundary node instead `is`
+  `PipelineInput` / `PipelineOutput` and `holdsPort` each port of its own). A service node may also
+  `holdsPort` Port Things of its own and `holdsPath` each choice it decides between, and an in port offers Things along the predicate the `Choice` role binds,
   the node relating to the one chosen along the same predicate. Node canvas position rides
   as `x` / `y`; a parameter binding rides as a `parameterBindings` JSON property.
-- A **connection** `is PlatformServiceConnection`, carries a `Subdomain`, and `has` a `Service`; the service
-  `has` its `Port` children (`portName` / `direction` / `type` / `required` / `collection` / `eachItemOnce`).
-- A **wire** is a Thing of the wire archetype that its node `has`. It reaches the node it feeds along
+- A **connection** `is PlatformServiceConnection`, carries a `Subdomain`, and `reachesService` a `Service`; the
+  service `holdsPort` each `Port` (`portName` / `direction` / `type` / `required` / `collection` / `eachItemOnce`).
+- A **wire** is a Thing of the wire archetype that its node `holdsWire`. It reaches the node it feeds along
   `carries`, the out port it takes its value from along `inputConnector` and the in port it delivers to
   along `outputConnector`. `carries` is bound by the `WirePredicate` role, and `inputConnector` and
   `outputConnector` each by a role of their own word. The wire carries `fromPath`,
@@ -196,12 +205,12 @@ The contract read by `vos.Trellis/src/pipeline/model.ts` and `vos.Service.Phloem
   carries `reason`, names the run that wrote it along `requestedBy`, and is related along `stops` to
   what it stops — a run, or a Thing whose runs stop. `stops` is a predicate, bound by the `RunStopping`
   role, and names `stops connection` along `notifies`: the `graph` trigger fires that connection and it
-  `has` the orchestrator service, so the request reaches the orchestrator. Each `tells<System>` names its
+  `reachesService` the orchestrator service, so the request reaches the orchestrator. Each `tells<System>` names its
   own `tells<System> connection` the same way, and is still a connection itself with that trigger and
   service, because the orchestrator and the Pipelines page find it as one. A stopped run relates along
   `stoppedBy` to the request.
-- A seeded **run** `is PipelineRun`, points `of` its pipeline, and `has` `NodeRun` children (a per-item
-  `NodeRun` carrying `index` / `total` drives fan-out progress).
+- A seeded **run** `is PipelineRun`, reaches its pipeline along `runOf`, and `holdsNodeRun` each `NodeRun`, which
+  reaches its node along `nodeRunOf` (a per-item `NodeRun` carrying `index` / `total` drives fan-out progress).
 - An **external system** `is ExternalSystem` and `sends` or is `told` message kinds; a **message kind**
   `is MessageKind` and `arrivesAt` a connection; a **boundary node** `standsFor` the Thing it stands for
   — a connection, a state, a message kind or an external system. Each of these predicates and

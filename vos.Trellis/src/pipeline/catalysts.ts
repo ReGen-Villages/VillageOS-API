@@ -51,7 +51,7 @@ export interface CatalystRow {
 
 interface StateHandling {
   connectionId: string;
-  /** The `has` relationship binding the connection to its service, which a hand-over retracts. */
+  /** The relationship from the connection to its service, along the predicate RunsOn binds, which a hand-over retracts. */
   bindingId?: string;
   /** Whether the orchestrator receives the entries, so a pipeline drawn from the state is what runs. */
   byOrchestrator: boolean;

@@ -77,7 +77,7 @@ public class StopNodeTests
         var fx = stopping.Fixture;
         var heard = fx.Thing("Out.in.error", ("direction", "in"), ("type", "string"), ("portName", "error"));
         fx.Rel(heard, fx.Get("is"), fx.Get("Port"));
-        fx.Rel(stopping.Output, fx.Get("has"), heard);
+        fx.Rel(stopping.Output, fx.Vocabulary.HoldsPort, heard);
         fx.TakeOn(fx.WireBetween(stopping.Stop, fx.Get("error"), stopping.Output, heard), fx.Get("fail"));
         gateway.Graph = fx.Build();
         gateway.StopRequestWriteFailsFor.Add(Spring.Id);

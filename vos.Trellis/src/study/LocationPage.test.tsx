@@ -80,6 +80,7 @@ const CONFIRMED_SITE: LocationSite = {
 
 const confirmed = vi.fn();
 const sitesShown: (LocationSite | null)[] = [];
+const readForm = () => intakeApi.formOptions(SESSION.ticket);
 
 function Page({
   confirmedAtStart = null,
@@ -95,6 +96,7 @@ function Page({
     <LocationPage
       session={SESSION}
       ticket={ticket}
+      readForm={readForm}
       submissionId={submissionId}
       site={site}
       onSiteChange={(changed) => {
@@ -781,6 +783,32 @@ describe('confirming the site', () => {
 
     expect(await screen.findByRole('alert')).toHaveTextContent('the site name is missing');
     expect(confirmed).not.toHaveBeenCalled();
+  });
+
+  it('asks for the form’s options again when they were refused, and names the border’s source by them', async () => {
+    vi.mocked(intakeApi.formOptions).mockRejectedValueOnce(new Error('The intake cannot read the model.'));
+    vi.mocked(intakeApi.submitWithTicket).mockResolvedValue({ accepted: { reference: 'reference-1' }, ticket: 'ticket-2' });
+    render(<Page siteAtStart={CONFIRMED_SITE} />);
+    await screen.findByText('The intake cannot read the model.');
+
+    press('Confirm site');
+
+    await waitFor(() => expect(confirmed).toHaveBeenCalledOnce());
+    expect(vi.mocked(intakeApi.submitWithTicket).mock.calls[0][0].parcel?.boundarySource).toBe('source-drawn');
+  });
+
+  it('sends nothing and keeps the border when the form’s options are refused again', async () => {
+    vi.mocked(intakeApi.formOptions)
+      .mockRejectedValueOnce(new Error('The intake cannot read the model.'))
+      .mockRejectedValueOnce(new Error('The intake still cannot read the model.'));
+    render(<Page siteAtStart={CONFIRMED_SITE} />);
+    await screen.findByText('The intake cannot read the model.');
+
+    press('Confirm site');
+
+    expect(await screen.findByText('The intake still cannot read the model.')).toBeVisible();
+    expect(intakeApi.submitWithTicket).not.toHaveBeenCalled();
+    expect(screen.getByRole('button', { name: 'Redraw' })).toBeVisible();
   });
 });
 

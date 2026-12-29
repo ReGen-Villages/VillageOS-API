@@ -33,23 +33,23 @@ describe('usePipelineRun', () => {
     const relate = (subject: string, predicate: string, target: string) =>
       relationships.push({ Id: `${subject}-${predicate}-${target}`, Name: '', SubjectId: subject, PredicateId: predicate, TargetId: target, Properties: {} });
     things.push(
-      { Id: 'of', Name: 'of', Properties: {} },
       { Id: 'run-kind', Name: 'Execution', IsArchetype: true, Properties: {} },
       { Id: ROLE.PipelineRun, Name: 'pipelineRun role', Properties: {} },
       { Id: 'held-up', Name: 'run 3', Properties: { status: 'waiting', startedUtc: '2026-10-15T09:00:00Z' } },
-      { Id: 'held-up-at-the-end', Name: 'The office is told run', Properties: { nodeId: id.digestEnd, status: 'waiting' } },
+      { Id: 'held-up-at-the-end', Name: 'The office is told run', Properties: { status: 'waiting' } },
       { Id: 'attempt-kind', Name: 'Try', IsArchetype: true, Properties: {} },
       { Id: ROLE.Attempt, Name: 'attempt role', Properties: {} },
     );
     relate(ROLE.PipelineRun, id.binds, 'run-kind');
     relate(ROLE.Attempt, id.binds, 'attempt-kind');
     relate('held-up', id.is, 'run-kind');
-    relate('held-up', 'of', id.digest);
-    relate('held-up', id.has, 'held-up-at-the-end');
+    relate('held-up', id.runs, id.digest);
+    relate('held-up', id.logsStep, 'held-up-at-the-end');
+    relate('held-up-at-the-end', id.runsBox, id.digestEnd);
     for (let number = 1; number <= attemptsAtTheEnd; number++) {
       things.push({ Id: `attempt-${number}`, Name: `Attempt ${number}`, Properties: { number: String(number), status: 'failed' } });
       relate(`attempt-${number}`, id.is, 'attempt-kind');
-      relate('held-up-at-the-end', id.has, `attempt-${number}`);
+      relate('held-up-at-the-end', id.logsTry, `attempt-${number}`);
     }
     const model = new PipelineModel(things, relationships);
     const nodes = [node(id.digestEnd, 'The office is told'), node('untouched', 'A node the run never reached')];

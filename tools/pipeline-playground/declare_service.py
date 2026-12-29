@@ -18,8 +18,9 @@ it is reached at, its port and its program path.
     python3 declare_service.py --manifest quadrat.manifest.json --subdomain quadrat --into Some.seed.json --remove
 
 A seed that already declares the service keeps its own Things: the connection is found by its subdomain,
-the service as what the connection holds, and each port by its name and direction; what the manifest lists
-and the seed lacks is added. Running it a second time changes nothing.
+the service and its ports along the predicates the seed's RunsOn and HoldsPort roles bind, each port by its
+name and direction; what the manifest lists and the seed lacks is added. A seed binding neither role gets the
+manifest's service and ports, because nothing says which of its own the connection runs on. Running it a second time changes nothing.
 """
 
 import argparse
@@ -110,7 +111,7 @@ def build(manifest, subdomain, name, port=None, program=None):
         service_properties["ServicePort"] = typed(port, "vos.LongInteger")
     d["service"] = k.thing(G.stable_id(TAG, "service", subdomain), f"{name} service", service_properties)
     k.rel(d["service"], v.is_, v.Service)
-    k.rel(d["service"], v.has, v.error_port)
+    k.rel(d["service"], v.holds_port, v.error_port)
     port_ids = {}
     for p in manifest["ports"]:
         G.declare_port(k, v, port_ids, d["service"], subdomain, p["portName"], p["direction"], p["type"],
@@ -120,7 +121,7 @@ def build(manifest, subdomain, name, port=None, program=None):
 
     d["connection"] = k.thing(G.stable_id(TAG, "connection", subdomain), name, {"Subdomain": typed(subdomain, "vos.String")})
     k.rel(d["connection"], v.is_, v.Connection)
-    k.rel(d["connection"], v.has, d["service"])
+    k.rel(d["connection"], v.reaches_service, d["service"])
     k.rel(d["connection"], v.triggered_by, v.http)
 
     d["pipeline"] = k.thing(G.stable_id(TAG, "pipeline", subdomain), f"{name} pipeline", {"published": typed(True, "vos.Boolean")})
@@ -134,12 +135,12 @@ def build(manifest, subdomain, name, port=None, program=None):
         settings["parameterBindings"] = typed(json.dumps({p["portName"]: p["portName"] for p in required_inputs}), "vos.String")
     service_node = k.thing(G.stable_id(TAG, "node", subdomain, "service"), name, {**G.canvas_position(0), **settings})
     k.rel(service_node, v.is_, v.PipelineNode)
-    k.rel(service_node, v.has, d["connection"])
+    k.rel(service_node, v.calls_through, d["connection"])
     output_node = k.thing(G.stable_id(TAG, "node", subdomain, "output"), "Output", G.canvas_position(1))
     k.rel(output_node, v.is_, v.PipelineNode)
     k.rel(output_node, v.is_, v.PipelineOutput)
     for node in (service_node, output_node):
-        k.rel(d["pipeline"], v.has, node)
+        k.rel(d["pipeline"], v.holds_box, node)
 
     def wire(source, out_port, target, in_port, taken):
         out_name, in_name = k.things[out_port]["Properties"]["portName"]["value"], k.things[in_port]["Properties"]["portName"]["value"]
@@ -147,7 +148,7 @@ def build(manifest, subdomain, name, port=None, program=None):
         k.thing(wid, f"{k.things[source]['Name']}.{out_name} to {k.things[target]['Name']}.{in_name}",
                 {field: typed("", "vos.String") for field in ("fromPath", "toPath", "listTransform", "itemTransform")})
         k.rel(wid, v.is_, v.PipelineWire)
-        k.rel(source, v.has, wid)
+        k.rel(source, v.holds_wire, wid)
         k.rel(wid, v.carries, target)
         k.rel(wid, v.input_connector, out_port)
         k.rel(wid, v.output_connector, in_port)
@@ -170,8 +171,9 @@ def property_value(thing, name):
 
 def already_declared(seed, declared, subdomain):
     """What the seed already holds of the service, by the kit's id: the connection carrying the subdomain,
-    the service it holds, and each port the service or a kind above it holds, by port name and direction.
-    The orchestrator finds them the same way, so a seed that names them its own way keeps its names."""
+    the service it runs on, and each port the service or a kind above it holds, by port name and direction.
+    The orchestrator finds them the same way, along what the seed's roles bind, so a seed that names them its
+    own way keeps its names, and a service or port joined along a predicate no role binds is not found."""
     things = {t["Id"]: t for t in seed.get("Things", [])}
     connection = next((t["Id"] for t in things.values()
                        if str(property_value(t, "Subdomain") or "").lower() == subdomain.lower()), None)
@@ -179,17 +181,21 @@ def already_declared(seed, declared, subdomain):
         return {}
     found = {declared["connection"]: connection}
     predicate_names = {t["Id"]: t["Name"] for t in things.values()}
-    held_by = {}
+    reached = {}
     is_parents = {}
-    service_archetype = None
+    bound = {}
     for r in seed.get("Relationships", []):
+        reached.setdefault((r["Subject"], r.get("Predicate")), []).append(r["Target"])
         word = predicate_names.get(r.get("Predicate"))
-        if word == "has":
-            held_by.setdefault(r["Subject"], []).append(r["Target"])
-        elif word == "is":
+        if word == "is":
             is_parents.setdefault(r["Subject"], []).append(r["Target"])
-        elif word == "binds" and r["Subject"] == G.role_id("service") and service_archetype is None:
-            service_archetype = r["Target"]
+        elif word == "binds":
+            bound.setdefault(r["Subject"], r["Target"])
+    service_archetype = bound.get(G.role_id("service"))
+
+    def reached_along(tid, role):
+        predicate = bound.get(G.role_id(role))
+        return reached.get((tid, predicate), []) if predicate else []
 
     def is_of(tid, archetype):
         seen, stack = set(), [tid]
@@ -203,10 +209,9 @@ def already_declared(seed, declared, subdomain):
             stack.extend(is_parents.get(current, []))
         return False
 
-    # What the connection holds that is a service, as the orchestrator reads it; a seed binding no service
-    # role has not said what a service is, so whatever the connection holds first stands.
-    held = [held for held in held_by.get(connection, []) if held in things]
-    service = next((h for h in held if service_archetype is None or is_of(h, service_archetype)), None)
+    # A seed binding no service role has not said what a service is, so whatever the connection reaches first stands.
+    service = next((tid for tid in reached_along(connection, "runsOn")
+                    if tid in things and (service_archetype is None or is_of(tid, service_archetype))), None)
     if service is None:
         return found
     found[declared["service"]] = service
@@ -216,7 +221,7 @@ def already_declared(seed, declared, subdomain):
         if owner in seen:
             continue
         seen.add(owner)
-        for held in held_by.get(owner, []):
+        for held in reached_along(owner, "holdsPort"):
             port = things.get(held)
             if port is None or property_value(port, "portName") is None:
                 continue

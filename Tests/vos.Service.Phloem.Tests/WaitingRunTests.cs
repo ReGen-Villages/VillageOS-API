@@ -343,6 +343,80 @@ public class WaitingRunTests
         gateway.Watches.Should().BeEmpty();
     }
 
+    private const string WaitedAtADeletedNode = "The node the run waited at is deleted, so nothing could resume it.";
+
+    [Fact]
+    public async Task A_restarted_orchestrator_ends_a_run_waiting_at_a_deleted_node_and_that_nodes_run_with_it()
+    {
+        var (waiting, gateway, executor) = Arrange();
+        var runId = await WaitingRunAsync(waiting, executor);
+        gateway.DeletedNodes.Add(waiting.Review.Id);
+
+        await new PipelineExecutor(gateway, NullLogger<PipelineExecutor>.Instance, new ModelClock()).RecoverWaitsAsync();
+
+        gateway.RunStatusOf(runId).Should().Be(RunStatus.Failed);
+        gateway.RunError.Should().Be(WaitedAtADeletedNode);
+        gateway.Records[(runId, waiting.Review.Id)].Status.Should().Be(RunStatus.Failed);
+        gateway.Watches.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task An_answer_to_a_node_run_whose_node_is_deleted_ends_its_run()
+    {
+        var (waiting, gateway, executor) = Arrange();
+        var runId = await WaitingRunAsync(waiting, executor);
+        gateway.DeletedNodes.Add(waiting.Review.Id);
+
+        (await executor.TakesAsAnAnswerAsync(gateway.NodeRunIdOf(runId, waiting.Review.Id), null, new AnswerTimings(), CancellationToken.None)).Should().BeTrue();
+
+        await Settle.UntilAsync(() => gateway.RunStatusOf(runId) == RunStatus.Failed, "the run ends");
+        gateway.RunError.Should().Be(WaitedAtADeletedNode);
+        gateway.Records[(runId, waiting.Review.Id)].Status.Should().Be(RunStatus.Failed);
+    }
+
+    [Fact]
+    public async Task An_answer_to_a_node_run_whose_node_is_deleted_leaves_a_run_that_has_ended_as_it_is()
+    {
+        var (waiting, gateway, executor) = Arrange();
+        var runId = await WaitingRunAsync(waiting, executor);
+        await gateway.SetRunStatusAsync(runId, RunStatus.Cancelled, CancellationToken.None);
+        gateway.DeletedNodes.Add(waiting.Review.Id);
+        gateway.Answers[(runId, waiting.Review.Id)] = WaitAnswer.Done;
+
+        await new PipelineExecutor(gateway, NullLogger<PipelineExecutor>.Instance, new ModelClock()).RecoverWaitsAsync();
+
+        gateway.RunStatusOf(runId).Should().Be(RunStatus.Cancelled);
+        gateway.WrittenOfDeletedNodes.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task An_answered_wait_of_a_run_whose_pipeline_is_deleted_ends_the_run_with_that_reason()
+    {
+        var (waiting, gateway, executor) = Arrange();
+        var runId = await WaitingRunAsync(waiting, executor);
+        gateway.DeletedPipelines.Add(waiting.PipelineId);
+        gateway.Answers[(runId, waiting.Review.Id)] = WaitAnswer.Done;
+
+        await new PipelineExecutor(gateway, NullLogger<PipelineExecutor>.Instance, new ModelClock()).RecoverWaitsAsync();
+
+        gateway.RunStatusOf(runId).Should().Be(RunStatus.Failed);
+        gateway.RunError.Should().Be("The run's pipeline is deleted.");
+    }
+
+    [Fact]
+    public async Task A_stop_ends_the_run_of_a_deleted_node_too()
+    {
+        var (waiting, gateway, executor) = Arrange();
+        var runId = await WaitingRunAsync(waiting, executor);
+        gateway.DeletedNodes.Add(waiting.Review.Id);
+        gateway.DeletedPipelines.Add(waiting.PipelineId);
+
+        await executor.StopAsync(Guid.NewGuid(), runId, Guid.NewGuid(), CancellationToken.None);
+
+        gateway.RunStatusOf(runId).Should().Be(RunStatus.Cancelled);
+        gateway.WrittenOfDeletedNodes.Should().Equal((waiting.Review.Id, RunStatus.Cancelled, gateway.StopReason));
+    }
+
     [Fact]
     public async Task A_restarted_orchestrator_fails_a_wait_whose_pipeline_no_longer_loads_with_the_reason()
     {

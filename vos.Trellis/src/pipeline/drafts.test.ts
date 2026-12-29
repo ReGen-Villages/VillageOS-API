@@ -129,6 +129,11 @@ describe('rosterOf', () => {
     ]);
   });
 
+  it('counts a pipeline\'s nodes along the predicate that holds a box, never along a predicate named has that no role binds', () => {
+    const digest = rosterOf(liveAndDraft({ digestHoldsAStepAlongHas: true })).find((row) => row.id === 'P');
+    expect(digest?.nodeCount).toBe(0);
+  });
+
   it('lists a draft whose live pipeline has gone as a pipeline never published', () => {
     expect(rosterOf(liveAndDraft({ liveRetracted: true })).map((row) => [row.id, row.draft]))
       .toEqual([['P', false], ['D', true], ['Q', true]]);

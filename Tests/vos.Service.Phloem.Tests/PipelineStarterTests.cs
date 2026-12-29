@@ -74,7 +74,7 @@ public class PipelineStarterTests
         var pipeline = fx.Thing(name);
         fx.Rel(pipeline, fx.Get("is"), fx.Get("Pipeline"));
         fx.Publish(pipeline);
-        fx.Rel(pipeline, fx.Get("has"), start);
+        fx.Rel(pipeline, fx.Vocabulary.HoldsBox, start);
         return pipeline;
     }
 

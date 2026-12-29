@@ -533,7 +533,7 @@ A service started by hand with neither an `ApiKey` nor a `Token` has nothing to 
 }
 ```
 
-The single increments and decrements routes take `{ "amount": 5.0 }`. The property is carried in their URL, not the body.
+The single increments and decrements routes take `{ "amount": 5.0 }`. The property is carried in their URL, not the body. An amount of zero changes nothing, and one below zero is refused with `400`.
 
 ---
 

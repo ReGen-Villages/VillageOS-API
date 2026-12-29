@@ -25,9 +25,9 @@ public class PhloemRecordsAnAttemptAndAMessageWhoseKindsDeclareTheirPropertiesTe
 
     private async Task<Guid> ARunWhoseKindsDeclareTheirPropertiesAsync(MyceliumGateway gateway)
     {
-        foreach (var predicate in new[] { PlatformPredicates.Is, ModelNames.Has, ModelNames.Of, ModelNames.Binds })
+        foreach (var predicate in new[] { PlatformPredicates.Is, ModelNames.Binds })
             await _engine.DeclareOnceAsync(predicate);
-        await _engine.BindOnceAsync(PlatformRoles.Holding, await _engine.TheOnlyThingNamedAsync(ModelNames.Has));
+        await _engine.BindTheRunRecordRolesAsync();
 
         await _engine.PlayingAsync(PipelineRoles.PipelineRun, "RunKind", isArchetype: true, Declaring(ModelNames.Status));
         await _engine.PlayingAsync(PipelineRoles.NodeRun, "NodeRunKind", isArchetype: true, Declaring(ModelNames.Status));
@@ -46,7 +46,7 @@ public class PhloemRecordsAnAttemptAndAMessageWhoseKindsDeclareTheirPropertiesTe
     {
         var gateway = Gateway();
         var runId = await ARunWhoseKindsDeclareTheirPropertiesAsync(gateway);
-        var nodeId = Guid.NewGuid();
+        var nodeId = await _engine.DeclareANodeAsync();
         await gateway.SetNodeRunStatusAsync(runId, nodeId, "Echo", RunStatus.Running, null, CancellationToken.None);
 
         await gateway.RecordAttemptAsync(runId, nodeId, null,

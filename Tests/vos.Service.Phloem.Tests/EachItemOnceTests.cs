@@ -117,7 +117,7 @@ public class EachItemOnceTests
         var end = fixture.Get("GatherDemo end");
         var failures = fixture.Thing("end.failures", ("direction", "in"), ("type", "any"), ("portName", "failures"));
         fixture.Rel(failures, fixture.Get("is"), fixture.Get("Port"));
-        fixture.Rel(end, fixture.Get("has"), failures);
+        fixture.Rel(end, fixture.Vocabulary.HoldsPort, failures);
         fixture.TakeOn(fixture.WireBetween(fixture.Get("A"), fixture.Get("error"), end, failures), fixture.Get("fail"));
         var (gateway, executor) = Arrange(drawing, (subdomain, _) => subdomain == "a"
             ? Task.FromResult(new NodeCallResult(200, """{"result":"fail","error":"the source refused"}"""))

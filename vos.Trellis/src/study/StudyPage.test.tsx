@@ -145,7 +145,7 @@ beforeEach(async () => {
   ));
 });
 
-async function findAndConfirmSite() {
+async function findDrawAndConfirm() {
   fireEvent.change(await screen.findByRole('searchbox', { name: 'Address or coordinates' }), { target: { value: 'Willow Bend' } });
   fireEvent.click(screen.getByRole('button', { name: 'Find' }));
   await screen.findByRole('button', { name: 'Draw border' });
@@ -158,6 +158,10 @@ async function findAndConfirmSite() {
   corners.forEach((corner) => act(() => shown.onEdit!({ kind: 'place', corner })));
   act(() => shown.onEdit!({ kind: 'close' }));
   fireEvent.click(await screen.findByRole('button', { name: 'Confirm site' }));
+}
+
+async function findAndConfirmSite() {
+  await findDrawAndConfirm();
   await screen.findByRole('heading', { name: 'Location findings' });
 }
 
@@ -450,7 +454,7 @@ describe('the Data step', () => {
     await theLocationPageIsDrawn();
   });
 
-  it('names each site of a file confirmed together, shows the first, and shows the one pressed', async () => {
+  async function twoSitesConfirmedInPro() {
     const border = (longitude: number) => [
       { latitude: 38.5, longitude },
       { latitude: 38.5, longitude: longitude + 0.01 },
@@ -470,11 +474,6 @@ describe('the Data step', () => {
       ticket: 'ticket-4',
     }));
     vi.mocked(intakeApi.sendDocument).mockResolvedValue({ documentId: 'document-1', ticket: 'ticket-4' });
-    const proDataReadFor = () =>
-      vi
-        .mocked(findingsApi.readWithTicket)
-        .mock.calls.filter(([, , page]) => page === LAND_INTAKE_ROLE.SubmitterProDataPage)
-        .at(-1)?.[0];
     render(<StudyPage />);
     await signIn();
     fireEvent.click(screen.getByRole('button', { name: 'Pro' }));
@@ -482,7 +481,45 @@ describe('the Data step', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Choose all' }));
     fireEvent.click(screen.getByRole('button', { name: 'Confirm 2 sites' }));
     await screen.findByRole('heading', { name: 'Location findings' });
-    const [first, second] = vi.mocked(intakeApi.submitWithTicket).mock.calls.map(([posted]) => posted.submissionId);
+    return vi.mocked(intakeApi.submitWithTicket).mock.calls.map(([posted]) => posted.submissionId);
+  }
+
+  it('reads the form’s options once for the study, under the ticket, however many steps and sites are opened', async () => {
+    await twoSitesConfirmedInPro();
+    fireEvent.click(screen.getByRole('button', { name: 'Data' }));
+    await theDataPageIsDrawn();
+    answerThePagesWith(710, { theme: 'theme-water', widgets: [] });
+    fireEvent.click(screen.getByRole('button', { name: 'Lower terrace' }));
+    await theDataPageIsDrawn('710');
+    fireEvent.click(screen.getByRole('button', { name: 'Location' }));
+    await theLocationPageIsDrawn();
+    fireEvent.click(screen.getByRole('button', { name: 'Data' }));
+    await theDataPageIsDrawn('710');
+
+    expect(vi.mocked(intakeApi.formOptions).mock.calls).toEqual([['ticket-1']]);
+  });
+
+  it('asks for the form’s options again on the next step when they were refused on Location', async () => {
+    vi.mocked(intakeApi.formOptions).mockRejectedValueOnce(new Error('The intake cannot read the model.'));
+    render(<StudyPage />);
+    await signIn();
+    fireEvent.click(screen.getByRole('button', { name: 'Pro' }));
+    expect(await screen.findByText('The intake cannot read the model.')).toBeVisible();
+    await findDrawAndConfirm();
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Next' })).toBeEnabled());
+
+    fireEvent.click(screen.getByRole('button', { name: 'Data' }));
+
+    await theDataPageIsDrawn();
+  });
+
+  it('names each site of a file confirmed together, shows the first, and shows the one pressed', async () => {
+    const proDataReadFor = () =>
+      vi
+        .mocked(findingsApi.readWithTicket)
+        .mock.calls.filter(([, , page]) => page === LAND_INTAKE_ROLE.SubmitterProDataPage)
+        .at(-1)?.[0];
+    const [first, second] = await twoSitesConfirmedInPro();
 
     fireEvent.click(screen.getByRole('button', { name: 'Data' }));
     await theDataPageIsDrawn();

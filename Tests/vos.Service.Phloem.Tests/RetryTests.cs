@@ -818,6 +818,58 @@ public class RetryTests
     }
 
     [Fact]
+    public async Task A_restarted_orchestrator_ends_a_run_whose_caught_node_is_deleted_and_marks_that_nodes_run_interrupted()
+    {
+        var (retry, gateway, executor, runId) = ArrangeARunCaughtInTheMiddleOfACall();
+        gateway.DeletedNodes.Add(retry.Echo.Id);
+
+        (await executor.RecoverUnfinishedAsync()).Should().Be(0);
+
+        gateway.Called.Should().BeEmpty();
+        gateway.RunStatusOf(runId).Should().Be(RunStatus.Failed);
+        gateway.RunError.Should().Be("The node the run was at when the orchestrator stopped is deleted, so the run cannot be carried on.");
+        gateway.Records[(runId, retry.Echo.Id)].Status.Should().Be(RunStatus.Interrupted);
+        gateway.WrittenOfDeletedNodes.Should().ContainSingle();
+    }
+
+    [Fact]
+    public async Task A_restarted_orchestrator_ends_a_run_whose_pipeline_is_deleted_with_that_reason()
+    {
+        var (retry, gateway, executor, runId) = ArrangeARunCaughtInTheMiddleOfACall();
+        gateway.DeletedPipelines.Add(retry.PipelineId);
+
+        (await executor.RecoverUnfinishedAsync()).Should().Be(0);
+
+        gateway.RunStatusOf(runId).Should().Be(RunStatus.Failed);
+        gateway.RunError.Should().Be("The run's pipeline is deleted.");
+        gateway.Records[(runId, retry.Echo.Id)].Status.Should().Be(RunStatus.Interrupted);
+    }
+
+    [Fact]
+    public async Task A_run_a_restart_stopped_is_still_started_again_when_its_interrupted_node_is_deleted_since()
+    {
+        var (retry, gateway, executor, runId) = await ARunARestartStoppedAsync();
+        gateway.DeletedNodes.Add(retry.Echo.Id);
+
+        var (startedAgain, refusal) = await executor.StartAgainAsync(runId, CancellationToken.None);
+
+        refusal.Should().BeNull();
+        await Settle.UntilAsync(() => gateway.RunStatusOf(startedAgain!.Value) == RunStatus.Succeeded, "the fresh run runs to its end");
+    }
+
+    [Fact]
+    public async Task A_run_a_restart_stopped_is_neither_carried_on_nor_started_again_when_its_pipeline_is_deleted()
+    {
+        var (retry, gateway, executor, runId) = await ARunARestartStoppedAsync();
+        gateway.DeletedPipelines.Add(retry.PipelineId);
+
+        (await executor.CarryOnAsync(runId, CancellationToken.None)).Should().Be("The run's pipeline is deleted.");
+        (await executor.StartAgainAsync(runId, CancellationToken.None)).Should().Be(((Guid?)null, "The run's pipeline is deleted."));
+
+        gateway.RunsCreated.Should().NotContain(run => run.Repeats == runId);
+    }
+
+    [Fact]
     public async Task A_person_carrying_on_a_run_a_restart_stopped_calls_the_interrupted_node_again_and_the_run_finishes()
     {
         var (_, gateway, executor, runId) = await ARunARestartStoppedAsync();

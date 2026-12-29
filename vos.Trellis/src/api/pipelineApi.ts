@@ -1,6 +1,5 @@
 import { apiClient } from './client';
 
-/** Answered at once with the run's identifier, which the editor follows over the model stream. */
 interface PipelineSpawnAccepted {
   success: boolean;
   accepted: boolean;
@@ -30,9 +29,8 @@ export const pipelineApi = {
       apiClient.post<PipelineRunResult>('/api/endpoints/phloem', { pipelineId, parameters }),
     ),
 
-  /** Phloem answers at once and runs the pipeline behind, so the editor shows each step over the model
-   *  stream rather than waiting for the result. */
-  /** A rehearsal calls only the services that can rehearse and writes nothing but the run record. */
+  /** Phloem answers once the run is recorded, so the editor shows each step over the model stream rather than
+   *  waiting for the result. A rehearsal calls only the services that can rehearse and writes nothing but the run record. */
   spawnAsync: (pipelineId: string, parameters: Record<string, unknown> = {}, rehearsal = false) =>
     apiClient.action(`start pipeline ${pipelineId}`, () =>
       apiClient.post<PipelineSpawnAccepted>('/api/endpoints/phloem', {

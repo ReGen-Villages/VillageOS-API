@@ -220,6 +220,19 @@ describe('the call settings of the connection behind a state', () => {
     expect(within(line(panel, 'callsAgainForNoLongerThanSeconds')).getByRole('spinbutton')).toHaveValue(900);
   });
 
+  it('reads the settings again when the service the connection reaches along the role\'s predicate states a value of its own', async () => {
+    const { panel, id } = openTheSettings();
+    await waitFor(() => expect(line(panel, 'callsAgainForNoLongerThanSeconds')).toBeInTheDocument());
+    expect(callSettingsApi.get).toHaveBeenCalledTimes(1);
+
+    const { things } = useModelStore.getState();
+    act(() => useModelStore.setState({
+      things: things.map((thing) => thing.Id === id.service ? { ...thing, Properties: { ...thing.Properties, callsAgainAtMost: 2 } } : thing),
+    }));
+
+    await waitFor(() => expect(callSettingsApi.get).toHaveBeenCalledTimes(2));
+  });
+
   it('says a removal the platform refuses', async () => {
     const { panel } = openTheSettings((fixture) => {
       fixture.callSettings.callsAgainAtMost = { value: 2, source: 'connection', from: { id: fixture.id.connection, name: 'Estimate-Rainfall' } };

@@ -184,7 +184,7 @@ public class RelateBoxTests
     public async Task A_relate_box_standing_for_a_connection_that_binds_no_service_refuses_the_run()
     {
         var box = TestGraphs.RelateBoxPipeline();
-        box.Fixture.Unrelate(box.Connection, box.Fixture.Get("has"), box.Service);
+        box.Fixture.Unrelate(box.Connection, box.Fixture.Vocabulary.RunsOn, box.Service);
         var (_, gateway, executor) = Arrange(box);
 
         var result = await RunAsync(box, executor);

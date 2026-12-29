@@ -143,16 +143,19 @@ public sealed class PhloemRunsADrawingThePipelinesPageSavedTests : IClassFixture
     // Declared by the administrator, as the platform's seed would be.
     private async Task<IReadOnlyDictionary<string, Guid>> TheModelTheDrawingNamesAsync()
     {
-        foreach (var builtIn in new[] { PlatformPredicates.Is, ModelNames.Has, ModelNames.Of, ModelNames.Binds })
+        foreach (var builtIn in new[] { PlatformPredicates.Is, ModelNames.Binds })
             await _engine.DeclareOnceAsync(builtIn);
-        await _engine.BindOnceAsync(PlatformRoles.Holding, await _engine.TheOnlyThingNamedAsync(ModelNames.Has));
+        await _engine.BindTheRunRecordRolesAsync();
         var @is = await _engine.TheOnlyThingNamedAsync(PlatformPredicates.Is);
-        var has = await _engine.TheOnlyThingNamedAsync(ModelNames.Has);
-        var model = new Dictionary<string, Guid> { ["is"] = @is, ["has"] = has };
+        var model = new Dictionary<string, Guid> { ["is"] = @is };
+        model["contains-box"] = await _engine.PlayingAsync(PipelineRoles.HoldsBox, "containsBox");
+        var containsPort = model["contains-port"] = await _engine.PlayingAsync(PipelineRoles.HoldsPort, "containsPort");
+        model["dials-through"] = await _engine.PlayingAsync(PipelineRoles.CallsThrough, "dialsThrough");
+        model["contains-wire"] = await _engine.PlayingAsync(PipelineRoles.HoldsWire, "containsWire");
+        model["contains-path"] = await _engine.PlayingAsync(PipelineRoles.HoldsPath, "containsPath");
 
         var connectionKind = model["arch-connection"] = await _engine.PlayingAsync(PipelineRoles.Connection, "PlatformServiceConnection", isArchetype: true);
         var serviceKind = model["arch-service"] = await _engine.PlayingAsync(PipelineRoles.Service, "Service", isArchetype: true);
-        await _engine.BindOnceAsync(PipelineRoles.RunsOn, has);
         var range = await _engine.PlayingAsync(RangeRole, "Range", isArchetype: true);
         var judges = await _engine.PlayingAsync(JudgedThingRole, "judges");
         await _engine.PlayingAsync(PipelineRoles.StateWatch, "watches");
@@ -189,7 +192,7 @@ public sealed class PhloemRunsADrawingThePipelinesPageSavedTests : IClassFixture
         {
             var port = model[id] = await _engine.DeclareAsync(id, properties: PortNamed(name, direction, "any"));
             await _engine.RelateAsync(port, @is, portKind);
-            await _engine.RelateAsync(model[kind], has, port);
+            await _engine.RelateAsync(model[kind], containsPort, port);
             return port;
         }
         foreach (var kind in new[] { "arch-input", "arch-output", "arch-wait", "arch-relate" })

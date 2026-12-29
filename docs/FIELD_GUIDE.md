@@ -1169,6 +1169,10 @@ The **Pipelines** page in the console is the editor.
   uses. The wire's inspector has two fields, each saying what it sees: an **item transform** sees one
   item, which goes on by itself, and a **list transform** sees every item at once, so the items meet on
   that wire. An invalid expression is caught before the run.
+- **What a service step works by.** A step that calls a service may stand for Things it is configured by,
+  such as a table of ranges, along the predicate the `StandsFor` role binds. The inspector names each one
+  under *Works by*, for reading only. A draft's step stands for the same Things as the live step it copies,
+  and a save adds a missing relationship but never removes one.
 - **A tell or follow-on node** chooses what it stands for, and edits each value it passes on as one in
   and one out port. A **stop node** binds its in ports to run parameters.
 - **A wait node** chooses the state it waits for (every declared state, grouped by the kind it
@@ -1192,7 +1196,7 @@ The **Pipelines** page in the console is the editor.
   node has them.
 - **Parameters.** An unwired input can be bound to a run parameter by name; the parameters appear
   in a bar above the canvas where values are typed at run time.
-- **Validation** runs before every run: a required input neither wired nor bound, a wire with a
+- **Validation** runs before every run: a required input that no wire, parameter or choice fills, a wire with a
   loose end, a wait node with no state, a relate node with no predicate or one the orchestrator would
   refuse (with the reason), a wait or relate node with nothing wired into its port, a limit that is
   not a whole number of minutes above zero, and a retry number out of range each disable Run, **Try
@@ -1573,7 +1577,8 @@ the nearest kinds along `is` that relate to a page. The link opens in a new tab 
 with the Thing's identifier in place of `{id}`. An address is accepted only when it is a path on this
 host that holds `{id}`, does not start with `/api`, and holds no space, control character or backslash.
 The Thing detail window shows the same link, and so does the Pipelines page's step inspector, under the
-node's name for the Thing the node stands for and under each Thing a step chose.
+node's name for the Thing the node stands for, under each Thing a service step works by, and under each
+Thing a step chose.
 
 **Right-click a node** for a menu: view details, expand its relationships, show or hide the logical
 Things under it, view it in 3D, copy its identifier, and delete it after a confirmation. Right-click
@@ -2033,7 +2038,7 @@ written `2026-01-15T12:30:00Z`, in universal time, or as `now`.
 | `start service <service>`, `stop service <service>` | Start a service's process; stop it |
 | `call endpoint <subdomain> <json>`, `call service <handler> <json>` | Post the rest of the line as a JSON body to the endpoint service at that subdomain, or to the handler's service (started if needed), and print the answer, formatted when it is JSON; a body that is not JSON is refused before anything is sent, and a service answering with an error status is reported as `Error:` followed by its status and body |
 | `retry call <recordId> [reason]` | Ask the platform to send a Failed or Blocked call again, with the rest of the line as the reason it keeps in the record's history, and print its answer; a `409` is reported as "The call was not retried" and a `403` as "may not change the model", each beside the platform's words |
-| `pipeline list`, `pipeline run <pipeline> [json parameters] [--wait]`, `pipeline cancel <run-id> [reason]`, `pipeline history <pipeline>` | Every pipeline, found through the role that binds its archetype; start a run through the orchestrator (`--wait` prints the per-node result instead of the run id); write a stop request for a run that is running, waiting or trying; the runs, newest first, a run started by a request ending with `request <id>`, the request-log entry it started from |
+| `pipeline list`, `pipeline run <pipeline> [json parameters] [--wait]`, `pipeline cancel <run-id> [reason]`, `pipeline history <pipeline>` | Every pipeline, found through the role that binds its archetype; start a run through the orchestrator (`--wait` prints the per-node result instead of the run id); write a stop request for a run that is running, waiting or trying; the runs, found along the predicate the `RunOf` role binds, newest first, a run started by a request ending with `request <id>`, the request-log entry it started from |
 | `requests latest [--limit=N] [--connection=<connection>]`, `requests follow [--for=SECONDS] [--connection=<connection>]`, `requests download [--hour=yyyyMMddHH] [file]`, `requests show <request-id>` | The request log: the newest requests the server passed to services in the last day; entries as they are recorded for the given seconds (default 30); one hour's file; one entry in full, or that it is no longer kept once past the log's retention period. A connection is named by identifier or by a unique name |
 | `events watch [--for=SECONDS]` | Each model event as it arrives — time, name, payload — for the given number of seconds (default 30), then return; a watch that received nothing says so |
 | `logs tail [--lines=N] [--service=name]`, `logs follow [--for=SECONDS] [--service=name]`, `logs download [--service=name] [file]` | The last lines of the Mycelium log, or of the named service's log; lines as they are appended for the given number of seconds (default 30); the whole current log file saved into the working directory, under the platform's file name unless one is given |
@@ -2833,7 +2838,8 @@ once, with its credit and licences from `GET /submissions/form`; each basemap's 
 libraries the console ships. The study page sets its own tab title, language, reading direction and
 dark theme, since it is served with no application shell.
 Every request after sign-in carries the ticket, renewed from each answer, so the page is counted
-against the signed-in budget. A ticket lapses after 30 minutes without an answered request. A request
+against the signed-in budget. The form's options are read once for each study and shared by its steps
+and sites; reloading the page reads them again. A ticket lapses after 30 minutes without an answered request. A request
 refused for its ticket brings back the sign-in, with the address and project filled in; the step and
 topic stay open behind it, and the request is asked again once the person has signed in. A test reads the build's pages from `vite.public.config.ts` and walks every
 import of every script they load, and fails if one leads to the server client, the signed-in state,

@@ -5,12 +5,18 @@ using vos.Service.Shared.Roles;
 
 namespace vos.Service.Phloem.Tests;
 
-// The two built-in predicates and the archetype for each role a pipeline is resolved from. The broker
-// selects the role Things by identifier, so a snapshot holds all of them whether or not the pipeline in it
-// has a node playing that role.
+// The built-in `is`, the predicates a pipeline's parts are joined along, and the archetype for each role a pipeline
+// is resolved from. The broker selects the role Things by identifier, so a snapshot holds all of them whether or not
+// the pipeline in it has a node playing that role. Each joining predicate has a name of this fixture's own, so a
+// test passes only when the orchestrator finds it through its role.
 public sealed record PipelineVocabulary(
     GraphThing Is,
-    GraphThing Has,
+    GraphThing HoldsBox,
+    GraphThing HoldsPort,
+    GraphThing CallsThrough,
+    GraphThing RunsOn,
+    GraphThing HoldsWire,
+    GraphThing HoldsPath,
     GraphThing Pipeline,
     GraphThing PipelineNode,
     GraphThing Connection,
@@ -71,14 +77,15 @@ public sealed class GraphFixture
         return played;
     }
 
-    // `has` unless a test names another predicate, as every shipped template binds `runsOn` to `has`.
-    public GraphThing RunsOn { get; private set; } = null!;
-
-    public PipelineVocabulary DeclareVocabulary(string namePrefix = "", string? runsOnAlong = null)
+    public PipelineVocabulary DeclareVocabulary(string namePrefix = "")
     {
         var isPredicate = Thing("is");
-        var has = Thing("has");
-        RunsOn = Binding(PipelineRoles.RunsOn, runsOnAlong is null ? has : Thing(runsOnAlong));
+        var holdsBox = Playing(namePrefix + "containsBox", PipelineRoles.HoldsBox);
+        var holdsPort = Playing(namePrefix + "containsPort", PipelineRoles.HoldsPort);
+        var callsThrough = Playing(namePrefix + "dialsThrough", PipelineRoles.CallsThrough);
+        var runsOn = Playing(namePrefix + "servedBy", PipelineRoles.RunsOn);
+        var holdsWire = Playing(namePrefix + "containsWire", PipelineRoles.HoldsWire);
+        var holdsPath = Playing(namePrefix + "containsPath", PipelineRoles.HoldsPath);
         var node = Playing(namePrefix + "PipelineNode", PipelineRoles.PipelineNode);
         var input = Playing(namePrefix + "PipelineInput", PipelineRoles.PipelineInput);
         var output = Playing(namePrefix + "PipelineOutput", PipelineRoles.PipelineOutput);
@@ -93,7 +100,12 @@ public sealed class GraphFixture
         Rel(errorPort, isPredicate, port);
         _vocabulary = new PipelineVocabulary(
             isPredicate,
-            has,
+            holdsBox,
+            holdsPort,
+            callsThrough,
+            runsOn,
+            holdsWire,
+            holdsPath,
             Playing(namePrefix + "Pipeline", PipelineRoles.Pipeline),
             node,
             Playing(namePrefix + "PlatformServiceConnection", PipelineRoles.Connection),
@@ -111,6 +123,7 @@ public sealed class GraphFixture
     }
 
     private PipelineVocabulary? _vocabulary;
+    public PipelineVocabulary Vocabulary => _vocabulary ?? throw new InvalidOperationException("Declare the vocabulary first.");
     private GraphThing? _decisionPath;
     private GraphThing? _comparesWith;
 
@@ -118,7 +131,7 @@ public sealed class GraphFixture
     {
         var path = when is null ? Thing(name) : Thing(name, (ModelNames.When, when));
         Rel(path, _vocabulary!.Is, _decisionPath!);
-        Rel(node, _vocabulary.Has, path);
+        Rel(node, _vocabulary.HoldsPath, path);
         foreach (var compared in comparedWith) Rel(path, _comparesWith!, compared);
         return path;
     }
@@ -132,7 +145,7 @@ public sealed class GraphFixture
         var vocabulary = _vocabulary ?? throw new InvalidOperationException("Declare the vocabulary before drawing a wire.");
         var wire = Thing($"{from.Name}.{outPort?.Name} to {to.Name}.{inPort?.Name}", mapping);
         Rel(wire, vocabulary.Is, vocabulary.PipelineWire);
-        Rel(from, vocabulary.Has, wire);
+        Rel(from, vocabulary.HoldsWire, wire);
         Rel(wire, _byName.GetValueOrDefault("carries") ?? Thing("carries"), to);
         if (outPort is not null) Rel(wire, vocabulary.InputConnector, outPort);
         if (inPort is not null) Rel(wire, vocabulary.OutputConnector, inPort);
@@ -151,9 +164,9 @@ public sealed class GraphFixture
     public GraphThing EndEveryPath(GraphThing pipeline)
     {
         var vocabulary = _vocabulary ?? throw new InvalidOperationException("Declare the vocabulary before drawing an end.");
-        var nodes = _rels.Where(rel => rel.SubjectId == pipeline.Id && rel.PredicateId == vocabulary.Has.Id).Select(rel => _things[rel.TargetId]).ToList();
+        var nodes = _rels.Where(rel => rel.SubjectId == pipeline.Id && rel.PredicateId == vocabulary.HoldsBox.Id).Select(rel => _things[rel.TargetId]).ToList();
         if (nodes.FirstOrDefault(node => IsA(node, vocabulary.PipelineOutput)) is { } drawn) return drawn;
-        var leavesAWire = _rels.Where(rel => rel.PredicateId == vocabulary.Has.Id && IsWire(_things[rel.TargetId])).Select(rel => rel.SubjectId).ToHashSet();
+        var leavesAWire = _rels.Where(rel => rel.PredicateId == vocabulary.HoldsWire.Id && IsWire(_things[rel.TargetId])).Select(rel => rel.SubjectId).ToHashSet();
         var ends = nodes.Where(node => !leavesAWire.Contains(node.Id) && !IsA(node, vocabulary.PipelineOutput))
             .Select(node => (node, FirstOutPortName(node) ?? "error")).ToArray();
         return EndAt(pipeline, ends);
@@ -165,6 +178,9 @@ public sealed class GraphFixture
     private bool IsA(GraphThing thing, GraphThing archetype) =>
         _rels.Any(rel => rel.SubjectId == thing.Id && rel.PredicateId == _vocabulary!.Is.Id && rel.TargetId == archetype.Id);
 
+    private bool LeadsToAPort(GraphRelationship rel) =>
+        new[] { _vocabulary!.Is, _vocabulary.HoldsPort, _vocabulary.CallsThrough, _vocabulary.RunsOn }.Any(predicate => predicate.Id == rel.PredicateId);
+
     private string? FirstOutPortName(GraphThing node)
     {
         var seen = new HashSet<Guid>();
@@ -173,7 +189,7 @@ public sealed class GraphFixture
         {
             var id = queue.Dequeue();
             if (!seen.Add(id)) continue;
-            foreach (var rel in _rels.Where(rel => rel.SubjectId == id && (rel.PredicateId == _vocabulary!.Has.Id || rel.PredicateId == _vocabulary.Is.Id)))
+            foreach (var rel in _rels.Where(rel => rel.SubjectId == id && LeadsToAPort(rel)))
             {
                 var target = _things[rel.TargetId];
                 if (IsA(target, _vocabulary!.Port) && Text(target, ModelNames.Direction, "in") == "out")
@@ -190,12 +206,12 @@ public sealed class GraphFixture
         var vocabulary = _vocabulary ?? throw new InvalidOperationException("Declare the vocabulary before drawing an end.");
         var output = Thing($"{pipeline.Name} end");
         Rel(output, vocabulary.Is, vocabulary.PipelineOutput);
-        Rel(pipeline, vocabulary.Has, output);
+        Rel(pipeline, vocabulary.HoldsBox, output);
         foreach (var (node, port) in ends)
         {
             var reached = Thing($"{output.Name}.{node.Name}", (ModelNames.Direction, "in"), (ModelNames.PortType, "any"), (ModelNames.PortName, node.Name));
             Rel(reached, vocabulary.Is, vocabulary.Port);
-            Rel(output, vocabulary.Has, reached);
+            Rel(output, vocabulary.HoldsPort, reached);
             var outPort = port == "error" ? _things.Values.Single(thing => IsA(thing, vocabulary.Port) && Text(thing, ModelNames.PortName, "") == "error") : PortOf(node, port, "out");
             WireBetween(node, outPort, output, reached);
         }
@@ -212,7 +228,7 @@ public sealed class GraphFixture
     }
 
     public GraphThing WireFrom(GraphThing from, GraphThing to) =>
-        _rels.Where(held => held.SubjectId == from.Id && held.PredicateId == _vocabulary!.Has.Id && IsWire(_things[held.TargetId]))
+        _rels.Where(held => held.SubjectId == from.Id && held.PredicateId == _vocabulary!.HoldsWire.Id && IsWire(_things[held.TargetId]))
             .Select(held => _things[held.TargetId])
             .Single(wire => _rels.Any(rel => rel.SubjectId == wire.Id && rel.TargetId == to.Id));
 
@@ -226,8 +242,7 @@ public sealed class GraphFixture
         {
             var id = queue.Dequeue();
             if (!seen.Add(id)) continue;
-            foreach (var rel in _rels.Where(rel => rel.SubjectId == id
-                && (rel.PredicateId == vocabulary.Has.Id || rel.PredicateId == RunsOn.Id || rel.PredicateId == vocabulary.Is.Id)))
+            foreach (var rel in _rels.Where(rel => rel.SubjectId == id && LeadsToAPort(rel)))
             {
                 var target = _things[rel.TargetId];
                 if (_rels.Any(isPort => isPort.SubjectId == target.Id && isPort.PredicateId == vocabulary.Is.Id && isPort.TargetId == vocabulary.Port.Id)
@@ -275,6 +290,20 @@ public sealed class GraphFixture
 
     public PipelineGraph Build() => new(_things, _rels);
 
+    public string AsSnapshot() => JsonSerializer.Serialize(new
+    {
+        snapshot = new
+        {
+            things = _things.Values.Select(thing => new
+            {
+                id = thing.Id,
+                name = thing.Name,
+                properties = thing.Properties.ToDictionary(property => property.Key, property => new { value = property.Value, typeInfo = "vos.String" }),
+            }),
+            relationships = _rels.Select(rel => new { id = rel.Id, subjectId = rel.SubjectId, predicateId = rel.PredicateId, targetId = rel.TargetId }),
+        },
+    });
+
     public PipelineGraph BuildListedInReverse() => new(_things, Enumerable.Reverse(_rels).ToList());
 }
 
@@ -285,7 +314,7 @@ public static class TestGraphs
     public static (GraphFixture Fixture, Guid PipelineId) DemoPipeline(bool anotherService = false)
     {
         var fx = new GraphFixture();
-        var vocabulary = fx.DeclareVocabulary(runsOnAlong: anotherService ? "runsOn" : null);
+        var vocabulary = fx.DeclareVocabulary();
         fx.Thing("carries");
 
         var proto = fx.Thing("EchoProto");
@@ -294,15 +323,15 @@ public static class TestGraphs
         var portOut = fx.Thing("p.out", ("direction", "out"), ("type", "string"), ("portName", "echo"));
         fx.Rel(portIn, vocabulary.Is, vocabulary.Port);
         fx.Rel(portOut, vocabulary.Is, vocabulary.Port);
-        fx.Rel(proto, vocabulary.Has, portIn);
-        fx.Rel(proto, vocabulary.Has, portOut);
+        fx.Rel(proto, vocabulary.HoldsPort, portIn);
+        fx.Rel(proto, vocabulary.HoldsPort, portOut);
 
         // The first node is fed by nothing, so its service has no required input.
         var sourceProto = fx.Thing("SourceProto");
         fx.Rel(sourceProto, vocabulary.Is, vocabulary.Service);
         var sourceOut = fx.Thing("s.out", ("direction", "out"), ("type", "string"), ("portName", "echo"));
         fx.Rel(sourceOut, vocabulary.Is, vocabulary.Port);
-        fx.Rel(sourceProto, vocabulary.Has, sourceOut);
+        fx.Rel(sourceProto, vocabulary.HoldsPort, sourceOut);
 
         var genSvc = fx.Thing("genSvc");
         fx.Rel(genSvc, vocabulary.Is, sourceProto);
@@ -311,7 +340,7 @@ public static class TestGraphs
 
         var genConn = fx.Thing("genConn", ("Subdomain", "gen"));
         fx.Rel(genConn, vocabulary.Is, vocabulary.Connection);
-        fx.Rel(genConn, fx.RunsOn, genSvc);
+        fx.Rel(genConn, vocabulary.RunsOn, genSvc);
         var echConn = fx.Thing("echConn", ("Subdomain", "ech"));
         fx.Rel(echConn, vocabulary.Is, vocabulary.Connection);
         if (anotherService)
@@ -320,25 +349,25 @@ public static class TestGraphs
             fx.Rel(displayProto, vocabulary.Is, vocabulary.Service);
             var shown = fx.Thing("d.in", ("direction", "in"), ("type", "string"), ("portName", "shown"));
             fx.Rel(shown, vocabulary.Is, vocabulary.Port);
-            fx.Rel(displayProto, vocabulary.Has, shown);
+            fx.Rel(displayProto, vocabulary.HoldsPort, shown);
             var displaySvc = fx.Thing("displaySvc");
             fx.Rel(displaySvc, vocabulary.Is, displayProto);
-            fx.Rel(echConn, vocabulary.Has, displaySvc);
+            fx.Rel(echConn, fx.Thing("has"), displaySvc);
         }
-        fx.Rel(echConn, fx.RunsOn, echSvc);
+        fx.Rel(echConn, vocabulary.RunsOn, echSvc);
 
         var gen = fx.Thing("Generate");
         fx.Rel(gen, vocabulary.Is, vocabulary.PipelineNode);
-        fx.Rel(gen, vocabulary.Has, genConn);
+        fx.Rel(gen, vocabulary.CallsThrough, genConn);
         var ech = fx.Thing("Echo");
         fx.Rel(ech, vocabulary.Is, vocabulary.PipelineNode);
-        fx.Rel(ech, vocabulary.Has, echConn);
+        fx.Rel(ech, vocabulary.CallsThrough, echConn);
 
         var pipe = fx.Thing("Demo");
         fx.Rel(pipe, vocabulary.Is, vocabulary.Pipeline);
         fx.Publish(pipe);
-        fx.Rel(pipe, vocabulary.Has, gen);
-        fx.Rel(pipe, vocabulary.Has, ech);
+        fx.Rel(pipe, vocabulary.HoldsBox, gen);
+        fx.Rel(pipe, vocabulary.HoldsBox, ech);
 
         fx.Wire(gen, "echo", ech, "message");
 
@@ -351,7 +380,7 @@ public static class TestGraphs
         var (fx, pipelineId) = DemoPipeline();
         var messageIn = fx.Thing("s.in", ("direction", "in"), ("type", "string"), ("portName", "message"));
         fx.Rel(messageIn, fx.Get("is"), fx.Get("Port"));
-        fx.Rel(fx.Get("SourceProto"), fx.Get("has"), messageIn);
+        fx.Rel(fx.Get("SourceProto"), fx.Vocabulary.HoldsPort, messageIn);
         fx.Wire(fx.Get("Echo"), "echo", fx.Get("Generate"), "message");
         return (fx, pipelineId);
     }
@@ -374,35 +403,35 @@ public static class TestGraphs
         var portOut = fx.Thing("e.out", ("direction", "out"), ("type", "string"), ("portName", "echo"));
         fx.Rel(portIn, vocabulary.Is, vocabulary.Port);
         fx.Rel(portOut, vocabulary.Is, vocabulary.Port);
-        fx.Rel(proto, vocabulary.Has, portIn);
-        fx.Rel(proto, vocabulary.Has, portOut);
+        fx.Rel(proto, vocabulary.HoldsPort, portIn);
+        fx.Rel(proto, vocabulary.HoldsPort, portOut);
         var echSvc = fx.Thing("echSvc");
         fx.Rel(echSvc, vocabulary.Is, proto);
         var echConn = fx.Thing("echConn", ("Subdomain", "ech"));
         fx.Rel(echConn, vocabulary.Is, vocabulary.Connection);
-        fx.Rel(echConn, vocabulary.Has, echSvc);
+        fx.Rel(echConn, vocabulary.RunsOn, echSvc);
         var ech = fx.Thing("Echo");
         fx.Rel(ech, vocabulary.Is, vocabulary.PipelineNode);
-        fx.Rel(ech, vocabulary.Has, echConn);
+        fx.Rel(ech, vocabulary.CallsThrough, echConn);
 
         var input = fx.Thing("In");
         fx.Rel(input, vocabulary.Is, vocabulary.PipelineInput);
         var seedPort = fx.Thing("in.seed", ("direction", "out"), ("type", "string"), ("portName", "seed"));
         fx.Rel(seedPort, vocabulary.Is, vocabulary.Port);
-        fx.Rel(input, vocabulary.Has, seedPort);
+        fx.Rel(input, vocabulary.HoldsPort, seedPort);
 
         var output = fx.Thing("Out");
         fx.Rel(output, vocabulary.Is, vocabulary.PipelineOutput);
         var resultPort = fx.Thing("out.result", ("direction", "in"), ("type", "string"), ("portName", "result"));
         fx.Rel(resultPort, vocabulary.Is, vocabulary.Port);
-        fx.Rel(output, vocabulary.Has, resultPort);
+        fx.Rel(output, vocabulary.HoldsPort, resultPort);
 
         var pipe = fx.Thing("BoundaryDemo");
         fx.Rel(pipe, vocabulary.Is, vocabulary.Pipeline);
         fx.Publish(pipe);
-        fx.Rel(pipe, vocabulary.Has, input);
-        fx.Rel(pipe, vocabulary.Has, ech);
-        fx.Rel(pipe, vocabulary.Has, output);
+        fx.Rel(pipe, vocabulary.HoldsBox, input);
+        fx.Rel(pipe, vocabulary.HoldsBox, ech);
+        fx.Rel(pipe, vocabulary.HoldsBox, output);
 
         fx.Wire(input, "seed", ech, "message");
         if (through is { } between)
@@ -415,9 +444,9 @@ public static class TestGraphs
             {
                 var port = fx.Thing($"{between.Name}.{direction}", ("direction", direction), ("type", "string"), ("portName", "result"));
                 fx.Rel(port, vocabulary.Is, vocabulary.Port);
-                fx.Rel(node, vocabulary.Has, port);
+                fx.Rel(node, vocabulary.HoldsPort, port);
             }
-            fx.Rel(pipe, vocabulary.Has, node);
+            fx.Rel(pipe, vocabulary.HoldsBox, node);
             fx.Wire(ech, "echo", node, "result");
             fx.Wire(node, "result", output, "result");
         }
@@ -475,7 +504,7 @@ public static class TestGraphs
         {
             var port = fx.Thing($"{holder.Name}.{direction}.{name}", ("direction", direction), ("type", type), ("portName", name), ("required", required ? "true" : "false"));
             fx.Rel(port, vocabulary.Is, vocabulary.Port);
-            fx.Rel(holder, vocabulary.Has, port);
+            fx.Rel(holder, vocabulary.HoldsPort, port);
             return port;
         }
 
@@ -498,9 +527,9 @@ public static class TestGraphs
         var pipe = fx.Thing("Retire a site");
         fx.Rel(pipe, vocabulary.Is, vocabulary.Pipeline);
         fx.Publish(pipe);
-        fx.Rel(pipe, vocabulary.Has, input);
-        fx.Rel(pipe, vocabulary.Has, stop);
-        fx.Rel(pipe, vocabulary.Has, output);
+        fx.Rel(pipe, vocabulary.HoldsBox, input);
+        fx.Rel(pipe, vocabulary.HoldsBox, stop);
+        fx.Rel(pipe, vocabulary.HoldsBox, output);
         var thingsWire = fx.Wire(input, ModelNames.Things, stop, ModelNames.Things);
         fx.Wire(input, ModelNames.Reason, stop, ModelNames.Reason);
         fx.Wire(stop, ModelNames.Requested, output, ModelNames.Requested);
@@ -523,11 +552,11 @@ public static class TestGraphs
         fx.Rel(nextService, fx.Get("is"), fx.Get("EchoProto"));
         var nextConnection = fx.Thing("nextConn", ("Subdomain", NextSubdomain));
         fx.Rel(nextConnection, fx.Get("is"), fx.Get("PlatformServiceConnection"));
-        fx.Rel(nextConnection, fx.Get("has"), nextService);
+        fx.Rel(nextConnection, fx.Vocabulary.RunsOn, nextService);
         var nextNode = fx.Thing(NextNode, (ModelNames.ParameterBindings, JsonSerializer.Serialize(new { message = nextReads })));
         fx.Rel(nextNode, fx.Get("is"), fx.Get("PipelineNode"));
-        fx.Rel(nextNode, fx.Get("has"), nextConnection);
-        fx.Rel(next, fx.Get("has"), nextNode);
+        fx.Rel(nextNode, fx.Vocabulary.CallsThrough, nextConnection);
+        fx.Rel(next, fx.Vocabulary.HoldsBox, nextNode);
         fx.EndEveryPath(next);
         fx.Rel(fx.Get(FollowOnNode), standsFor, itself ? fx.Get("BoundaryDemo") : next);
         if (transformIntoTheFollowOn is not null)
@@ -557,26 +586,26 @@ public static class TestGraphs
         fx.Rel(input, vocabulary.Is, vocabulary.PipelineInput);
         var seedPort = fx.Thing("in.seed", ("direction", "out"), ("type", "any"), ("portName", "seed"));
         fx.Rel(seedPort, vocabulary.Is, vocabulary.Port);
-        fx.Rel(input, vocabulary.Has, seedPort);
+        fx.Rel(input, vocabulary.HoldsPort, seedPort);
 
         var output = fx.Thing("Out");
         fx.Rel(output, vocabulary.Is, vocabulary.PipelineOutput);
         var resultPort = fx.Thing("out.result", ("direction", "in"), ("type", "any"), ("portName", "result"));
         fx.Rel(resultPort, vocabulary.Is, vocabulary.Port);
-        fx.Rel(output, vocabulary.Has, resultPort);
+        fx.Rel(output, vocabulary.HoldsPort, resultPort);
 
         var pipe = fx.Thing("RetryDemo");
         fx.Rel(pipe, vocabulary.Is, vocabulary.Pipeline);
         fx.Publish(pipe);
-        fx.Rel(pipe, vocabulary.Has, input);
-        fx.Rel(pipe, vocabulary.Has, echo);
-        fx.Rel(pipe, vocabulary.Has, output);
+        fx.Rel(pipe, vocabulary.HoldsBox, input);
+        fx.Rel(pipe, vocabulary.HoldsBox, echo);
+        fx.Rel(pipe, vocabulary.HoldsBox, output);
         fx.Wire(input, "seed", echo, "in");
         fx.Wire(echo, "out", output, "result");
         if (besideAFailingNode)
         {
             var broken = ServiceNode(fx, vocabulary, InputOutputPrototype(fx, vocabulary, "BrokenProto"), "Broken", "broken");
-            fx.Rel(pipe, vocabulary.Has, broken);
+            fx.Rel(pipe, vocabulary.HoldsBox, broken);
             fx.Wire(input, "seed", broken, "in");
             fx.Wire(broken, "out", output, "result");
         }
@@ -615,16 +644,16 @@ public static class TestGraphs
         var portOut = fx.Thing("e.out", ("direction", "out"), ("type", "string"), ("portName", "echo"));
         fx.Rel(portIn, vocabulary.Is, vocabulary.Port);
         fx.Rel(portOut, vocabulary.Is, vocabulary.Port);
-        fx.Rel(proto, vocabulary.Has, portIn);
-        fx.Rel(proto, vocabulary.Has, portOut);
+        fx.Rel(proto, vocabulary.HoldsPort, portIn);
+        fx.Rel(proto, vocabulary.HoldsPort, portOut);
         var echSvc = fx.Thing("echSvc");
         fx.Rel(echSvc, vocabulary.Is, proto);
         var echConn = fx.Thing("echConn", ("Subdomain", "ech"));
         fx.Rel(echConn, vocabulary.Is, vocabulary.Connection);
-        fx.Rel(echConn, vocabulary.Has, echSvc);
+        fx.Rel(echConn, vocabulary.RunsOn, echSvc);
         var ech = fx.Thing("Echo");
         fx.Rel(ech, vocabulary.Is, vocabulary.PipelineNode);
-        fx.Rel(ech, vocabulary.Has, echConn);
+        fx.Rel(ech, vocabulary.CallsThrough, echConn);
 
         var watching = fx.Thing("watchingConn");
         fx.Rel(watching, vocabulary.Is, vocabulary.Connection);
@@ -633,21 +662,21 @@ public static class TestGraphs
         fx.Rel(arrival, vocabulary.Is, vocabulary.PipelineInput);
         var subjectPort = fx.Thing("arrival.subject", ("direction", "out"), ("type", "any"), ("portName", PipelineExecutor.SubjectParam));
         fx.Rel(subjectPort, vocabulary.Is, vocabulary.Port);
-        fx.Rel(arrival, vocabulary.Has, subjectPort);
+        fx.Rel(arrival, vocabulary.HoldsPort, subjectPort);
         fx.Rel(arrival, standsFor, watching);
 
         var output = fx.Thing("Out");
         fx.Rel(output, vocabulary.Is, vocabulary.PipelineOutput);
         var resultPort = fx.Thing("out.result", ("direction", "in"), ("type", "string"), ("portName", "result"));
         fx.Rel(resultPort, vocabulary.Is, vocabulary.Port);
-        fx.Rel(output, vocabulary.Has, resultPort);
+        fx.Rel(output, vocabulary.HoldsPort, resultPort);
 
         var drawn = fx.Thing("Drawn from the state");
         fx.Rel(drawn, vocabulary.Is, vocabulary.Pipeline);
         fx.Publish(drawn);
-        fx.Rel(drawn, vocabulary.Has, arrival);
-        fx.Rel(drawn, vocabulary.Has, ech);
-        fx.Rel(drawn, vocabulary.Has, output);
+        fx.Rel(drawn, vocabulary.HoldsBox, arrival);
+        fx.Rel(drawn, vocabulary.HoldsBox, ech);
+        fx.Rel(drawn, vocabulary.HoldsBox, output);
         fx.Wire(arrival, PipelineExecutor.SubjectParam, ech, "message", ("fromPath", "id"));
         fx.Wire(ech, "echo", output, "result");
 
@@ -694,9 +723,9 @@ public static class TestGraphs
         var pipe = fx.Thing("MergeDemo");
         fx.Rel(pipe, vocabulary.Is, vocabulary.Pipeline);
         fx.Publish(pipe);
-        fx.Rel(pipe, vocabulary.Has, a);
-        fx.Rel(pipe, vocabulary.Has, b);
-        fx.Rel(pipe, vocabulary.Has, c);
+        fx.Rel(pipe, vocabulary.HoldsBox, a);
+        fx.Rel(pipe, vocabulary.HoldsBox, b);
+        fx.Rel(pipe, vocabulary.HoldsBox, c);
 
         // Both wires target C.in, but land at different to-paths so they deep-merge instead of overwriting.
         fx.Wire(a, "out", c, "in", ("toPath", "a"));
@@ -721,8 +750,8 @@ public static class TestGraphs
         var pipe = fx.Thing("TransformDemo");
         fx.Rel(pipe, vocabulary.Is, vocabulary.Pipeline);
         fx.Publish(pipe);
-        fx.Rel(pipe, vocabulary.Has, a);
-        fx.Rel(pipe, vocabulary.Has, c);
+        fx.Rel(pipe, vocabulary.HoldsBox, a);
+        fx.Rel(pipe, vocabulary.HoldsBox, c);
         fx.Wire(a, "out", c, "in", (ModelNames.ListTransform, listTransform), (ModelNames.ItemTransform, itemTransform));
 
         fx.EndEveryPath(pipe);
@@ -742,23 +771,23 @@ public static class TestGraphs
         var portOut = fx.Thing("p.out", ("direction", "out"), ("type", "string"), ("portName", "echo"));
         fx.Rel(portIn, vocabulary.Is, vocabulary.Port);
         fx.Rel(portOut, vocabulary.Is, vocabulary.Port);
-        fx.Rel(proto, vocabulary.Has, portIn);
-        fx.Rel(proto, vocabulary.Has, portOut);
+        fx.Rel(proto, vocabulary.HoldsPort, portIn);
+        fx.Rel(proto, vocabulary.HoldsPort, portOut);
 
         var echSvc = fx.Thing("echSvc");
         fx.Rel(echSvc, vocabulary.Is, proto);
         var echConn = fx.Thing("echConn", ("Subdomain", "ech"));
         fx.Rel(echConn, vocabulary.Is, vocabulary.Connection);
-        fx.Rel(echConn, vocabulary.Has, echSvc);
+        fx.Rel(echConn, vocabulary.RunsOn, echSvc);
 
         var ech = fx.Thing("Echo", ("parameterBindings","{\"message\":\"greeting\"}"));
         fx.Rel(ech, vocabulary.Is, vocabulary.PipelineNode);
-        fx.Rel(ech, vocabulary.Has, echConn);
+        fx.Rel(ech, vocabulary.CallsThrough, echConn);
 
         var pipe = fx.Thing("ParamDemo");
         fx.Rel(pipe, vocabulary.Is, vocabulary.Pipeline);
         fx.Publish(pipe);
-        fx.Rel(pipe, vocabulary.Has, ech);
+        fx.Rel(pipe, vocabulary.HoldsBox, ech);
 
         fx.EndEveryPath(pipe);
         return (fx, pipe.Id);
@@ -782,17 +811,17 @@ public static class TestGraphs
         fx.Rel(svc, vocabulary.Is, proto);
         var conn = fx.Thing("waterConn", ("Subdomain", "water-reserve"));
         fx.Rel(conn, vocabulary.Is, vocabulary.Connection);
-        fx.Rel(conn, vocabulary.Has, svc);
+        fx.Rel(conn, vocabulary.RunsOn, svc);
 
         var node = fx.Thing("WaterReserve",
             ("parameterBindings","{\"population\":\"population\",\"domesticWaterLitresPerResidentPerDay\":\"domesticWaterLitresPerResidentPerDay\",\"storageCapacityM3\":\"storageCapacityM3\"}"));
         fx.Rel(node, vocabulary.Is, vocabulary.PipelineNode);
-        fx.Rel(node, vocabulary.Has, conn);
+        fx.Rel(node, vocabulary.CallsThrough, conn);
 
         var pipe = fx.Thing("SiteAnalysis");
         fx.Rel(pipe, vocabulary.Is, vocabulary.Pipeline);
         fx.Publish(pipe);
-        fx.Rel(pipe, vocabulary.Has, node);
+        fx.Rel(pipe, vocabulary.HoldsBox, node);
 
         fx.EndEveryPath(pipe);
         return (fx, pipe.Id);
@@ -821,17 +850,17 @@ public static class TestGraphs
         fx.Rel(svc, vocabulary.Is, proto);
         var conn = fx.Thing("energyConn", ("Subdomain", "energy-balance"));
         fx.Rel(conn, vocabulary.Is, vocabulary.Connection);
-        fx.Rel(conn, vocabulary.Has, svc);
+        fx.Rel(conn, vocabulary.RunsOn, svc);
 
         var node = fx.Thing("EnergyBalance",
             ("parameterBindings","{\"solarPvAreaM2\":\"solarPvAreaM2\",\"solarResourceKwhPerM2PerYear\":\"solarResourceKwhPerM2PerYear\",\"moduleEfficiency\":\"moduleEfficiency\",\"performanceRatio\":\"performanceRatio\",\"solarSoilingLoss\":\"solarSoilingLoss\",\"otherGenerationMwhPerYear\":\"otherGenerationMwhPerYear\",\"annualConsumptionMwhPerYear\":\"annualConsumptionMwhPerYear\"}"));
         fx.Rel(node, vocabulary.Is, vocabulary.PipelineNode);
-        fx.Rel(node, vocabulary.Has, conn);
+        fx.Rel(node, vocabulary.CallsThrough, conn);
 
         var pipe = fx.Thing("EnergyAnalysis");
         fx.Rel(pipe, vocabulary.Is, vocabulary.Pipeline);
         fx.Publish(pipe);
-        fx.Rel(pipe, vocabulary.Has, node);
+        fx.Rel(pipe, vocabulary.HoldsBox, node);
 
         fx.EndEveryPath(pipe);
         return (fx, pipe.Id);
@@ -853,24 +882,24 @@ public static class TestGraphs
         fx.Rel(pItem, vocabulary.Is, vocabulary.Port);
         fx.Rel(pWeight, vocabulary.Is, vocabulary.Port);
         fx.Rel(pScore, vocabulary.Is, vocabulary.Port);
-        fx.Rel(proto, vocabulary.Has, pItem);
-        fx.Rel(proto, vocabulary.Has, pWeight);
-        fx.Rel(proto, vocabulary.Has, pScore);
+        fx.Rel(proto, vocabulary.HoldsPort, pItem);
+        fx.Rel(proto, vocabulary.HoldsPort, pWeight);
+        fx.Rel(proto, vocabulary.HoldsPort, pScore);
 
         var svc = fx.Thing("scoreSvc");
         fx.Rel(svc, vocabulary.Is, proto);
         var conn = fx.Thing("scoreConn", ("Subdomain", "score"));
         fx.Rel(conn, vocabulary.Is, vocabulary.Connection);
-        fx.Rel(conn, vocabulary.Has, svc);
+        fx.Rel(conn, vocabulary.RunsOn, svc);
 
         var node = fx.Thing("Scorer", ("onItemError", onItemError), ("parameterBindings","{\"item\":\"items\",\"weight\":\"w\"}"));
         fx.Rel(node, vocabulary.Is, vocabulary.PipelineNode);
-        fx.Rel(node, vocabulary.Has, conn);
+        fx.Rel(node, vocabulary.CallsThrough, conn);
 
         var pipe = fx.Thing("FanDemo");
         fx.Rel(pipe, vocabulary.Is, vocabulary.Pipeline);
         fx.Publish(pipe);
-        fx.Rel(pipe, vocabulary.Has, node);
+        fx.Rel(pipe, vocabulary.HoldsBox, node);
 
         fx.EndEveryPath(pipe);
         return (fx, pipe.Id);
@@ -883,7 +912,7 @@ public static class TestGraphs
         var (fx, pipelineId) = FanOutPipeline(onItemError);
         var parts = fx.Thing("p.parts", ("direction", "out"), ("type", "any"), ("portName", "parts"), ("collection", "true"));
         fx.Rel(parts, fx.Get("is"), fx.Get("Port"));
-        fx.Rel(fx.Get("ScoreProto"), fx.Get("has"), parts);
+        fx.Rel(fx.Get("ScoreProto"), fx.Vocabulary.HoldsPort, parts);
         return (fx, pipelineId);
     }
 
@@ -908,17 +937,17 @@ public static class TestGraphs
         fx.Rel(start, vocabulary.Is, vocabulary.PipelineInput);
         var subjectPort = fx.Thing("start.subject", ("direction", "out"), ("type", "any"), ("portName", "subject"));
         fx.Rel(subjectPort, vocabulary.Is, vocabulary.Port);
-        fx.Rel(start, vocabulary.Has, subjectPort);
+        fx.Rel(start, vocabulary.HoldsPort, subjectPort);
         var end = fx.Thing("End");
         fx.Rel(end, vocabulary.Is, vocabulary.PipelineOutput);
         var resultPort = fx.Thing("end.result", ("direction", "in"), ("type", "any"), ("portName", "result"));
         fx.Rel(resultPort, vocabulary.Is, vocabulary.Port);
-        fx.Rel(end, vocabulary.Has, resultPort);
+        fx.Rel(end, vocabulary.HoldsPort, resultPort);
 
         var pipe = fx.Thing("DecisionDemo");
         fx.Rel(pipe, vocabulary.Is, vocabulary.Pipeline);
         fx.Publish(pipe);
-        foreach (var node in new[] { start, decide, notify, giveBack, end }) fx.Rel(pipe, vocabulary.Has, node);
+        foreach (var node in new[] { start, decide, notify, giveBack, end }) fx.Rel(pipe, vocabulary.HoldsBox, node);
 
         fx.Wire(start, "subject", decide, "in");
         fx.TakeOn(fx.Wire(decide, "out", notify, "in"), accept);
@@ -946,13 +975,13 @@ public static class TestGraphs
         foreach (var port in new[] { portIn, made, note })
         {
             fx.Rel(port, vocabulary.Is, vocabulary.Port);
-            fx.Rel(proto, vocabulary.Has, port);
+            fx.Rel(proto, vocabulary.HoldsPort, port);
         }
         var node = ServiceNode(fx, vocabulary, proto, "Maker", "maker", ("parameterBindings", "{\"in\":\"items\"}"));
         var pipe = fx.Thing("MakerDemo");
         fx.Rel(pipe, vocabulary.Is, vocabulary.Pipeline);
         fx.Publish(pipe);
-        fx.Rel(pipe, vocabulary.Has, node);
+        fx.Rel(pipe, vocabulary.HoldsBox, node);
         fx.EndEveryPath(pipe);
         return (fx, pipe.Id);
     }
@@ -973,8 +1002,8 @@ public static class TestGraphs
         var outPort = fx.Thing("p.out", ("direction", "out"), ("type", "any"), ("portName", "out"));
         fx.Rel(strategy, vocabulary.Is, vocabulary.Port);
         fx.Rel(outPort, vocabulary.Is, vocabulary.Port);
-        fx.Rel(proto, vocabulary.Has, strategy);
-        fx.Rel(proto, vocabulary.Has, outPort);
+        fx.Rel(proto, vocabulary.HoldsPort, strategy);
+        fx.Rel(proto, vocabulary.HoldsPort, outPort);
         var offered = new[] { fx.Thing("Nearest first"), fx.Thing("Cheapest first"), fx.Thing("Soonest first") };
         foreach (var option in offered) fx.Rel(strategy, offers, option);
 
@@ -982,20 +1011,20 @@ public static class TestGraphs
         fx.Rel(service, vocabulary.Is, proto);
         var connection = fx.Thing("chooseConn", ("Subdomain", "choose"));
         fx.Rel(connection, vocabulary.Is, vocabulary.Connection);
-        fx.Rel(connection, vocabulary.Has, service);
+        fx.Rel(connection, vocabulary.RunsOn, service);
         var node = fx.Thing("Choose", nodeProperties);
         fx.Rel(node, vocabulary.Is, vocabulary.PipelineNode);
-        fx.Rel(node, vocabulary.Has, connection);
+        fx.Rel(node, vocabulary.CallsThrough, connection);
         var pipe = fx.Thing("ChoiceDemo");
         fx.Rel(pipe, vocabulary.Is, vocabulary.Pipeline);
         fx.Publish(pipe);
-        fx.Rel(pipe, vocabulary.Has, node);
+        fx.Rel(pipe, vocabulary.HoldsBox, node);
 
         if (wiredFromASource)
         {
             fx.Thing("carries");
             var source = ServiceNode(fx, vocabulary, InputOutputPrototype(fx, vocabulary, "SourceProto"), "Source", "source");
-            fx.Rel(pipe, vocabulary.Has, source);
+            fx.Rel(pipe, vocabulary.HoldsBox, source);
             fx.Wire(source, "out", node, "strategy");
         }
 
@@ -1020,8 +1049,8 @@ public static class TestGraphs
         var outPort = fx.Thing("g.out", ("direction", "out"), ("type", "any"), ("portName", "out"));
         fx.Rel(items, vocabulary.Is, vocabulary.Port);
         fx.Rel(outPort, vocabulary.Is, vocabulary.Port);
-        fx.Rel(gatherProto, vocabulary.Has, items);
-        fx.Rel(gatherProto, vocabulary.Has, outPort);
+        fx.Rel(gatherProto, vocabulary.HoldsPort, items);
+        fx.Rel(gatherProto, vocabulary.HoldsPort, outPort);
 
         var a = ServiceNode(fx, vocabulary, sourceProto, "A", "a", ReadsParameter("a"));
         var b = ServiceNode(fx, vocabulary, sourceProto, "B", "b", ReadsParameter("b"));
@@ -1031,7 +1060,7 @@ public static class TestGraphs
         var pipe = fx.Thing("GatherDemo");
         fx.Rel(pipe, vocabulary.Is, vocabulary.Pipeline);
         fx.Publish(pipe);
-        foreach (var node in new[] { a, b, gather }) fx.Rel(pipe, vocabulary.Has, node);
+        foreach (var node in new[] { a, b, gather }) fx.Rel(pipe, vocabulary.HoldsBox, node);
 
         fx.Wire(a, "out", gather, "items");
         fx.Wire(b, "out", gather, "items");
@@ -1048,7 +1077,7 @@ public static class TestGraphs
         var copyProto = InputOutputPrototype(fx, vocabulary, "CopyProto", collectionIn: true, collectionOut: true);
         var handedBack = fx.Thing("c.call", ("direction", "out"), ("type", "any"), ("portName", "call"), ("collection", "true"));
         fx.Rel(handedBack, vocabulary.Is, vocabulary.Port);
-        fx.Rel(copyProto, vocabulary.Has, handedBack);
+        fx.Rel(copyProto, vocabulary.HoldsPort, handedBack);
         var fetchProto = InputOutputPrototype(fx, vocabulary, "FetchProto", collectionIn: true);
 
         var fetch = ServiceNode(fx, vocabulary, fetchProto, "Fetch", "fetch", ("onItemError", "continue"), ("parameterBindings", "{\"in\":\"calls\"}"));
@@ -1058,7 +1087,7 @@ public static class TestGraphs
         var pipe = fx.Thing("Reservoir readings");
         fx.Rel(pipe, vocabulary.Is, vocabulary.Pipeline);
         fx.Publish(pipe);
-        foreach (var node in new[] { fetch, copy, fetchAgain, record }) fx.Rel(pipe, vocabulary.Has, node);
+        foreach (var node in new[] { fetch, copy, fetchAgain, record }) fx.Rel(pipe, vocabulary.HoldsBox, node);
 
         fx.TakeOn(fx.Wire(copy, "call", fetchAgain, "in"), vocabulary.Success, vocabulary.Fail);
         fx.Wire(fetch, "out", record, "in", ("toPath", "fetched"));
@@ -1095,8 +1124,8 @@ public static class TestGraphs
         var notice = fx.Thing("p.notice", ("direction", "out"), ("type", "any"), ("portName", "notice"));
         fx.Rel(submission, vocabulary.Is, vocabulary.Port);
         fx.Rel(notice, vocabulary.Is, vocabulary.Port);
-        fx.Rel(reviewProto, vocabulary.Has, submission);
-        fx.Rel(reviewProto, vocabulary.Has, notice);
+        fx.Rel(reviewProto, vocabulary.HoldsPort, submission);
+        fx.Rel(reviewProto, vocabulary.HoldsPort, notice);
         var review = ServiceNode(fx, vocabulary, reviewProto, "Review", "review");
         var decided = fx.Thing("decided");
         fx.Rel(review, provenBy, decided);
@@ -1108,14 +1137,14 @@ public static class TestGraphs
         fx.Rel(start, vocabulary.Is, vocabulary.PipelineInput);
         var subject = fx.Thing("start.subject", ("direction", "out"), ("type", "any"), ("portName", "subject"));
         fx.Rel(subject, vocabulary.Is, vocabulary.Port);
-        fx.Rel(start, vocabulary.Has, subject);
+        fx.Rel(start, vocabulary.HoldsPort, subject);
 
         var pipe = fx.Thing("Review a submission");
         fx.Rel(pipe, vocabulary.Is, vocabulary.Pipeline);
         fx.Publish(pipe);
-        fx.Rel(pipe, vocabulary.Has, start);
-        fx.Rel(pipe, vocabulary.Has, review);
-        fx.Rel(pipe, vocabulary.Has, publish);
+        fx.Rel(pipe, vocabulary.HoldsBox, start);
+        fx.Rel(pipe, vocabulary.HoldsBox, review);
+        fx.Rel(pipe, vocabulary.HoldsBox, publish);
         if (wired) fx.Wire(start, "subject", review, "submission");
         if (!sortedBeside)
             fx.Wire(review, "notice", publish, "in");
@@ -1124,12 +1153,12 @@ public static class TestGraphs
             fx.Wire(review, "notice", publish, "in", ("toPath", "notice"));
             var items = fx.Thing("start.items", ("direction", "out"), ("type", "any"), ("portName", "items"));
             fx.Rel(items, vocabulary.Is, vocabulary.Port);
-            fx.Rel(start, vocabulary.Has, items);
+            fx.Rel(start, vocabulary.HoldsPort, items);
             var sortProto = InputOutputPrototype(fx, vocabulary, "SortProto", collectionIn: sortsPerItem);
             var sort = ServiceNode(fx, vocabulary, sortProto, "Sort", "sort");
             var discard = ServiceNode(fx, vocabulary, InputOutputPrototype(fx, vocabulary, "DiscardProto"), "Discard", "discard");
-            fx.Rel(pipe, vocabulary.Has, sort);
-            fx.Rel(pipe, vocabulary.Has, discard);
+            fx.Rel(pipe, vocabulary.HoldsBox, sort);
+            fx.Rel(pipe, vocabulary.HoldsBox, discard);
             fx.Wire(start, "items", sort, "in");
             var keep = fx.ChoiceOf(sort, "keep", keepWhen);
             fx.TakeOn(fx.Wire(sort, "out", publish, "in", ("toPath", "sorted")), keep);
@@ -1139,9 +1168,9 @@ public static class TestGraphs
                 var recordProto = CollectionInPrototype(fx, vocabulary, "RecordProto");
                 var reviewed = fx.Thing("p.notice", ("direction", "in"), ("type", "any"), ("portName", "notice"));
                 fx.Rel(reviewed, vocabulary.Is, vocabulary.Port);
-                fx.Rel(recordProto, vocabulary.Has, reviewed);
+                fx.Rel(recordProto, vocabulary.HoldsPort, reviewed);
                 var record = ServiceNode(fx, vocabulary, recordProto, "Record", "record");
-                fx.Rel(pipe, vocabulary.Has, record);
+                fx.Rel(pipe, vocabulary.HoldsBox, record);
                 fx.TakeOn(fx.Wire(sort, "out", record, "in"), keep);
                 fx.Wire(review, "notice", record, "notice");
             }
@@ -1153,7 +1182,7 @@ public static class TestGraphs
             var approve = ServiceNode(fx, vocabulary, reviewProto, "Approve", "approve");
             fx.Rel(approve, provenBy, fx.Thing("approved"));
             fx.Rel(approve, awaitsThrough, submission);
-            fx.Rel(pipe, vocabulary.Has, approve);
+            fx.Rel(pipe, vocabulary.HoldsBox, approve);
             fx.Wire(start, "subject", approve, "submission");
         }
 
@@ -1179,7 +1208,7 @@ public static class TestGraphs
                 var port = fx.Thing($"{name}.{direction}.{portName}",
                     ("direction", direction), ("type", "any"), ("portName", portName), ("required", required ? "true" : "false"));
                 fx.Rel(port, vocabulary.Is, vocabulary.Port);
-                fx.Rel(prototype, vocabulary.Has, port);
+                fx.Rel(prototype, vocabulary.HoldsPort, port);
             }
             return prototype;
         }
@@ -1194,20 +1223,20 @@ public static class TestGraphs
         fx.Rel(start, vocabulary.Is, vocabulary.PipelineInput);
         var subject = fx.Thing("start.subject", ("direction", "out"), ("type", "any"), ("portName", "subject"));
         fx.Rel(subject, vocabulary.Is, vocabulary.Port);
-        fx.Rel(start, vocabulary.Has, subject);
+        fx.Rel(start, vocabulary.HoldsPort, subject);
 
         var pipe = fx.Thing("Discover a site");
         fx.Rel(pipe, vocabulary.Is, vocabulary.Pipeline);
         fx.Publish(pipe);
-        fx.Rel(pipe, vocabulary.Has, start);
-        fx.Rel(pipe, vocabulary.Has, resolveWords);
-        fx.Rel(pipe, vocabulary.Has, markDiscovered);
+        fx.Rel(pipe, vocabulary.HoldsBox, start);
+        fx.Rel(pipe, vocabulary.HoldsBox, resolveWords);
+        fx.Rel(pipe, vocabulary.HoldsBox, markDiscovered);
         fx.Wire(start, "subject", resolveWords, "resolved");
         fx.Wire(resolveWords, "written", markDiscovered, "written");
         if (reportsAFailure)
         {
             var report = ServiceNode(fx, vocabulary, InputOutputPrototype(fx, vocabulary, "ReportProto"), "Report", "report");
-            fx.Rel(pipe, vocabulary.Has, report);
+            fx.Rel(pipe, vocabulary.HoldsBox, report);
             fx.TakeOn(fx.WireBetween(resolveWords, fx.Get("error"), report, fx.PortOf(report, "in", "in")), vocabulary.Fail);
         }
         fx.EndEveryPath(pipe);
@@ -1238,7 +1267,7 @@ public static class TestGraphs
         {
             var port = fx.Thing($"{holder.Name}.{direction}.{name}", ("direction", direction), ("type", "any"), ("portName", name));
             fx.Rel(port, vocabulary.Is, vocabulary.Port);
-            fx.Rel(holder, vocabulary.Has, port);
+            fx.Rel(holder, vocabulary.HoldsPort, port);
             return port;
         }
 
@@ -1267,15 +1296,15 @@ public static class TestGraphs
         var pipe = fx.Thing("Decide a submission");
         fx.Rel(pipe, vocabulary.Is, vocabulary.Pipeline);
         fx.Publish(pipe);
-        fx.Rel(pipe, vocabulary.Has, start);
-        fx.Rel(pipe, vocabulary.Has, wait);
-        fx.Rel(pipe, vocabulary.Has, publish);
+        fx.Rel(pipe, vocabulary.HoldsBox, start);
+        fx.Rel(pipe, vocabulary.HoldsBox, wait);
+        fx.Rel(pipe, vocabulary.HoldsBox, publish);
         var subjectWire = wired ? fx.Wire(start, "subject", wait, WaitBoxPort) : null;
         fx.Wire(wait, follows ? ModelNames.Reached : WaitBoxPort, publish, "in");
         if (reportsAFailure)
         {
             var report = ServiceNode(fx, vocabulary, InputOutputPrototype(fx, vocabulary, "ReportProto"), "Report", "report");
-            fx.Rel(pipe, vocabulary.Has, report);
+            fx.Rel(pipe, vocabulary.HoldsBox, report);
             fx.TakeOn(fx.WireBetween(wait, fx.Get("error"), report, fx.PortOf(report, "in", "in")), vocabulary.Fail);
         }
 
@@ -1295,7 +1324,7 @@ public static class TestGraphs
         bool standsForTheConnection = false, object? waitsAtMostMinutes = null, bool anotherService = false)
     {
         var fx = new GraphFixture();
-        var vocabulary = fx.DeclareVocabulary(runsOnAlong: anotherService ? "runsOn" : null);
+        var vocabulary = fx.DeclareVocabulary();
         var provenBy = fx.Playing("provenBy", PipelineRoles.CompletionRange);
         var standsFor = fx.Playing("standsFor", PipelineRoles.StandsFor);
         var notifies = fx.Playing("notifies", PipelineRoles.NotifiedConnection);
@@ -1305,7 +1334,7 @@ public static class TestGraphs
         {
             var port = fx.Thing($"{holder.Name}.{direction}.{name}", ("direction", direction), ("type", "any"), ("portName", name));
             fx.Rel(port, vocabulary.Is, vocabulary.Port);
-            fx.Rel(holder, vocabulary.Has, port);
+            fx.Rel(holder, vocabulary.HoldsPort, port);
             return port;
         }
 
@@ -1323,9 +1352,9 @@ public static class TestGraphs
         {
             var display = fx.Thing("balancesEnergy display service");
             fx.Rel(display, vocabulary.Is, vocabulary.Service);
-            fx.Rel(connection, vocabulary.Has, display);
+            fx.Rel(connection, fx.Thing("has"), display);
         }
-        fx.Rel(connection, fx.RunsOn, service);
+        fx.Rel(connection, vocabulary.RunsOn, service);
         var workedOut = fx.Thing("EnergyWorkedOut");
         if (provesByAState) fx.Rel(connection, provenBy, workedOut);
         var predicate = fx.Thing("balancesEnergy");
@@ -1343,9 +1372,9 @@ public static class TestGraphs
         var pipe = fx.Thing("Analyse a study");
         fx.Rel(pipe, vocabulary.Is, vocabulary.Pipeline);
         fx.Publish(pipe);
-        fx.Rel(pipe, vocabulary.Has, start);
-        fx.Rel(pipe, vocabulary.Has, relate);
-        fx.Rel(pipe, vocabulary.Has, publish);
+        fx.Rel(pipe, vocabulary.HoldsBox, start);
+        fx.Rel(pipe, vocabulary.HoldsBox, relate);
+        fx.Rel(pipe, vocabulary.HoldsBox, publish);
         var subjectWire = fx.Wire(start, "subject", relate, ModelNames.Thing);
         fx.Wire(relate, ModelNames.Thing, publish, "in");
 
@@ -1371,13 +1400,13 @@ public static class TestGraphs
         fx.Rel(input, vocabulary.Is, vocabulary.PipelineInput);
         var readings = fx.Thing("in.readings", ("direction", "out"), ("type", "any"), ("portName", "readings"));
         fx.Rel(readings, vocabulary.Is, vocabulary.Port);
-        fx.Rel(input, vocabulary.Has, readings);
+        fx.Rel(input, vocabulary.HoldsPort, readings);
 
         var pipe = fx.Thing("Reservoir check");
         fx.Rel(pipe, vocabulary.Is, vocabulary.Pipeline);
         fx.Publish(pipe);
         foreach (var node in new[] { input, check, record, tell })
-            fx.Rel(pipe, vocabulary.Has, node);
+            fx.Rel(pipe, vocabulary.HoldsBox, node);
 
         fx.Wire(input, "readings", check, "in");
         fx.Wire(check, "out", record, "in");
@@ -1388,7 +1417,7 @@ public static class TestGraphs
         {
             var failed = fx.Thing("end.failed", ("direction", "in"), ("type", "any"), ("portName", "failed"));
             fx.Rel(failed, vocabulary.Is, vocabulary.Port);
-            fx.Rel(end, vocabulary.Has, failed);
+            fx.Rel(end, vocabulary.HoldsPort, failed);
             fx.TakeOn(fx.WireBetween(check, errorPort, end, failed), vocabulary.Fail);
         }
         return new ResultPathsFixture(fx, pipe.Id, check, record, tell, end);
@@ -1408,7 +1437,7 @@ public static class TestGraphs
         fx.Rel(pipe, vocabulary.Is, vocabulary.Pipeline);
         fx.Publish(pipe);
         foreach (var node in new[] { spring, reservoir, record })
-            fx.Rel(pipe, vocabulary.Has, node);
+            fx.Rel(pipe, vocabulary.HoldsBox, node);
 
         if (springAlsoFeedsRecordLevel)
         {
@@ -1450,17 +1479,17 @@ public static class TestGraphs
         fx.Rel(input, vocabulary.Is, vocabulary.PipelineInput);
         var readings = fx.Thing("in.readings", ("direction", "out"), ("type", "any"), ("portName", "readings"));
         fx.Rel(readings, vocabulary.Is, vocabulary.Port);
-        fx.Rel(input, vocabulary.Has, readings);
+        fx.Rel(input, vocabulary.HoldsPort, readings);
 
         var pipe = fx.Thing("Reservoir readings");
         fx.Rel(pipe, vocabulary.Is, vocabulary.Pipeline);
         fx.Publish(pipe);
         foreach (var node in new[] { check, record, tell })
-            fx.Rel(pipe, vocabulary.Has, node);
+            fx.Rel(pipe, vocabulary.HoldsBox, node);
 
         if (readingsReachCheck)
         {
-            fx.Rel(pipe, vocabulary.Has, input);
+            fx.Rel(pipe, vocabulary.HoldsBox, input);
             fx.Wire(input, "readings", check, "in");
         }
         fx.Wire(check, "out", record, "in", (ModelNames.ListTransform, listTransform), (ModelNames.ItemTransform, itemTransform), (ModelNames.FromPath, fromPath));
@@ -1480,8 +1509,8 @@ public static class TestGraphs
         {
             var spring = ServiceNode(fx, vocabulary, InputOutputPrototype(fx, vocabulary, "SpringProto"), "Read spring", "spring");
             var level = ServiceNode(fx, vocabulary, InputOutputPrototype(fx, vocabulary, "LevelProto"), "Read level", "level");
-            fx.Rel(pipe, vocabulary.Has, spring);
-            fx.Rel(pipe, vocabulary.Has, level);
+            fx.Rel(pipe, vocabulary.HoldsBox, spring);
+            fx.Rel(pipe, vocabulary.HoldsBox, level);
             fx.Wire(spring, "out", level, "in");
             ends.Add((level, "out"));
         }
@@ -1502,7 +1531,7 @@ public static class TestGraphs
         fx.Rel(pipe, vocabulary.Is, vocabulary.Pipeline);
         fx.Publish(pipe);
         foreach (var node in new[] { check, tell, log })
-            fx.Rel(pipe, vocabulary.Has, node);
+            fx.Rel(pipe, vocabulary.HoldsBox, node);
 
         fx.TakeOn(fx.WireBetween(check, fx.Get("error"), tell, fx.PortOf(tell, "in", "in")), vocabulary.Fail);
         fx.Wire(tell, "out", log, "in");
@@ -1526,8 +1555,8 @@ public static class TestGraphs
             : fx.Thing("p.out", ("direction", "out"), ("type", "any"), ("portName", "out"));
         fx.Rel(portIn, vocabulary.Is, vocabulary.Port);
         fx.Rel(portOut, vocabulary.Is, vocabulary.Port);
-        fx.Rel(proto, vocabulary.Has, portIn);
-        fx.Rel(proto, vocabulary.Has, portOut);
+        fx.Rel(proto, vocabulary.HoldsPort, portIn);
+        fx.Rel(proto, vocabulary.HoldsPort, portOut);
         return proto;
     }
 
@@ -1539,12 +1568,10 @@ public static class TestGraphs
         fx.Rel(service, vocabulary.Is, prototype);
         var connection = fx.Thing($"{name}Conn", ("Subdomain", subdomain));
         fx.Rel(connection, vocabulary.Is, vocabulary.Connection);
-        fx.Rel(connection, fx.RunsOn, service);
-        // Also along has, so a node beside the one a test is about keeps its service whichever predicate is read.
-        if (fx.RunsOn.Id != vocabulary.Has.Id) fx.Rel(connection, vocabulary.Has, service);
+        fx.Rel(connection, vocabulary.RunsOn, service);
         var node = fx.Thing(name, nodeProperties);
         fx.Rel(node, vocabulary.Is, vocabulary.PipelineNode);
-        fx.Rel(node, vocabulary.Has, connection);
+        fx.Rel(node, vocabulary.CallsThrough, connection);
         return node;
     }
 
@@ -1575,23 +1602,23 @@ public static class TestGraphs
 
         var genConn = fx.Thing("genConn", ("Subdomain", "gen"));
         fx.Rel(genConn, vocabulary.Is, vocabulary.Connection);
-        fx.Rel(genConn, vocabulary.Has, genSvc);
+        fx.Rel(genConn, vocabulary.RunsOn, genSvc);
         var echConn = fx.Thing("echConn", ("Subdomain", "ech"));
         fx.Rel(echConn, vocabulary.Is, vocabulary.Connection);
-        fx.Rel(echConn, vocabulary.Has, echSvc);
+        fx.Rel(echConn, vocabulary.RunsOn, echSvc);
 
         var gen = fx.Thing("Generate");
         fx.Rel(gen, vocabulary.Is, vocabulary.PipelineNode);
-        fx.Rel(gen, vocabulary.Has, genConn);
+        fx.Rel(gen, vocabulary.CallsThrough, genConn);
         var ech = fx.Thing("Echo");
         fx.Rel(ech, vocabulary.Is, vocabulary.PipelineNode);
-        fx.Rel(ech, vocabulary.Has, echConn);
+        fx.Rel(ech, vocabulary.CallsThrough, echConn);
 
         var pipe = fx.Thing("Demo");
         fx.Rel(pipe, vocabulary.Is, vocabulary.Pipeline);
         fx.Publish(pipe);
-        fx.Rel(pipe, vocabulary.Has, gen);
-        fx.Rel(pipe, vocabulary.Has, ech);
+        fx.Rel(pipe, vocabulary.HoldsBox, gen);
+        fx.Rel(pipe, vocabulary.HoldsBox, ech);
 
         fx.Wire(gen, "echo", ech, "message");
         fx.Wire(gen, "trace", ech, "context");
@@ -1614,8 +1641,8 @@ public static class TestGraphs
         var textOut = fx.Thing("transform.text.out", ("direction", "out"), ("type", "string"), ("portName", "text"));
         fx.Rel(textIn, vocabulary.Is, vocabulary.Port);
         fx.Rel(textOut, vocabulary.Is, vocabulary.Port);
-        fx.Rel(transformProto, vocabulary.Has, textIn);
-        fx.Rel(transformProto, vocabulary.Has, textOut);
+        fx.Rel(transformProto, vocabulary.HoldsPort, textIn);
+        fx.Rel(transformProto, vocabulary.HoldsPort, textOut);
 
         var sourceProto = fx.Thing("SourceProto");
         fx.Rel(sourceProto, vocabulary.Is, vocabulary.Service);
@@ -1628,9 +1655,9 @@ public static class TestGraphs
         var pipe = fx.Thing("Text Studio");
         fx.Rel(pipe, vocabulary.Is, vocabulary.Pipeline);
         fx.Publish(pipe);
-        fx.Rel(pipe, vocabulary.Has, generate);
-        fx.Rel(pipe, vocabulary.Has, uppercase);
-        fx.Rel(pipe, vocabulary.Has, reverse);
+        fx.Rel(pipe, vocabulary.HoldsBox, generate);
+        fx.Rel(pipe, vocabulary.HoldsBox, uppercase);
+        fx.Rel(pipe, vocabulary.HoldsBox, reverse);
 
         fx.Wire(generate, "text", uppercase, "text");
         fx.Wire(uppercase, "text", reverse, "text");
@@ -1649,7 +1676,7 @@ public static class TestGraphs
         foreach (var port in new[] { partsIn, partsOut })
         {
             fx.Rel(port, fx.Get("is"), fx.Get("Port"));
-            fx.Rel(fx.Get("ScoreProto"), fx.Get("has"), port);
+            fx.Rel(fx.Get("ScoreProto"), fx.Vocabulary.HoldsPort, port);
         }
         return (fx, pipelineId);
     }
@@ -1667,6 +1694,6 @@ public static class TestGraphs
             : new (string, object)[] { ("direction", direction), ("type", type), ("portName", name) };
         var port = fx.Thing($"p.{name}", props);
         fx.Rel(port, vocabulary.Is, vocabulary.Port);
-        fx.Rel(prototype, vocabulary.Has, port);
+        fx.Rel(prototype, vocabulary.HoldsPort, port);
     }
 }

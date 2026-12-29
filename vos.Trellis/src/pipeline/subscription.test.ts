@@ -67,8 +67,20 @@ describe('the Pipelines page subscription', () => {
     expect(PIPELINE_PAGE.boundArchetypes).toContain(OUTSIDE_EDITOR_ROLE.EditedIn);
   });
 
-  it('asks for the built-in predicates the page matches by name', () => {
-    expect(PIPELINE_PAGE.names).toEqual(expect.arrayContaining(['is', 'has', 'of', 'binds']));
+  it('asks for the built-in predicates the page matches by name, and for no predicate named has or of', () => {
+    expect(PIPELINE_PAGE.names).toEqual(expect.arrayContaining(['is', 'binds']));
+    expect(PIPELINE_PAGE.names).not.toContain('has');
+    expect(PIPELINE_PAGE.names).not.toContain('of');
+  });
+
+  it('asks for each role that binds a pipeline\'s joins and a run\'s records by identifier, and for the predicate it binds', () => {
+    const joins = [
+      ROLE.HoldsBox, ROLE.HoldsPort, ROLE.CallsThrough, ROLE.RunsOn, ROLE.HoldsWire, ROLE.HoldsPath,
+      ROLE.HoldsRun, ROLE.HoldsNodeRun, ROLE.HoldsAttempt, ROLE.HoldsMessage, ROLE.RunOf, ROLE.NodeRunOf,
+    ];
+    expect(new Set(joins).size).toBe(joins.length);
+    expect(PIPELINE_PAGE.ids).toEqual(expect.arrayContaining(joins));
+    expect(PIPELINE_PAGE.boundArchetypes).toEqual(expect.arrayContaining(joins));
   });
 
   it('asks for neither the whole model nor any kind by name', () => {

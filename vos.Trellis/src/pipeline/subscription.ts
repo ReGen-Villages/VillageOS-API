@@ -6,7 +6,7 @@ import { ROLE } from './model';
 /**
  * Each role Thing comes by identifier with its `binds` relationship, because the page finds what plays a role
  * by following `binds`. A role bound to an archetype whose members the page reads asks for those members, any
- * other for the one Thing it binds, and the built-in predicates come by name, as they are matched. Things one
+ * other for the one Thing it binds, and `is` and `binds` come by name, as they are matched. Things one
  * step along a bound predicate, or one step back from a connection, are followed too and kept followed, so what
  * the page saves and what the orchestrator starts appear without reopening it.
  */
@@ -30,7 +30,7 @@ export const PIPELINE_PAGE: SubscriptionSelector = {
     OUTSIDE_EDITOR_ROLE.EditedIn,
     ...EVERY_ROLE.filter((role) => !(KINDS_READ as readonly string[]).includes(role)),
   ],
-  names: [...NAVIGATION_AND_SETTINGS.names!, 'has', 'of'],
+  names: NAVIGATION_AND_SETTINGS.names,
   traverse: [
     ...FOLLOWED_ONE_STEP.map((role) => ({ predicateRole: role })),
     { predicateRole: ROLE.NotifiedConnection, direction: 'incoming' },

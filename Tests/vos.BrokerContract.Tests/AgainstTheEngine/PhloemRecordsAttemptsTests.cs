@@ -21,16 +21,16 @@ public class PhloemRecordsAttemptsTests : IClassFixture<TheEngine>
 
     private async Task<(MyceliumGateway Gateway, Guid RunId, Guid NodeId)> ANodeRunThatTriedAsync()
     {
-        foreach (var predicate in new[] { PlatformPredicates.Is, ModelNames.Has, ModelNames.Of, ModelNames.Binds })
+        foreach (var predicate in new[] { PlatformPredicates.Is, ModelNames.Binds })
             await _engine.DeclareOnceAsync(predicate);
-        await _engine.BindOnceAsync(PlatformRoles.Holding, await _engine.TheOnlyThingNamedAsync(ModelNames.Has));
+        await _engine.BindTheRunRecordRolesAsync();
         await _engine.PlayingAsync(PipelineRoles.PipelineRun, "PipelineRun", isArchetype: true);
         await _engine.PlayingAsync(PipelineRoles.NodeRun, "NodeRun", isArchetype: true);
         await _engine.PlayingAsync(PipelineRoles.Attempt, "Attempt", isArchetype: true);
         await _engine.PlayingAsync(PipelineRoles.Orchestrator, "PhloemPrototype", isArchetype: true);
         var gateway = new MyceliumGateway(_engine.ClientFactory, NullLogger<MyceliumGateway>.Instance, TheEngine.Url, new ModelClock(), new LaunchToken(_engine.AdminToken));
         var runId = Guid.NewGuid();
-        var nodeId = Guid.NewGuid();
+        var nodeId = await _engine.DeclareANodeAsync();
         await gateway.CreateRunAsync(runId, await _engine.DeclareAsync($"Pipeline {Guid.NewGuid():N}"), CancellationToken.None);
         await gateway.SetNodeRunStatusAsync(runId, nodeId, "Echo", RunStatus.Running, null, CancellationToken.None);
         await gateway.RecordAttemptAsync(runId, nodeId, null, new AttemptRecord(1, Noon, Noon.AddSeconds(1), RunStatus.Failed, "the service was away"), CancellationToken.None);
@@ -66,7 +66,7 @@ public class PhloemRecordsAttemptsTests : IClassFixture<TheEngine>
     public async Task A_node_run_left_in_the_middle_of_a_call_is_found_on_start_and_a_finished_one_is_not()
     {
         var (gateway, runId, _) = await ANodeRunThatTriedAsync();
-        var (calling, finished) = (Guid.NewGuid(), Guid.NewGuid());
+        var (calling, finished) = (await _engine.DeclareANodeAsync(), await _engine.DeclareANodeAsync());
         await gateway.SetNodeRunStatusAsync(runId, calling, "Check", RunStatus.Running, null, CancellationToken.None);
         await gateway.SetNodeRunStatusAsync(runId, finished, "Record", RunStatus.Succeeded, null, CancellationToken.None);
 
@@ -76,4 +76,24 @@ public class PhloemRecordsAttemptsTests : IClassFixture<TheEngine>
         unfinished.Should().NotContain(new UnfinishedNodeRun(runId, finished));
     }
 
+    [FactAgainstTheEngine]
+    public async Task A_node_run_whose_node_is_deleted_in_the_middle_of_a_call_is_found_on_start_and_can_be_ended()
+    {
+        var (gateway, runId, tried) = await ANodeRunThatTriedAsync();
+        var deleted = await _engine.DeclareANodeAsync();
+        await gateway.SetNodeRunStatusAsync(runId, deleted, "Check", RunStatus.Running, null, CancellationToken.None);
+        (await _engine.Admin.DeleteAsync($"/api/things/{deleted}")).EnsureSuccessStatusCode();
+
+        var unfinished = (await gateway.ListHeldRunsAsync(CancellationToken.None)).Unfinished;
+        var left = (await gateway.ReadRunRecordAsync(runId, CancellationToken.None))!;
+        var nodeRun = left.OfDeletedNodes.Should().ContainSingle().Subject;
+        await gateway.SetStatusOfADeletedNodesRunAsync(nodeRun.NodeRunId, RunStatus.Interrupted, "its node is deleted", null, CancellationToken.None);
+
+        unfinished.Should().Contain(new UnfinishedNodeRun(runId, null));
+        left.Nodes.Keys.Should().Equal(tried);
+        nodeRun.Record.Status.Should().Be(RunStatus.Running);
+        var ended = (await gateway.ReadRunRecordAsync(runId, CancellationToken.None))!;
+        ended.HasAnInterruptedNodeRun.Should().BeTrue();
+        ended.OfDeletedNodes.Should().ContainSingle().Which.Record.Error.Should().Be("its node is deleted");
+    }
 }

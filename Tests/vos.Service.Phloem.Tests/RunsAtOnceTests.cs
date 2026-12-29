@@ -414,6 +414,20 @@ public class RunsAtOnceTests
     }
 
     [Fact]
+    public async Task After_a_restart_a_queued_run_whose_pipeline_is_deleted_is_recorded_refused_with_that_reason()
+    {
+        Limit(1);
+        var queued = Recorded(RunStatus.Queued, queueNumber: 5);
+        _gateway.DeletedPipelines.Add(_gateway.Runs[queued].PipelineId);
+
+        await _executor.RecoverQueuedAsync();
+
+        await Settle.UntilAsync(() => _gateway.RunStatusOf(queued) == RunStatus.Refused, "the queued run is refused");
+        _gateway.RunError.Should().Be("The run's pipeline is deleted.");
+        Begun().Should().BeEmpty();
+    }
+
+    [Fact]
     public async Task After_a_restart_no_more_queued_runs_begin_than_the_limit_allows()
     {
         Limit(2);

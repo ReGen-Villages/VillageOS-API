@@ -157,7 +157,7 @@ internal sealed class FakeGateway : IMyceliumGateway
         lock (_model)
             listing = new HeldRunsListing(Owed.ToList(), WaitingNodeRuns(), UnfinishedNodeRuns(),
                 RunStatuses.Where(run => run.Value == RunStatus.Queued)
-                    .Select(run => new QueuedRun(run.Key, Runs[run.Key].PipelineId, QueueNumbers[run.Key],
+                    .Select(run => new QueuedRun(run.Key, PipelineOf(run.Key), QueueNumbers[run.Key],
                         CallRecordsOfRuns.TryGetValue(run.Key, out var callRecord) ? callRecord : null)).ToList());
         _listed.TrySetResult();
         await ListingHeldUntil;
@@ -301,7 +301,29 @@ internal sealed class FakeGateway : IMyceliumGateway
     private List<UnfinishedNodeRun> UnfinishedNodeRuns() =>
         Records.Where(record => Unfinished(record.Value)).Select(record => record.Key)
             .Concat(_itemRecords.Where(items => items.Value.Values.Any(Unfinished)).Select(items => items.Key))
-            .Select(key => new UnfinishedNodeRun(key.RunId, key.NodeId)).ToList();
+            .Select(key => new UnfinishedNodeRun(key.RunId, NodeOf(key))).ToList();
+
+    // Deleting a Thing takes its relationships with it, so a run or a node run no longer names it.
+    public HashSet<Guid> DeletedPipelines { get; } = [];
+    public HashSet<Guid> DeletedNodes { get; } = [];
+
+    private Guid? PipelineOf(Guid runId) => DeletedPipelines.Contains(Runs[runId].PipelineId) ? null : Runs[runId].PipelineId;
+
+    private Guid? NodeOf((Guid RunId, Guid NodeId) nodeRun) => DeletedNodes.Contains(nodeRun.NodeId) ? null : nodeRun.NodeId;
+
+    public List<(Guid NodeId, string Status, string? Error)> WrittenOfDeletedNodes { get; } = new();
+
+    public Task SetStatusOfADeletedNodesRunAsync(Guid nodeRunId, string status, string? error, Watch? watch, CancellationToken ct)
+    {
+        lock (_model)
+        {
+            var nodeRun = _nodeRuns[nodeRunId];
+            WrittenOfDeletedNodes.Add((nodeRun.NodeId, status, error));
+            Records[nodeRun] = Records[nodeRun] with { Status = status, Error = error };
+            Watches.Remove(nodeRun);
+        }
+        return Task.CompletedTask;
+    }
 
     private static bool Unfinished(NodeRecord record) => record.Status is RunStatus.Trying or RunStatus.Running;
 
@@ -328,8 +350,12 @@ internal sealed class FakeGateway : IMyceliumGateway
             lock (Rehearsals) rehearsal = Rehearsals.Contains(runId);
             Guid? repeatedBy;
             lock (RunsCreated) repeatedBy = RunsCreated.Where(created => created.Repeats == runId).Select(created => (Guid?)created.RunId).FirstOrDefault();
-            return new RunRecord(runId, run.PipelineId, run.Parameters, nodes, rehearsal, RunStatuses.GetValueOrDefault(runId, RunStatus.Running),
-                repeatedBy, CallRecordsOfRuns.TryGetValue(runId, out var callRecord) ? callRecord : null);
+            return new RunRecord(runId, PipelineOf(runId), run.Parameters, nodes.Where(node => !DeletedNodes.Contains(node.Key)).ToDictionary(), rehearsal,
+                RunStatuses.GetValueOrDefault(runId, RunStatus.Running), repeatedBy, CallRecordsOfRuns.TryGetValue(runId, out var callRecord) ? callRecord : null)
+            {
+                OfDeletedNodes = nodes.Where(node => DeletedNodes.Contains(node.Key))
+                    .Select(node => new DeletedNodesRun(NodeRunIdOf(runId, node.Key), node.Value)).ToList(),
+            };
         }
     }
 
@@ -409,13 +435,13 @@ internal sealed class FakeGateway : IMyceliumGateway
     {
         lock (_model)
         {
-            return Task.FromResult(_nodeRuns.TryGetValue(thingId, out var key) && Records.ContainsKey(key) ? new HeldNodeRun(key.RunId, key.NodeId) : null);
+            return Task.FromResult(_nodeRuns.TryGetValue(thingId, out var key) && Records.ContainsKey(key) ? new HeldNodeRun(key.RunId, NodeOf(key)) : null);
         }
     }
 
     private List<HeldWait> WaitingNodeRuns() =>
         Records.Where(record => record.Value.Status == RunStatus.Waiting)
-            .Select(record => new HeldWait(record.Key.RunId, record.Key.NodeId,
+            .Select(record => new HeldWait(record.Key.RunId, NodeOf(record.Key),
                 Watches.GetValueOrDefault(record.Key) ?? new Watch(null, null), Answers.GetValueOrDefault(record.Key),
                 CallsFailedWith.GetValueOrDefault(record.Key)))
             .ToList();

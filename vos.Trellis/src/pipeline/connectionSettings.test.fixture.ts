@@ -31,8 +31,7 @@ export function connectionSettingsFixture({ anotherService = false } = {}): Conn
     relationships.push({ Id: `${subject} ${predicate} ${target}`, Name: '', SubjectId: subject, PredicateId: predicate, TargetId: target, Properties: {} });
 
   const is = thing('is', 'is');
-  const has = thing('has', 'has', anotherService ? {} : playing(ROLE.RunsOn));
-  const runsOn = anotherService ? thing('runsOn', 'runsOn', playing(ROLE.RunsOn)) : has;
+  const servedBy = thing('servedBy', 'servedBy', playing(ROLE.RunsOn));
   const triggeredBy = thing('triggeredBy', 'triggeredBy', playing(ROLE.Trigger));
   const watches = thing('watches', 'watches', playing(ROLE.StateWatch));
   const judges = thing('judges', 'judges', playing(ROLE.JudgedThing));
@@ -78,9 +77,9 @@ export function connectionSettingsFixture({ anotherService = false } = {}): Conn
   if (anotherService) {
     const display = thing('rainfall-display', 'rainfall-display');
     relate(display, is, capability);
-    relate(connection, has, display);
+    relate(connection, thing('has', 'has'), display);
   }
-  relate(connection, runsOn, service);
+  relate(connection, servedBy, service);
 
   const declared = (name: string, Type: string): [string, EffectiveProperty] =>
     [`ServiceBinding.${name}`, { Value: null, Type, IsInherited: true, InheritedFrom: connectionArchetype }];

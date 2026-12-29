@@ -188,17 +188,17 @@ describe('asking for a code', () => {
 });
 
 describe('what the form draws itself with', () => {
-  it('asks the service, because a page holding no credential cannot read the model', async () => {
+  it('asks the service under the ticket, because a page holding no credential cannot read the model', async () => {
     fetchMock.mockResolvedValue({
       ok: true,
       json: () => Promise.resolve({ allocationCategories: [{ id: 'category-1', name: 'residential' }], basemapSources: [] }),
     });
 
-    const options = await intakeApi.formOptions();
+    const options = await intakeApi.formOptions('ticket-1');
 
     const [url, requestOptions] = fetchMock.mock.calls[0];
     expect(url).toBe('http://localhost:6200/submissions/form');
-    expect(requestOptions).toEqual({ method: 'GET', headers: {} });
+    expect(requestOptions).toEqual({ method: 'GET', headers: { 'X-Submission-Ticket': 'ticket-1' } });
     expect(options.allocationCategories).toEqual([{ id: 'category-1', name: 'residential' }]);
   });
 
@@ -216,7 +216,7 @@ describe('what the form draws itself with', () => {
         }),
     });
 
-    const options = await intakeApi.formOptions();
+    const options = await intakeApi.formOptions('ticket-1');
 
     expect(options.boundarySources).toEqual({ drawn: 'source-drawn', register: 'source-register' });
   });
@@ -234,7 +234,7 @@ describe('what the form draws itself with', () => {
         }),
     });
 
-    const options = await intakeApi.formOptions();
+    const options = await intakeApi.formOptions('ticket-1');
 
     expect(options.basemapSources.map((source) => source.name)).toEqual(['Streets']);
   });
@@ -252,7 +252,7 @@ describe('what the form draws itself with', () => {
         }),
     });
 
-    const options = await intakeApi.formOptions();
+    const options = await intakeApi.formOptions('ticket-1');
 
     expect(options.basemapSources.map((source) => source.kind === 'raster' ? source.tileUrl : source.styleUrl)).toEqual([
       'http://localhost:6200/basemaps/SatelliteTiles/{z}/{x}/{y}',
@@ -270,7 +270,7 @@ describe('what the form draws itself with', () => {
         }),
     });
 
-    const options = await intakeApi.formOptions();
+    const options = await intakeApi.formOptions('ticket-1');
 
     expect(options.themes).toEqual([
       { id: 'theme-water', name: 'Water', colour: '#3B7DE0', icon: 'droplet', order: 2 },
@@ -278,23 +278,23 @@ describe('what the form draws itself with', () => {
     ]);
 
     fetchMock.mockResolvedValue({ ok: true, json: () => Promise.resolve({ allocationCategories: [] }) });
-    expect((await intakeApi.formOptions()).themes).toEqual([]);
+    expect((await intakeApi.formOptions('ticket-1')).themes).toEqual([]);
   });
 
   it('carries the most sites of one file studied together, and one where the service names none', async () => {
     fetchMock.mockResolvedValue({ ok: true, json: () => Promise.resolve({ mostSitesStudiedTogether: 10 }) });
-    expect((await intakeApi.formOptions()).mostSitesStudiedTogether).toBe(10);
+    expect((await intakeApi.formOptions('ticket-1')).mostSitesStudiedTogether).toBe(10);
 
     fetchMock.mockResolvedValue({ ok: true, json: () => Promise.resolve({}) });
-    expect((await intakeApi.formOptions()).mostSitesStudiedTogether).toBe(1);
+    expect((await intakeApi.formOptions('ticket-1')).mostSitesStudiedTogether).toBe(1);
   });
 
   it('carries the pause before an edit is sent, and none where the service names none', async () => {
     fetchMock.mockResolvedValue({ ok: true, json: () => Promise.resolve({ editPauseMilliseconds: 1000 }) });
-    expect((await intakeApi.formOptions()).editPauseMilliseconds).toBe(1000);
+    expect((await intakeApi.formOptions('ticket-1')).editPauseMilliseconds).toBe(1000);
 
     fetchMock.mockResolvedValue({ ok: true, json: () => Promise.resolve({}) });
-    expect((await intakeApi.formOptions()).editPauseMilliseconds).toBe(0);
+    expect((await intakeApi.formOptions('ticket-1')).editPauseMilliseconds).toBe(0);
   });
 
   it('carries the layer kinds the model declares with their themes, and none where the service names none', async () => {
@@ -310,13 +310,13 @@ describe('what the form draws itself with', () => {
         }),
     });
 
-    expect((await intakeApi.formOptions()).layerKinds).toEqual([
+    expect((await intakeApi.formOptions('ticket-1')).layerKinds).toEqual([
       { id: 'kind-1', name: 'brook-or-wadi', colour: '#2F80ED', themes: ['Vegetation', 'Water'] },
       { id: '', name: 'other-layer', colour: null, themes: [] },
     ]);
 
     fetchMock.mockResolvedValue({ ok: true, json: () => Promise.resolve({ allocationCategories: [] }) });
-    expect((await intakeApi.formOptions()).layerKinds).toEqual([]);
+    expect((await intakeApi.formOptions('ticket-1')).layerKinds).toEqual([]);
   });
 
   it('reads each lookup the model declares with the licences it needs', async () => {
@@ -347,7 +347,7 @@ describe('what the form draws itself with', () => {
         }),
     });
 
-    expect((await intakeApi.formOptions()).lookups).toEqual([
+    expect((await intakeApi.formOptions('ticket-1')).lookups).toEqual([
       {
         role: 'place-search-role',
         id: 'gazetteer',
@@ -377,7 +377,7 @@ describe('what the form draws itself with', () => {
     ]);
 
     fetchMock.mockResolvedValue({ ok: true, json: () => Promise.resolve({ allocationCategories: [] }) });
-    expect((await intakeApi.formOptions()).lookups).toEqual([]);
+    expect((await intakeApi.formOptions('ticket-1')).lookups).toEqual([]);
   });
 
   // A deployment with no seeded model answers with a problem document; read as an empty model, the form
@@ -389,7 +389,7 @@ describe('what the form draws itself with', () => {
       json: () => Promise.resolve({ detail: 'This service cannot answer at the moment.' }),
     });
 
-    await expect(intakeApi.formOptions()).rejects.toThrow('cannot answer');
+    await expect(intakeApi.formOptions('ticket-1')).rejects.toThrow('cannot answer');
   });
 });
 
@@ -397,7 +397,8 @@ describe('the lookups a deployment may not register', () => {
   it('answers no parcel and no places where the service answers that nothing is there', async () => {
     fetchMock.mockResolvedValue({ ok: false, status: 404, headers: new Headers(), json: () => Promise.resolve({}) });
 
-    await expect(intakeApi.parcelAt(39.5, -8.4)).resolves.toBeNull();
+    await expect(intakeApi.parcelAt(39.5, -8.4, 'ticket-1')).resolves.toBeNull();
+    expect(fetchMock.mock.calls[0][1].headers['X-Submission-Ticket']).toBe('ticket-1');
     await expect(intakeApi.searchPlaces('Willow', 'ticket-1')).resolves.toEqual({
       places: [],
       attribution: null,
@@ -422,7 +423,7 @@ describe('the lookups a deployment may not register', () => {
       json: () => Promise.resolve({ detail: 'This service cannot answer at the moment.' }),
     });
 
-    await expect(intakeApi.parcelAt(39.5, -8.4)).rejects.toThrow('cannot answer');
+    await expect(intakeApi.parcelAt(39.5, -8.4, 'ticket-1')).rejects.toThrow('cannot answer');
     await expect(intakeApi.searchPlaces('Willow', 'ticket-1')).rejects.toThrow('cannot answer');
   });
 
@@ -434,7 +435,7 @@ describe('the lookups a deployment may not register', () => {
     expect(posted).toMatchObject({ method: 'POST', body: JSON.stringify({ query: 'Willow' }) });
     expect(posted.headers['Content-Type']).toBe('application/json');
 
-    await intakeApi.formOptions();
+    await intakeApi.formOptions('ticket-1');
     const [, read] = fetchMock.mock.calls[1];
     expect(read.method).toBe('GET');
     expect(read.body).toBeUndefined();
@@ -446,14 +447,14 @@ describe('how the form measures a border', () => {
   it.each(['meanSphereAreaMethod', 'wgs84EllipsoidAreaMethod'])('carries the area method the service names, %s', async (areaMethod) => {
     fetchMock.mockResolvedValue({ ok: true, json: () => Promise.resolve({ areaMethod }) });
 
-    expect((await intakeApi.formOptions()).areaMethod).toBe(areaMethod);
+    expect((await intakeApi.formOptions('ticket-1')).areaMethod).toBe(areaMethod);
   });
 
   // Measuring with a method the model did not name would show an area the submission then disagrees with.
   it.each([undefined, 'geodesicAreaMethod'])('carries no area method where the service names none this page measures with (%s)', async (areaMethod) => {
     fetchMock.mockResolvedValue({ ok: true, json: () => Promise.resolve({ areaMethod }) });
 
-    expect((await intakeApi.formOptions()).areaMethod).toBeNull();
+    expect((await intakeApi.formOptions('ticket-1')).areaMethod).toBeNull();
   });
 });
 

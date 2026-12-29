@@ -86,7 +86,7 @@ export function rosterOf(model: PipelineModel): RosterRow[] {
     .map((pipeline) => ({
       id: pipeline.Id,
       name: pipeline.Name,
-      nodeCount: model.outgoing(pipeline.Id, 'has').filter((held) => model.isOf(held.Id, ROLE.PipelineNode)).length,
+      nodeCount: model.reachedAlong(pipeline.Id, ROLE.HoldsBox).filter((held) => model.isOf(held.Id, ROLE.PipelineNode)).length,
       draft: !model.isPublished(pipeline.Id) || model.draftOf(pipeline.Id) !== undefined,
     }))
     .sort((a, b) => a.name.localeCompare(b.name));

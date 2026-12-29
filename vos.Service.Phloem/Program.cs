@@ -144,18 +144,26 @@ try
         switch (trigger.Kind)
         {
             case SpawnKind.Http when trigger.Async:
-                // Async spawn — return the run id immediately and run the pipeline in the background so the
-                // editor animates it from the change stream rather than blocking. A detached token lets the run outlive the request.
+                // A detached token lets the run outlive the request.
                 var asyncRunId = Guid.NewGuid();
-                var asyncPipelineId = trigger.PipelineId;
-                var asyncParameters = trigger.Parameters;
-                var asyncRehearsal = trigger.Rehearsal;
-                _ = Task.Run(async () =>
+                var recorded = new TaskCompletionSource<string?>(TaskCreationOptions.RunContinuationsAsynchronously);
+                var asyncRun = Task.Run(async () =>
                 {
-                    try { await executor.RunAsync(asyncPipelineId, asyncParameters, CancellationToken.None, asyncRunId, subject: heldSubject, requestId: requestId, rehearsal: asyncRehearsal); }
-                    catch (Exception ex) { Log.Error(ex, "Async pipeline run {RunId} ({PipelineId}) failed", asyncRunId, asyncPipelineId); }
+                    try
+                    {
+                        return await executor.RunAsync(trigger.PipelineId, trigger.Parameters, CancellationToken.None, asyncRunId,
+                            subject: heldSubject, requestId: requestId, rehearsal: trigger.Rehearsal, recorded: recorded);
+                    }
+                    catch (Exception ex)
+                    {
+                        Log.Error(ex, "Async pipeline run {RunId} ({PipelineId}) failed", asyncRunId, trigger.PipelineId);
+                        return PipelineRunResult.Failed(asyncRunId, trigger.PipelineId, ex.Message);
+                    }
                 });
-                return Results.Ok(new { success = true, accepted = true, runId = asyncRunId, pipelineId = trigger.PipelineId });
+                await timings.TimeAsync("recording the run", () => Task.WhenAny(recorded.Task, asyncRun).WaitAsync(httpContext.RequestAborted));
+                return recorded.Task.IsCompleted
+                    ? Results.Ok(new { success = true, accepted = true, runId = asyncRunId, pipelineId = trigger.PipelineId })
+                    : Results.Json(new { error = (await asyncRun).Error }, statusCode: StatusCodes.Status503ServiceUnavailable);
 
             case SpawnKind.Http:
                 // The caller, such as a program, waits for the result.

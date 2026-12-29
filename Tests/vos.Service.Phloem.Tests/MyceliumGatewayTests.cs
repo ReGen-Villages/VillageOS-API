@@ -29,10 +29,17 @@ public class MyceliumGatewayTests
     private static readonly Guid StopRequestArchetypeId = Guid.Parse("13131313-1313-1313-1313-131313131313");
     private static readonly Guid RequestedByPredicateId = Guid.Parse("14141414-1414-1414-1414-141414141414");
     private static readonly Guid RunStoppingPredicateId = Guid.Parse("15151515-1515-1515-1515-151515151515");
+    private static readonly Guid StartingRunPredicateId = Guid.Parse("20202020-2020-2020-2020-202020202020");
+    private static readonly Guid RepeatedRunPredicateId = Guid.Parse("21212121-2121-2121-2121-212121212121");
     private static readonly Guid WatchesPredicateId = Guid.Parse("16161616-1616-1616-1616-161616161616");
     private static readonly Guid AwaitsPredicateId = Guid.Parse("19191919-1919-1919-1919-191919191919");
     private static readonly Guid OrchestratorId = Guid.Parse("17171717-1717-1717-1717-171717171717");
-    private static readonly Guid HasPredicateId = Guid.Parse("18181818-1818-1818-1818-181818181818");
+    private static readonly Guid HoldsRunPredicateId = Guid.Parse("18181818-1818-1818-1818-181818181818");
+    private static readonly Guid HoldsNodeRunPredicateId = Guid.Parse("22222222-1111-2222-1111-222222222222");
+    private static readonly Guid NodeRunOfPredicateId = Guid.Parse("26262626-2626-2626-2626-262626262626");
+    private static readonly Guid HoldsAttemptPredicateId = Guid.Parse("23232323-2323-2323-2323-232323232323");
+    private static readonly Guid HoldsMessagePredicateId = Guid.Parse("24242424-2424-2424-2424-242424242424");
+    private static readonly Guid RunOfPredicateId = Guid.Parse("25252525-2525-2525-2525-252525252525");
 
     private static (MyceliumGateway Gateway, MockHttpMessageHandler Handler) NewGateway(
         Func<HttpRequestMessage, HttpResponseMessage>? respond = null, TimeSpan? cadenceStreamRetry = null, TimeSpan? disposeWait = null,
@@ -93,12 +100,28 @@ public class MyceliumGatewayTests
         (PipelineRoles.AwaitedThing, AwaitsPredicateId),
         (PipelineRoles.StateWatch, WatchesPredicateId),
         (PipelineRoles.Orchestrator, OrchestratorId),
-        (PlatformRoles.Holding, PredicateId),
+        (PipelineRoles.StartingRun, StartingRunPredicateId),
+        (PipelineRoles.RepeatedRun, RepeatedRunPredicateId),
+        (PipelineRoles.HoldsRun, HoldsRunPredicateId),
+        (PipelineRoles.HoldsNodeRun, HoldsNodeRunPredicateId),
+        (PipelineRoles.HoldsAttempt, HoldsAttemptPredicateId),
+        (PipelineRoles.HoldsMessage, HoldsMessagePredicateId),
+        (PipelineRoles.RunOf, RunOfPredicateId),
+        (PipelineRoles.NodeRunOf, NodeRunOfPredicateId),
     ];
 
-    // The relationship to the Thing is the write the broker sends back as a stop, so it comes after the one naming the run.
+    private static async Task<JsonElement> TheOnlyRequestAfter(MockHttpMessageHandler handler, int requestsBefore)
+    {
+        var request = handler.Requests.Skip(requestsBefore).Should().ContainSingle().Subject;
+        request.RequestUri!.AbsolutePath.Should().Be("/api/model/fragment");
+        return await ReadJson(request);
+    }
+
+    private static List<HttpRequestMessage> WritesTo(MockHttpMessageHandler handler) =>
+        handler.Requests.Where(request => request.Method != HttpMethod.Get && request.RequestUri!.AbsolutePath != "/api/snapshots").ToList();
+
     [Fact]
-    public async Task WriteStopRequestAsync_WritesTheRequestWithItsReason_NamesTheRun_AndRelatesItToTheThingLast()
+    public async Task WriteStopRequestAsync_WritesTheRequestWithItsReason_TheRunAndTheThing_InOneFragment()
     {
         var run = Guid.NewGuid();
         var thing = Guid.NewGuid();
@@ -106,17 +129,12 @@ public class MyceliumGatewayTests
 
         await gateway.WriteStopRequestAsync(run, thing, "the site is retired", CancellationToken.None);
 
-        var fragment = await ReadJson(RequestsTo(handler, "/api/model/fragment", HttpMethod.Post).Single());
+        var fragment = await ReadJson(WritesTo(handler).Should().ContainSingle().Subject);
         var created = fragment.GetProperty("things").EnumerateArray().Single();
         var request = created.GetProperty("id").GetGuid();
         created.GetProperty("properties").GetProperty(ModelNames.Reason).GetProperty("value").GetString().Should().Be("the site is retired");
-        fragment.GetProperty("relationships").EnumerateArray()
-            .Select(edge => (edge.GetProperty("subject").GetGuid(), edge.GetProperty("predicate").GetGuid(), edge.GetProperty("target").GetGuid()))
-            .Should().Equal((request, PredicateId, StopRequestArchetypeId), (request, RequestedByPredicateId, run));
-        var stops = await ReadJson(RequestsTo(handler, "/api/relationships", HttpMethod.Post).Single());
-        (stops.GetProperty("subjectId").GetGuid(), stops.GetProperty("predicateId").GetGuid(), stops.GetProperty("targetId").GetGuid())
-            .Should().Be((request, RunStoppingPredicateId, thing));
-        handler.Requests.Last().RequestUri!.AbsolutePath.Should().Be("/api/relationships");
+        Ends(fragment, "relationships").Should().BeEquivalentTo(
+            [(request, PredicateId, StopRequestArchetypeId), (request, RequestedByPredicateId, run), (request, RunStoppingPredicateId, thing)]);
     }
 
     [Fact]
@@ -178,28 +196,46 @@ public class MyceliumGatewayTests
     }
 
     [Fact]
-    public async Task RecordAttemptAsync_WritesTheAttemptItsKindAndTheNodeRunHoldingItInOneFragment()
+    public async Task RecordAttemptAsync_WritesTheAttemptItsKindTheNodeRunHoldingItAndTheCountInOneFragment()
     {
         var runId = Guid.NewGuid();
         var nodeId = Guid.NewGuid();
         var noon = new DateTimeOffset(2026, 10, 30, 12, 0, 0, TimeSpan.Zero);
         var (gateway, handler) = NewGateway();
+        await gateway.CreateRunAsync(runId, Guid.NewGuid(), CancellationToken.None);
         await gateway.SetNodeRunStatusAsync(runId, nodeId, "Echo", RunStatus.Running, null, CancellationToken.None);
-        var writesBefore = handler.Requests.Count;
+        var nodeRunId = (await CreatedThings(handler))[1].GetProperty("id").GetGuid();
+        var writesBefore = WritesTo(handler).Count;
 
         await gateway.RecordAttemptAsync(runId, nodeId, null, new AttemptRecord(1, noon, noon.AddSeconds(1), RunStatus.Failed, null), CancellationToken.None);
 
-        var writes = handler.Requests.Skip(writesBefore).Where(request => request.Method != HttpMethod.Get).ToList();
-        writes.Where(request => request.RequestUri!.AbsolutePath is "/api/things" or "/api/relationships").Should().BeEmpty();
-        var fragment = await ReadJson(writes.Single(request => request.RequestUri!.AbsolutePath == "/api/model/fragment"));
-        var attemptId = fragment.GetProperty("things").EnumerateArray().Single().GetProperty("id").GetGuid();
-        var nodeRunId = (await CreatedThings(handler))[0].GetProperty("id").GetGuid();
-        fragment.GetProperty("relationships").EnumerateArray()
-            .Select(edge => (edge.GetProperty("subject").GetGuid(), edge.GetProperty("predicate").GetGuid(), edge.GetProperty("target").GetGuid()))
-            .Should().Equal((attemptId, PredicateId, AttemptArchetypeId), (nodeRunId, PredicateId, attemptId));
+        var fragment = await ReadJson(WritesTo(handler).Skip(writesBefore).Should().ContainSingle().Subject);
+        var things = fragment.GetProperty("things").EnumerateArray().ToDictionary(thing => thing.GetProperty("id").GetGuid(), thing => thing.GetProperty("properties"));
+        things[nodeRunId].EnumerateObject().Select(property => (property.Name, property.Value.GetProperty("value").GetString()))
+            .Should().Equal((ModelNames.Attempts, "1"));
+        var attemptId = things.Keys.Single(id => id != nodeRunId);
+        Ends(fragment, "relationships").Should().Equal((attemptId, PredicateId, AttemptArchetypeId), (nodeRunId, HoldsAttemptPredicateId, attemptId));
     }
 
     private static readonly Guid BindsPredicateId = Guid.Parse("77777777-7777-7777-7777-777777777777");
+
+    private static (object[] Things, object[] Relationships) RunRecordRoles(Guid holdsNodeRun, Guid holdsAttempt, Guid runOf)
+    {
+        (Role Role, Guid Predicate)[] bound =
+            [(PipelineRoles.HoldsNodeRun, holdsNodeRun), (PipelineRoles.HoldsAttempt, holdsAttempt), (PipelineRoles.RunOf, runOf),
+             (PipelineRoles.NodeRunOf, NodeRunOfPredicateId)];
+        return (
+            bound.Select(binding => (object)new { id = binding.Role.Id, name = $"{binding.Role.Word} role", properties = new { } })
+                .Append(new { id = NodeRunOfPredicateId, name = "recordsStep", properties = new { } })
+                .Append(new { id = BindsPredicateId, name = ModelNames.Binds, properties = new { } }).ToArray(),
+            bound.Select(binding => (object)new
+                {
+                    id = Guid.NewGuid(), subjectId = binding.Role.Id, predicateId = BindsPredicateId, targetId = binding.Predicate, properties = new { },
+                })
+                .ToArray());
+    }
+
+    private static string JsonItems(IEnumerable<object> items) => string.Join(",", items.Select(item => JsonSerializer.Serialize(item)));
 
     private static HttpResponseMessage BoundSnapshot(Role role, Guid boundId) =>
         Json(HttpStatusCode.OK, JsonSerializer.Serialize(new
@@ -348,7 +384,7 @@ public class MyceliumGatewayTests
         // The only names on the selector are the built-in predicates: an archetype name asked for here
         // would stop finding anything the moment a model renamed one.
         selector.GetProperty("names").EnumerateArray().Select(name => name.GetString())
-            .Should().BeEquivalentTo(["is", "has", "binds"]);
+            .Should().BeEquivalentTo(["is", "binds"]);
         selector.TryGetProperty("types", out _).Should().BeFalse();
 
         selector.TryGetProperty("boundTypes", out _).Should().BeFalse("every port and wire in the model is not this pipeline's");
@@ -365,12 +401,14 @@ public class MyceliumGatewayTests
 
         var rules = selector.GetProperty("traverse").EnumerateArray().ToList();
         rules.Select(rule => rule.TryGetProperty("predicateRole", out var role) ? role.GetString() : rule.GetProperty("predicate").GetString())
-            .Should().Equal(ModelNames.Has, PlatformPredicates.Is, ModelNames.Has, ModelNames.Binds,
+            .Should().Equal(PipelineRoles.HoldsBox.Id.ToString(), PipelineRoles.CallsThrough.Id.ToString(), PipelineRoles.RunsOn.Id.ToString(),
+                PipelineRoles.HoldsWire.Id.ToString(), PipelineRoles.HoldsPath.Id.ToString(), PlatformPredicates.Is, PipelineRoles.HoldsPort.Id.ToString(),
+                ModelNames.Binds,
                 PipelineRoles.InputConnector.Id.ToString(), PipelineRoles.OutputConnector.Id.ToString(), PipelineRoles.StandsFor.Id.ToString(),
                 PipelineRoles.ToldThrough.Id.ToString(), PipelineRoles.NotifiedConnection.Id.ToString(),
                 PipelineRoles.Choice.Id.ToString(), PipelineRoles.CompletionRange.Id.ToString(),
-                PipelineRoles.ComparesWith.Id.ToString(), PipelineRoles.ReachedAlong.Id.ToString(), ModelNames.Has);
-        rules.Take(3).Select(rule => rule.GetProperty("depth").GetInt32()).Should().Equal(8, 1, 1);
+                PipelineRoles.ComparesWith.Id.ToString(), PipelineRoles.ReachedAlong.Id.ToString(), PipelineRoles.RunsOn.Id.ToString());
+        rules.Should().OnlyContain(rule => rule.GetProperty("depth").GetInt32() == 1);
         rules.Should().OnlyContain(rule => rule.GetProperty("direction").GetString() == "outgoing");
     }
 
@@ -437,6 +475,16 @@ public class MyceliumGatewayTests
     }
 
     [Fact]
+    public async Task NodeRunAsync_ANodeRunWhoseNodeIsDeleted_NamesTheRunAndNoNode()
+    {
+        var nodeRunArchetype = Guid.NewGuid();
+        var run = Guid.NewGuid();
+        var (gateway, _) = NewGateway(_ => Json(HttpStatusCode.OK, ThingOfType(nodeRunArchetype, nodeRunArchetype, heldBy: run, nodeId: null)));
+
+        (await gateway.NodeRunAsync(Target, CancellationToken.None)).Should().Be(new HeldNodeRun(run, null));
+    }
+
+    [Fact]
     public async Task NodeRunAsync_AThingOfAnotherType_IsNoNodeRun()
     {
         var (gateway, _) = NewGateway(_ => Json(HttpStatusCode.OK, ThingOfType(Guid.NewGuid(), Guid.NewGuid(), heldBy: Guid.NewGuid(), nodeId: Guid.NewGuid())));
@@ -446,35 +494,39 @@ public class MyceliumGatewayTests
 
     private static readonly Guid Target = Guid.NewGuid();
 
-    private static string ThingOfType(Guid type, Guid boundByTheNodeRunRole, Guid heldBy, Guid nodeId)
+    private static string ThingOfType(Guid type, Guid boundByTheNodeRunRole, Guid heldBy, Guid? nodeId)
     {
         var isPredicate = Guid.NewGuid();
         var binds = Guid.NewGuid();
-        var has = Guid.NewGuid();
+        var keepsNodeRun = Guid.NewGuid();
         return JsonSerializer.Serialize(new
         {
             snapshot = new
             {
                 things = new object[]
                 {
-                    new { id = Target, name = "NodeRun Review", properties = new Dictionary<string, object>
-                    {
-                        [ModelNames.NodeId] = new { typeInfo = "vos.String", value = nodeId.ToString() },
-                    } },
+                    new { id = Target, name = "NodeRun Review", properties = new Dictionary<string, object>() },
+                    new { id = PipelineRoles.NodeRunOf.Id, name = "nodeRunOf role", properties = new Dictionary<string, object>() },
+                    new { id = NodeRunOfPredicateId, name = "recordsStep", properties = new Dictionary<string, object>() },
                     new { id = type, name = "A type", properties = new Dictionary<string, object>() },
                     new { id = boundByTheNodeRunRole, name = "NodeRun", properties = new Dictionary<string, object>() },
                     new { id = PipelineRoles.NodeRun.Id, name = "nodeRun role", properties = new Dictionary<string, object>() },
                     new { id = isPredicate, name = "is", properties = new Dictionary<string, object>() },
                     new { id = binds, name = "binds", properties = new Dictionary<string, object>() },
-                    new { id = has, name = "has", properties = new Dictionary<string, object>() },
+                    new { id = PipelineRoles.HoldsNodeRun.Id, name = "holdsNodeRun role", properties = new Dictionary<string, object>() },
+                    new { id = keepsNodeRun, name = "keepsNodeRun", properties = new Dictionary<string, object>() },
                     new { id = heldBy, name = "PipelineRun", properties = new Dictionary<string, object>() },
                 },
                 relationships = new[]
                 {
                     new { id = Guid.NewGuid(), subjectId = PipelineRoles.NodeRun.Id, predicateId = binds, targetId = boundByTheNodeRunRole },
+                    new { id = Guid.NewGuid(), subjectId = PipelineRoles.HoldsNodeRun.Id, predicateId = binds, targetId = keepsNodeRun },
+                    new { id = Guid.NewGuid(), subjectId = PipelineRoles.NodeRunOf.Id, predicateId = binds, targetId = NodeRunOfPredicateId },
                     new { id = Guid.NewGuid(), subjectId = Target, predicateId = isPredicate, targetId = type },
-                    new { id = Guid.NewGuid(), subjectId = heldBy, predicateId = has, targetId = Target },
-                },
+                    new { id = Guid.NewGuid(), subjectId = heldBy, predicateId = keepsNodeRun, targetId = Target },
+                }.Concat(nodeId is { } node
+                    ? [new { id = Guid.NewGuid(), subjectId = Target, predicateId = NodeRunOfPredicateId, targetId = node }]
+                    : []),
             },
         });
     }
@@ -502,8 +554,7 @@ public class MyceliumGatewayTests
         created.GetProperty("id").GetString().Should().Be(runId.ToString());
         created.GetProperty("properties").GetProperty("status").GetProperty("value").GetString()
             .Should().Be(RunStatus.Running);
-        created.GetProperty("properties").GetProperty("pipelineId").GetProperty("value").GetString()
-            .Should().Be(pipelineId.ToString());
+        created.GetProperty("properties").TryGetProperty("pipelineId", out _).Should().BeFalse("the relationship to the pipeline names it");
 
         RequestsTo(handler, "/api/model/fragment", HttpMethod.Post).Should().ContainSingle("the run and its relationships are taken or refused together");
         RequestsTo(handler, "/api/things", HttpMethod.Post).Should().BeEmpty();
@@ -511,8 +562,8 @@ public class MyceliumGatewayTests
         (await CreatedRelationships(handler)).Should().BeEquivalentTo(new[]
         {
             (runId, PredicateId, PipelineRunArchetypeId),
-            (runId, PredicateId, pipelineId),
-            (OrchestratorId, PredicateId, runId),
+            (runId, RunOfPredicateId, pipelineId),
+            (OrchestratorId, HoldsRunPredicateId, runId),
         });
     }
 
@@ -547,41 +598,101 @@ public class MyceliumGatewayTests
     }
 
     [Fact]
-    public async Task SetRunStatusAsync_Finished_ReleasesTheRunFromTheOrchestrator()
+    public async Task CreateRunAsync_WhenTheModelBindsNothingToHoldRunsAlong_RecordsTheRunUnheld()
     {
         var runId = Guid.NewGuid();
-        var otherRunId = Guid.NewGuid();
-        var holding = Guid.NewGuid();
-        var holdingAnother = Guid.NewGuid();
         var broker = new BrokerApplyingItsWriteRules();
         var (gateway, handler) = NewGateway(request =>
             request.RequestUri!.AbsolutePath == "/api/snapshots" && request.Method == HttpMethod.Post
-            && request.Content!.ReadAsStringAsync().Result.Contains(OrchestratorId.ToString())
-                ? Json(HttpStatusCode.OK, JsonSerializer.Serialize(new
-                {
-                    snapshot = new
-                    {
-                        things = new object[]
-                        {
-                            new { id = OrchestratorId, name = "PhloemPrototype" },
-                            new { id = HasPredicateId, name = ModelNames.Has },
-                        },
-                        relationships = new object[]
-                        {
-                            new { id = holding, subjectId = OrchestratorId, predicateId = HasPredicateId, targetId = runId },
-                            new { id = holdingAnother, subjectId = OrchestratorId, predicateId = HasPredicateId, targetId = otherRunId },
-                        },
-                    },
-                }))
+            && request.Content!.ReadAsStringAsync().Result.Contains(PipelineRoles.HoldsRun.Id.ToString())
+                ? Json(HttpStatusCode.OK, """{"snapshot":{"things":[],"relationships":[]}}""")
                 : broker.Respond(request));
+
         await gateway.CreateRunAsync(runId, Guid.NewGuid(), CancellationToken.None);
+
+        (await CreatedRelationships(handler)).Should().NotContain(edge => edge.Subject == OrchestratorId && edge.Target == runId);
+        (await CreatedThings(handler)).Should().ContainSingle();
+    }
+
+    [Fact]
+    public async Task SetRunStatusAsync_Finished_WritesTheStatusAndReleasesTheRunInOneRequest_AndReadsNothing()
+    {
+        var runId = Guid.NewGuid();
+        var (gateway, handler) = NewGateway();
+        await gateway.CreateRunAsync(runId, Guid.NewGuid(), CancellationToken.None);
+        var requestsBefore = handler.Requests.Count;
 
         await gateway.SetRunStatusAsync(runId, RunStatus.Succeeded, CancellationToken.None);
 
-        handler.Requests.Where(request => request.Method == HttpMethod.Delete).Select(request => request.RequestUri!.AbsolutePath)
-            .Should().Equal($"/api/relationships/{holding}");
-        var change = await ReadJson(RequestsTo(handler, "/api/model/fragment", HttpMethod.Post).Last());
-        change.GetProperty("relationships").EnumerateArray().Should().BeEmpty();
+        var change = await TheOnlyRequestAfter(handler, requestsBefore);
+        change.GetProperty("things").EnumerateArray().Single().GetProperty("id").GetGuid().Should().Be(runId);
+        Ends(change, "retractions").Should().Equal((OrchestratorId, HoldsRunPredicateId, runId));
+        Ends(change, "relationships").Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task ReleaseRunAsync_RetractsTheRelationshipThatHoldsTheRunInOneRequest_AndReadsNothing()
+    {
+        var runId = Guid.NewGuid();
+        var (gateway, handler) = NewGateway();
+        await gateway.CreateRunAsync(runId, Guid.NewGuid(), CancellationToken.None);
+        var requestsBefore = handler.Requests.Count;
+
+        await gateway.ReleaseRunAsync(runId, CancellationToken.None);
+
+        var release = await TheOnlyRequestAfter(handler, requestsBefore);
+        Ends(release, "retractions").Should().Equal((OrchestratorId, HoldsRunPredicateId, runId));
+        Ends(release, "relationships").Should().BeEmpty();
+        release.GetProperty("things").EnumerateArray().Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task ReleaseRunAsync_WhenTheModelBindsNoOrchestrator_WritesNothing()
+    {
+        var (gateway, handler) = NewGateway(request =>
+            request.RequestUri!.AbsolutePath == "/api/snapshots"
+                ? Json(HttpStatusCode.OK, """{"snapshot":{"things":[],"relationships":[]}}""")
+                : new HttpResponseMessage(HttpStatusCode.OK));
+
+        await gateway.ReleaseRunAsync(Guid.NewGuid(), CancellationToken.None);
+
+        WritesTo(handler).Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task CreateRunAsync_RelatesTheRunToWhatStartedItWhatItRepeatsAndItsSubjectInItsOwnFragment()
+    {
+        var (runId, starter, repeated, subject) = (Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid());
+        var (gateway, handler) = NewGateway();
+
+        await gateway.CreateRunAsync(runId, Guid.NewGuid(), CancellationToken.None, new RunSubject(subject, "Reservoir 7"),
+            startedBy: starter, repeats: repeated);
+
+        var fragment = await ReadJson(WritesTo(handler).Should().ContainSingle().Subject);
+        Ends(fragment, "relationships").Should().Contain(
+            [(runId, StartingRunPredicateId, starter), (runId, RepeatedRunPredicateId, repeated), (runId, RunSubjectPredicateId, subject)]);
+    }
+
+    [Fact]
+    public async Task CreateRunAsync_WhenTheRelationshipToTheSubjectIsRefused_LeavesNoRunInTheModel()
+    {
+        var subject = Guid.NewGuid();
+        var broker = new BrokerApplyingItsWriteRules();
+        var taken = new List<HttpRequestMessage>();
+        var (gateway, _) = NewGateway(request =>
+        {
+            if (request.Method != HttpMethod.Post || request.RequestUri!.AbsolutePath is not ("/api/model/fragment" or "/api/relationships"))
+                return broker.Respond(request);
+            if (request.Content!.ReadAsStringAsync().Result.Contains(subject.ToString()))
+                return Json(HttpStatusCode.BadRequest, """{"error":"the subject takes no more runs"}""");
+            taken.Add(request);
+            return broker.Respond(request);
+        });
+
+        var creating = () => gateway.CreateRunAsync(Guid.NewGuid(), Guid.NewGuid(), CancellationToken.None, new RunSubject(subject, "Reservoir 7"));
+
+        (await creating.Should().ThrowAsync<Exception>()).WithMessage("*the subject takes no more runs*");
+        taken.Should().BeEmpty();
     }
 
     [Fact]
@@ -598,7 +709,7 @@ public class MyceliumGatewayTests
         change.RequestUri!.AbsolutePath.Should().Be("/api/model/fragment");
         (await ReadJson(change)).GetProperty("relationships").EnumerateArray()
             .Select(edge => (edge.GetProperty("subject").GetGuid(), edge.GetProperty("predicate").GetGuid(), edge.GetProperty("target").GetGuid()))
-            .Should().Equal((OrchestratorId, PredicateId, runId));
+            .Should().Equal((OrchestratorId, HoldsRunPredicateId, runId));
     }
 
     [Fact]
@@ -616,7 +727,7 @@ public class MyceliumGatewayTests
         var created = (await CreatedThings(handler)).Select(run => run.GetProperty("properties")).ToList();
         created[0].GetProperty(ModelNames.CallRecordId).GetProperty("value").GetString().Should().Be(callRecord.ToString());
         created[2].TryGetProperty(ModelNames.CallRecordId, out _).Should().BeFalse();
-        (await CreatedRelationships(handler)).Should().Contain((OrchestratorId, PredicateId, refusedRun));
+        (await CreatedRelationships(handler)).Should().Contain((OrchestratorId, HoldsRunPredicateId, refusedRun));
     }
 
     [Fact]
@@ -632,7 +743,7 @@ public class MyceliumGatewayTests
         var change = handler.Requests.Skip(writtenBefore).Should().ContainSingle("nothing is released").Subject;
         (await ReadJson(change)).GetProperty("relationships").EnumerateArray()
             .Select(edge => (edge.GetProperty("subject").GetGuid(), edge.GetProperty("predicate").GetGuid(), edge.GetProperty("target").GetGuid()))
-            .Should().Equal((OrchestratorId, PredicateId, runId));
+            .Should().Equal((OrchestratorId, HoldsRunPredicateId, runId));
     }
 
     [Fact]
@@ -640,8 +751,10 @@ public class MyceliumGatewayTests
     {
         var binds = Guid.NewGuid();
         var has = Guid.NewGuid();
+        var keepsRun = Guid.NewGuid();
         var stateEntryRun = Guid.NewGuid();
         var personsRun = Guid.NewGuid();
+        var notHeldRun = Guid.NewGuid();
         var callRecord = Guid.NewGuid();
         object Thing(Guid id, string name, object properties) => new { id, name, isArchetype = false, properties, states = Array.Empty<string>() };
         object Text(string value) => new { value, typeInfo = "vos.String" };
@@ -654,17 +767,22 @@ public class MyceliumGatewayTests
                 {
                     Thing(PipelineRoles.Orchestrator.Id, "orchestrator role", new { }),
                     Thing(binds, ModelNames.Binds, new { }),
-                    Thing(has, ModelNames.Has, new { }),
+                    Thing(PipelineRoles.HoldsRun.Id, "holdsRun role", new { }),
+                    Thing(keepsRun, "keepsRun", new { }),
+                    Thing(has, "has", new { }),
                     Thing(OrchestratorId, "Phloem", new { }),
                     Thing(stateEntryRun, "PipelineRun", new { status = Text(RunStatus.Failed), error = Text("'Estimate' failed, and no fail wire leaves it."),
                         callRecordId = Text(callRecord.ToString()) }),
                     Thing(personsRun, "PipelineRun", new { status = Text(RunStatus.Running) }),
+                    Thing(notHeldRun, "PipelineRun", new { status = Text(RunStatus.Failed), callRecordId = Text(Guid.NewGuid().ToString()) }),
                 },
                 relationships = new[]
                 {
                     Edge(PipelineRoles.Orchestrator.Id, binds, OrchestratorId),
-                    Edge(OrchestratorId, has, stateEntryRun),
-                    Edge(OrchestratorId, has, personsRun),
+                    Edge(PipelineRoles.HoldsRun.Id, binds, keepsRun),
+                    Edge(OrchestratorId, keepsRun, stateEntryRun),
+                    Edge(OrchestratorId, keepsRun, personsRun),
+                    Edge(OrchestratorId, has, notHeldRun),
                 },
             },
         });
@@ -686,7 +804,7 @@ public class MyceliumGatewayTests
         var properties = (await CreatedThings(handler)).Single().GetProperty("properties");
         properties.GetProperty(ModelNames.Status).GetProperty("value").GetString().Should().Be(RunStatus.Queued);
         properties.GetProperty(ModelNames.QueueNumber).GetProperty("value").GetString().Should().Be("42");
-        (await CreatedRelationships(handler)).Should().Contain((OrchestratorId, PredicateId, runId));
+        (await CreatedRelationships(handler)).Should().Contain((OrchestratorId, HoldsRunPredicateId, runId));
     }
 
     [Fact]
@@ -737,11 +855,12 @@ public class MyceliumGatewayTests
     }
 
     [Fact]
-    public async Task ListHeldRunsAsync_ListsEachQueuedRunTheOrchestratorHolds_WithItsNumberAndThePipelineItNames()
+    public async Task ListHeldRunsAsync_ListsEachQueuedRunTheOrchestratorHolds_WithItsNumberAndItsPipeline_AndNoneWhenThatIsDeleted()
     {
         var binds = Guid.NewGuid();
-        var has = Guid.NewGuid();
+        var keepsRun = Guid.NewGuid();
         var queuedRun = Guid.NewGuid();
+        var queuedRunOfADeletedPipeline = Guid.NewGuid();
         var runningRun = Guid.NewGuid();
         var pipelineId = Guid.NewGuid();
         var callRecord = Guid.NewGuid();
@@ -756,23 +875,64 @@ public class MyceliumGatewayTests
                 {
                     Thing(PipelineRoles.Orchestrator.Id, "orchestrator role", new { }),
                     Thing(binds, ModelNames.Binds, new { }),
-                    Thing(has, ModelNames.Has, new { }),
+                    Thing(PipelineRoles.HoldsRun.Id, "holdsRun role", new { }),
+                    Thing(keepsRun, "keepsRun", new { }),
                     Thing(OrchestratorId, "Phloem", new { }),
-                    Thing(queuedRun, "PipelineRun", new { status = Text(RunStatus.Queued), queueNumber = Text("42"), pipelineId = Text(pipelineId.ToString()),
-                        callRecordId = Text(callRecord.ToString()) }),
-                    Thing(runningRun, "PipelineRun", new { status = Text(RunStatus.Running), pipelineId = Text(pipelineId.ToString()) }),
+                    Thing(PipelineRoles.RunOf.Id, "runOf role", new { }),
+                    Thing(RunOfPredicateId, "runFor", new { }),
+                    Thing(queuedRun, "PipelineRun", new { status = Text(RunStatus.Queued), queueNumber = Text("42"), callRecordId = Text(callRecord.ToString()) }),
+                    Thing(queuedRunOfADeletedPipeline, "PipelineRun", new { status = Text(RunStatus.Queued), queueNumber = Text("43") }),
+                    Thing(runningRun, "PipelineRun", new { status = Text(RunStatus.Running) }),
                 },
                 relationships = new[]
                 {
                     Edge(PipelineRoles.Orchestrator.Id, binds, OrchestratorId),
-                    Edge(OrchestratorId, has, queuedRun),
-                    Edge(OrchestratorId, has, runningRun),
+                    Edge(PipelineRoles.HoldsRun.Id, binds, keepsRun),
+                    Edge(PipelineRoles.RunOf.Id, binds, RunOfPredicateId),
+                    Edge(OrchestratorId, keepsRun, queuedRun),
+                    Edge(OrchestratorId, keepsRun, queuedRunOfADeletedPipeline),
+                    Edge(OrchestratorId, keepsRun, runningRun),
+                    Edge(queuedRun, RunOfPredicateId, pipelineId),
+                    Edge(runningRun, RunOfPredicateId, pipelineId),
                 },
             },
         });
         var (gateway, _) = NewGateway(_ => Json(HttpStatusCode.OK, snapshot));
 
-        (await gateway.ListHeldRunsAsync(CancellationToken.None)).Queued.Should().Equal(new QueuedRun(queuedRun, pipelineId, 42, callRecord));
+        (await gateway.ListHeldRunsAsync(CancellationToken.None)).Queued.Should().Equal(
+            new QueuedRun(queuedRun, pipelineId, 42, callRecord), new QueuedRun(queuedRunOfADeletedPipeline, null, 43));
+    }
+
+    [Fact]
+    public async Task ListHeldRunsAsync_WhereNoRoleSaysWhichPipelineARunIsOf_Fails_AndTakesNoPipelineForDeleted()
+    {
+        var (binds, keepsRun, queuedRun) = (Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid());
+        object Thing(Guid id, string name, object properties) => new { id, name, properties };
+        object Text(string value) => new { value, typeInfo = "vos.String" };
+        object Edge(Guid subject, Guid predicate, Guid target) => new { id = Guid.NewGuid(), subjectId = subject, predicateId = predicate, targetId = target, properties = new { } };
+        var snapshot = JsonSerializer.Serialize(new
+        {
+            snapshot = new
+            {
+                things = new[]
+                {
+                    Thing(PipelineRoles.Orchestrator.Id, "orchestrator role", new { }), Thing(binds, ModelNames.Binds, new { }),
+                    Thing(PipelineRoles.HoldsRun.Id, "holdsRun role", new { }), Thing(keepsRun, "keepsRun", new { }),
+                    Thing(PipelineRoles.RunOf.Id, "runOf role", new { }), Thing(OrchestratorId, "Phloem", new { }),
+                    Thing(queuedRun, "PipelineRun", new { status = Text(RunStatus.Queued), queueNumber = Text("42") }),
+                },
+                relationships = new[]
+                {
+                    Edge(PipelineRoles.Orchestrator.Id, binds, OrchestratorId), Edge(PipelineRoles.HoldsRun.Id, binds, keepsRun),
+                    Edge(OrchestratorId, keepsRun, queuedRun),
+                },
+            },
+        });
+        var (gateway, _) = NewGateway(_ => Json(HttpStatusCode.OK, snapshot));
+
+        var listing = () => gateway.ListHeldRunsAsync(CancellationToken.None);
+
+        (await listing.Should().ThrowAsync<InvalidOperationException>()).WithMessage("*runOf*");
     }
 
     [Fact]
@@ -784,19 +944,14 @@ public class MyceliumGatewayTests
     }
 
     [Theory]
-    [InlineData(ModelNames.PipelineId, null)]
-    [InlineData(ModelNames.QueueNumber, null)]
-    [InlineData(ModelNames.QueueNumber, "next")]
-    public async Task ListHeldRunsAsync_LeavesOutAQueuedRunThatNamesNoPipelineOrNoNumber(string name, string? written)
+    [InlineData(null)]
+    [InlineData("next")]
+    public async Task ListHeldRunsAsync_LeavesOutAQueuedRunWithNoNumber(string? written)
     {
-        var (binds, has, queuedRun) = (Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid());
+        var (binds, keepsRun, queuedRun) = (Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid());
         static object Text(string value) => new { value, typeInfo = "vos.String" };
-        var properties = new Dictionary<string, object>
-        {
-            [ModelNames.Status] = Text(RunStatus.Queued), [ModelNames.PipelineId] = Text(Guid.NewGuid().ToString()), [ModelNames.QueueNumber] = Text("42"),
-        };
-        properties.Remove(name);
-        if (written is not null) properties[name] = Text(written);
+        var properties = new Dictionary<string, object> { [ModelNames.Status] = Text(RunStatus.Queued) };
+        if (written is not null) properties[ModelNames.QueueNumber] = Text(written);
         object Thing(Guid id, string named, object held) => new { id, name = named, properties = held };
         object Edge(Guid subject, Guid predicate, Guid target) => new { id = Guid.NewGuid(), subjectId = subject, predicateId = predicate, targetId = target, properties = new { } };
         var snapshot = JsonSerializer.Serialize(new
@@ -806,9 +961,16 @@ public class MyceliumGatewayTests
                 things = new[]
                 {
                     Thing(PipelineRoles.Orchestrator.Id, "orchestrator role", new { }), Thing(binds, ModelNames.Binds, new { }),
-                    Thing(has, ModelNames.Has, new { }), Thing(OrchestratorId, "Phloem", new { }), Thing(queuedRun, "PipelineRun", properties),
+                    Thing(PipelineRoles.HoldsRun.Id, "holdsRun role", new { }), Thing(keepsRun, "keepsRun", new { }),
+                    Thing(PipelineRoles.RunOf.Id, "runOf role", new { }), Thing(RunOfPredicateId, "runFor", new { }),
+                    Thing(OrchestratorId, "Phloem", new { }), Thing(queuedRun, "PipelineRun", properties),
                 },
-                relationships = new[] { Edge(PipelineRoles.Orchestrator.Id, binds, OrchestratorId), Edge(OrchestratorId, has, queuedRun) },
+                relationships = new[]
+                {
+                    Edge(PipelineRoles.Orchestrator.Id, binds, OrchestratorId), Edge(PipelineRoles.HoldsRun.Id, binds, keepsRun),
+                    Edge(PipelineRoles.RunOf.Id, binds, RunOfPredicateId),
+                    Edge(OrchestratorId, keepsRun, queuedRun), Edge(queuedRun, RunOfPredicateId, Guid.NewGuid()),
+                },
             },
         });
         var (gateway, _) = NewGateway(_ => Json(HttpStatusCode.OK, snapshot));
@@ -816,25 +978,127 @@ public class MyceliumGatewayTests
         (await gateway.ListHeldRunsAsync(CancellationToken.None)).Queued.Should().BeEmpty();
     }
 
-    [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
-    public async Task ReadRunRecordAsync_OfARunWhosePipelineTheModelNoLongerHolds_StillNamesThePipelineTheRunCarries(bool carriesOne)
+    [Fact]
+    public async Task ReadRunRecordAsync_OfARunWhosePipelineAndANodeAreDeleted_NamesNoPipeline_AndHoldsThatNodesRunApart()
     {
-        var runId = Guid.NewGuid();
-        var pipelineId = Guid.NewGuid();
-        object Text(string value) => new { value, typeInfo = "vos.String" };
-        var properties = new Dictionary<string, object> { [ModelNames.Status] = Text(RunStatus.Queued) };
-        if (carriesOne) properties[ModelNames.PipelineId] = Text(pipelineId.ToString());
+        var (runId, nodeRunId, itemRunId, keepsNodeRunId) = (Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid());
+        var roles = RunRecordRoles(keepsNodeRunId, HoldsAttemptPredicateId, RunOfPredicateId);
+        static object Text(string value) => new { value, typeInfo = "vos.String" };
+        object Holds(Guid nodeRun) => new { id = Guid.NewGuid(), subjectId = runId, predicateId = keepsNodeRunId, targetId = nodeRun };
         var snapshot = JsonSerializer.Serialize(new
         {
-            snapshot = new { things = new[] { new { id = runId, name = "PipelineRun", properties } }, relationships = Array.Empty<object>() },
+            snapshot = new
+            {
+                things = new object[]
+                {
+                    new { id = runId, name = "PipelineRun", properties = new { status = Text(RunStatus.Failed) } },
+                    new { id = nodeRunId, name = "NodeRun Check", properties = new { status = Text(RunStatus.Interrupted) } },
+                    new { id = itemRunId, name = "NodeRun Check #0", properties = new { status = Text(RunStatus.Running), index = Text("0"), total = Text("1") } },
+                    new { id = keepsNodeRunId, name = "keepsNodeRun", properties = new { } },
+                    new { id = RunOfPredicateId, name = "runFor", properties = new { } },
+                    new { id = HoldsAttemptPredicateId, name = "keepsAttempt", properties = new { } },
+                }.Concat(roles.Things),
+                relationships = roles.Relationships.Append(Holds(nodeRunId)).Append(Holds(itemRunId)),
+            },
         });
         var (gateway, _) = NewGateway(_ => Json(HttpStatusCode.OK, snapshot));
 
         var record = await gateway.ReadRunRecordAsync(runId, CancellationToken.None);
 
-        (record?.PipelineId, record?.Status).Should().Be(carriesOne ? ((Guid?)pipelineId, RunStatus.Queued) : (null, null));
+        (record!.PipelineId, record.Status).Should().Be(((Guid?)null, RunStatus.Failed));
+        record.Nodes.Should().BeEmpty();
+        record.OfDeletedNodes.Select(nodeRun => (nodeRun.NodeRunId, nodeRun.Record.Status))
+            .Should().BeEquivalentTo([(nodeRunId, RunStatus.Interrupted), (itemRunId, RunStatus.Running)]);
+        record.HasAnInterruptedNodeRun.Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task SetStatusOfADeletedNodesRunAsync_WritesTheStatusAndTheReason_AndRetractsTheWatch()
+    {
+        var (nodeRunId, plot, decided) = (Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid());
+        var (gateway, handler) = NewGateway();
+
+        await gateway.SetStatusOfADeletedNodesRunAsync(nodeRunId, RunStatus.Cancelled, "withdrawn", new Watch(plot, decided), CancellationToken.None);
+
+        var change = await ReadJson(WritesTo(handler).Should().ContainSingle().Subject);
+        var written = change.GetProperty("things").EnumerateArray().Should().ContainSingle().Subject;
+        written.GetProperty("id").GetGuid().Should().Be(nodeRunId);
+        written.GetProperty("properties").EnumerateObject().Select(property => property.Name)
+            .Should().BeEquivalentTo([ModelNames.Status, ModelNames.Error, ModelNames.FinishedUtc]);
+        Ends(change, "relationships").Should().BeEmpty();
+        Ends(change, "retractions").Should().BeEquivalentTo([(nodeRunId, AwaitsPredicateId, plot), (nodeRunId, WatchesPredicateId, decided)]);
+    }
+
+    [Fact]
+    public async Task WhereOnePredicateHoldsRunsNodeRunsAndMessages_NeitherARunNorAMessageIsReadAsADeletedNodesRun()
+    {
+        var (run, message, binds, keeps) = (Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid());
+        object Thing(Guid id, string name, object properties) => new { id, name, properties };
+        object Text(string value) => new { value, typeInfo = "vos.String" };
+        object Edge(Guid subject, Guid predicate, Guid target) => new { id = Guid.NewGuid(), subjectId = subject, predicateId = predicate, targetId = target, properties = new { } };
+        var snapshot = JsonSerializer.Serialize(new
+        {
+            snapshot = new
+            {
+                things = new[]
+                {
+                    Thing(binds, ModelNames.Binds, new { }), Thing(keeps, "keeps", new { }),
+                    Thing(PipelineRoles.Orchestrator.Id, "orchestrator role", new { }), Thing(OrchestratorId, "Phloem", new { }),
+                    Thing(PipelineRoles.HoldsRun.Id, "holdsRun role", new { }), Thing(PipelineRoles.HoldsNodeRun.Id, "holdsNodeRun role", new { }),
+                    Thing(PipelineRoles.HoldsAttempt.Id, "holdsAttempt role", new { }),
+                    Thing(PipelineRoles.NodeRunOf.Id, "nodeRunOf role", new { }), Thing(NodeRunOfPredicateId, "recordsStep", new { }),
+                    Thing(PipelineRoles.RunOf.Id, "runOf role", new { }), Thing(RunOfPredicateId, "runFor", new { }),
+                    Thing(run, "PipelineRun", new { status = Text(RunStatus.Running) }),
+                    Thing(message, "Message to the pump", new { payload = Text("{}") }),
+                },
+                relationships = new[]
+                {
+                    Edge(PipelineRoles.Orchestrator.Id, binds, OrchestratorId), Edge(PipelineRoles.HoldsRun.Id, binds, keeps),
+                    Edge(PipelineRoles.HoldsNodeRun.Id, binds, keeps), Edge(PipelineRoles.HoldsAttempt.Id, binds, keeps),
+                    Edge(PipelineRoles.NodeRunOf.Id, binds, NodeRunOfPredicateId), Edge(PipelineRoles.RunOf.Id, binds, RunOfPredicateId),
+                    Edge(OrchestratorId, keeps, run), Edge(run, keeps, message),
+                },
+            },
+        });
+        var (gateway, _) = NewGateway(_ => Json(HttpStatusCode.OK, snapshot));
+
+        (await gateway.ListHeldRunsAsync(CancellationToken.None)).Unfinished.Should().BeEmpty();
+        (await gateway.ReadRunRecordAsync(run, CancellationToken.None))!.OfDeletedNodes.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task ListHeldRunsAsync_ListsAWaitAndACaughtCallOfADeletedNode_WithTheirNodeRunsAndNoNode()
+    {
+        var (run, waiting, caught, binds, keepsNodeRun) = (Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid());
+        object Thing(Guid id, string name, object properties) => new { id, name, properties };
+        object Text(string value) => new { value, typeInfo = "vos.String" };
+        object Edge(Guid subject, Guid predicate, Guid target) => new { id = Guid.NewGuid(), subjectId = subject, predicateId = predicate, targetId = target, properties = new { } };
+        var snapshot = JsonSerializer.Serialize(new
+        {
+            snapshot = new
+            {
+                things = new[]
+                {
+                    Thing(binds, ModelNames.Binds, new { }),
+                    Thing(PipelineRoles.HoldsNodeRun.Id, "holdsNodeRun role", new { }), Thing(keepsNodeRun, "keepsNodeRun", new { }),
+                    Thing(PipelineRoles.NodeRunOf.Id, "nodeRunOf role", new { }), Thing(NodeRunOfPredicateId, "recordsStep", new { }),
+                    Thing(run, "PipelineRun", new { status = Text(RunStatus.Running) }),
+                    Thing(waiting, "NodeRun Review", new { status = Text(RunStatus.Waiting) }),
+                    Thing(caught, "NodeRun Check", new { status = Text(RunStatus.Running) }),
+                },
+                relationships = new[]
+                {
+                    Edge(PipelineRoles.HoldsNodeRun.Id, binds, keepsNodeRun), Edge(PipelineRoles.NodeRunOf.Id, binds, NodeRunOfPredicateId),
+                    Edge(run, keepsNodeRun, waiting), Edge(run, keepsNodeRun, caught),
+                },
+            },
+        });
+        var (gateway, _) = NewGateway(_ => Json(HttpStatusCode.OK, snapshot));
+
+        var listing = await gateway.ListHeldRunsAsync(CancellationToken.None);
+
+        listing.Waits.Should().Equal(new HeldWait(run, null, new Watch(null, null)));
+        listing.Unfinished.Should().Equal(new UnfinishedNodeRun(run, null));
     }
 
     [Fact]
@@ -853,10 +1117,14 @@ public class MyceliumGatewayTests
         {
             selector.TryGetProperty("boundTypes", out _).Should().BeFalse("every node run ever recorded is not what a restart needs");
             selector.GetProperty("ids").EnumerateArray().Select(id => id.GetGuid())
-                .Should().BeEquivalentTo([PipelineRoles.Orchestrator.Id, PipelineRoles.AwaitedThing.Id, PipelineRoles.StateWatch.Id, PlatformRoles.CallRecord.Id]);
+                .Should().BeEquivalentTo([PipelineRoles.Orchestrator.Id, PipelineRoles.AwaitedThing.Id, PipelineRoles.StateWatch.Id, PlatformRoles.CallRecord.Id,
+                    PipelineRoles.HoldsRun.Id, PipelineRoles.HoldsNodeRun.Id, PipelineRoles.RunOf.Id, PipelineRoles.NodeRunOf.Id]);
             selector.GetProperty("traverse").EnumerateArray()
-                .Select(rule => (rule.GetProperty("predicate").GetString(), rule.GetProperty("direction").GetString(), rule.GetProperty("depth").GetInt32()))
-                .Should().Equal((ModelNames.Binds, "outgoing", 1), (ModelNames.Has, "outgoing", 2));
+                .Select(rule => (rule.TryGetProperty("predicateRole", out var role) ? role.GetString() : rule.GetProperty("predicate").GetString(),
+                    rule.GetProperty("direction").GetString(), rule.GetProperty("depth").GetInt32()))
+                .Should().Equal((ModelNames.Binds, "outgoing", 1), (PipelineRoles.HoldsRun.Id.ToString(), "outgoing", 1),
+                    (PipelineRoles.HoldsNodeRun.Id.ToString(), "outgoing", 1));
+            selector.GetProperty("names").EnumerateArray().Select(name => name.GetString()).Should().Equal(ModelNames.Binds);
             selector.GetProperty("includeIsAncestors").GetBoolean().Should().BeFalse();
         }
     }
@@ -916,10 +1184,8 @@ public class MyceliumGatewayTests
             property.Value.GetProperty("typeInfo").GetString().Should().Be("vos.String");
     }
 
-    // The message is whole before it is related to the system: that last write is the one the broker
-    // sends to the sender, which reads the message it is sent.
     [Fact]
-    public async Task SendMessageAsync_WritesTheMessageHoldsItOnTheRunAndRelatesItToTheSystemAlongItsConnectionLast()
+    public async Task SendMessageAsync_WritesTheMessageHoldsItOnTheRunAndRelatesItToTheSystemAlongItsConnectionInOneFragment()
     {
         var runId = Guid.NewGuid();
         var telling = new Telling(Guid.NewGuid(), "Reporting office", Guid.NewGuid());
@@ -927,20 +1193,13 @@ public class MyceliumGatewayTests
 
         await gateway.SendMessageAsync(runId, telling, JsonDocument.Parse("""{"result":"world"}""").RootElement, CancellationToken.None);
 
-        RequestsTo(handler, "/api/things", HttpMethod.Post).Should().BeEmpty();
-        var fragment = await ReadJson(RequestsTo(handler, "/api/model/fragment", HttpMethod.Post).Single());
+        var fragment = await ReadJson(WritesTo(handler).Should().ContainSingle().Subject);
         var message = fragment.GetProperty("things").EnumerateArray().Single();
         var messageId = message.GetProperty("id").GetGuid();
         JsonDocument.Parse(message.GetProperty("properties").GetProperty("payload").GetProperty("value").GetString()!)
             .RootElement.GetProperty("result").GetString().Should().Be("world");
-        fragment.GetProperty("relationships").EnumerateArray()
-            .Select(edge => (edge.GetProperty("subject").GetGuid(), edge.GetProperty("predicate").GetGuid(), edge.GetProperty("target").GetGuid()))
-            .Should().Equal((messageId, PredicateId, SentMessageArchetypeId), (runId, PredicateId, messageId));
-
-        var toTheSystem = await ReadJson(RequestsTo(handler, "/api/relationships", HttpMethod.Post).Single());
-        (toTheSystem.GetProperty("subjectId").GetGuid(), toTheSystem.GetProperty("predicateId").GetGuid(), toTheSystem.GetProperty("targetId").GetGuid())
-            .Should().Be((messageId, telling.PredicateId, telling.SystemId));
-        handler.Requests.Last().RequestUri!.AbsolutePath.Should().Be("/api/relationships");
+        Ends(fragment, "relationships").Should().BeEquivalentTo(
+            [(messageId, PredicateId, SentMessageArchetypeId), (runId, HoldsMessagePredicateId, messageId), (messageId, telling.PredicateId, telling.SystemId)]);
     }
 
     // The result is known only once the run ends, and the property route sets a property the Thing already
@@ -967,7 +1226,7 @@ public class MyceliumGatewayTests
 
         await gateway.CreateRunAsync(Guid.NewGuid(), Guid.NewGuid(), CancellationToken.None);
 
-        (await CreatedRelationships(handler)).Should().OnlyContain(edge => edge.Predicate == PredicateId);
+        (await CreatedRelationships(handler)).Select(edge => edge.Predicate).Should().BeEquivalentTo([PredicateId, RunOfPredicateId, HoldsRunPredicateId]);
     }
 
     // The subject is a Thing the model holds, so the run reaches it by a relationship along the predicate
@@ -1047,6 +1306,8 @@ public class MyceliumGatewayTests
             .ToList();
         traversals.Should().Contain((null, ModelNames.Binds, "outgoing"));
         traversals.Should().Contain((PipelineRoles.StateWatch.Id.ToString(), null, "outgoing"));
+        traversals.Should().NotContain(rule => rule.Name == "has");
+        selector.GetProperty("ids").EnumerateArray().Select(id => id.GetGuid()).Should().Contain(PipelineRoles.HoldsBox.Id);
         traversals.Should().Contain((PipelineRoles.PipelineStart.Id.ToString(), null, "outgoing"));
         traversals.Should().Contain((PipelineRoles.NotifiedConnection.Id.ToString(), null, "outgoing"),
             "a predicate's start is read only when the predicate names a connection, so that connection comes with it");
@@ -1063,6 +1324,7 @@ public class MyceliumGatewayTests
         selector.GetProperty("relationships").EnumerateArray().Should().HaveCountGreaterThan(0);
         Rules(selector).Should().Contain((PipelineRoles.StandsFor.Id.ToString(), "outgoing"))
             .And.Contain((PipelineRoles.NotifiedConnection.Id.ToString(), "outgoing"))
+            .And.Contain((PipelineRoles.HoldsBox.Id.ToString(), "incoming"))
             .And.NotContain((null, "outgoing"), "every relationship out of a Thing in the read would carry each one it ever gained");
     }
 
@@ -1263,20 +1525,34 @@ public class MyceliumGatewayTests
             .Which.StatusCode.Should().Be(HttpStatusCode.ServiceUnavailable);
     }
 
+    private static async Task<Guid> AStartedRunAsync(MyceliumGateway gateway)
+    {
+        var runId = Guid.NewGuid();
+        await gateway.CreateRunAsync(runId, Guid.NewGuid(), CancellationToken.None);
+        return runId;
+    }
+
+    private static async Task<IReadOnlyList<JsonElement>> CreatedNodeRuns(MockHttpMessageHandler handler) =>
+        (await CreatedThings(handler)).Where(thing => thing.GetProperty("name").GetString()!.StartsWith("NodeRun ", StringComparison.Ordinal)).ToList();
+
     [Fact]
     public async Task SetNodeRunStatusAsync_FirstTime_CreatesTheNodeRunAndAttachesItToTheRun()
     {
         var (gateway, handler) = NewGateway();
+        var runId = await AStartedRunAsync(gateway);
+        var writesBefore = WritesTo(handler).Count;
 
         await gateway.SetNodeRunStatusAsync(
-            Guid.NewGuid(), Guid.NewGuid(), "Echo", RunStatus.Running, error: null, CancellationToken.None);
+            runId, Target, "Echo", RunStatus.Running, error: null, CancellationToken.None);
 
-        var created = (await CreatedThings(handler)).Single();
+        var created = (await CreatedNodeRuns(handler)).Single();
+        var nodeRunId = created.GetProperty("id").GetGuid();
         created.GetProperty("name").GetString().Should().Be("NodeRun Echo");
         created.GetProperty("properties").GetProperty("status").GetProperty("value").GetString()
             .Should().Be(RunStatus.Running);
-        RequestsTo(handler, "/api/model/fragment", HttpMethod.Post).Should().ContainSingle("the node run and its relationships are taken or refused together");
-        (await CreatedRelationships(handler)).Should().HaveCount(2);
+        var fragment = WritesTo(handler).Skip(writesBefore).Should().ContainSingle("the node run and its relationships are taken or refused together").Subject;
+        Ends(await ReadJson(fragment), "relationships").Should().BeEquivalentTo(
+            [(nodeRunId, PredicateId, NodeRunArchetypeId), (runId, HoldsNodeRunPredicateId, nodeRunId), (nodeRunId, NodeRunOfPredicateId, Target)]);
     }
 
     // A NodeRun is created before its first status is known to be its last, and an error arrives only on a
@@ -1287,16 +1563,167 @@ public class MyceliumGatewayTests
         var (gateway, handler) = NewGateway();
 
         await gateway.SetNodeRunStatusAsync(
-            Guid.NewGuid(), Guid.NewGuid(), "Echo", RunStatus.Running, error: null, CancellationToken.None,
+            await AStartedRunAsync(gateway), Guid.NewGuid(), "Echo", RunStatus.Running, error: null, CancellationToken.None,
             index: 0, total: 2);
 
-        var written = (await CreatedThings(handler)).Single()
+        var written = (await CreatedNodeRuns(handler)).Single()
             .GetProperty("properties").EnumerateObject().ToList();
         written.Select(property => property.Name)
-            .Should().BeEquivalentTo(["status", "nodeId", "error", "index", "total",
+            .Should().BeEquivalentTo(["status", "error", "index", "total",
                 ModelNames.StartedUtc, ModelNames.FinishedUtc, ModelNames.Outputs, ModelNames.Attempts, ModelNames.Decision]);
         foreach (var property in written)
             property.Value.GetProperty("typeInfo").GetString().Should().Be("vos.String");
+    }
+
+    private static (MyceliumGateway Gateway, MockHttpMessageHandler Handler, Action<bool> SetAway) AGatewayWhoseBrokerCanBeAway(TimeProvider? clock = null)
+    {
+        var broker = new BrokerApplyingItsWriteRules();
+        var away = false;
+        var (gateway, handler) = NewGateway(request => away && request.RequestUri!.AbsolutePath == "/api/model/fragment"
+            ? new HttpResponseMessage(HttpStatusCode.InternalServerError)
+            : broker.Respond(request), clock: clock);
+        return (gateway, handler, value => away = value);
+    }
+
+    [Fact]
+    public async Task Bug10789_a_node_run_whose_first_write_failed_is_written_whole_with_its_next_status_and_the_time_it_started()
+    {
+        var nodeId = Guid.NewGuid();
+        var clock = AnchoredAtTheStartOf2030();
+        var (gateway, handler, setAway) = AGatewayWhoseBrokerCanBeAway(clock);
+        var runId = await AStartedRunAsync(gateway);
+        setAway(true);
+        var starting = () => gateway.SetNodeRunStatusAsync(runId, nodeId, "Echo", RunStatus.Running, null, CancellationToken.None);
+        await starting.Should().ThrowAsync<Exception>();
+        setAway(false);
+        clock.AnchorTo(new DateTimeOffset(2031, 1, 1, 0, 0, 0, TimeSpan.Zero), rate: 1.0);
+
+        await gateway.SetNodeRunStatusAsync(runId, nodeId, "Echo", RunStatus.Succeeded, null, CancellationToken.None);
+
+        var fragment = await ReadJson(WritesTo(handler).Last());
+        var written = fragment.GetProperty("things").EnumerateArray().Single();
+        var nodeRunId = written.GetProperty("id").GetGuid();
+        Ends(fragment, "relationships").Select(edge => (edge.Item1, edge.Item3)).Should().Contain([(runId, nodeRunId), (nodeRunId, nodeId)]).And.HaveCount(3);
+        Stamp(written, ModelNames.StartedUtc).Should().StartWith("2030-01-01");
+        Stamp(written, ModelNames.FinishedUtc).Should().StartWith("2031-01-01");
+    }
+
+    [Fact]
+    public async Task Bug10789_once_a_later_status_wrote_the_node_run_whole_the_next_one_is_a_change()
+    {
+        var nodeId = Guid.NewGuid();
+        var (gateway, handler, setAway) = AGatewayWhoseBrokerCanBeAway();
+        var runId = await AStartedRunAsync(gateway);
+        setAway(true);
+        var starting = () => gateway.SetNodeRunStatusAsync(runId, nodeId, "Echo", RunStatus.Running, null, CancellationToken.None);
+        await starting.Should().ThrowAsync<Exception>();
+        setAway(false);
+        await gateway.SetNodeRunStatusAsync(runId, nodeId, "Echo", RunStatus.Trying, null, CancellationToken.None);
+
+        await gateway.SetNodeRunStatusAsync(runId, nodeId, "Echo", RunStatus.Succeeded, null, CancellationToken.None);
+
+        Ends(await ReadJson(WritesTo(handler).Last()), "relationships").Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task Bug10789_an_attempt_recorded_before_the_node_run_was_written_names_the_node_run_and_its_count_is_not_blanked()
+    {
+        var nodeId = Guid.NewGuid();
+        var noon = new DateTimeOffset(2026, 12, 28, 12, 0, 0, TimeSpan.Zero);
+        var (gateway, handler, setAway) = AGatewayWhoseBrokerCanBeAway();
+        var runId = await AStartedRunAsync(gateway);
+        setAway(true);
+        var starting = () => gateway.SetNodeRunStatusAsync(runId, nodeId, "Echo", RunStatus.Running, null, CancellationToken.None);
+        await starting.Should().ThrowAsync<Exception>();
+        setAway(false);
+
+        await gateway.RecordAttemptAsync(runId, nodeId, null, new AttemptRecord(1, noon, noon.AddSeconds(1), RunStatus.Failed, null), CancellationToken.None);
+        await gateway.SetNodeRunStatusAsync(runId, nodeId, "Echo", RunStatus.Trying, null, CancellationToken.None);
+
+        var attempted = await ReadJson(WritesTo(handler)[^2]);
+        attempted.GetProperty("things").EnumerateArray().Select(thing => thing.GetProperty("name").GetString()).Should().Contain("NodeRun Echo");
+        var whole = await ReadJson(WritesTo(handler).Last());
+        whole.GetProperty("things").EnumerateArray().Single().GetProperty("properties").TryGetProperty(ModelNames.Attempts, out _).Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task A_step_that_reports_after_its_run_was_released_changes_its_node_run_and_the_run_is_not_remembered_again()
+    {
+        var nodeId = Guid.NewGuid();
+        var (gateway, handler) = NewGateway();
+        var runId = await AStartedRunAsync(gateway);
+        await gateway.SetNodeRunStatusAsync(runId, nodeId, "Echo", RunStatus.Running, null, CancellationToken.None);
+        var goingOnBeforeTheEnd = gateway.RunsGoingOn;
+        await gateway.SetRunStatusAsync(runId, RunStatus.Cancelled, CancellationToken.None);
+
+        await gateway.SetNodeRunStatusAsync(runId, nodeId, "Echo", RunStatus.Succeeded, null, CancellationToken.None);
+
+        goingOnBeforeTheEnd.Should().Be(1);
+        gateway.RunsGoingOn.Should().Be(0);
+        var late = await ReadJson(WritesTo(handler).Last());
+        Ends(late, "relationships").Should().BeEmpty();
+        late.GetProperty("things").EnumerateArray().Single().GetProperty("properties").EnumerateObject().Select(property => property.Name)
+            .Should().BeEquivalentTo([ModelNames.Status, ModelNames.FinishedUtc]);
+    }
+
+    [Fact]
+    public async Task A_run_owing_a_report_is_remembered_until_it_is_released_and_a_refused_one_never()
+    {
+        var (gateway, _) = NewGateway();
+        var runId = Guid.NewGuid();
+        await gateway.CreateRunAsync(Guid.NewGuid(), Guid.NewGuid(), CancellationToken.None, refusal: "Pipeline is invalid.");
+        await gateway.CreateRunAsync(runId, Guid.NewGuid(), CancellationToken.None, callRecordId: Guid.NewGuid());
+        await gateway.SetRunStatusAsync(runId, RunStatus.Succeeded, CancellationToken.None, heldUntilReported: true);
+        var goingOnWhileTheReportIsOwed = gateway.RunsGoingOn;
+
+        await gateway.ReleaseRunAsync(runId, CancellationToken.None);
+
+        goingOnWhileTheReportIsOwed.Should().Be(1);
+        gateway.RunsGoingOn.Should().Be(0);
+    }
+
+    [Theory]
+    [InlineData(RunStatus.Running, RunStatus.Running, 1)]
+    [InlineData(RunStatus.Failed, RunStatus.Interrupted, 1)]
+    [InlineData(RunStatus.Succeeded, RunStatus.Succeeded, 0)]
+    public async Task A_run_read_back_is_remembered_with_its_node_runs_only_while_it_can_go_on(string status, string nodeStatus, int remembered)
+    {
+        var (runId, pipelineId, nodeId, keepsNodeRunId, runForId) = (Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid());
+        var roles = RunRecordRoles(keepsNodeRunId, HoldsAttemptPredicateId, runForId);
+        var (before, writing) = NewGateway();
+        await before.CreateRunAsync(runId, pipelineId, CancellationToken.None);
+        await before.SetNodeRunStatusAsync(runId, nodeId, "Echo", RunStatus.Running, null, CancellationToken.None);
+        var nodeRunId = (await CreatedNodeRuns(writing)).Single().GetProperty("id").GetGuid();
+        static object Text(string value) => new { typeInfo = "vos.String", value };
+        object Relates(Guid subject, Guid predicate, Guid target) => new { id = Guid.NewGuid(), subjectId = subject, predicateId = predicate, targetId = target };
+        var snapshot = JsonSerializer.Serialize(new
+        {
+            snapshot = new
+            {
+                things = new object[]
+                {
+                    new { id = runId, name = "PipelineRun", properties = new { status = Text(status) } },
+                    new { id = pipelineId, name = "Reservoir check", properties = new { } },
+                    new { id = nodeRunId, name = "NodeRun Echo", properties = new { status = Text(nodeStatus) } },
+                    new { id = keepsNodeRunId, name = "keepsNodeRun", properties = new { } },
+                    new { id = runForId, name = "runFor", properties = new { } },
+                }.Concat(roles.Things),
+                relationships = new[]
+                {
+                    Relates(runId, keepsNodeRunId, nodeRunId), Relates(runId, runForId, pipelineId), Relates(nodeRunId, NodeRunOfPredicateId, nodeId),
+                }.Concat(roles.Relationships),
+            },
+        });
+        var (restarted, handler) = NewGateway(request =>
+            request.RequestUri!.AbsolutePath == "/api/snapshots" && request.Content!.ReadAsStringAsync().Result.Contains(runId.ToString())
+                ? Json(HttpStatusCode.OK, snapshot)
+                : RespondLikeAModelThatBindsItsRoles(request));
+
+        await restarted.ReadRunRecordAsync(runId, CancellationToken.None);
+        await restarted.SetNodeRunStatusAsync(runId, nodeId, "Echo", RunStatus.Succeeded, null, CancellationToken.None);
+
+        restarted.RunsGoingOn.Should().Be(remembered);
+        Ends(await ReadJson(WritesTo(handler).Single()), "relationships").Should().BeEmpty("the node run is already in the model");
     }
 
     // The animation in the browser watches one Thing change status; a second create would show as a
@@ -1363,8 +1790,7 @@ public class MyceliumGatewayTests
 
         await gateway.SetRunStatusAsync(runId, RunStatus.Failed, CancellationToken.None, "boom");
 
-        handler.Requests.Skip(writtenBefore).Where(request => request.RequestUri!.AbsolutePath == "/api/model/fragment")
-            .Should().ContainSingle();
+        await TheOnlyRequestAfter(handler, writtenBefore);
         (await PropertiesWrittenSinceCreation(handler, runId)).Select(written => written.Name).Should().BeEquivalentTo(
             [ModelNames.Status, ModelNames.Error, ModelNames.FinishedUtc]);
     }
@@ -1419,14 +1845,14 @@ public class MyceliumGatewayTests
     [Fact]
     public async Task A_run_refused_at_its_start_and_a_node_run_finished_at_its_first_status_are_stamped_from_the_model_clock()
     {
-        var runId = Guid.NewGuid();
         var (gateway, handler) = NewGateway(clock: AnchoredAtTheStartOf2030());
 
-        await gateway.CreateRunAsync(runId, Guid.NewGuid(), CancellationToken.None, refusal: "Pipeline is invalid.");
-        await gateway.SetNodeRunStatusAsync(runId, Guid.NewGuid(), "Echo", RunStatus.Failed, "the service was away", CancellationToken.None);
+        await gateway.CreateRunAsync(Guid.NewGuid(), Guid.NewGuid(), CancellationToken.None, refusal: "Pipeline is invalid.");
+        await gateway.SetNodeRunStatusAsync(await AStartedRunAsync(gateway), Guid.NewGuid(), "Echo", RunStatus.Failed, "the service was away", CancellationToken.None);
 
-        var created = await CreatedThings(handler);
-        new[] { Stamp(created[0], ModelNames.FinishedUtc), Stamp(created[1], ModelNames.StartedUtc), Stamp(created[1], ModelNames.FinishedUtc) }
+        var refused = (await CreatedThings(handler))[0];
+        var failed = (await CreatedNodeRuns(handler)).Single();
+        new[] { Stamp(refused, ModelNames.FinishedUtc), Stamp(failed, ModelNames.StartedUtc), Stamp(failed, ModelNames.FinishedUtc) }
             .Should().AllSatisfy(stamp => stamp.Should().StartWith("2030-01-01"));
     }
 
@@ -1586,7 +2012,7 @@ public class MyceliumGatewayTests
     }
 
     [Fact]
-    public async Task SetRunStatusAsync_HoldsEachModelsRunAlongThePredicateThatModelBindsToTheHoldingRole()
+    public async Task SetRunStatusAsync_HoldsEachModelsRunAlongThePredicateThatModelBindsToHoldRunsAlong()
     {
         var (firstHas, secondHas) = (Guid.NewGuid(), Guid.NewGuid());
         var (firstRun, secondRun) = (Guid.NewGuid(), Guid.NewGuid());
@@ -1597,8 +2023,8 @@ public class MyceliumGatewayTests
             {
                 var selector = request.Content!.ReadAsStringAsync().Result;
                 if (selector.Contains(PipelineRoles.Orchestrator.Id.ToString())) return BoundSnapshot(PipelineRoles.Orchestrator, OrchestratorId);
-                if (selector.Contains(PlatformRoles.Holding.Id.ToString()))
-                    return BoundSnapshot(PlatformRoles.Holding, request.Headers.Authorization?.Parameter == secondModel ? secondHas : firstHas);
+                if (selector.Contains(PipelineRoles.HoldsRun.Id.ToString()))
+                    return BoundSnapshot(PipelineRoles.HoldsRun, request.Headers.Authorization?.Parameter == secondModel ? secondHas : firstHas);
             }
             return RespondLikeAModelThatBindsItsRoles(request);
         });
@@ -1793,7 +2219,8 @@ public class MyceliumGatewayTests
         var plot = Guid.NewGuid();
         var decided = Guid.NewGuid();
         var binds = Guid.NewGuid();
-        var has = Guid.NewGuid();
+        var keepsRun = Guid.NewGuid();
+        var keepsNodeRun = Guid.NewGuid();
         var handledBy = Guid.NewGuid();
         object Thing(Guid id, string name, object properties) => new { id, name, isArchetype = false, properties, states = Array.Empty<string>() };
         object Edge(Guid subject, Guid predicate, Guid target, object? properties = null) =>
@@ -1804,8 +2231,12 @@ public class MyceliumGatewayTests
             Edge(PipelineRoles.AwaitedThing.Id, binds, AwaitsPredicateId),
             Edge(PipelineRoles.StateWatch.Id, binds, WatchesPredicateId),
             Edge(PlatformRoles.CallRecord.Id, binds, handledBy),
-            Edge(OrchestratorId, has, run),
-            Edge(run, has, nodeRun),
+            Edge(PipelineRoles.HoldsRun.Id, binds, keepsRun),
+            Edge(PipelineRoles.HoldsNodeRun.Id, binds, keepsNodeRun),
+            Edge(PipelineRoles.NodeRunOf.Id, binds, NodeRunOfPredicateId),
+            Edge(OrchestratorId, keepsRun, run),
+            Edge(run, keepsNodeRun, nodeRun),
+            Edge(nodeRun, NodeRunOfPredicateId, node),
             Edge(nodeRun, AwaitsPredicateId, plot),
             Edge(nodeRun, WatchesPredicateId, decided),
         };
@@ -1824,8 +2255,13 @@ public class MyceliumGatewayTests
                     Thing(PipelineRoles.AwaitedThing.Id, "awaitedThing role", new { }),
                     Thing(PipelineRoles.StateWatch.Id, "stateWatch role", new { }),
                     Thing(PlatformRoles.CallRecord.Id, "callRecord role", new { }),
+                    Thing(PipelineRoles.HoldsRun.Id, "holdsRun role", new { }),
+                    Thing(PipelineRoles.HoldsNodeRun.Id, "holdsNodeRun role", new { }),
+                    Thing(PipelineRoles.NodeRunOf.Id, "nodeRunOf role", new { }),
+                    Thing(NodeRunOfPredicateId, "recordsStep", new { }),
                     Thing(binds, ModelNames.Binds, new { }),
-                    Thing(has, ModelNames.Has, new { }),
+                    Thing(keepsRun, "keepsRun", new { }),
+                    Thing(keepsNodeRun, "keepsNodeRun", new { }),
                     Thing(OrchestratorId, "Phloem", new { }),
                     Thing(AwaitsPredicateId, "awaits", new { }),
                     Thing(WatchesPredicateId, "watches", new { }),
@@ -1834,7 +2270,6 @@ public class MyceliumGatewayTests
                     Thing(nodeRun, "NodeRun Review", new Dictionary<string, object>
                     {
                         ["status"] = new { value = RunStatus.Waiting, typeInfo = "vos.String" },
-                        ["nodeId"] = new { value = node.ToString(), typeInfo = "vos.String" },
                         [realTime ? ModelNames.WaitsUntilRealTime : ModelNames.WaitsUntil] = new { value = until.ToString("o"), typeInfo = "vos.String" },
                     }),
                 },
@@ -1872,7 +2307,30 @@ public class MyceliumGatewayTests
         things[nodeRun].GetProperty(ModelNames.Outputs).GetProperty("value").GetString().Should().Be("""{"notice":"sent for review"}""");
         things[runId].GetProperty(ModelNames.Status).GetProperty("value").GetString().Should().Be(RunStatus.Running);
         Ends(resumed, "retractions").Should().Equal((nodeRun, AwaitsPredicateId, plot), (nodeRun, WatchesPredicateId, decided));
-        Ends(resumed, "relationships").Should().Contain((OrchestratorId, PredicateId, runId));
+        Ends(resumed, "relationships").Should().Contain((OrchestratorId, HoldsRunPredicateId, runId));
+    }
+
+    [Fact]
+    public async Task ReadRunRecordAsync_FollowsTheRolesARunsRecordsAreJoinedAlong_AndNamesNoPredicateForThem()
+    {
+        var runId = Guid.NewGuid();
+        var (gateway, handler) = NewGateway(request =>
+            request.RequestUri!.AbsolutePath == "/api/snapshots"
+                ? Json(HttpStatusCode.OK, """{"snapshot":{"things":[],"relationships":[]}}""")
+                : new HttpResponseMessage(HttpStatusCode.OK));
+
+        await gateway.ReadRunRecordAsync(runId, CancellationToken.None);
+
+        var selector = await ReadJson(RequestsTo(handler, "/api/snapshots", HttpMethod.Post).Single());
+        selector.GetProperty("names").EnumerateArray().Select(name => name.GetString()).Should().Equal(ModelNames.Binds);
+        selector.GetProperty("ids").EnumerateArray().Select(id => id.GetGuid())
+            .Should().Contain([runId, PipelineRoles.HoldsNodeRun.Id, PipelineRoles.HoldsAttempt.Id, PipelineRoles.RunOf.Id, PipelineRoles.NodeRunOf.Id]);
+        List<string?> Along(string rules) => selector.GetProperty(rules).EnumerateArray()
+            .Select(rule => rule.TryGetProperty("predicateRole", out var role) ? role.GetString() : rule.GetProperty("predicate").GetString()).ToList();
+        Along("traverse").Should().ContainInOrder(PipelineRoles.HoldsNodeRun.Id.ToString(), PipelineRoles.HoldsAttempt.Id.ToString());
+        Along("traverse").Should().NotContain([PipelineRoles.RunOf.Id.ToString(), PipelineRoles.NodeRunOf.Id.ToString()],
+            "the relationship alone names the pipeline and the node");
+        Along("relationships").Should().Contain([PipelineRoles.RunOf.Id.ToString(), PipelineRoles.NodeRunOf.Id.ToString()]);
     }
 
     [Fact]
@@ -1882,8 +2340,8 @@ public class MyceliumGatewayTests
         var pipelineId = Guid.NewGuid();
         var nodeId = Guid.NewGuid();
         var nodeRunId = Guid.NewGuid();
-        var hasId = Guid.NewGuid();
-        var ofId = Guid.NewGuid();
+        var (keepsNodeRunId, keepsAttemptId, runForId) = (Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid());
+        var roles = RunRecordRoles(keepsNodeRunId, keepsAttemptId, runForId);
         var attemptId = Guid.NewGuid();
         var notAnAttemptId = Guid.NewGuid();
         var (gateway, _) = NewGateway(request => request.RequestUri!.AbsolutePath == "/api/snapshots" && request.Method == HttpMethod.Post
@@ -1892,7 +2350,6 @@ public class MyceliumGatewayTests
                   {"id":"{{{runId}}}","name":"PipelineRun","properties":{"parameters":{"typeInfo":"vos.String","value":"{}"} } },
                   {"id":"{{{pipelineId}}}","name":"Review a submission","properties":{}},
                   {"id":"{{{nodeRunId}}}","name":"NodeRun Review","properties":{
-                    "nodeId":{"typeInfo":"vos.String","value":"{{{nodeId}}}"},
                     "status":{"typeInfo":"vos.String","value":"succeeded"},
                     "outputs":{"typeInfo":"vos.String","value":"not an object"} } },
                   {"id":"{{{attemptId}}}","name":"Attempt 1","properties":{
@@ -1901,13 +2358,17 @@ public class MyceliumGatewayTests
                     "finishedUtc":{"typeInfo":"vos.String","value":"2026-10-15T12:00:01.0000000+00:00"},
                     "status":{"typeInfo":"vos.String","value":"succeeded"} } },
                   {"id":"{{{notAnAttemptId}}}","name":"a note","properties":{} },
-                  {"id":"{{{hasId}}}","name":"has","properties":{}},
-                  {"id":"{{{ofId}}}","name":"of","properties":{}}],
+                  {"id":"{{{keepsNodeRunId}}}","name":"keepsNodeRun","properties":{}},
+                  {"id":"{{{keepsAttemptId}}}","name":"keepsAttempt","properties":{}},
+                  {"id":"{{{runForId}}}","name":"runFor","properties":{}},
+                  {{{JsonItems(roles.Things)}}}],
                  "relationships":[
-                  {"id":"{{{Guid.NewGuid()}}}","subjectId":"{{{runId}}}","predicateId":"{{{hasId}}}","targetId":"{{{nodeRunId}}}","properties":{}},
-                  {"id":"{{{Guid.NewGuid()}}}","subjectId":"{{{nodeRunId}}}","predicateId":"{{{hasId}}}","targetId":"{{{attemptId}}}","properties":{}},
-                  {"id":"{{{Guid.NewGuid()}}}","subjectId":"{{{nodeRunId}}}","predicateId":"{{{hasId}}}","targetId":"{{{notAnAttemptId}}}","properties":{}},
-                  {"id":"{{{Guid.NewGuid()}}}","subjectId":"{{{runId}}}","predicateId":"{{{ofId}}}","targetId":"{{{pipelineId}}}","properties":{}}]}}
+                  {"id":"{{{Guid.NewGuid()}}}","subjectId":"{{{runId}}}","predicateId":"{{{keepsNodeRunId}}}","targetId":"{{{nodeRunId}}}","properties":{}},
+                  {"id":"{{{Guid.NewGuid()}}}","subjectId":"{{{nodeRunId}}}","predicateId":"{{{keepsAttemptId}}}","targetId":"{{{attemptId}}}","properties":{}},
+                  {"id":"{{{Guid.NewGuid()}}}","subjectId":"{{{nodeRunId}}}","predicateId":"{{{keepsAttemptId}}}","targetId":"{{{notAnAttemptId}}}","properties":{}},
+                  {"id":"{{{Guid.NewGuid()}}}","subjectId":"{{{nodeRunId}}}","predicateId":"{{{NodeRunOfPredicateId}}}","targetId":"{{{nodeId}}}","properties":{}},
+                  {"id":"{{{Guid.NewGuid()}}}","subjectId":"{{{runId}}}","predicateId":"{{{runForId}}}","targetId":"{{{pipelineId}}}","properties":{}},
+                  {{{JsonItems(roles.Relationships)}}}]}}
                 """)
             : RespondLikeAModelThatBindsItsRoles(request));
 
@@ -1927,15 +2388,14 @@ public class MyceliumGatewayTests
         var nodeId = Guid.NewGuid();
         var nodeRunId = Guid.NewGuid();
         var attemptId = Guid.NewGuid();
-        var hasId = Guid.NewGuid();
-        var ofId = Guid.NewGuid();
+        var (keepsNodeRunId, keepsAttemptId, runForId) = (Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid());
+        var roles = RunRecordRoles(keepsNodeRunId, keepsAttemptId, runForId);
         var (gateway, _) = NewGateway(request => request.RequestUri!.AbsolutePath == "/api/snapshots" && request.Method == HttpMethod.Post
             ? Json(HttpStatusCode.OK, $$$"""
                 {"snapshot":{"things":[
                   {"id":"{{{runId}}}","name":"PipelineRun","properties":{"error":{"typeInfo":"vos.String","value":null} } },
                   {"id":"{{{pipelineId}}}","name":"Review a submission","properties":{}},
                   {"id":"{{{nodeRunId}}}","name":"NodeRun Review","properties":{
-                    "nodeId":{"typeInfo":"vos.String","value":"{{{nodeId}}}"},
                     "status":{"typeInfo":"vos.String","value":"succeeded"},
                     "error":{"typeInfo":"vos.String","value":null} } },
                   {"id":"{{{attemptId}}}","name":"Attempt 1","properties":{
@@ -1944,12 +2404,16 @@ public class MyceliumGatewayTests
                     "finishedUtc":{"typeInfo":"vos.String","value":"2026-10-15T12:00:01.0000000+00:00"},
                     "status":{"typeInfo":"vos.String","value":"succeeded"},
                     "error":{"typeInfo":"vos.String","value":null} } },
-                  {"id":"{{{hasId}}}","name":"has","properties":{}},
-                  {"id":"{{{ofId}}}","name":"of","properties":{}}],
+                  {"id":"{{{keepsNodeRunId}}}","name":"keepsNodeRun","properties":{}},
+                  {"id":"{{{keepsAttemptId}}}","name":"keepsAttempt","properties":{}},
+                  {"id":"{{{runForId}}}","name":"runFor","properties":{}},
+                  {{{JsonItems(roles.Things)}}}],
                  "relationships":[
-                  {"id":"{{{Guid.NewGuid()}}}","subjectId":"{{{runId}}}","predicateId":"{{{hasId}}}","targetId":"{{{nodeRunId}}}","properties":{}},
-                  {"id":"{{{Guid.NewGuid()}}}","subjectId":"{{{nodeRunId}}}","predicateId":"{{{hasId}}}","targetId":"{{{attemptId}}}","properties":{}},
-                  {"id":"{{{Guid.NewGuid()}}}","subjectId":"{{{runId}}}","predicateId":"{{{ofId}}}","targetId":"{{{pipelineId}}}","properties":{}}]}}
+                  {"id":"{{{Guid.NewGuid()}}}","subjectId":"{{{runId}}}","predicateId":"{{{keepsNodeRunId}}}","targetId":"{{{nodeRunId}}}","properties":{}},
+                  {"id":"{{{Guid.NewGuid()}}}","subjectId":"{{{nodeRunId}}}","predicateId":"{{{keepsAttemptId}}}","targetId":"{{{attemptId}}}","properties":{}},
+                  {"id":"{{{Guid.NewGuid()}}}","subjectId":"{{{nodeRunId}}}","predicateId":"{{{NodeRunOfPredicateId}}}","targetId":"{{{nodeId}}}","properties":{}},
+                  {"id":"{{{Guid.NewGuid()}}}","subjectId":"{{{runId}}}","predicateId":"{{{runForId}}}","targetId":"{{{pipelineId}}}","properties":{}},
+                  {{{JsonItems(roles.Relationships)}}}]}}
                 """)
             : RespondLikeAModelThatBindsItsRoles(request));
 
@@ -1976,8 +2440,9 @@ public class MyceliumGatewayTests
     [InlineData("attempt", "error")]
     public async Task A_run_record_reads_a_name_the_model_holds_as_null_as_if_the_Thing_did_not_hold_it(string holder, string name)
     {
-        var (runId, pipelineId, nodeId, nodeRunId, attemptId, hasId, ofId) =
-            (Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid());
+        var (runId, pipelineId, nodeId, nodeRunId, attemptId) = (Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid());
+        var (keepsNodeRunId, keepsAttemptId, runForId) = (Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid());
+        var roles = RunRecordRoles(keepsNodeRunId, keepsAttemptId, runForId);
         static object Text(string? value) => new { typeInfo = "vos.String", value };
         Dictionary<string, object> Held(string thing, Dictionary<string, object> properties, bool asNull)
         {
@@ -2001,7 +2466,7 @@ public class MyceliumGatewayTests
                     new { id = pipelineId, name = "Review a submission", properties = new { } },
                     new { id = nodeRunId, name = "NodeRun Review", properties = Held("nodeRun", new()
                     {
-                        ["nodeId"] = Text(nodeId.ToString()), ["status"] = Text("failed"), ["outputs"] = Text("{\"out\":1}"),
+                        ["status"] = Text("failed"), ["outputs"] = Text("{\"out\":1}"),
                         ["error"] = Text("east is dry"), ["decision"] = Text(Guid.NewGuid().ToString()),
                     }, asNull) },
                     new { id = attemptId, name = "Attempt 1", properties = Held("attempt", new()
@@ -2009,15 +2474,17 @@ public class MyceliumGatewayTests
                         ["number"] = Text("1"), ["startedUtc"] = Text("2026-10-15T12:00:00.0000000+00:00"),
                         ["finishedUtc"] = Text("2026-10-15T12:00:01.0000000+00:00"), ["status"] = Text("failed"), ["error"] = Text("east is dry"),
                     }, asNull) },
-                    new { id = hasId, name = "has", properties = new { } },
-                    new { id = ofId, name = "of", properties = new { } },
-                },
-                relationships = new[]
+                    new { id = keepsNodeRunId, name = "keepsNodeRun", properties = new { } },
+                    new { id = keepsAttemptId, name = "keepsAttempt", properties = new { } },
+                    new { id = runForId, name = "runFor", properties = new { } },
+                }.Concat(roles.Things),
+                relationships = new object[]
                 {
-                    new { id = Guid.NewGuid(), subjectId = runId, predicateId = hasId, targetId = nodeRunId, properties = new { } },
-                    new { id = Guid.NewGuid(), subjectId = nodeRunId, predicateId = hasId, targetId = attemptId, properties = new { } },
-                    new { id = Guid.NewGuid(), subjectId = runId, predicateId = ofId, targetId = pipelineId, properties = new { } },
-                },
+                    new { id = Guid.NewGuid(), subjectId = runId, predicateId = keepsNodeRunId, targetId = nodeRunId, properties = new { } },
+                    new { id = Guid.NewGuid(), subjectId = nodeRunId, predicateId = keepsAttemptId, targetId = attemptId, properties = new { } },
+                    new { id = Guid.NewGuid(), subjectId = runId, predicateId = runForId, targetId = pipelineId, properties = new { } },
+                    new { id = Guid.NewGuid(), subjectId = nodeRunId, predicateId = NodeRunOfPredicateId, targetId = nodeId, properties = new { } },
+                }.Concat(roles.Relationships),
             },
         });
         async Task<string> ReadAsync(bool asNull)
@@ -2043,12 +2510,12 @@ public class MyceliumGatewayTests
         var nodeId = Guid.NewGuid();
         var (aggregate, first, second) = (Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid());
         var accept = Guid.NewGuid();
-        var hasId = Guid.NewGuid();
-        var ofId = Guid.NewGuid();
+        var (keepsNodeRunId, keepsAttemptId, runForId) = (Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid());
+        var roles = RunRecordRoles(keepsNodeRunId, keepsAttemptId, runForId);
         static object Text(string value) => new { typeInfo = "vos.String", value };
         object NodeRun(Guid id, string status, string? index, string? error, string? decision = null)
         {
-            var properties = new Dictionary<string, object> { ["nodeId"] = Text(nodeId.ToString()), ["status"] = Text(status) };
+            var properties = new Dictionary<string, object> { ["status"] = Text(status) };
             if (index is not null) (properties["index"], properties["total"]) = (Text(index), Text("3"));
             if (error is not null) properties["error"] = Text(error);
             if (decision is not null) properties["decision"] = Text(decision);
@@ -2064,10 +2531,17 @@ public class MyceliumGatewayTests
                 {
                     new { id = runId, name = "PipelineRun", properties = (object)new { parameters = Text("{}") } },
                     new { id = pipelineId, name = "Reservoir check", properties = (object)new { } },
-                    new { id = hasId, name = "has", properties = (object)new { } },
-                    new { id = ofId, name = "of", properties = (object)new { } },
-                }.Cast<object>().Concat([NodeRun(aggregate, "partial", null, "1/2 items failed"), NodeRun(second, "failed", "2", "east is dry"), NodeRun(first, "succeeded", "0", null, accept.ToString())]),
-                relationships = new[] { Relates(runId, hasId, aggregate), Relates(runId, hasId, second), Relates(runId, hasId, first), Relates(runId, ofId, pipelineId) },
+                    new { id = keepsNodeRunId, name = "keepsNodeRun", properties = (object)new { } },
+                    new { id = keepsAttemptId, name = "keepsAttempt", properties = (object)new { } },
+                    new { id = runForId, name = "runFor", properties = (object)new { } },
+                }.Cast<object>().Concat([NodeRun(aggregate, "partial", null, "1/2 items failed"), NodeRun(second, "failed", "2", "east is dry"), NodeRun(first, "succeeded", "0", null, accept.ToString())])
+                    .Concat(roles.Things),
+                relationships = new[]
+                {
+                    Relates(runId, keepsNodeRunId, aggregate), Relates(runId, keepsNodeRunId, second), Relates(runId, keepsNodeRunId, first),
+                    Relates(runId, runForId, pipelineId),
+                    Relates(aggregate, NodeRunOfPredicateId, nodeId), Relates(second, NodeRunOfPredicateId, nodeId), Relates(first, NodeRunOfPredicateId, nodeId),
+                }.Concat(roles.Relationships),
             },
         });
         var (gateway, _) = NewGateway(request => request.RequestUri!.AbsolutePath == "/api/snapshots" && request.Method == HttpMethod.Post
@@ -2108,11 +2582,12 @@ public class MyceliumGatewayTests
         var runId = Guid.NewGuid();
         var nodeId = Guid.NewGuid();
         var (gateway, handler) = NewGateway();
+        await gateway.CreateRunAsync(runId, Guid.NewGuid(), CancellationToken.None);
         if (writtenBefore) await gateway.SetNodeRunStatusAsync(runId, nodeId, "Echo", RunStatus.Running, null, CancellationToken.None);
 
         await gateway.SetNodeRunStatusAsync(runId, nodeId, "Echo", RunStatus.Succeeded, null, CancellationToken.None, ranOverNoItems: true);
 
-        var created = (await CreatedThings(handler)).First();
+        var created = (await CreatedNodeRuns(handler)).Single();
         if (writtenBefore)
             (await PropertiesWrittenSinceCreation(handler, created.GetProperty("id").GetGuid())).Should().Contain((ModelNames.Total, "0"));
         else
@@ -2124,13 +2599,15 @@ public class MyceliumGatewayTests
     [InlineData(null, false)]
     public async Task A_run_record_tells_a_node_that_ran_over_no_items_from_one_that_ran_once(string? total, bool ranOverNoItems)
     {
-        var (runId, pipelineId, nodeId, nodeRunId, hasId, ofId) = (Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid());
+        var (runId, pipelineId, nodeId, nodeRunId, keepsNodeRunId, runForId) =
+            (Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid());
+        var roles = RunRecordRoles(keepsNodeRunId, HoldsAttemptPredicateId, runForId);
         static object Text(string value) => new { typeInfo = "vos.String", value };
         object Relates(Guid subject, Guid predicate, Guid target) =>
             new { id = Guid.NewGuid(), subjectId = subject, predicateId = predicate, targetId = target, properties = new { } };
         var nodeRun = new Dictionary<string, object>
         {
-            ["nodeId"] = Text(nodeId.ToString()), ["status"] = Text(RunStatus.Succeeded), ["outputs"] = Text("""{"out":[]}"""),
+            ["status"] = Text(RunStatus.Succeeded), ["outputs"] = Text("""{"out":[]}"""),
         };
         if (total is not null) nodeRun["total"] = Text(total);
         var snapshot = JsonSerializer.Serialize(new
@@ -2142,10 +2619,13 @@ public class MyceliumGatewayTests
                     new { id = runId, name = "PipelineRun", properties = new { parameters = Text("{}") } },
                     new { id = pipelineId, name = "Reservoir check", properties = new { } },
                     new { id = nodeRunId, name = "NodeRun Check", properties = nodeRun },
-                    new { id = hasId, name = "has", properties = new { } },
-                    new { id = ofId, name = "of", properties = new { } },
-                },
-                relationships = new[] { Relates(runId, hasId, nodeRunId), Relates(runId, ofId, pipelineId) },
+                    new { id = keepsNodeRunId, name = "keepsNodeRun", properties = new { } },
+                    new { id = runForId, name = "runFor", properties = new { } },
+                }.Concat(roles.Things),
+                relationships = new[]
+                {
+                    Relates(runId, keepsNodeRunId, nodeRunId), Relates(runId, runForId, pipelineId), Relates(nodeRunId, NodeRunOfPredicateId, nodeId),
+                }.Concat(roles.Relationships),
             },
         });
         var (gateway, _) = NewGateway(request => request.RequestUri!.AbsolutePath == "/api/snapshots" && request.Method == HttpMethod.Post
@@ -2164,9 +2644,10 @@ public class MyceliumGatewayTests
         var (gateway, handler) = NewGateway();
         var outputs = new Dictionary<string, JsonElement> { ["echo"] = JsonSerializer.SerializeToElement("hi") };
 
-        await gateway.SetNodeRunStatusAsync(Guid.NewGuid(), Guid.NewGuid(), "Echo", RunStatus.NotTaken, null, CancellationToken.None, outputs: outputs);
+        await gateway.SetNodeRunStatusAsync(await AStartedRunAsync(gateway), Guid.NewGuid(), "Echo", RunStatus.NotTaken, null, CancellationToken.None, outputs: outputs);
 
-        var properties = (await CreatedThings(handler)).Single().GetProperty("properties");
+        var properties = (await CreatedNodeRuns(handler)).Single().GetProperty("properties");
+        properties.GetProperty(ModelNames.StartedUtc).GetProperty("value").GetString().Should().NotBeNullOrEmpty();
         properties.GetProperty(ModelNames.FinishedUtc).GetProperty("value").GetString().Should().NotBeNullOrEmpty();
         properties.GetProperty(ModelNames.Outputs).GetProperty("value").GetString().Should().Be("""{"echo":"hi"}""");
         handler.Requests.Where(request => request.Method == HttpMethod.Put).Should().BeEmpty();
@@ -2179,10 +2660,10 @@ public class MyceliumGatewayTests
         var until = new DateTimeOffset(2026, 12, 14, 9, 30, 0, TimeSpan.Zero);
         var (gateway, handler) = NewGateway(RespondLikeAModelThatBindsItsRoles);
 
-        await gateway.SetNodeRunStatusAsync(Guid.NewGuid(), Guid.NewGuid(), "Review", RunStatus.Waiting, null, CancellationToken.None,
+        await gateway.SetNodeRunStatusAsync(await AStartedRunAsync(gateway), Guid.NewGuid(), "Review", RunStatus.Waiting, null, CancellationToken.None,
             watch: new Watch(Guid.NewGuid(), Guid.NewGuid(), RealUntil: until));
 
-        var properties = (await CreatedThings(handler)).Single().GetProperty("properties");
+        var properties = (await CreatedNodeRuns(handler)).Single().GetProperty("properties");
         properties.TryGetProperty(ModelNames.WaitsUntilRealTime, out var written).Should().BeTrue("the first write of a held wait carries its deadline");
         written.GetProperty("value").GetString().Should().Be(until.ToString("o"));
         properties.TryGetProperty(ModelNames.WaitsUntil, out _).Should().BeFalse();
@@ -2198,11 +2679,12 @@ public class MyceliumGatewayTests
         var (gateway, handler) = NewGateway();
         await gateway.SetNodeRunStatusAsync(runId, nodeId, "Maker", RunStatus.Running, null, CancellationToken.None);
         var nodeRunId = (await CreatedThings(handler)).Single().GetProperty("id").GetGuid();
+        var writesBefore = WritesTo(handler).Count;
 
-        await gateway.RelateProducedAsync(runId, nodeId, null, [one, two], CancellationToken.None);
+        await gateway.RelateProducedAsync(runId, nodeId, null, [one, two, one], CancellationToken.None);
 
-        var related = await CreatedRelationships(handler);
-        related.Should().Contain((nodeRunId, ProducedPredicateId, one)).And.Contain((nodeRunId, ProducedPredicateId, two));
+        var fragment = await ReadJson(WritesTo(handler).Skip(writesBefore).Should().ContainSingle().Subject);
+        Ends(fragment, "relationships").Should().Equal((nodeRunId, ProducedPredicateId, one), (nodeRunId, ProducedPredicateId, two));
     }
 
     [Fact]
@@ -2216,7 +2698,7 @@ public class MyceliumGatewayTests
         var relating = () => gateway.RelateProducedAsync(Guid.NewGuid(), Guid.NewGuid(), null, [Guid.NewGuid()], CancellationToken.None);
 
         await relating.Should().NotThrowAsync();
-        RequestsTo(handler, "/api/relationships", HttpMethod.Post).Should().BeEmpty();
+        WritesTo(handler).Should().BeEmpty();
     }
 
     private static readonly DateTimeOffset Nine = new(2026, 10, 15, 9, 0, 0, TimeSpan.Zero);
@@ -2802,8 +3284,8 @@ public class MyceliumGatewayTests
     [Fact]
     public async Task TheGatewayResolvesARoleArchetypeOnceAndReusesIt()
     {
-        var runId = Guid.NewGuid();
         var (gateway, handler) = NewGateway();
+        var runId = await AStartedRunAsync(gateway);
 
         await gateway.SetNodeRunStatusAsync(runId, Guid.NewGuid(), "First", RunStatus.Running, null, CancellationToken.None);
         await gateway.SetNodeRunStatusAsync(runId, Guid.NewGuid(), "Second", RunStatus.Running, null, CancellationToken.None);

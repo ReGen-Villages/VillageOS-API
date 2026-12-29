@@ -59,7 +59,7 @@ public static class PipelineStart
         foreach (var node in graph.IncomingAlong(thing, PipelineRoles.StandsFor))
         {
             if (!read.Add(node.Id) || !graph.IsOf(node, PipelineRoles.PipelineInput)) continue;
-            var pipeline = graph.IncomingSubjects(node, ModelNames.Has)
+            var pipeline = graph.IncomingAlong(node, PipelineRoles.HoldsBox)
                 .FirstOrDefault(holder => graph.IsOf(holder, PipelineRoles.Pipeline) && holder.CarriesFlag(ModelNames.Published));
             if (pipeline is null) continue;
             var standsFor = graph.RelationshipsAlong(node, PipelineRoles.StandsFor).Select(edge => edge.TargetId).ToHashSet();

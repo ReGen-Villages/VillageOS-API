@@ -4,11 +4,12 @@ import { PipelineModel, ROLE } from './model';
 import { playing, withRoles } from './roles.test.fixture';
 
 // Shaped as the orchestrator records runs, the Thing a run is about and the Things a node run produced included.
-function tracedModel() {
+function tracedModel({ deleted }: { deleted?: string } = {}) {
   const things: VosThing[] = [
     { Id: 'is', Name: 'is', Properties: {} },
-    { Id: 'has', Name: 'has', Properties: {} },
-    { Id: 'of', Name: 'of', Properties: {} },
+    { Id: 'logs-step', Name: 'logsStep', Properties: playing(ROLE.HoldsNodeRun) },
+    { Id: 'runs-box', Name: 'runsBox', Properties: playing(ROLE.NodeRunOf) },
+    { Id: 'runs', Name: 'runs', Properties: playing(ROLE.RunOf) },
     { Id: 'run-kind', Name: 'Run', Properties: playing(ROLE.PipelineRun), IsArchetype: true },
     { Id: 'about', Name: 'about', Properties: playing(ROLE.RunSubject) },
     { Id: 'made', Name: 'made', Properties: playing(ROLE.ProducedThing) },
@@ -21,13 +22,13 @@ function tracedModel() {
     { Id: 'other-site', Name: 'South site', Properties: {} },
     { Id: 'array', Name: 'Roof array', Properties: {} },
     { Id: 'first', Name: 'Run first', Properties: { status: 'succeeded', startedUtc: '2030-06-01T10:00:00Z' } },
-    { Id: 'first-fetch', Name: 'NodeRun Fetch', Properties: { nodeId: 'fetch', status: 'succeeded', startedUtc: '2030-06-01T10:00:01Z' } },
+    { Id: 'first-fetch', Name: 'NodeRun Fetch', Properties: { status: 'succeeded', startedUtc: '2030-06-01T10:00:01Z' } },
     { Id: 'second', Name: 'Run second', Properties: { status: 'waiting', startedUtc: '2030-06-02T10:00:00Z' } },
-    { Id: 'second-approve', Name: 'NodeRun Approve', Properties: { nodeId: 'approve', status: 'waiting', startedUtc: '2030-06-02T10:00:05Z' } },
-    { Id: 'second-fetch', Name: 'NodeRun Fetch', Properties: { nodeId: 'fetch', status: 'succeeded', startedUtc: '2030-06-02T10:00:01Z' } },
+    { Id: 'second-approve', Name: 'NodeRun Approve', Properties: { status: 'waiting', startedUtc: '2030-06-02T10:00:05Z' } },
+    { Id: 'second-fetch', Name: 'NodeRun Fetch', Properties: { status: 'succeeded', startedUtc: '2030-06-02T10:00:01Z' } },
     { Id: 'third', Name: 'Run third', Properties: { status: 'succeeded', startedUtc: '2030-06-03T10:00:00Z' } },
-    { Id: 'third-place', Name: 'NodeRun Place', Properties: { nodeId: 'place', status: 'succeeded', startedUtc: '2030-06-03T10:00:01Z' } },
-    { Id: 'third-place-item', Name: 'NodeRun Place [0]', Properties: { nodeId: 'place', index: '0', status: 'succeeded', startedUtc: '2030-06-03T10:00:02Z' } },
+    { Id: 'third-place', Name: 'NodeRun Place', Properties: { status: 'succeeded', startedUtc: '2030-06-03T10:00:01Z' } },
+    { Id: 'third-place-item', Name: 'NodeRun Place [0]', Properties: { index: '0', status: 'succeeded', startedUtc: '2030-06-03T10:00:02Z' } },
     { Id: 'elsewhere', Name: 'Run elsewhere', Properties: { status: 'running', startedUtc: '2030-06-04T10:00:00Z' } },
   ];
   let n = 0;
@@ -35,14 +36,19 @@ function tracedModel() {
     ({ Id: `r${++n}`, Name: '', SubjectId: subject, PredicateId: predicate, TargetId: target, Properties: {} });
   const relationships = [
     R('first', 'is', 'run-kind'), R('second', 'is', 'run-kind'), R('third', 'is', 'run-kind'), R('elsewhere', 'is', 'run-kind'),
-    R('first', 'of', 'survey'), R('second', 'of', 'survey'), R('third', 'of', 'layout'), R('elsewhere', 'of', 'survey'),
-    R('first', 'has', 'first-fetch'),
-    R('second', 'has', 'second-fetch'), R('second', 'has', 'second-approve'),
-    R('third', 'has', 'third-place'), R('third', 'has', 'third-place-item'),
+    R('first', 'runs', 'survey'), R('second', 'runs', 'survey'), R('third', 'runs', 'layout'), R('elsewhere', 'runs', 'survey'),
+    R('first', 'logs-step', 'first-fetch'),
+    R('second', 'logs-step', 'second-fetch'), R('second', 'logs-step', 'second-approve'),
+    R('third', 'logs-step', 'third-place'), R('third', 'logs-step', 'third-place-item'),
+    R('first-fetch', 'runs-box', 'fetch'), R('second-fetch', 'runs-box', 'fetch'), R('second-approve', 'runs-box', 'approve'),
+    R('third-place', 'runs-box', 'place'), R('third-place-item', 'runs-box', 'place'),
     R('first', 'about', 'site'), R('second', 'about', 'site'), R('elsewhere', 'about', 'other-site'),
     R('third', 'about', 'array'), R('third-place-item', 'made', 'site'),
   ];
-  return new PipelineModel(...withRoles(things, relationships));
+  return new PipelineModel(...withRoles(
+    things.filter((thing) => thing.Id !== deleted),
+    relationships.filter((relationship) => relationship.SubjectId !== deleted && relationship.TargetId !== deleted),
+  ));
 }
 
 describe('the trace of a Thing', () => {
@@ -76,6 +82,13 @@ describe('the trace of a Thing', () => {
     const third = tracedModel().traceOf('site').find((run) => run.runId === 'third')!;
 
     expect(third.nodes).toEqual([{ nodeId: 'place', name: 'Place the buildings', status: 'succeeded' }]);
+  });
+
+  it('still lists a run whose node is deleted, without that node', () => {
+    const third = tracedModel({ deleted: 'place' }).traceOf('site').find((run) => run.runId === 'third')!;
+
+    expect(third.nodes).toEqual([]);
+    expect(third.producedBy).toEqual([]);
   });
 
   it('lists nothing for a Thing no kept run is about or produced', () => {
