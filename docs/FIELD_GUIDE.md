@@ -3583,7 +3583,8 @@ section carrying `facts: true` marks its kpi widgets as facts about the page's s
 topic; the site study's Data step draws them as one row under the page title, each with its title and
 its value in its format and unit. A section may also carry a `card`: a `reading` binding with its `format` and `unit`, a
 `detail` (a `wordingKey` naming a sentence in the description's `translations`, and the `figures` the
-sentence names, each a `key`, a `value` binding and a `format`), a `tick`, a `verdict` binding, and a
+sentence names, each a `key`, a `value` binding and a `format`), a `secondDetail` written the same way
+and drawn under it, such as how many of a site's hazards are graded, a `tick`, a `verdict` binding, and a
 `waiting`, a `verdict` binding. A figure that reads words rather than a number binds rows and names a
 `wordingKey`, the cell holding each row's `wording`: it shows the words of every row in the page language,
 in alphabetical order, and has no answer where there is no row.
@@ -3592,7 +3593,7 @@ name, the reading with its unit, and the detail sentence with each figure in pla
 unit and the sentence worded through the description's `translations`. A reading with no answer reads
 *waiting for its reading* while the `waiting` verdict holds a state, and *not assessed* otherwise, with
 no detail line, as does a section with no card and no widgets; a detail line with
-any figure unanswered is left out whole. The card is ticked, in the verdict's own words, when the
+any figure unanswered is left out whole, and the other detail line stays. The card is ticked, in the verdict's own words, when the
 `tick` verdict holds a state, whether or not the reading has an answer. Under the cards a strip holds
 one entry per theme in the themes' order (a dot in the theme's colour, the name and the reading, or
 the words the card shows for a reading with no answer), and is not drawn while a section or one of its widgets is open. An opened section is

@@ -301,7 +301,8 @@ export function bindingsOf(widget: Widget): Binding[] {
 
 function cardBindings(card: SectionCard | undefined): Binding[] {
   if (!card) return [];
-  return [card.reading, ...(card.detail?.figures ?? []).map((figure) => figure?.value), card.tick, card.waiting]
+  const figures = [card.detail, card.secondDetail].flatMap((detail) => detail?.figures ?? []);
+  return [card.reading, ...figures.map((figure) => figure?.value), card.tick, card.waiting]
     .filter((binding): binding is Binding => !!binding)
     .flatMap(withNested);
 }
