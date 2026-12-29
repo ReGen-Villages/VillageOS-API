@@ -692,14 +692,18 @@ Each example reads the `VerificationKey` and the `ApiKey` or `Token` exported ab
 2. **List active simulations** (Metabolism):
 
    ```bash
-   curl http://localhost:7102/simulations
+   curl -H "Authorization: Bearer <token>" http://localhost:7102/simulations
    ```
 
 3. **Cancel a simulation** (Metabolism):
 
    ```bash
-   curl -X DELETE http://localhost:7102/simulations/{relationshipId}
+   curl -X DELETE -H "Authorization: Bearer <token>" http://localhost:7102/simulations/{relationshipId}
    ```
+
+Both simulation calls need a token addressed to the name the service was given as `--audience`, as
+`/handle` does. A person's sign-in token and the token an API key is exchanged for are addressed to
+Mycelium, so the service refuses them.
 
 ### Common Issues
 
