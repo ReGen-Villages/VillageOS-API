@@ -34,14 +34,14 @@ When someone changes a relationship property in the console (say, increasing `fr
 
 ### Staggered ticks
 
-When a seed loads with 20 `consumes` relationships, all 20 get registered within milliseconds. If they all fired their first tick simultaneously, Mycelium would receive 20 API calls at once. The handler staggers initial ticks: each simulation waits `(registration_order * 200ms) + random_jitter` before its first tick. After that, each runs on its own independent timer.
+When a seed loads with 20 `consumes` relationships, all 20 get registered within milliseconds. If they all fired their first tick simultaneously, Mycelium would receive 20 API calls at once. The handler staggers initial ticks: each simulation waits `(registration_order * 200ms) + random_jitter` before its first tick, except one whose `startUtc` is still to come, which starts at that time. After that, each runs on its own independent timer.
 
 ## How It Works
 
 ### Startup sequence
 
 ```text
-1. Parse the launch settings (--port, --myceliumUrl and --mode from the command line; Token or ApiKey, and VerificationKey, from configuration)
+1. Parse the launch settings (--port, --myceliumUrl, --issuer, --audience and --mode from the command line; Token or ApiKey, and VerificationKey, from configuration)
 2. Use the service JSON Web Token (JWT) from the Token setting, or the one exchanged for the ApiKey, for Mycelium authentication
 3. Start ASP.NET minimal API on the given port (with Mycelium token validation via vos.Service.Auth)
 4. Open a subscription to Mycelium for relationship property-change events
@@ -124,6 +124,8 @@ The handler receives `RelationshipPropertyChanged` events over its Mycelium subs
 | `unit` | Updates the unit label |
 | `propertyPath` | Changes which property on the target is modified |
 | `startDelaySeconds` | Changes the initial delay |
+
+A change to `startUtc` or `endUtc` does not reach a running simulation. It counts when the relationship is registered again.
 
 The `Metabolism.UpdateProperty` method takes a lock, so that properties changed in quick succession do not overwrite each other's change (such as a user updating both `quantity` and `frequencySeconds` in the console). Each change cancels the current loop and starts a fresh one with the updated settings.
 
@@ -271,12 +273,15 @@ Mycelium will auto-start the Metabolism service (if not already running), call `
 ### 4. Run manually (for development/debugging)
 
 ```bash
-ApiKey=vos_sk_... dotnet run --project vos.Service.Metabolism -- \
-  --port=7102 --myceliumUrl=https://localhost:7243 --mode=consumes
+ApiKey=vos_sk_... VerificationKey=<base64-public-key> dotnet run --project vos.Service.Metabolism -- \
+  --port=7102 --myceliumUrl=https://localhost:7243 \
+  --issuer=VillageOS --audience=<recipient-name> --mode=consumes
 ```
 
 A handler started by hand needs a credential of its own to call Mycelium: an API key with the
-`service` role, as [`SERVICES.md` §12](SERVICES.md) creates one. Then check status:
+`service` role, as [`SERVICES.md` §12](SERVICES.md) creates one. It refuses to start without the
+`VerificationKey`, which [`RELATIONSHIP_SERVICES.md`](RELATIONSHIP_SERVICES.md#obtaining-verificationkey)
+says how to obtain. Then check status:
 
 ```bash
 curl http://localhost:7102/health
@@ -285,7 +290,7 @@ curl http://localhost:7102/simulations
 
 ### 5. Monitor and adjust live
 
-Change a relationship property in the console or through the API — the handler picks it up over its subscription and adjusts immediately. No restart needed.
+Change one of the properties listed under [Changes while a simulation runs](#changes-while-a-simulation-runs) in the console or through the API — the handler picks it up over its subscription and adjusts immediately. No restart needed.
 
 ## Shutdown
 
