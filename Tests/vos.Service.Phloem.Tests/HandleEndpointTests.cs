@@ -243,7 +243,39 @@ public class HandleEndpointTests
         body.GetProperty("error").GetString().Should().Contain("The broker takes no writes now");
     }
 
-    private static readonly Guid Unrecordable = Guid.Parse("50000000-0000-0000-0000-000000000097");
+    [Theory]
+    [InlineData(HttpStatusCode.BadRequest, HttpStatusCode.BadRequest)]
+    [InlineData(HttpStatusCode.Forbidden, HttpStatusCode.BadRequest)]
+    [InlineData(HttpStatusCode.NotFound, HttpStatusCode.BadRequest)]
+    [InlineData(HttpStatusCode.Conflict, HttpStatusCode.ServiceUnavailable)]
+    [InlineData(HttpStatusCode.ServiceUnavailable, HttpStatusCode.ServiceUnavailable)]
+    public async Task Bug10807_Handle_ARelationshipWhoseRunTheBrokerRefuses_IsRefusedOnlyWhereSendingItAgainCannotHelp(
+        HttpStatusCode brokersAnswer, HttpStatusCode expected)
+    {
+        var (drawing, pipelineId) = ADrawingThatRuns();
+        await using var factory = new PhloemWebApplicationFactory { Drawing = drawing, RunRecordsAreAnswered = brokersAnswer };
+        var client = factory.CreateClient();
+
+        var response = await client.PostAsync("/handle", StateEntry(target: pipelineId));
+
+        response.StatusCode.Should().Be(expected);
+        (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("error").GetString().Should().Contain("The broker does not take this run");
+    }
+
+    [Fact]
+    public async Task Handle_ARelationshipWhoseDrawingIsRefused_IsAccepted_BecauseTheRunRecordsTheRefusal()
+    {
+        await using var factory = new PhloemWebApplicationFactory();
+        var client = factory.CreateClient();
+
+        var response = await client.PostAsync("/handle", StateEntry(target: Drawn));
+
+        response.StatusCode.Should().Be(HttpStatusCode.OK);
+        JsonDocument.Parse(factory.RunRecordFor(Drawn)).RootElement.GetProperty("properties")
+            .GetProperty(ModelNames.Status).GetProperty("value").GetString().Should().Be(RunStatus.Refused);
+    }
+
+    private static readonly Guid Unrecordable =Guid.Parse("50000000-0000-0000-0000-000000000097");
 
     private static (string Drawing, Guid PipelineId) ADrawingThatRuns()
     {
@@ -458,8 +490,13 @@ public class HandleEndpointTests
             if (request.RequestUri!.AbsolutePath == "/api/model/fragment" && Interlocked.Increment(ref _fragmentsWritten) > 1
                 && WritesAfterTheRunRecordWaitFor is { } released)
                 await released;
+            if (request.RequestUri!.AbsolutePath == "/api/model/fragment" && RunRecordsAreAnswered is { } answered)
+                return new HttpResponseMessage(answered)
+                    { Content = new StringContent("""{"error":"The broker does not take this run"}""", Encoding.UTF8, "application/json") };
             return Respond(request, Drawing);
         });
+
+        public HttpStatusCode? RunRecordsAreAnswered { get; init; }
 
         public string Drawing { get; init; } = OneDrawing();
 
