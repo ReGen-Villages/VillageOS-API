@@ -63,7 +63,7 @@ export function usePipelineRun({ model, savedId, livePipelineId, nodes, setNodes
     setError(null);
     clearStatuses();
     try {
-      // Started without waiting: the run's identifier comes back at once, and the effect below lights up the
+      // Started without waiting: the run's identifier comes back once it is recorded, and the effect below lights up the
       // nodes as the run goes. A parameter that reads as JSON is passed as that value, so a list such as
       // `["a","b"]` runs once per item and `42` is a number; anything else is passed as text.
       const parameters = Object.fromEntries(parameterKeys.map((k) => [k, parseParameterValue(runParameterValues[k] ?? '')]));

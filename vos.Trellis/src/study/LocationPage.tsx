@@ -351,10 +351,10 @@ export function LocationPage({
     return sending;
   }
 
-  async function sendWhatIsMissing(posting: LocationSite, sending: SiteSending) {
+  async function sendWhatIsMissing(posting: LocationSite, sending: SiteSending, options: FormOptions) {
     const { submissionId } = sending;
     if (!sending.posted) {
-      const submission = siteDocument(posting, session, submissionId, { boundarySources: form?.boundarySources ?? {} });
+      const submission = siteDocument(posting, session, submissionId, options);
       const posted = await askedUnderTicket(ticket, (current) => intakeApi.submitWithTicket(submission, current));
       ticket.current = posted.ticket;
       sending.posted = true;
@@ -382,7 +382,9 @@ export function LocationPage({
           .map((area) => ({ site: fileAreaChosen(site, area), name: fileAreaName(area), sending: sendingOf(area) }))
       : [{ site, name: site.parcelName ?? '', sending: sendingOf(site) }];
     try {
-      for (const { site: posting, sending } of studied) if (!sending.complete) await sendWhatIsMissing(posting, sending);
+      const options = form ?? (await readForm());
+      setForm(options);
+      for (const { site: posting, sending } of studied) if (!sending.complete) await sendWhatIsMissing(posting, sending, options);
       sendings.current.clear();
       onConfirmed(studied.map(({ sending, name }) => ({ submissionId: sending.submissionId, name })));
     } catch (error) {

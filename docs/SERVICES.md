@@ -1463,13 +1463,17 @@ POST /api/endpoints/phloem   { "pipelineId": "<guid>", "parameters": { } }
 // → { "runId", "pipelineId", "success", "nodes": [ { "nodeId","name","status","outputs","error" } ], "error" }
 ```
 
-**Spawn — http, answered at once.** The Trellis editor spawns with `"async": true` so it gets the run id
-**immediately** and shows the run's progress from the stream of model changes instead of waiting:
+**Spawn — http, answered once the run is recorded.** The Trellis editor spawns with `"async": true` so it gets
+the run id **before the pipeline runs** and shows the run's progress from the stream of model changes instead
+of waiting for the result:
 
 ```jsonc
 POST /api/endpoints/phloem   { "pipelineId": "<guid>", "parameters": { }, "async": true }
 // → { "success": true, "accepted": true, "runId": "<guid>", "pipelineId": "<guid>" }
 ```
+
+A run that cannot be recorded does not start, and is answered `503` with the reason as `error`. A pipeline
+Phloem refuses is still accepted, because its run is recorded as refused, with the reason.
 
 **A subject in `parameters`.** Either spawn may name the run's subject as `parameters.subject`, an
 identifier or `{id, name}`. It is read from the model before any run is created: the run carries
