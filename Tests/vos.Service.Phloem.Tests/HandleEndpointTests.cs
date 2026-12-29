@@ -230,11 +230,12 @@ public class HandleEndpointTests
     [Fact]
     public async Task Handle_ARunStartedByHandThatCannotBeRecorded_IsAnsweredWithTheReason_NotAccepted()
     {
-        await using var factory = new PhloemWebApplicationFactory();
+        var (drawing, pipelineId) = ADrawingThatRuns();
+        await using var factory = new PhloemWebApplicationFactory { Drawing = drawing };
         var client = factory.CreateClient();
 
         var response = await client.PostAsync("/handle", new StringContent(
-            JsonSerializer.Serialize(new { pipelineId = Drawn, async = true, parameters = new { note = Unrecordable } }), Encoding.UTF8, "application/json"));
+            JsonSerializer.Serialize(new { pipelineId, async = true, parameters = new { note = Unrecordable } }), Encoding.UTF8, "application/json"));
 
         response.StatusCode.Should().Be(HttpStatusCode.ServiceUnavailable);
         var body = await response.Content.ReadFromJsonAsync<JsonElement>();
@@ -243,6 +244,17 @@ public class HandleEndpointTests
     }
 
     private static readonly Guid Unrecordable = Guid.Parse("50000000-0000-0000-0000-000000000097");
+
+    private static (string Drawing, Guid PipelineId) ADrawingThatRuns()
+    {
+        var (fixture, pipelineId) = TestGraphs.DemoPipeline();
+        fixture.Playing("Run", PipelineRoles.PipelineRun);
+        fixture.Playing("Step run", PipelineRoles.NodeRun);
+        fixture.Playing("runsPipeline", PipelineRoles.RunOf);
+        fixture.Playing("keepsNodeRun", PipelineRoles.HoldsNodeRun);
+        fixture.Playing("recordsStep", PipelineRoles.NodeRunOf);
+        return (fixture.AsSnapshot(), pipelineId);
+    }
 
     [Fact]
     public async Task Handle_ARunStartedByHandWhoseDrawingIsRefused_IsAccepted_BecauseTheRunRecordsTheRefusal()
@@ -263,18 +275,19 @@ public class HandleEndpointTests
     public async Task Handle_ARunStartedByHand_IsAnsweredOnceItIsRecorded_WhileItStillRuns()
     {
         var theRunMayGoOn = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        await using var factory = new PhloemWebApplicationFactory { WritesAfterTheRunRecordWaitFor = theRunMayGoOn.Task };
+        var (drawing, pipelineId) = ADrawingThatRuns();
+        await using var factory = new PhloemWebApplicationFactory { Drawing = drawing, WritesAfterTheRunRecordWaitFor = theRunMayGoOn.Task };
         var client = factory.CreateClient();
         try
         {
             var posting = client.PostAsync("/handle", new StringContent(
-                JsonSerializer.Serialize(new { pipelineId = Drawn, async = true }), Encoding.UTF8, "application/json"));
+                JsonSerializer.Serialize(new { pipelineId, async = true }), Encoding.UTF8, "application/json"));
 
             await Settle.ForAsync(posting, "the start is answered while the run waits for its next write");
 
             (await posting).StatusCode.Should().Be(HttpStatusCode.OK);
-            factory.RunsRecordedFor(Drawn).Should().Be(1);
-            await Settle.UntilAsync(() => factory.WritesHeld > 0, "the run reaches its next write");
+            factory.RunsRecordedFor(pipelineId).Should().Be(1);
+            await Settle.UntilAsync(() => factory.WritesAfterTheRunRecord > 0, "the run reaches its next write");
         }
         finally
         {
@@ -438,25 +451,21 @@ public class HandleEndpointTests
         private readonly MockHttpMessageHandler _broker;
         private readonly TestHostSignIn _signIn = new();
 
-        private int _writesHeld;
+        private int _fragmentsWritten;
 
         public PhloemWebApplicationFactory() => _broker = MockHttpMessageHandler.AnsweringAsynchronously(async request =>
         {
-            if (WritesAfterTheRunRecordWaitFor is { } released && IsAWriteAfterTheRunRecord(request))
-            {
-                Interlocked.Increment(ref _writesHeld);
+            if (request.RequestUri!.AbsolutePath == "/api/model/fragment" && Interlocked.Increment(ref _fragmentsWritten) > 1
+                && WritesAfterTheRunRecordWaitFor is { } released)
                 await released;
-            }
-            return Respond(request);
+            return Respond(request, Drawing);
         });
+
+        public string Drawing { get; init; } = OneDrawing();
 
         public Task? WritesAfterTheRunRecordWaitFor { get; init; }
 
-        public int WritesHeld => Volatile.Read(ref _writesHeld);
-
-        private static bool IsAWriteAfterTheRunRecord(HttpRequestMessage request) =>
-            request.RequestUri!.AbsolutePath == "/api/model/fragment"
-            && !request.Content!.ReadAsStringAsync().Result.Contains(Drawn.ToString());
+        public int WritesAfterTheRunRecord => Math.Max(0, Volatile.Read(ref _fragmentsWritten) - 1);
 
         public CapturingLogger<Program> Log { get; } = new();
 
@@ -505,7 +514,7 @@ public class HandleEndpointTests
             _signIn.SignIn(client);
         }
 
-        private static HttpResponseMessage Respond(HttpRequestMessage request)
+        private static HttpResponseMessage Respond(HttpRequestMessage request, string drawing)
         {
             var uri = request.RequestUri!;
             if (uri.AbsolutePath == TokenRoute.Path)
@@ -516,7 +525,7 @@ public class HandleEndpointTests
                 if (selector.Contains(Unreadable.ToString())) return new HttpResponseMessage(HttpStatusCode.ServiceUnavailable);
                 return Json(selector.Contains(WaitingNodeRun.ToString()) ? TheWaitingNodeRun()
                     : selector.Contains(PipelineRoles.RunStopping.Id.ToString()) ? TheStopsConnection()
-                    : OneDrawing());
+                    : drawing);
             }
             if (uri.AbsolutePath == "/api/things" && uri.Query.Contains("name="))
                 return Json(JsonSerializer.Serialize(new { Id = Guid.NewGuid(), Name = "a predicate", Properties = new { } }));

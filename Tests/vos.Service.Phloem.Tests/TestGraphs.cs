@@ -290,6 +290,20 @@ public sealed class GraphFixture
 
     public PipelineGraph Build() => new(_things, _rels);
 
+    public string AsSnapshot() => JsonSerializer.Serialize(new
+    {
+        snapshot = new
+        {
+            things = _things.Values.Select(thing => new
+            {
+                id = thing.Id,
+                name = thing.Name,
+                properties = thing.Properties.ToDictionary(property => property.Key, property => new { value = property.Value, typeInfo = "vos.String" }),
+            }),
+            relationships = _rels.Select(rel => new { id = rel.Id, subjectId = rel.SubjectId, predicateId = rel.PredicateId, targetId = rel.TargetId }),
+        },
+    });
+
     public PipelineGraph BuildListedInReverse() => new(_things, Enumerable.Reverse(_rels).ToList());
 }
 
