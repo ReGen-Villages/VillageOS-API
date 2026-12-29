@@ -13,7 +13,10 @@ public sealed record CoreSite(
     bool Accessible,
     double FlowPath,
     double AboveReservoirMetres,
-    double FromMiddleMetres);
+    double FromMiddleMetres)
+{
+    public bool IsClear => !OnUnstableGround && !InKeptClearGround;
+}
 
 public static class CoreSites
 {
@@ -58,7 +61,8 @@ public static class CoreSites
             var reachable = accessible ? 1 : assumptions.InaccessibleFactor / (1 + underIt.KeptClearCount);
             var score = flatness * offFlowPaths * aboveTheReservoir * nearTheMiddle * offTheReservoir * Math.Pow(fits, assumptions.FitExponent) * reachable;
 
-            if (best is null || score > best.Score)
+            var isClear = underIt.KeptClearCount == 0;
+            if (best is null || (isClear, score).CompareTo((best.IsClear, best.Score)) > 0)
                 best = new CoreSite(
                     cell,
                     score,
