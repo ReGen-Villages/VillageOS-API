@@ -17,6 +17,7 @@ const slotsByType: [string, string[]][] = [
   ['leaderboard', ['entities']],
   ['densityGrid', ['cells']],
   ['gridMap', ['grid']],
+  ['placesMap', ['outline']],
   ['profileLine', ['profile']],
   ['raisedSurface', ['surface']],
   ['monthStrip', ['value']],

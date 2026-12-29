@@ -36,6 +36,7 @@ export * from './wording/monthStripWords';
 export * from './wording/formatNumber';
 export * from './wording/originSentence';
 export * from './wording/gridReading';
+export * from './wording/placesMap';
 export * from './wording/profileReading';
 export * from './wording/readWidget';
 export * from './wording/statedForName';
