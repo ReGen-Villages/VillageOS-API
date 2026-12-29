@@ -12,8 +12,7 @@ const LOCALES = { en, de, es, fr, it: itLocale, nl, ar };
 describe('what a save says a model does not declare', () => {
   for (const [name, locale] of Object.entries(LOCALES)) {
     it(`${name} names no predicate called has, since a pipeline is joined along the predicates its roles bind`, () => {
-      const texts = Object.values(locale.pipeline.declarations);
-      expect(texts.filter((text) => /\bhas\b/.test(text))).toEqual([]);
+      expect(Object.values(locale.pipeline!.declarations!)).not.toContainEqual(expect.stringMatching(/\bhas\b/));
     });
   }
 });

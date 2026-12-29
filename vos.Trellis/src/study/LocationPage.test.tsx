@@ -794,7 +794,7 @@ describe('confirming the site', () => {
     press('Confirm site');
 
     await waitFor(() => expect(confirmed).toHaveBeenCalledOnce());
-    expect(vi.mocked(intakeApi.submitWithTicket).mock.calls[0][0].parcel.boundarySource).toBe('source-drawn');
+    expect(vi.mocked(intakeApi.submitWithTicket).mock.calls[0][0].parcel?.boundarySource).toBe('source-drawn');
   });
 
   it('sends nothing and keeps the border when the form’s options are refused again', async () => {
