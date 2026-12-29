@@ -1899,6 +1899,10 @@ export const it: PartialResources = {
       discoveryStopped:
         'La scoperta si è fermata perché alcune fonti non hanno risposto. I valori mancanti compariranno quando qualcuno chiederà di nuovo la scoperta.',
     },
+    layout: {
+      workingOut: 'Le posizioni vengono calcolate. Compaiono qui man mano che arrivano.',
+      notWorkedOut: 'Non è stato possibile ricalcolare le posizioni, che potrebbero non essere aggiornate.',
+    },
     edits: {
       workingOut: 'I valori vengono ricalcolati. Cambiano qui man mano che arrivano.',
       notReadAgain: 'Non è stato possibile rileggere i valori, che potrebbero non essere aggiornati.',

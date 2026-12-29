@@ -361,6 +361,10 @@ export const intakeApi = {
     return { returnedToReview: answered.returnedToReview, ticket: renewedTicket(response, ticket) };
   },
 
+  /** Answers with the renewed ticket. */
+  askForPlaces: async (submissionId: string, emailAddress: string, ticket: string): Promise<string> =>
+    renewedTicket(await intakeRequest('/submissions/layout-request', { body: { submissionId, emailAddress }, ticket }), ticket),
+
   /** `more` says that changes older than the first step were left out. */
   studyHistory: async (
     submissionId: string,

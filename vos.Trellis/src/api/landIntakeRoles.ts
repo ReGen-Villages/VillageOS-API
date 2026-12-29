@@ -32,6 +32,7 @@ export const LAND_INTAKE_ROLE = {
   SubmitterLiteDataPage: '5bf9dc23-f819-5480-9cc4-b57cec64540c',
   SubmitterLocationPage: '953d7334-e109-5e42-ac34-6b6addfbe680',
   SubmitterProVillagePage: 'efa2310e-df63-5454-bd80-1f3a975b5e63',
+  SubmitterProLayoutPage: '381caf4a-3745-5607-85cf-acf9bb147118',
   SubmitterProStudyEdition: '7ff5fcf3-767f-5c26-b932-dcf24c1e3f3a',
   SubmitterLiteStudyEdition: '085e15cf-ddcb-594b-a289-b530147a6a96',
   PublicPagePostPause: '15b8523d-2def-59f4-90bc-9ddd66f6dda5',

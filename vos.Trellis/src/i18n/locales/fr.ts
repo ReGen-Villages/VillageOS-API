@@ -1899,6 +1899,10 @@ export const fr: PartialResources = {
       discoveryStopped:
         'La découverte s’est arrêtée parce que certaines sources n’ont pas répondu. Les valeurs manquantes apparaîtront quand quelqu’un relancera la découverte.',
     },
+    layout: {
+      workingOut: 'Les emplacements sont en cours de calcul. Ils apparaissent ici à mesure qu’ils arrivent.',
+      notWorkedOut: 'Les emplacements n’ont pas pu être recalculés ; ils ne sont peut-être plus à jour.',
+    },
     edits: {
       workingOut: 'Les chiffres sont en cours de recalcul. Ils changent ici à mesure qu’ils arrivent.',
       notReadAgain: 'Les chiffres n’ont pas pu être relus ; ils ne sont peut-être plus à jour.',

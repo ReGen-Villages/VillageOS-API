@@ -1899,6 +1899,10 @@ export const de: PartialResources = {
       discoveryStopped:
         'Der Abruf wurde angehalten, weil einige Quellen nicht geantwortet haben. Fehlende Werte erscheinen, sobald jemand den Abruf erneut anstößt.',
     },
+    layout: {
+      workingOut: 'Die Standorte werden bestimmt. Sie erscheinen hier, sobald sie eintreffen.',
+      notWorkedOut: 'Die Standorte konnten nicht neu bestimmt werden und sind möglicherweise nicht mehr aktuell.',
+    },
     edits: {
       workingOut: 'Die Werte werden neu berechnet. Sie ändern sich hier, sobald sie eintreffen.',
       notReadAgain: 'Die Werte konnten nicht erneut gelesen werden und sind möglicherweise nicht mehr aktuell.',

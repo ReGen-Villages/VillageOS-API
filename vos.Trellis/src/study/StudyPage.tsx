@@ -8,11 +8,17 @@ import { studyStepsApi, type StudyStepAnswer } from '../api/studyStepsApi';
 import { useStandalonePageDocument } from '../hooks/useStandalonePageDocument';
 import { ActionButton } from './ActionButton';
 import { DataPage } from './DataPage';
+import { LayoutPage } from './LayoutPage';
 import { LocationPage } from './LocationPage';
 import type { ConfirmedSite, LocationSite } from './locationSite';
 import { SignIn, type StudySession } from './SignIn';
 import { chooseEdition, EDITION_ROLE, EDITIONS, editionChosen, type Edition } from './studySteps';
 import { VillagePage } from './VillagePage';
+
+const PAGES: Partial<Record<string, typeof DataPage>> = {
+  [LAND_INTAKE_ROLE.SubmitterProVillagePage]: VillagePage,
+  [LAND_INTAKE_ROLE.SubmitterProLayoutPage]: LayoutPage,
+};
 
 export function StudyPage() {
   useStandalonePageDocument('study.title');
@@ -103,7 +109,7 @@ function StudyFrame({ session, ticket, hidden }: { session: StudySession; ticket
   const canShow = (index: number) => chain[index]?.opens === true && chain[index].pageRole !== null;
   const current = canShow(opened) ? opened : 0;
   const shown = chain[current]?.pageRole;
-  const Page = shown === LAND_INTAKE_ROLE.SubmitterProVillagePage ? VillagePage : DataPage;
+  const Page = PAGES[shown ?? ''] ?? DataPage;
   const next = current + 1 < chain.length ? current + 1 : undefined;
 
   function siteChanged(changed: LocationSite) {
