@@ -15,23 +15,32 @@ public static class ReportedCommandLine
 
     public static string For(string input)
     {
-        // Text after a mark that is never closed is one word to its end, so what it holds cannot be told apart.
-        string[] words = [.. CommandWords.Read(input).Select(word => word.IsClosed ? WithoutNamedSecrets(word.AsTyped) : Mask)];
+        var words = CommandWords.Read(input).ToList();
+        var secretFrom = FirstWordOfASecretValue(words);
+        var reported = words.TakeWhile(word => word != secretFrom).Select(Reported).ToList();
+        if (reported.Count < words.Count) reported.Add(Mask);
 
-        // set <thing> <property> <value...> and create property <thing> <property> <type> <value...>
-        var (propertyAt, valueFrom) = words switch
-        {
-            [var verb, ..] when verb.Equals("set", StringComparison.OrdinalIgnoreCase) => (2, 3),
-            [var verb, var noun, ..] when verb.Equals("create", StringComparison.OrdinalIgnoreCase)
-                                          && noun.StartsWith("property", StringComparison.OrdinalIgnoreCase) => (3, 5),
-            _ => (-1, -1),
-        };
-
-        if (propertyAt >= 0 && words.Length > valueFrom && SensitiveName.IsMatch(words[propertyAt]))
-            words = [.. words[..valueFrom], Mask];
-
-        return string.Join(' ', words);
+        return string.Join(' ', reported);
     }
+
+    private static CommandWord? FirstWordOfASecretValue(IEnumerable<CommandWord> typed)
+    {
+        CommandWord[] words = [.. typed.Where(word => !OutputOptions.IsOne(word))];
+        return words switch
+        {
+            [var verb, _, var property, var value, ..]
+                when Begins(verb, "set") && SensitiveName.IsMatch(property.Text) => value,
+            [var verb, var noun, _, var property, _, var value, ..]
+                when Begins(verb, "create") && (Begins(noun, "property") || Begins(noun, "rel-property"))
+                                            && SensitiveName.IsMatch(property.Text) => value,
+            _ => null,
+        };
+    }
+
+    private static bool Begins(CommandWord word, string name) => word.Text.StartsWith(name, StringComparison.OrdinalIgnoreCase);
+
+    // Text after a mark that is never closed is one word to its end, so what it holds cannot be told apart.
+    private static string Reported(CommandWord word) => word.IsClosed ? WithoutNamedSecrets(word.AsTyped) : Mask;
 
     private static string WithoutNamedSecrets(string word)
     {
