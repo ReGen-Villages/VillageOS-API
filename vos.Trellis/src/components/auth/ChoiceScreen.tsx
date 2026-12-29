@@ -9,7 +9,7 @@ export interface Choice {
   sizeMb?: number;
 }
 
-interface ChoiceScreenProps {
+interface ChoiceScreenProperties {
   title: string;
   warning?: string;
   searchLabel: string;
@@ -29,7 +29,7 @@ type SortDirection = 'asc' | 'desc';
 
 export function ChoiceScreen({
   title, warning, searchLabel, noMatch, noneAvailable, countOf, choices, onChoose, onCancel, error, loading, children,
-}: ChoiceScreenProps) {
+}: ChoiceScreenProperties) {
   const { t } = useTranslation();
   const [search, setSearch] = useState('');
   const [sortKey, setSortKey] = useState<SortKey>('name');

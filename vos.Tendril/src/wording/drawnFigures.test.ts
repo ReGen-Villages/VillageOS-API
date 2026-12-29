@@ -374,7 +374,7 @@ describe('the figures of a chart, read out for a reader with no screen as the pa
     };
 
     expect(await readWidget(widget, contextWith())).toMatchObject({
-      series: [{ label: 'Filled', figures: [{ key: 'upper', label: 'Upper reservoir', value: 0.62, worded: '62%' }, { key: 'lower', label: 'Lower reservoir', value: 0.31, worded: '31%' }] }],
+      series: [{ label: 'Filled', figures: [{ key: 'lower', label: 'Lower reservoir', value: 0.31, worded: '31%' }, { key: 'upper', label: 'Upper reservoir', value: 0.62, worded: '62%' }] }],
       sentences: [{ label: 'Together', sentence: 'Together 62% full' }],
     });
   });

@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 
 vi.mock('../hooks/useSse', () => ({ useSubscription: () => {} }));
@@ -30,7 +30,8 @@ const answered = (HeldBy?: { Id: string; Name: string }) => ({
 async function openOnTheProperties() {
   render(<MemoryRouter><PropertySearchPage /></MemoryRouter>);
   fireEvent.change(screen.getByRole('textbox'), { target: { value: 'capacity' } });
-  fireEvent.click(await screen.findByTitle(i18n.t('propertySearch.viewHistory')));
+  const link = await screen.findByTitle(i18n.t('propertySearch.viewHistory'));
+  await act(async () => { fireEvent.click(link); });
 }
 
 async function openOnTheTemporalPage() {
@@ -40,7 +41,7 @@ async function openOnTheTemporalPage() {
   const [things, properties] = screen.getAllByRole('combobox');
   fireEvent.change(things, { target: { value: 'north' } });
   fireEvent.change(properties, { target: { value: 'capacity' } });
-  fireEvent.click(screen.getByRole('button', { name: i18n.t('common.query') }));
+  await act(async () => { fireEvent.click(screen.getByRole('button', { name: i18n.t('common.query') })); });
 }
 
 describe.each([

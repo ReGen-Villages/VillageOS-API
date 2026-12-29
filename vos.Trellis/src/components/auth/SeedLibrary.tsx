@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 import type { LibrarySeed } from '../../api/myceliumApi';
 import { ChoiceScreen } from './ChoiceScreen';
 
-interface SeedLibraryProps {
+interface SeedLibraryProperties {
   seeds: LibrarySeed[];
   onLoadSeed: (name: string) => Promise<void>;
   onSaveSeed: (name: string) => Promise<void>;
@@ -12,7 +12,7 @@ interface SeedLibraryProps {
   loading: boolean;
 }
 
-export function SeedLibrary({ seeds, onLoadSeed, onSaveSeed, onCancel, error, loading }: SeedLibraryProps) {
+export function SeedLibrary({ seeds, onLoadSeed, onSaveSeed, onCancel, error, loading }: SeedLibraryProperties) {
   const { t } = useTranslation();
   const [saveName, setSaveName] = useState('');
   const choices = useMemo(
