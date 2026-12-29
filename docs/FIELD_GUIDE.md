@@ -469,7 +469,9 @@ widgets are the console's. A page can show:
 | A table, a leaderboard, bars against a band, a funnel, a timeline, a chart over a calendar | The other widget kinds; each row can open the Thing behind it |
 
 A page authored wrong is never blank: a binding that names something the model does not hold draws
-a dash where the figure would be, and the validator refuses the seed before it ships when it can. A page
+a dash where the figure would be, and the validator refuses the seed before it ships when it can. A
+figure the model does not hold is a dash too, never a nought: a row of a leaderboard that lacks a figure
+its score is made of has no score and stands last. A page
 carries its own translations, so it reads in the reader's language.
 
 ---
