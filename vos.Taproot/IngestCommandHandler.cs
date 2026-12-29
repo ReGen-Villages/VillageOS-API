@@ -21,7 +21,7 @@ public class IngestCommandHandler
 
     public async Task ExecuteAsync()
     {
-        var tokens = _arg.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        var tokens = CommandWords.Split(_arg);
         var filePath = tokens.FirstOrDefault(t => !t.StartsWith("--"));
         if (string.IsNullOrEmpty(filePath)) throw new CommandRefusedException(Usage);
 

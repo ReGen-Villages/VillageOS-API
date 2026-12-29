@@ -46,7 +46,7 @@ public static class CommandParser
 
     public static bool TryParseSubcommand(string input, out string subcommand, out string[] args)
     {
-        var parts = input.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        var parts = CommandWords.Split(input);
         if (parts.Length == 0)
         {
             subcommand = "";

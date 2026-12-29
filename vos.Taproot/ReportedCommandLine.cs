@@ -15,11 +15,8 @@ public static class ReportedCommandLine
 
     public static string For(string input)
     {
-        var words = input.Split(' ', StringSplitOptions.RemoveEmptyEntries);
-
-        for (var index = 0; index < words.Length; index++)
-            if (NamedValue.Match(words[index]) is { Success: true } named && SensitiveName.IsMatch(named.Groups["name"].Value))
-                words[index] = $"{named.Groups["name"].Value}={Mask}";
+        // Text after a mark that is never closed is one word to its end, so what it holds cannot be told apart.
+        string[] words = [.. CommandWords.Read(input).Select(word => word.IsClosed ? WithoutNamedSecrets(word.AsTyped) : Mask)];
 
         // set <thing> <property> <value...> and create property <thing> <property> <type> <value...>
         var (propertyAt, valueFrom) = words switch
@@ -34,5 +31,13 @@ public static class ReportedCommandLine
             words = [.. words[..valueFrom], Mask];
 
         return string.Join(' ', words);
+    }
+
+    private static string WithoutNamedSecrets(string word)
+    {
+        if (NamedValue.Match(word) is { Success: true } named && SensitiveName.IsMatch(named.Groups["name"].Value))
+            return $"{named.Groups["name"].Value}={Mask}";
+
+        return word.Contains(' ') ? string.Join(' ', word.Split(' ').Select(WithoutNamedSecrets)) : word;
     }
 }

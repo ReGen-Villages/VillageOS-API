@@ -32,10 +32,12 @@ public class PipelineCommandHandler : CommandHandlerWithOutputOptions
         await Subcommands.RunAsync(_arg, new Dictionary<string, Func<string[], Task>>(StringComparer.OrdinalIgnoreCase)
         {
             ["list"] = _ => ListAsync(),
+            ["history"] = HistoryAsync,
+        }, Usage, new Dictionary<string, Func<string, Task>>(StringComparer.OrdinalIgnoreCase)
+        {
             ["run"] = RunAsync,
             ["cancel"] = CancelAsync,
-            ["history"] = HistoryAsync,
-        }, Usage);
+        });
     }
 
     private async Task ListAsync()
@@ -56,17 +58,17 @@ public class PipelineCommandHandler : CommandHandlerWithOutputOptions
             _writer.WriteLine($"  {_options.FormatIdentifier(pipeline.GetStringOrDefault("Name"), pipeline.GetStringOrDefault("Id"))}");
     }
 
-    private async Task RunAsync(string[] args)
+    private async Task RunAsync(string typed)
     {
-        if (args.Length == 0)
+        var (words, rest) = CommandWords.Leading(typed, 1);
+        if (words is not [var pipeline])
             throw new CommandRefusedException("Usage: pipeline run <pipeline> [json parameters] [--wait]");
 
-        var resolved = await _resolver.ResolveThingAsync(args[0]);
+        var resolved = await _resolver.ResolveThingAsync(pipeline);
         if (!resolved.IsSuccess)
             throw new CommandRefusedException(resolved.ErrorMessage);
 
-        var wait = CommandOptions.Has(args, "--wait");
-        var parameters = string.Join(" ", args.Skip(1).Where(token => !token.Equals("--wait", StringComparison.OrdinalIgnoreCase)));
+        var (wait, parameters) = CommandWords.TakeOption(rest, "--wait");
         if (parameters.Length == 0) parameters = "{}";
         if (!CommandParser.IsJson(parameters))
             throw new CommandRefusedException("the parameters are not JSON. Nothing was sent.");
@@ -75,9 +77,10 @@ public class PipelineCommandHandler : CommandHandlerWithOutputOptions
         CommandParser.WriteJsonOrText(_writer, await _mycelium.PostToEndpointAsync(OrchestratorSubdomain, body));
     }
 
-    private async Task CancelAsync(string[] args)
+    private async Task CancelAsync(string typed)
     {
-        if (args.Length == 0 || !Guid.TryParse(args[0], out var runId))
+        var (words, reason) = CommandWords.Leading(typed, 1);
+        if (words is not [var run] || !Guid.TryParse(run, out var runId))
             throw new CommandRefusedException("Usage: pipeline cancel <run-id> [reason]");
 
         var model = await ModelSnapshot.ReadAsync(_mycelium);
@@ -87,7 +90,7 @@ public class PipelineCommandHandler : CommandHandlerWithOutputOptions
         if (isPredicate is null || kind is null || stops is null)
             throw new CommandRefusedException("this model binds nothing to stopping a run, so no stop request was written.");
 
-        var reason = args.Length > 1 ? string.Join(" ", args.Skip(1)) : "Cancelled from Taproot.";
+        if (reason.Length == 0) reason = "Cancelled from Taproot.";
         var request = Identifier(await _mycelium.CreateThingAsync("Stop request", false), "Id");
         await _mycelium.CreateRelationshipAsync(request, isPredicate.Value, kind.Value);
         await _mycelium.SetPropertyAsync(request, "reason", "string", reason);

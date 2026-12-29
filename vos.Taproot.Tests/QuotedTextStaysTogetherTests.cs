@@ -249,6 +249,7 @@ public class QuotedTextStaysTogetherTests
     [InlineData("create property \"Rain Tank\" relayPassword string \"abc def\"", "create property \"Rain Tank\" relayPassword string ****")]
     [InlineData("ingest --apiKey=\"abc def\" --new", "ingest --apiKey=**** --new")]
     [InlineData("find thing \"note token=abc end\"", "find thing \"note token=**** end\"")]
+    [InlineData("list things --name=\"note token=abc end\"", "list things --name=\"note token=**** end\"")]
     [InlineData("set \"Rain Tank accessToken abc", "set ****")]
     [InlineData("set \"Rain Tank\" note \"Holds rain\"", "set \"Rain Tank\" note \"Holds rain\"")]
     public void A_secret_beside_quoted_text_is_masked_in_the_reported_line(string line, string reported)

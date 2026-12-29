@@ -20,7 +20,7 @@ public class ApplyCommandHandler
 
     public async Task ExecuteAsync()
     {
-        var filePath = _arg.Trim();
+        var filePath = CommandWords.WithoutMarksAround(_arg);
         if (string.IsNullOrEmpty(filePath))
             throw new CommandRefusedException(Usage);
 

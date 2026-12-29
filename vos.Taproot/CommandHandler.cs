@@ -158,6 +158,7 @@ namespace vos.Taproot
             _writer.WriteLine("  exit                                        - Exit the console");
             _writer.WriteLine();
             _writer.WriteLine("Note: <thing>, <subj>, <pred>, <target>, <handler> can be a GUID or a unique name.");
+            _writer.WriteLine("Put double quotation marks around text that holds a space: \"Site Study\", --type=\"Site Study\".");
             _writer.WriteLine();
             _writer.WriteLine("Output Options (can be added to most commands):");
             _writer.WriteLine("  --showguids, -g                             - Show GUIDs in addition to names");
@@ -192,7 +193,7 @@ namespace vos.Taproot
 
         private async Task ClearModelAsync(string arg)
         {
-            var parts = arg.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+            var parts = CommandWords.Split(arg);
             if (parts.Length == 0 || parts[0].ToLowerInvariant() != "model")
                 throw new CommandRefusedException("Usage: clear model");
 
