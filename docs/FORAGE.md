@@ -344,8 +344,8 @@ per registration and Thing however often discovery runs — see
 
 **Before the fetches, Resolve region works out which administrative division the site stands in.** Every
 route the hazard portal serves takes a division code and none takes coordinates, so a site whose model
-supplies no code can be graded for nothing — which reaches a planner as an empty hazards table and reads
-as "no hazards here".
+supplies no code cannot be graded — which reaches a planner as an empty hazards table and reads as "no
+hazards here".
 
 **It is a step in the run because nothing else can see the site's country.** The portal's own search
 takes a *name*, and answers every division of that name in every country: `Santarem` answers one in
