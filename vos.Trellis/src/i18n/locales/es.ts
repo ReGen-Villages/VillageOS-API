@@ -1900,8 +1900,8 @@ export const es: PartialResources = {
         'El descubrimiento se ha detenido porque algunas fuentes no respondieron. Los valores que faltan aparecerán cuando alguien vuelva a pedir el descubrimiento.',
     },
     layout: {
-      workingOut: 'Se están determinando los emplazamientos. Aparecen aquí a medida que llegan.',
-      notWorkedOut: 'No se pudieron volver a determinar los emplazamientos, así que pueden estar desactualizados.',
+      workingOut: 'Se están determinando los lugares. Aparecen aquí a medida que llegan.',
+      notWorkedOut: 'No se pudieron volver a determinar los lugares, así que pueden estar desactualizados.',
     },
     edits: {
       workingOut: 'Las cifras se están calculando de nuevo. Cambian aquí a medida que llegan.',
