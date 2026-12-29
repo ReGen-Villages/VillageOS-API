@@ -184,8 +184,9 @@ export function countedClasses(
     });
 }
 
-/** The share of the stage before that a funnel's stage keeps, in whole percent. */
-export const percentKept = (count: number, before: number): number => Math.round((count / (before || 1)) * 100);
+/** The share of the stage before that a funnel's stage keeps, in whole percent, or null where there is nothing to keep a share of. */
+export const percentKept = (count: number | null, before: number | null): number | null =>
+  count === null || before === null || before === 0 ? null : Math.round((count / before) * 100);
 
 /** Normalise a metric value to 0..1: its best value scores 1 and its worst 0 whichever way round the
  *  two lie. The bounds carry the direction, so `direction` only fills in the bounds a metric leaves
@@ -198,17 +199,22 @@ function normalised(value: number, metric: LeaderMetric): number {
   return Math.max(0, Math.min(1, (value - worst) / span));
 }
 
-function scoreOf(row: Row, metrics: readonly LeaderMetric[]): number {
+/** Null where a weighted figure is missing, because rows scored on different metrics cannot be ranked against each other. */
+function scoreOf(row: Row, metrics: readonly LeaderMetric[]): number | null {
   let total = 0;
   let weights = 0;
   for (const metric of metrics) {
     if (!metric.weight) continue;
-    total += normalised(Number(row[metric.key]) || 0, metric) * metric.weight;
+    const value = nullableNumber(row[metric.key]);
+    if (value === null) return null;
+    total += normalised(value, metric) * metric.weight;
     weights += metric.weight;
   }
   return weights ? Math.round((total / weights) * 1000) / 10 : 0;
 }
 
-export function rankedByScore(rows: readonly Row[], metrics: readonly LeaderMetric[]): { row: Row; score: number }[] {
-  return rows.map((row) => ({ row, score: scoreOf(row, metrics) })).sort((one, other) => other.score - one.score);
+export function rankedByScore(rows: readonly Row[], metrics: readonly LeaderMetric[]): { row: Row; score: number | null }[] {
+  const scored = rows.map((row) => ({ row, score: scoreOf(row, metrics) }));
+  const placeOf = (score: number | null) => score ?? -1;
+  return scored.sort((one, other) => placeOf(other.score) - placeOf(one.score));
 }

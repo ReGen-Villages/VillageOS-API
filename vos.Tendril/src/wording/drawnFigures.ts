@@ -302,12 +302,12 @@ export async function readFunnel(widget: Drawn<'funnel'>, context: ReadingContex
   const counts: DrawnFigure[] = [];
   const kept: DrawnFigure[] = [];
   let before: number | null = null;
-  for (const { label, count } of widget.stages) {
+  for (const [at, { label, count }] of widget.stages.entries()) {
     const value = asNumber(await answerTo(count, context));
     counts.push({ key: label, value, worded: formatNumberIn(value, 'integer', language) });
-    if (before !== null && value !== null) {
+    if (at > 0) {
       const percent = percentKept(value, before);
-      kept.push({ key: label, value: percent / 100, worded: filledIn(words.kept, { percent }) });
+      kept.push({ key: label, value: shareOfHundred(percent), worded: percent === null ? '—' : filledIn(words.kept, { percent }) });
     }
     before = value;
   }
