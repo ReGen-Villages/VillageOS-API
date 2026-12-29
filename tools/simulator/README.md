@@ -86,9 +86,11 @@ python3 simulator.py --url https://localhost:7243 --timeline run.jsonl \
   run skips what the first did. An action a crash left unrecorded is played again: a fragment then adds
   nothing, and a single create the platform refuses as a duplicate is skipped and counted as
   `skipped_duplicate`. With `--strict` that refusal stops the run. `--from-offset` resumes by simulated time.
-- **A resumed run starts its balances from `ledger_set` again.** It does not count the quantity changes
-  the first run made, so a resumed run that takes from a balance can stop with a 400, or record a
-  shortfall where the platform holds enough. Play a timeline that changes quantities in one run.
+- **A resumed run holds the balances the first one left.** It starts from `ledger_set` and counts each
+  `increment` and `decrement` it skips, sending nothing. `--from-offset` without a checkpoint sends the
+  setup again; where that creates the Thing, its balance is back at the opening amount, and the skipped
+  changes are not counted. A quantity change a crash left unrecorded is sent again, so the platform may
+  hold it twice, and the run can then stop with a 400.
 - **Signs in the browser's event stream.** A browser's EventSource cannot set headers, so a **stream
   token** goes in `?access_token=` (and the point to resume from in `&lastEventId=`) —
   `client.stream_url(...)` fetches one and builds the address, the way Trellis does. It is the only

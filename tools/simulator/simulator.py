@@ -122,22 +122,24 @@ class BalanceLedger:
         with self._locks[thing_id]:
             self._balance[thing_id] = amount
 
-    def receive(self, thing_id, prop, amount):
+    def receive(self, thing_id, prop, amount, already_sent=False):
         if amount <= 0:
             return 0
         with self._locks[thing_id]:
-            self._client.increment(thing_id, prop, amount)
+            if not already_sent:
+                self._client.increment(thing_id, prop, amount)
             self._balance[thing_id] = self._balance.get(thing_id, 0) + amount
             return amount
 
-    def consume(self, thing_id, prop, amount):
+    def consume(self, thing_id, prop, amount, already_sent=False):
         """Apply up to ``amount`` without driving the balance negative; return the amount actually
         taken. A short (take < amount) is a legitimate outcome for the caller to record, not an error."""
         with self._locks[thing_id]:
             have = self._balance.get(thing_id, 0)
             take = min(amount, have)
             if take > 0:
-                self._client.decrement(thing_id, prop, take)   # A 400 here means the ledger and Mycelium disagree.
+                if not already_sent:
+                    self._client.decrement(thing_id, prop, take)   # A 400 here means the ledger and Mycelium disagree.
                 self._balance[thing_id] = have - take
             return take
 
@@ -253,6 +255,31 @@ class Simulator:
         if name not in values:
             raise RuntimeError(f"{{{{{name}}}}} names nothing the action reads")
         return str(values[name])
+
+    def _count(self, action):
+        """Brings the ledger past an action an earlier run sent, and sends nothing. A decrement that run cut short is cut
+        short here by the same amount, because the ledger meets the same actions in the same order."""
+        a = action.args
+        if action.op == "ledger_set":
+            self.ledger.set(a["thing_id"], a["amount"])
+        elif action.op == "increment":
+            self.ledger.receive(a["thing_id"], a["prop"], a["amount"], already_sent=True)
+        elif action.op == "decrement":
+            self.ledger.consume(a["thing_id"], a["prop"], a["amount"], already_sent=True)
+
+    @staticmethod
+    def _amounts_stated_by(setup):
+        """Each (Thing, property) the setup writes a value to by creating the Thing."""
+        for action in setup:
+            if action.op == "create_thing":
+                created = [_fragment_thing(action.args)]
+            elif action.op == "apply_fragment":
+                created = action.args["things"]
+            else:
+                continue
+            for thing in created:
+                for name in thing.get("Properties") or {}:
+                    yield thing["Id"], name
 
     def _guard_duplicate(self, call):
         """Creating an id or relationship that already exists is what a resumed or replayed action does,
@@ -376,20 +403,22 @@ class Simulator:
             self.log(f"resume: checkpoint at index {self.checkpoint.applied} "
                      f"(offset {self.checkpoint.offset:.0f}s)")
 
+        stated_again = set()
         if len(setup) - 1 > self.checkpoint.applied:
             self._run_setup(setup)
-        else:                                      # Setup was done by an earlier run, but the ledger still needs its balances.
-            for action in setup:
-                if action.op == "ledger_set":
-                    self.ledger.set(action.args["thing_id"], action.args["amount"])
-            self.log("setup: skipped (already committed); ledger reseeded")
+            stated_again = set(self._amounts_stated_by(setup))
+        else:
+            for action in sorted(setup, key=lambda x: x.op != "ledger_set"):   # In the order _run_setup applies them.
+                self._count(action)
+            self.log("setup: skipped (already committed); its balances counted")
 
         start = time.monotonic()
         for local, action in enumerate(paced):
             index = len(setup) + local
-            if index <= self.checkpoint.applied:
-                continue
-            if self.from_offset is not None and action.offset <= self.from_offset:
+            if index <= self.checkpoint.applied or (self.from_offset is not None and action.offset <= self.from_offset):
+                # A setup sent again put this balance back to its opening amount, so what was skipped is no longer in it.
+                if (action.args.get("thing_id"), action.args.get("prop")) not in stated_again:
+                    self._count(action)
                 continue
             due = start + action.offset / self.speed + self._jitter_rng.uniform(0, self.jitter)
             delay = due - time.monotonic()
