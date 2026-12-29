@@ -8,7 +8,9 @@ import os
 import subprocess
 import sys
 import tempfile
+import threading
 import unittest
+from http.server import BaseHTTPRequestHandler, HTTPServer
 from unittest import mock
 
 import declare_service as D
@@ -123,7 +125,8 @@ class ManifestTests(unittest.TestCase):
         answer = io.BytesIO(json.dumps(RASTER_MANIFEST).encode("utf-8"))
         with mock.patch("urllib.request.urlopen", return_value=answer) as opened:
             manifest = D.read_manifest("http://localhost:5110/manifest")
-        opened.assert_called_once_with("http://localhost:5110/manifest")
+        [asked] = opened.call_args.args
+        self.assertEqual(getattr(asked, "full_url", asked), "http://localhost:5110/manifest")
         self.assertEqual(manifest["name"], "Raster reader")
         with tempfile.TemporaryDirectory() as scratch:
             path = os.path.join(scratch, "manifest.json")
@@ -481,6 +484,96 @@ class CommandLineTests(unittest.TestCase):
             G.set_namespace(None)
         self.assertEqual(set(alpha.things) & set(beta.things),
                          alpha.role_things | alpha.site_template_things | {G.ROLE_ARCHETYPE})
+
+
+
+class AServiceThatAsksForAToken:
+    """Answers /manifest only to its token, and /moved with a redirect to another service."""
+
+    def __init__(self, token="the-token", moved_to=None):
+        self.authorizations = []
+        service = self
+
+        class Handler(BaseHTTPRequestHandler):
+            def do_GET(self):
+                service.authorizations.append(self.headers.get("Authorization"))
+                if self.path == "/moved":
+                    self.send_response(302)
+                    self.send_header("Location", moved_to)
+                    self.end_headers()
+                    return
+                admitted = self.headers.get("Authorization") == f"Bearer {token}"
+                self.send_response(200 if admitted else 401)
+                self.end_headers()
+                if admitted:
+                    self.wfile.write(json.dumps(RASTER_MANIFEST).encode("utf-8"))
+
+            def log_message(self, *arguments):
+                pass
+
+        self._server = HTTPServer(("127.0.0.1", 0), Handler)
+        self.address = f"http://127.0.0.1:{self._server.server_port}"
+
+    def __enter__(self):
+        threading.Thread(target=self._server.serve_forever, daemon=True).start()
+        return self
+
+    def __exit__(self, *raised):
+        self._server.shutdown()
+        self._server.server_close()
+
+
+class TheManifestOfARunningServiceTests(unittest.TestCase):
+    def declare(self, address, token=None):
+        environment = {key: held for key, held in os.environ.items()
+                       if key != "VOS_SERVICE_TOKEN" and not key.lower().endswith("_proxy")}
+        if token is not None:
+            environment["VOS_SERVICE_TOKEN"] = token
+        with tempfile.TemporaryDirectory() as scratch:
+            seed = os.path.join(scratch, "Target.seed.json")
+            G.dump_seed({"Name": "Target", "Things": [], "Relationships": []}, seed)
+            run = subprocess.run([sys.executable, "-I", os.path.join(HERE, "declare_service.py"), "--manifest", address,
+                                  "--subdomain", "raster", "--port", "5110", "--program", "/srv/raster/app.py",
+                                  "--into", seed, "--no-backup"], capture_output=True, text=True, env=environment, timeout=60)
+            return run, G.load_seed(seed)
+
+    def assert_refused(self, run, seed, sentence):
+        self.assertEqual(run.returncode, 2, run.stdout + run.stderr)
+        self.assertIn(sentence, run.stderr)
+        self.assertNotIn("Traceback", run.stderr)
+        self.assertEqual(seed["Things"], [])
+
+    def test_the_token_in_the_environment_is_sent_and_the_service_is_declared(self):
+        with AServiceThatAsksForAToken() as service:
+            run, seed = self.declare(f"{service.address}/manifest", token=" the-token\n")
+
+        self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
+        self.assertEqual(service.authorizations, ["Bearer the-token"])
+        self.assertTrue(things_named(seed, "Raster reader"))
+
+    def test_without_a_token_the_tool_says_the_service_asks_for_one_and_where_to_put_it(self):
+        for token in (None, "", "  "):
+            with AServiceThatAsksForAToken() as service:
+                run, seed = self.declare(f"{service.address}/manifest", token)
+
+            self.assert_refused(run, seed, "asks for a token: set VOS_SERVICE_TOKEN to one addressed to that service")
+            self.assertEqual(service.authorizations, [None])
+
+    def test_a_refused_token_is_reported_and_never_written_out(self):
+        with AServiceThatAsksForAToken() as service:
+            run, seed = self.declare(f"{service.address}/manifest", token="another-token")
+
+        self.assert_refused(run, seed, "refused the token in VOS_SERVICE_TOKEN")
+        self.assertNotIn("another-token", run.stdout + run.stderr)
+
+    def test_the_token_does_not_follow_a_redirect_to_another_service(self):
+        with AServiceThatAsksForAToken() as other:
+            with AServiceThatAsksForAToken(moved_to=f"{other.address}/manifest") as service:
+                run, _ = self.declare(f"{service.address}/moved", token="the-token")
+
+        self.assertEqual(service.authorizations, ["Bearer the-token"])
+        self.assertEqual(other.authorizations, [None])
+        self.assertEqual(run.returncode, 2, run.stdout + run.stderr)
 
 
 if __name__ == "__main__":

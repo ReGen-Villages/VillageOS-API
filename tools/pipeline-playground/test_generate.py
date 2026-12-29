@@ -7,6 +7,7 @@ own.
 import unittest
 from unittest import mock
 
+import catalog
 import generate as G
 
 
@@ -751,6 +752,29 @@ class CatalystVocabularyTests(unittest.TestCase):
         self.assertIn("decide service", rehearsing)
         self.assertNotIn("waterReserve service", rehearsing)
 
+    def test_only_the_services_with_a_program_that_answers_a_node_state_a_port_and_a_program(self):
+        stated = {}
+        for service in catalog.SERVICES:
+            properties = self.kit.things[G.stable_id(G._TAG, "service", service["key"])]["Properties"]
+            if "ServicePort" in properties or "ExecutablePath" in properties:
+                stated[service["key"]] = (properties["ServicePort"], value(properties, "ExecutablePath").rsplit("/", 1)[-1])
+        self.assertEqual({key: program for key, (_, program) in stated.items()},
+                         {"echo": "vos.Service.CSharp.Echo.dll", "water-reserve": "vos.Service.WaterReserve.dll",
+                          "energy-balance": "vos.Service.EnergyBalance.dll", "model-bridge": "vos.Service.ModelBridge.dll"})
+        ports = [port["value"] for port, _ in stated.values()] + [G.ORCHESTRATOR_PORT]
+        self.assertEqual(len(ports), len(set(ports)), "each program is started on a port of its own")
+        self.assertEqual({port["typeInfo"] for port, _ in stated.values()}, {"vos.LongInteger"})
+
+    def test_each_program_is_built_by_a_project_of_this_repository(self):
+        import pathlib
+        repository = pathlib.Path(__file__).resolve().parents[2]
+        programs = [value(thing["Properties"], "ExecutablePath") for thing in self.kit.things.values()
+                    if "ExecutablePath" in thing["Properties"]]
+        self.assertGreater(len(programs), 1)
+        for program in programs:
+            project = program.rsplit("/", 1)[-1].removesuffix(".dll")
+            self.assertTrue((repository / project / f"{project}.csproj").is_file(), program)
+
     def test_the_two_pipelines_drawn_from_outside_stand_for_their_ends(self):
         [stands_for] = self.bound("standsFor")
         stood = {(self.kit.things[r["Subject"]]["Name"], self.kit.things[r["Target"]]["Name"])
@@ -1219,3 +1243,54 @@ class TheVocabularyIsNamedLikeTheTemplatesTests(unittest.TestCase):
             if sorted(language for language, text in words.items() if text.strip()) != languages:
                 unworded.append(thing["Name"])
         self.assertEqual(sorted(unworded), [])
+
+
+class AMergeIntoAModelWhoseServicesHoldPortsTests(unittest.TestCase):
+    def merge(self, seed, *arguments):
+        import os, subprocess, sys, tempfile
+        with tempfile.TemporaryDirectory() as scratch:
+            path = os.path.join(scratch, "Target.seed.json")
+            G.dump_seed(seed, path)
+            here = os.path.dirname(os.path.abspath(__file__))
+            run = subprocess.run([sys.executable, "-I", os.path.join(here, "generate.py"), "--into", path, "--no-backup", *arguments],
+                                 capture_output=True, text=True)
+            return run, G.load_seed(path)
+
+    @staticmethod
+    def echo_port():
+        [port] = [service["port"] for service in catalog.SERVICES if service["key"] == "echo"]
+        return port
+
+    @staticmethod
+    def seed_with(properties):
+        return {"Name": "Target", "Things": [{"Id": "pump-service", "Name": "Pump service", "Properties": properties}],
+                "Relationships": []}
+
+    def test_a_target_starting_another_program_on_a_port_of_the_playground_is_refused_and_left_as_it_was(self):
+        port = self.echo_port()
+        for properties in ({"ServicePort": G.typed(port, "vos.LongInteger"), "ExecutablePath": G.typed("/srv/pump.dll", "vos.String")},
+                           {"ServicePort": G.typed(str(port), "vos.String")},
+                           {"ServicePort": port}):
+            seed = self.seed_with(properties)
+
+            run, after = self.merge(seed)
+
+            self.assertEqual(run.returncode, 2, run.stdout + run.stderr)
+            self.assertIn(f"'Pump service' and the playground's 'echo service' both state port {port}", run.stderr)
+            self.assertEqual(after, seed)
+
+    def test_a_target_whose_services_hold_other_ports_is_merged(self):
+        run, _ = self.merge(self.seed_with({"ServicePort": G.typed(5616, "vos.LongInteger")}))
+
+        self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
+
+    def test_a_target_already_holding_the_playground_takes_it_again_and_under_another_namespace(self):
+        run, once = self.merge({"Name": "Target", "Things": [], "Relationships": []})
+        self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
+
+        again, twice = self.merge(once)
+        self.assertEqual(again.returncode, 0, again.stdout + again.stderr)
+        self.assertEqual(twice, once)
+
+        beside, _ = self.merge(once, "--namespace", "Second")
+        self.assertEqual(beside.returncode, 0, beside.stdout + beside.stderr)

@@ -14,6 +14,8 @@ public class EndpointCallChecksTests
     private static readonly ResolvedKind Json = new("JsonResponse", []);
     private static readonly ResolvedKind Binary = new("BinaryResponse", []);
     private static readonly ResolvedKind TokenExchange = new("TokenExchangeAuthentication", ["tokenUrl", "tokenPath"]);
+    private static readonly ResolvedKind ShippedTokenExchange =
+        new("TokenExchangeAuthentication", ["tokenUrl", "tokenRequest", "tokenPath"]);
     private static readonly ResolvedKind OffsetPaging = new("OffsetPaging", []);
     private static readonly ResolvedKind DiskCache = new("DiskCache", ["cacheTtl"]);
     private static readonly ResolvedKind ModelAsset = new("ModelAsset", ["assetProperty", "assetSubject"]);
@@ -67,6 +69,51 @@ public class EndpointCallChecksTests
 
         refusal!.StatusCode.Should().Be(400);
         refusal.Error.Should().Contain("TokenExchangeAuthentication").And.Contain("tokenUrl");
+    }
+
+    [Fact]
+    public void UnmetRequirement_StatedTokenWithBlankExchangeSettings_RefusesNothing()
+    {
+        var kinds = new EndpointKinds(null, ShippedTokenExchange, null, null, null);
+
+        EndpointCallChecks.UnmetRequirement(kinds, Effective(
+                ("token", "ISSUED"), ("tokenUrl", ""), ("tokenRequest", ""), ("tokenPath", "token")))
+            .Should().BeNull();
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("  ")]
+    public void UnmetRequirement_NeitherTokenNorExchangeSettings_NamesTheSettingsAndTheToken(string token)
+    {
+        var kinds = new EndpointKinds(null, ShippedTokenExchange, null, null, null);
+
+        var refusal = EndpointCallChecks.UnmetRequirement(kinds, Effective(
+            ("token", token), ("tokenUrl", ""), ("tokenRequest", ""), ("tokenPath", "token")));
+
+        refusal!.StatusCode.Should().Be(400);
+        refusal.Error.Should().Contain("does not supply: tokenUrl, tokenRequest")
+            .And.Contain("or state a token").And.NotContain("tokenPath");
+    }
+
+    [Fact]
+    public void UnmetRequirement_StatedToken_LeavesWhatElseTheKindRequires()
+    {
+        var kind = new ResolvedKind("TokenExchangeAuthentication", ["tokenUrl", "tokenHeader"]);
+        var kinds = new EndpointKinds(null, kind, null, null, null);
+
+        var refusal = EndpointCallChecks.UnmetRequirement(kinds, Effective(("token", "ISSUED")));
+
+        refusal!.Error.Should().Contain("does not supply: tokenHeader").And.NotContain("tokenUrl");
+    }
+
+    [Fact]
+    public void UnmetRequirement_StatedToken_DoesNotSatisfyAnotherKind()
+    {
+        var kinds = new EndpointKinds(null, null, null, null, new ResolvedKind("ModelAsset", ["tokenUrl"]));
+
+        EndpointCallChecks.UnmetRequirement(kinds, Effective(("token", "ISSUED")))!
+            .Error.Should().Contain("ModelAsset").And.Contain("tokenUrl");
     }
 
     [Fact]
