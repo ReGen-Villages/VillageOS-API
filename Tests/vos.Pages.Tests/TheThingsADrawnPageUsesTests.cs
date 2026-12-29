@@ -47,16 +47,48 @@ public class TheThingsADrawnPageUsesTests
         Assert.DoesNotContain(HandBuiltModel.SpringReservoirId, used);
     }
 
+    [Fact]
+    public async Task A_related_Thing_that_was_not_selected_is_used_only_where_a_list_the_platform_answers_names_it()
+    {
+        const string listed = "00000000-0000-4000-8000-000000000901";
+        const string notListed = "00000000-0000-4000-8000-000000000902";
+        var selected = HandBuiltModel.SelectedShowingChangesSincePromotion();
+        var relationships = JsonNode.Parse(selected.RelationshipsJson)!.AsArray();
+        foreach (var feeding in new[] { listed, notListed })
+        {
+            var feeds = relationships[0]!.DeepClone();
+            (feeds["Id"], feeds["SubjectId"], feeds["PredicateId"], feeds["TargetId"]) = (feeding, feeding, HandBuiltModel.Feeds, HandBuiltModel.AsenReservoirId);
+            relationships.Add(feeds);
+        }
+
+        var used = await UsedByAsync(
+            new
+            {
+                type = "table",
+                title = "Running low upstream",
+                rows = new { kind = "stateList", state = HandBuiltModel.RunningLow, scope = new { viaPredicate = HandBuiltModel.Feeds, direction = "in" } },
+            },
+            selected with { RelationshipsJson = relationships.ToJsonString() },
+            listedAsRunningLow: [listed]);
+
+        Assert.Contains(HandBuiltModel.Feeds, used);
+        Assert.Contains(listed, used);
+        Assert.DoesNotContain(notListed, used);
+    }
+
     private static object CapacityOf(string reservoir) => new { kind = "property", thing = reservoir, property = HandBuiltModel.Capacity };
 
-    private static async Task<IReadOnlySet<string>> UsedByAsync(object widget)
+    private static async Task<IReadOnlySet<string>> UsedByAsync(object widget, SelectedThings? model = null, string[]? listedAsRunningLow = null)
     {
-        var selected = HandBuiltModel.Selected();
+        var selected = model ?? HandBuiltModel.Selected();
         var things = JsonNode.Parse(selected.ThingsJson)!.AsArray();
         things.Single(thing => (string?)thing!["Id"] == HandBuiltModel.ReservoirCapacitiesPageId)!["Properties"]!["specification"]!["value"] =
             JsonSerializer.Serialize(new { title = "Reservoir capacities", sections = new[] { new { widgets = new[] { widget } } } });
         using var reader = new PageReader();
-        var reads = new ReadsAnsweredFromMemory(new SelectedThings(things.ToJsonString(), selected.RelationshipsJson));
+        var reads = new ReadsAnsweredFromMemory(new SelectedThings(things.ToJsonString(), selected.RelationshipsJson))
+        {
+            ReservoirsListedAsRunningLow = listedAsRunningLow ?? [],
+        };
 
         var drawn = await reader.ReadPageToDrawAsync(
             HandBuiltModel.ReservoirCapacitiesPageId, [HandBuiltModel.AsenReservoirId], "en", reads, CancellationToken.None);

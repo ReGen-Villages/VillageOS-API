@@ -266,7 +266,8 @@ A chat application that supports the MCP Apps extension of the Model Context Pro
 tool answers. When it connects, it declares this under the name `io.modelcontextprotocol/ui`. For such an
 application, `read_page` answers the same words as for any other, and beside them, as structured
 content, what the view needs to draw it: the Things the page used, the relationships between them and the
-answer to each read, with personal details left out. Any other application gets the words alone.
+answer to each read, with personal details left out. A relationship to a Thing the page was not sent is
+handed over only where one of those answers names that Thing. Any other application gets the words alone.
 
 For a page asked for by naming a Thing it compares, the other Things it compares and the model's other
 pages are not handed over, unless a widget lists them. So the size of one drawn page does not grow with

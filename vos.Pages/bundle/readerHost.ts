@@ -662,11 +662,15 @@ function tellOfLookups<Found>(map: Map<string, Found>, told: (key: string, found
   map.has = (key) => map.get(key) !== undefined;
 }
 
-/** From here on, every Thing looked up in the index is added to the set given back. */
-function noteLookups(index: ModelIndex): Set<string> {
+/** From here on, every Thing looked up in the index is added to `noted`, and every Thing a relationship reaches
+ *  that the index does not hold to `reachedAndNotHeld`. */
+function noteLookups(index: ModelIndex): { noted: Set<string>; reachedAndNotHeld: Set<string> } {
   const noted = new Set<string>();
+  const reachedAndNotHeld = new Set<string>();
+  const isHeld = index.byId.has.bind(index.byId);
   const note = (id: string) => { noted.add(id); };
   const noteThing = (_name: string, thing: VosThing) => note(thing.Id);
+  const noteReached = (id: string) => { (isHeld(id) ? noted : reachedAndNotHeld).add(id); };
   // What the index remembers of an earlier reading would answer without a lookup.
   index.archetypeMembers.clear();
   index.adjacencyByPredicate.clear();
@@ -679,10 +683,30 @@ function noteLookups(index: ModelIndex): Set<string> {
   tellOfLookups(index.predicateIdToName, note);
   const remember = index.adjacencyByPredicate.set.bind(index.adjacencyByPredicate);
   index.adjacencyByPredicate.set = (key, reachedFrom) => {
-    tellOfLookups(reachedFrom, (from, reached) => [from, ...reached].forEach(note));
+    tellOfLookups(reachedFrom, (from, reached) => {
+      note(from);
+      reached.forEach(noteReached);
+    });
     return remember(key, reachedFrom);
   };
-  return noted;
+  return { noted, reachedAndNotHeld };
+}
+
+const AN_IDENTIFIER = /[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}/gi;
+
+function noteIdentifiersAnswered(host: Host): { listening: Host; answered: Set<string> } {
+  const answered = new Set<string>();
+  const noteIn = (answer: string): string => {
+    for (const [identifier] of answer.matchAll(AN_IDENTIFIER)) answered.add(identifier);
+    return answer;
+  };
+  return {
+    listening: {
+      get: async (path) => noteIn(await host.get(path)),
+      post: async (path, bodyJson) => noteIn(await host.post(path, bodyJson)),
+    },
+    answered,
+  };
 }
 
 function lookUpInputsOf(widget: Widget, thing: VosThing, index: ModelIndex): void {
@@ -716,9 +740,10 @@ async function lookUpWhatIsDrawn(widget: Widget, context: ResolveContext): Promi
 /** The Things a view has to be handed to draw the page as it would from every Thing held. */
 async function thingsUsedBy(index: ModelIndex, page: DashboardDescriptor, scopeIds: (string | null)[], language: string, host: Host): Promise<string[]> {
   const { sections, compare } = page.specification!;
-  const noted = noteLookups(index);
+  const { noted, reachedAndNotHeld } = noteLookups(index);
+  const { listening, answered } = noteIdentifiersAnswered(host);
   for (const scopeId of scopeIds) {
-    const context = contextFor(index, scopeId, language, host, compare?.archetype);
+    const context = contextFor(index, scopeId, language, listening, compare?.archetype);
     if (scopeId === null) scopeEntities(page.specification!, index);
     else index.byId.get(scopeId);
     for (const widget of sections.flatMap((section) => section.widgets)) await lookUpWhatIsDrawn(widget, context);
@@ -727,7 +752,9 @@ async function thingsUsedBy(index: ModelIndex, page: DashboardDescriptor, scopeI
   const roles = [PAGE_ROLE_ID, PREDICATE_ROLE_ID];
   for (const role of roles) thingIdBoundBy(role, index);
   index.predicateNameToId.get(IS_PREDICATE);
-  const used = new Set([page.id, ...roles, ...noted]);
+  // A list the platform answers is narrowed on the page by relationships that can lead to Things it was not sent.
+  const listedAndNotHeld = [...reachedAndNotHeld].filter((id) => answered.has(id));
+  const used = new Set([page.id, ...roles, ...noted, ...listedAndNotHeld]);
   for (const id of used) for (const kind of index.isParents.get(id) ?? []) used.add(kind);
   return [...used];
 }
