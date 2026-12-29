@@ -163,7 +163,8 @@ The Site discovery drawing is a box for each step, in this order:
    every fetch and copy wired into it has ended, and judges each subject once however many of them wrote onto it.
 9. **Record results** (Forage) writes what each call came to onto its coverage, with the relationships a
    copied answer carries.
-10. **Resolve words** (Forage) turns the fetched words into the relationships the model declares.
+10. **Resolve words** (Forage) turns the fetched words, and those an earlier run left unresolved, into the
+    relationships the model declares.
 11. **Mark discovered** (Forage) stamps the site and hands on its study.
 
 The Source offer drawing has one Forage box, **Offer a source**.
@@ -260,8 +261,8 @@ source with no registration — offered to nothing, because nothing can call it 
 `SourceAwaitingSites` rather than starting an offer again on every load. A step whose read failed stamps
 nothing and mints nothing: stamped, the source would read as offered to every site it covers while
 having reached none, and nothing would offer it again. A model declaring no coverage vocabulary has
-nothing to mint, so the step fails, saying so, and writes nothing. Coverages the platform does not accept
-are logged as an error and do not stop the stamp, so a site already discovered is then not offered the source.
+nothing to mint, so the step fails, saying so, and writes nothing. A step whose coverages the platform does
+not accept stamps nothing either and may be tried again; a second attempt writes no coverage twice.
 
 ## Planning the calls
 
@@ -433,12 +434,18 @@ through a role and declares no relationship, which is why `reportedAs` sits besi
 predicate the `ReportedLevel` role binds, and carries nothing. What a submitter reports and what a portal grades are two
 predicates to the same Things, and only one of them is a discovery run's.
 
-**The words come from the fetch answers, not from reading the model back.** An observation is
+**A run's own words come from the fetch answers, not from reading the model back.** An observation is
 accepted into a queue and applied after the write returns, so a read made straight after the call can
 come before it is applied; the fetching service reports what each subject call wrote (`written`, see
 [`TRIBUTARY.md`](TRIBUTARY.md)), Record results passes that on, and that is what is resolved.
 
-**A changed word moves the relationship.** A relationship already pointing at the named member is left
+**A word an earlier run left without a relationship is resolved too.** A call is recorded as answered
+before its word is resolved, so a run whose Resolve words failed leaves a word no later run fetches. Told
+its `site`, the step therefore also resolves the words that the site, and each Thing the site has, hold in the
+model without a relationship along the declared predicate. An earlier run's word never moves a relationship
+that stands, because a person may have set it. A step told no site resolves only its own run's words.
+
+**A changed word moves the relationship.** This holds for the words of the run itself. A relationship already pointing at the named member is left
 alone; one pointing elsewhere is removed in the same write as its replacement, so a re-graded
 assessment never carries two levels, and a removal another run already made counts as done.
 
@@ -455,15 +462,20 @@ carry, are reported the same way rather than guessed at.
 - **403** is refused for good. The word is reported in `refusedWords`, with the subject and the
   platform's reason, and logged as a warning, and the step succeeds.
 - **400** makes Forage read the vocabulary again. Where the same relationship is still the one to write,
-  the step fails at once with the platform's words. Where the member has changed, another write got there first,
+  the step fails at once with the platform's words; an earlier run's word is reported in `refusedWords`
+  instead, because failing on it would keep every later run from marking the site. Where the member has changed, another write got there first,
   and the step fails so it may be tried again. Where the member is gone, the word moves to
   `unknownWords`.
 - **Any other failure** fails the step so it may be tried again.
 
+**An earlier run's word is reported until the site is marked discovered.** One that is refused for good goes
+into `refusedWords`, and one the vocabulary does not hold into `unknownWords`, there without a source, because
+the model does not say which source answered it. Once the site has been marked discovered after the word's
+source answered, the word is still tried in every run, but no longer reported.
+
 **A failed declaration read fails the step so it may be tried again.** Mark discovered runs only on
-Resolve words' success, so a run whose words were not resolved does not stamp the site. The calls that run
-got answers to are recorded as answered before their words are resolved, so the next run does not plan them
-again and does not resolve their words.
+Resolve words' success, so a run whose words were not resolved does not stamp the site, and the next run
+resolves them.
 
 ## Marking a site discovered
 
@@ -490,7 +502,7 @@ declares one step's ports; Forage has no manifest of its own, so a box always na
 | `planComparisons` | `site`, `address` | `calls`, one per slice of a long history |
 | `planCalls` | `site`, `address`, `compared` (what Fetch comparisons came to) | `calls` and `copies`, each one per slice of a long history |
 | `recordResults` | `resolved` and `unresolved` (each a list, or an object with one list for each box wired in), `judged` (never read; it holds the box back until every subject's history is judged) | `resolved`, `unresolved` |
-| `resolveWords` | `resolved` | `written`, `unknownWords`, `refusedWords` |
+| `resolveWords` | `resolved`, `site` (optional) | `written`, `unknownWords`, `refusedWords` |
 | `markDiscovered` | `site`, `written` (never read; wired from Resolve words' success) | `site`, `study`; it stamps `coverageMatchedAt` |
 | `offerSource` | `source` | `outstanding` |
 

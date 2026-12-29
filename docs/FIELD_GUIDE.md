@@ -1066,7 +1066,8 @@ Its boxes, in order:
    no relationship and is reported as unknown. A relationship the platform refuses for good is reported
    in `refusedWords` and the step succeeds; one it rejects makes Forage read the vocabulary again,
    failing at once on the same refusal, failing so it may be tried again where a member changed, and
-   reporting the word as unknown where its member is gone.
+   reporting the word as unknown where its member is gone. Told the site, the box also resolves the
+   words an earlier run left without a relationship on the site and on the Things it has.
 7. **Mark discovered** writes `coverageMatchedAt` on the site and answers the site's one study.
 
 Partial failure is normal. A source that fails leaves its value undiscovered and its coverage
