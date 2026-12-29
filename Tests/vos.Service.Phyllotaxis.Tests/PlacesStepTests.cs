@@ -14,6 +14,8 @@ namespace vos.Service.Phyllotaxis.Tests;
 public class PlacesStepTests
 {
     private const double Close = 1e-6;
+    private const string FlowingWater = "runoffClassOneInHundredBuiltOverGrid";
+    private const string StandingWater = "standingWaterOneInHundredBuiltOverGrid";
 
     [Fact]
     public async Task The_core_is_drawn_in_the_middle_of_level_ground_with_its_height_and_slope()
@@ -151,7 +153,6 @@ public class PlacesStepTests
     public static readonly TheoryData<string, Action<ModelOfAStudy>> OneReason = new()
     {
         { "groundNotKnown", model => model.TakeAway("terrainSlopeGrid") },
-        { "stormWaterNotKnown", model => model.TakeAway("standingWaterOneInHundredBuiltOverGrid") },
         { "villageSizeNotKnown", model => model.Inputs["builtLandRadiusMetres"] = null },
         { "windDirectionNotKnown", model => model.Inputs["prevailingWindFromDegrees"] = null },
         { "wastePlantDoesNotFit", model => model.Inputs["wasteFacilityShortestDistanceFromHomesMetres"] = 900 },
@@ -195,10 +196,10 @@ public class PlacesStepTests
     }
 
     [Theory]
-    [InlineData("standingWaterOneInHundredBuiltOverGrid", 0.29, false)]
-    [InlineData("standingWaterOneInHundredBuiltOverGrid", 0.31, true)]
-    [InlineData("runoffClassOneInHundredBuiltOverGrid", 1, false)]
-    [InlineData("runoffClassOneInHundredBuiltOverGrid", 2, true)]
+    [InlineData(StandingWater, 0.29, false)]
+    [InlineData(StandingWater, 0.31, true)]
+    [InlineData(FlowingWater, 1, false)]
+    [InlineData(FlowingWater, 2, true)]
     public async Task Ground_floods_where_water_is_deeper_than_the_studys_limit_or_runs_in_a_class_it_keeps_off(string grid, double value, bool floods)
     {
         var model = new ModelOfAStudy();
@@ -212,10 +213,46 @@ public class PlacesStepTests
         model.Places(PhyllotaxisRoles.VillageCore).Should().ContainSingle();
     }
 
-    [Fact]
-    public async Task No_reservoir_reaches_over_an_area_the_study_keeps_off()
+    [Theory]
+    [InlineData(new[] { FlowingWater, StandingWater }, new[] { "flowingStormWater", "standingStormWater" })]
+    [InlineData(new[] { FlowingWater }, new[] { "flowingStormWater" })]
+    [InlineData(new[] { StandingWater }, new[] { "standingStormWater" })]
+    public async Task Without_a_grid_of_storm_water_the_places_are_worked_out_from_the_rest_and_the_study_says_so(string[] missing, string[] notLookedAt)
+    {
+        var (dry, unknown) = (new ModelOfAStudy(), new ModelOfAStudy());
+        foreach (var grid in missing) unknown.TakeAway(grid);
+
+        await RunAsync(dry);
+        await RunAsync(unknown);
+
+        foreach (var kind in PhyllotaxisRoles.Places)
+            unknown.Places(kind).Select(place => (place.EastMetres, place.NorthMetres)).Should().NotBeEmpty()
+                .And.Equal(dry.Places(kind).Select(place => (place.EastMetres, place.NorthMetres)));
+        unknown.Words(PhyllotaxisRoles.FoundNoPlaceBecause).Should().BeEmpty();
+        unknown.Words(PhyllotaxisRoles.DidNotLookAt).Should().BeEquivalentTo([.. notLookedAt, "unstableGround", "zonesProtectedAreasAndBrooks"]);
+    }
+
+    [Theory]
+    [InlineData(FlowingWater, StandingWater, 0.31)]
+    [InlineData(StandingWater, FlowingWater, 2)]
+    public async Task One_grid_of_storm_water_still_keeps_the_ground_it_floods_clear(string missing, string held, double flooding)
     {
         var model = new ModelOfAStudy();
+        model.TakeAway(missing);
+        model.SetGrid(held, (_, _) => flooding);
+
+        await RunAsync(model);
+
+        model.Words(PhyllotaxisRoles.FoundNoPlaceBecause).Should().Contain("noDryGroundForTheCore");
+    }
+
+    [Theory]
+    [InlineData]
+    [InlineData(FlowingWater, StandingWater)]
+    public async Task No_reservoir_reaches_over_an_area_the_study_keeps_off(params string[] missing)
+    {
+        var model = new ModelOfAStudy();
+        foreach (var grid in missing) model.TakeAway(grid);
         model.ShareALayer(model.ProtectedArea, ModelOfAStudy.Polygon(-25, -25, 160, 1025));
 
         await RunAsync(model);
@@ -267,6 +304,20 @@ public class PlacesStepTests
         await RunAsync(without);
         await RunAsync(with);
 
+        foreach (var kind in PhyllotaxisRoles.Places)
+            with.Places(kind).Select(place => (place.EastMetres, place.NorthMetres)).Should().Equal(without.Places(kind).Select(place => (place.EastMetres, place.NorthMetres)));
+    }
+
+    [Fact]
+    public async Task A_shared_shape_that_is_no_area_and_no_line_keeps_no_ground_clear_and_the_places_are_worked_out()
+    {
+        var (without, with) = (new ModelOfAStudy(), new ModelOfAStudy());
+        with.ShareALayer(with.ProtectedArea, new { type = "Point", coordinates = new[] { 0.0, 0.0 } });
+
+        await RunAsync(without);
+        var response = await RunAsync(with);
+
+        response.Result.Should().Be(NodeResponse.Succeeded, response.Error);
         foreach (var kind in PhyllotaxisRoles.Places)
             with.Places(kind).Select(place => (place.EastMetres, place.NorthMetres)).Should().Equal(without.Places(kind).Select(place => (place.EastMetres, place.NorthMetres)));
     }

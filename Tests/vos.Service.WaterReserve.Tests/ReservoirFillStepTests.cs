@@ -169,9 +169,13 @@ public class ReservoirFillStepTests
     }
 
     [Fact]
-    public async Task A_study_of_no_site_or_a_site_without_rain_gets_a_stamp_and_no_figure()
+    public async Task A_study_of_no_site_or_without_rain_or_the_years_of_rain_it_asks_for_gets_a_stamp_and_no_figure()
     {
-        foreach (var broker in new[] { new Broker { StudiesASite = false }, new Broker { Rain = [] } })
+        foreach (var broker in new[]
+                 {
+                     new Broker { StudiesASite = false }, new Broker { Rain = [] },
+                     new Broker { Inputs = { [ReservoirFillNames.RainRecordYearsRequested] = null } },
+                 })
         {
             await FillAsync(broker);
 

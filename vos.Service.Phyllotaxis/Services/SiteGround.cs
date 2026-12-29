@@ -10,13 +10,14 @@ public sealed record SiteGround(TerrainGrid Grid, LocalFrame Frame, Border Borde
     private const double SquareMetresPerHectare = 10_000;
     private const string GeometryProperty = "geometry";
 
-    private sealed record SiteGrids(StoredGrid Heights, StoredGrid Slopes, StoredGrid Drainage, StoredGrid RunoffClasses, StoredGrid WaterDepths)
+    private sealed record SiteGrids(StoredGrid Heights, StoredGrid Slopes, StoredGrid Drainage, StoredGrid? RunoffClasses, StoredGrid? WaterDepths)
     {
-        public bool AreKnownAt(int cell) =>
-            new[] { Heights, Slopes, Drainage, RunoffClasses, WaterDepths }.All(grid => double.IsFinite(grid.Values[cell]));
+        private readonly StoredGrid[] _held = [.. new[] { Heights, Slopes, Drainage, RunoffClasses, WaterDepths }.OfType<StoredGrid>()];
+
+        public bool AreKnownAt(int cell) => _held.All(grid => double.IsFinite(grid.Values[cell]));
     }
 
-    public static (SiteGround? Ground, IReadOnlyList<Role> Missing) Of(
+    public static (SiteGround? Ground, IReadOnlyList<Role> StormWaterNotLookedAt) Of(
         PlacementReading reading, double waterDeeperThanMetres, double watercourseSetbackMetres, ILogger logger)
     {
         var heights = GridOf(reading.Site, "terrainHeightGrid");
@@ -28,22 +29,24 @@ public sealed record SiteGround(TerrainGrid Grid, LocalFrame Frame, Border Borde
         var runoffClasses = OnTheSameCells("runoffClassOneInHundredBuiltOverGrid");
         var waterDepths = OnTheSameCells("standingWaterOneInHundredBuiltOverGrid");
 
-        List<Role> missing = [];
-        if (reading.Border is null || heights is null || slopes is null || drainage is null) missing.Add(PhyllotaxisRoles.GroundNotKnown);
-        if (runoffClasses is null || waterDepths is null) missing.Add(PhyllotaxisRoles.StormWaterNotKnown);
-        if (reading.Border is not { } border || heights is null || slopes is null || drainage is null || runoffClasses is null || waterDepths is null)
-            return (null, missing);
+        List<Role> stormWaterNotLookedAt = [];
+        if (runoffClasses is null) stormWaterNotLookedAt.Add(PhyllotaxisRoles.FlowingStormWater);
+        if (waterDepths is null) stormWaterNotLookedAt.Add(PhyllotaxisRoles.StandingStormWater);
+        if (reading.Border is not { } border || heights is null || slopes is null || drainage is null) return (null, stormWaterNotLookedAt);
 
         var frame = LocalFrame.Of(heights);
         var layers = LayersOf(reading.LayerFeaturesKeptOff, frame, logger);
         var reachOfALine = watercourseSetbackMetres + heights.CellSizeMetres / 2;
+        bool Floods(int cell) =>
+            runoffClasses is not null && reading.RunoffCodesKeptOff.Contains(runoffClasses.Values[cell])
+            || waterDepths is not null && waterDepths.Values[cell] > waterDeeperThanMetres;
         Ground GroundAt(int cell, PlanePoint centre) =>
             layers.Any(layer => Covers(layer, centre, reachOfALine)) ? Ground.ProtectedZone
-            : reading.RunoffCodesKeptOff.Contains(runoffClasses.Values[cell]) || waterDepths.Values[cell] > waterDeeperThanMetres ? Ground.Floods
+            : Floods(cell) ? Ground.Floods
             : Ground.Buildable;
 
         var ground = Laid(new SiteGrids(heights, slopes, drainage, runoffClasses, waterDepths), frame, [.. border.Select(frame.At)], GroundAt);
-        return ground is null ? (null, [PhyllotaxisRoles.GroundNotKnown]) : (ground, []);
+        return (ground, stormWaterNotLookedAt);
     }
 
     private static SiteGround? Laid(SiteGrids grids, LocalFrame frame, IReadOnlyList<PlanePoint> corners, Func<int, PlanePoint, Ground> groundAt)

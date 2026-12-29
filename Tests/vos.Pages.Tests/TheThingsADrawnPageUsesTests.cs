@@ -47,6 +47,53 @@ public class TheThingsADrawnPageUsesTests
         Assert.DoesNotContain(HandBuiltModel.SpringReservoirId, used);
     }
 
+    [Theory]
+    [InlineData("shareBoxes")]
+    [InlineData("checkList")]
+    public async Task A_box_a_person_can_set_on_each_reservoir_uses_the_Thing_that_says_how_the_figure_is_set(string type)
+    {
+        var used = await UsedByAsync(
+            new { type, title = "Losses", rows = s_rowsOfReservoirs, property = HandBuiltModel.LossFraction, labelKey = "name", colourKey = "colour", inForceKey = "included" },
+            HandBuiltModel.SelectedWithDeclaredInputs());
+
+        Assert.Contains(HandBuiltModel.LossFractionNameId, used);
+    }
+
+    [Fact]
+    public async Task A_field_for_a_figure_uses_the_Thing_that_says_how_the_figure_is_set()
+    {
+        var used = await UsedByAsync(
+            new { type = "inputs", title = "Losses", fields = new[] { new { thing = "$scope", property = HandBuiltModel.LossFraction } } },
+            HandBuiltModel.SelectedWithDeclaredInputs());
+
+        Assert.Contains(HandBuiltModel.LossFractionNameId, used);
+    }
+
+    [Fact]
+    public async Task A_field_for_a_choice_uses_what_the_kind_chose_where_the_Thing_itself_chose_nothing()
+    {
+        var selected = HandBuiltModel.SelectedShowingChangesSincePromotion();
+        var relationships = JsonNode.Parse(selected.RelationshipsJson)!.AsArray();
+        var chosenByTheKind = relationships[0]!.DeepClone();
+        (chosenByTheKind["Id"], chosenByTheKind["SubjectId"], chosenByTheKind["PredicateId"], chosenByTheKind["TargetId"]) =
+            ("00000000-0000-4000-8000-000000000903", HandBuiltModel.ReservoirKindId, HandBuiltModel.Feeds, HandBuiltModel.SpringReservoirId);
+        relationships.Add(chosenByTheKind);
+
+        var used = await UsedByAsync(
+            new
+            {
+                type = "inputs",
+                title = "Downstream",
+                fields = new[]
+                {
+                    new { thing = "$scope", predicate = HandBuiltModel.Feeds, label = "Feeds", choicesFrom = new { kind = "stateList", state = HandBuiltModel.RunningLow } },
+                },
+            },
+            selected with { RelationshipsJson = relationships.ToJsonString() });
+
+        Assert.Contains(HandBuiltModel.SpringReservoirId, used);
+    }
+
     [Fact]
     public async Task A_related_Thing_that_was_not_selected_is_used_only_where_a_list_the_platform_answers_names_it()
     {

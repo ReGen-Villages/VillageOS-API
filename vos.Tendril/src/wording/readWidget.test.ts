@@ -305,6 +305,18 @@ describe('a widget read out for a reader with no screen', () => {
       });
     });
 
+    it('reads a map of places as what its bindings resolved to, with the arrow pointing where the wind blows to', async () => {
+      const widget: Widget = {
+        type: 'placesMap', title: 'Places', outline: { kind: 'value', property: 'boundary' },
+        arrow: { label: 'Wind', fromDegrees: { kind: 'property', thing: '$scope', property: 'windFrom' } },
+      };
+
+      expect(await readWidget(widget, holding({ boundary: { typeInfo: 'vos.GeoJson', value: JSON.stringify(boundary) }, windFrom: 330 }, 'en'))).toEqual({
+        type: 'placesMap', title: 'Places', slots: [{ kind: 'value', result: boundary }, { kind: 'property', result: 330 }],
+        circles: [], places: [], arrow: { label: 'Wind', towardsDegrees: 150 },
+      });
+    });
+
     it('reads a raised surface as its lowest and highest with the unit, and one too large for its table as how many cells it holds and the most', async () => {
       const levels = gridOfValues(2, 2, [10.5, 20, 30.5, null]);
       const widget: Widget = { type: 'raisedSurface', title: 'Ground', surface: { kind: 'value', property: 'levels' }, format: 'decimal1', unit: 'm' };
