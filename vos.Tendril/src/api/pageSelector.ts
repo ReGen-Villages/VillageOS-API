@@ -20,6 +20,7 @@ import {
   type SourcesSpecification,
   type Widget,
 } from '../types/dashboard';
+import { isShownOnlyInTheConsole } from '../design/shownOnlyInTheConsole';
 import { isPlatformRoute } from './dashboardWrites';
 import { BINDS_PREDICATE_NAME, DISPLAY_SETTINGS_ROLE_ID, PAGE_ROLE_ID, PREDICATE_ROLE_ID } from './platformRoles';
 import { NAMES_PROPERTY_OF_PREDICATE, PROPERTY_NAME_ROLE } from './propertyNames';
@@ -273,13 +274,23 @@ export function missingPartsOf(widget: Widget): string[] {
   return missing;
 }
 
+const bound = (bindings: (Binding | undefined)[]): Binding[] => bindings.filter((binding): binding is Binding => !!binding);
+
+const wordedSlots = (widget: Widget): (Binding | undefined)[] =>
+  (widget.figures ?? []).flatMap((figure) => [figure.value, figure.months?.atOrAbove, figure.months?.below]);
+
 /** The bindings a widget declares in its own slots, without what is nested inside them. A widget
  *  written without a required part declares none, so one wrong widget stops no other widget's question. */
 export function slotsOf(widget: Widget): Binding[] {
   if (missingPartsOf(widget).length > 0) return [];
-  const worded = (widget.figures ?? []).flatMap((figure) => [figure.value, figure.months?.atOrAbove, figure.months?.below]);
   const tagged = (widget.overlayTag ?? []).flatMap((sentence) => sentence.figures.map((figure) => figure.value));
-  return [...(widgetBindings(widget) ?? []), ...worded, ...tagged].filter((binding): binding is Binding => !!binding);
+  return bound([...(widgetBindings(widget) ?? []), ...wordedSlots(widget), ...tagged]);
+}
+
+/** The slots a chat draws: of a widget shown only in the console, those its title and sentences are worded from. */
+export function slotsDrawnInAChat(widget: Widget): Binding[] {
+  if (!isShownOnlyInTheConsole(widget.type)) return slotsOf(widget);
+  return missingPartsOf(widget).length > 0 ? [] : bound(wordedSlots(widget));
 }
 
 /** Every binding one widget holds: the slots it declares, and everything nested inside them. A

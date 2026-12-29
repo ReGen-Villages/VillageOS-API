@@ -172,7 +172,7 @@ public sealed class PageTools(ModelClients clients, PageReader reader, DeclaredI
     {
         var pages = await reader.ListPagesAsync(language, reads, cancellation);
         var isHeldAsAName = pages.Any(one => one.Name == page);
-        var found = OneNamed(page, pages, one => one.Id, one => isHeldAsAName ? one.Name : one.Title, "page", saidWhereNoPageIsFound);
+        var found = OneNamed(page, pages, one => one.Id, one => isHeldAsAName ? one.Name : one.Title, "page", saidWhereNoPageIsFound, heldAs: "the identifier, the name or the title");
         if (!found.Readable) throw new McpException($"The description of the page \"{found.Name}\" could not be read, so the page cannot be.");
         if (scopes.Count == 0) return (found.Id, [null]);
 
@@ -180,7 +180,9 @@ public sealed class PageTools(ModelClients clients, PageReader reader, DeclaredI
         return (found.Id, scopes.Select(scope => (string?)OneNamed(scope, compared, one => one.Id, one => one.Name, "Thing the page compares").Id).ToList());
     }
 
-    internal static T OneNamed<T>(string asked, IReadOnlyList<T> among, Func<T, string> idOf, Func<T, string> nameOf, string what, string? saidWhereNone = null)
+    internal static T OneNamed<T>(
+        string asked, IReadOnlyList<T> among, Func<T, string> idOf, Func<T, string> nameOf, string what, string? saidWhereNone = null,
+        string heldAs = "the identifier or the name")
     {
         var byId = among.Where(one => string.Equals(idOf(one), asked, StringComparison.OrdinalIgnoreCase)).ToList();
         if (byId.Count == 1) return byId[0];
@@ -189,7 +191,7 @@ public sealed class PageTools(ModelClients clients, PageReader reader, DeclaredI
         return byName.Count switch
         {
             1 => byName[0],
-            0 => throw new McpException($"No {what} has the identifier or the name \"{asked}\".{(saidWhereNone is null ? "" : " " + saidWhereNone)}"),
+            0 => throw new McpException($"No {what} has {heldAs} \"{asked}\".{(saidWhereNone is null ? "" : " " + saidWhereNone)}"),
             _ => throw new McpException(
                 $"More than one {what} is named \"{asked}\". Ask by identifier: {string.Join(", ", byName.Select(idOf))}."),
         };

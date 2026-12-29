@@ -2,6 +2,7 @@
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { runInThisContext } from 'node:vm';
 import type { VosRelationship, VosThing } from '@tendril-ui/tendril';
 import type { HandedPage, HandedRead } from './handedPage';
 
@@ -20,13 +21,11 @@ interface Recording {
     name: string;
     scopes: { id: string; name: string }[];
     answers: Record<string, { sections: { widgets: RecordedWidget[] }[] }>;
-    thingsUsed: Record<string, string[]>;
   }[];
 }
 
-const recording = JSON.parse(
-  readFileSync(join(dirname(fileURLToPath(import.meta.url)), '../../../Tests/vos.Pages.Tests/Recorded/catchments.recorded.json'), 'utf8'),
-) as Recording;
+const repository = join(dirname(fileURLToPath(import.meta.url)), '../../..');
+const recording = JSON.parse(readFileSync(join(repository, 'Tests/vos.Pages.Tests/Recorded/catchments.recorded.json'), 'utf8')) as Recording;
 
 export const recordedPage = recording.pages[0];
 
@@ -53,10 +52,31 @@ export function handedForTheRecordedPage(scopeIds: (string | null)[], language =
   };
 }
 
+interface PageReader {
+  hold(key: string, thingsJson: string, relationshipsJson: string): void;
+  release(key: string): void;
+  thingsUsed(
+    key: string, pageId: string, scopeIdsJson: string, language: string,
+    host: { get(path: string): Promise<string>; post(path: string, body: string): Promise<string> },
+  ): Promise<string>;
+}
+
+runInThisContext(readFileSync(join(repository, 'vos.Pages/reader.bundle.js'), 'utf8'));
+const { pageReader } = globalThis as unknown as { pageReader: PageReader };
+
 /** Narrowed as vos.Hypha/Tools/Pages/MyceliumPageReads.cs narrows it, which no compiler checks against this file. */
-export function handedWithOnlyWhatWasUsed(scopeId: string | null): HandedPage {
-  const whole = handedForTheRecordedPage([scopeId]);
-  const used = new Set(recordedPage.thingsUsed[scopeId ?? '']);
+export async function handedWithOnlyWhatWasUsed(whole: HandedPage): Promise<HandedPage> {
+  const answerTo = async (method: string, path: string, body: string | null) => {
+    const read = whole.answers.find((one) => one.method === method && one.path === path && one.body === body);
+    if (!read) throw new Error(`No answer to ${method} ${path}`);
+    return read.answer;
+  };
+  pageReader.hold('whole', JSON.stringify(whole.things), JSON.stringify(whole.relationships));
+  const used = new Set(JSON.parse(await pageReader.thingsUsed('whole', whole.pageId, JSON.stringify(whole.scopeIds), whole.language, {
+    get: (path) => answerTo('GET', path, null),
+    post: (path, body) => answerTo('POST', path, body),
+  })) as string[]);
+  pageReader.release('whole');
   return {
     ...whole,
     things: whole.things.filter((thing) => used.has(thing.Id)),

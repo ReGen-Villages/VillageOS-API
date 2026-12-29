@@ -31,6 +31,29 @@ function withPage(handed: HandedPage, change: (page: DashboardSpecification) => 
 const holdingOnly = (...widgets: unknown[]) =>
   withPage(handedForTheRecordedPage([firstScope.id]), (page) => ({ ...page, sections: [{ widgets: widgets as Widget[] }] }));
 
+const thingNamed = (name: string) => handedForTheRecordedPage([null]).things.find((thing) => thing.Name === name)!;
+
+const shapesIn = (drawn: HTMLElement) =>
+  [...drawn.querySelectorAll('svg *')].map((shape) => `${shape.tagName} ${shape.getAttribute('d') ?? shape.getAttribute('height')}`);
+
+async function drawnTheSameFromTheThingsUsed(whole: HandedPage, isDrawn: (drawn: HTMLElement) => void): Promise<string[]> {
+  const handed = await handedWithOnlyWhatWasUsed(whole);
+  expect(handed.things.length).toBeLessThan(whole.things.length);
+  const fromAll = render(<PageInTheChat handed={whole} />).container;
+  const fromUsed = render(<PageInTheChat handed={handed} />).container;
+
+  await waitFor(() => {
+    isDrawn(fromAll);
+    expect(fromUsed.textContent).toBe(fromAll.textContent);
+  });
+  await act(() => new Promise((settled) => { setTimeout(settled, 50); }));
+
+  expect(fromUsed.textContent).toBe(fromAll.textContent);
+  expect(shapesIn(fromUsed)).toEqual(shapesIn(fromAll));
+  expect(within(fromUsed).queryByRole('note', { name: 'Not read' })).not.toBeInTheDocument();
+  return handed.things.map((thing) => thing.Name);
+}
+
 describe('a page drawn in the chat', () => {
   const sent = vi.fn();
 
@@ -74,25 +97,38 @@ describe('a page drawn in the chat', () => {
 
   it.each([['no one Thing', null] as const, ...recordedPage.scopes.map((scope) => [scope.name, scope.id] as const)])(
     'handed only the Things its reading for %s used, draws the same as from every Thing selected', async (_name, scopeId) => {
-      const handed = handedWithOnlyWhatWasUsed(scopeId);
-      const whole = handedForTheRecordedPage([scopeId]);
-      expect(handed.things.length).toBeLessThan(whole.things.length);
-      const fromAll = render(<PageInTheChat handed={whole} />).container;
-      const fromUsed = render(<PageInTheChat handed={handed} />).container;
-      const shapesIn = (drawn: HTMLElement) => [...drawn.querySelectorAll('svg *')].map((shape) => `${shape.tagName} ${shape.getAttribute('d') ?? shape.getAttribute('height')}`);
-      const everythingShown = async () => {
-        await waitFor(() => {
-          for (const { type, worded } of widgetsTheReaderWorded(scopeId)) if (type === 'kpi' && worded !== '—') expect(fromAll).toHaveTextContent(worded!);
-        });
-        await act(() => new Promise((settled) => { setTimeout(settled, 50); }));
-      };
-
-      await everythingShown();
-
-      expect(fromUsed.textContent).toBe(fromAll.textContent);
-      expect(shapesIn(fromUsed)).toEqual(shapesIn(fromAll));
-      expect(within(fromUsed).queryByRole('note', { name: 'Not read' })).not.toBeInTheDocument();
+      await drawnTheSameFromTheThingsUsed(handedForTheRecordedPage([scopeId]), (drawn) => {
+        for (const { type, worded } of widgetsTheReaderWorded(scopeId)) if (type === 'kpi' && worded !== '—') expect(drawn).toHaveTextContent(worded!);
+      });
     });
+
+  it('handed a map of places, is given what its sentence says and not the places it does not draw', async () => {
+    const used = await drawnTheSameFromTheThingsUsed(holdingOnly({
+      type: 'placesMap',
+      title: 'Where the springs lie',
+      outline: { kind: 'value', property: 'boundary' },
+      places: [{ label: 'Spring', colour: '#2563eb', rows: { kind: 'thingList', archetype: thingNamed('Spring').Id }, latitudeKey: 'latitude', longitudeKey: 'longitude' }],
+      figures: [{ key: 'area', value: { kind: 'property', thing: thingNamed('Upper terrace').Id, property: 'areaHectares' } }],
+      says: [{ reads: 'The upper terrace covers {area} hectares.' }],
+    }), (drawn) => {
+      expect(drawn).toHaveTextContent('This drawing is shown in the console.');
+      expect(drawn).toHaveTextContent(/The upper terrace covers \d+ hectares\./);
+    });
+
+    expect(used).toContain('Upper terrace');
+    expect(used).not.toContain('Fern spring');
+  });
+
+  it('handed a table with a column a person can set, is given the Thing that says how the figure is set', async () => {
+    const used = await drawnTheSameFromTheThingsUsed(holdingOnly({
+      type: 'table',
+      title: 'Areas',
+      columns: [{ key: 'name', label: 'Catchment' }, { key: 'areaHectares', label: 'Area', numeric: true, editable: true }],
+      rows: { kind: 'thingList', archetype: thingNamed('Catchment').Id },
+    }), (drawn) => expect(drawn).toHaveTextContent('Upper terrace'));
+
+    expect(used).toContain('Catchment areaHectares');
+  });
 
   it('is drawn once under the name of each Thing it was read for', async () => {
     render(<PageInTheChat handed={handedForTheRecordedPage([firstScope.id, secondScope.id])} />);

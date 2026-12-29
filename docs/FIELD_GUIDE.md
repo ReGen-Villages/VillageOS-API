@@ -3785,7 +3785,8 @@ figures as they were when the page was read. To see newer figures, ask the assis
 again. An action list, a form, a map with a backdrop or a 3D drawing shows its title and a sentence saying
 that it is in the console. Under **Refused** and **Not read** the page lists the addresses of reads that gave no answer,
 so a dash in a card that needed one of them does not mean that the model holds nothing. In other chat
-applications, and for a page too large to draw, the assistant tells you in words what the page says.
+applications, and for a page too large to draw, the assistant tells you in words what the page says. A page
+that compares several sites is smaller to draw when you ask for one site by name.
 
 On a **Read and change** connection you can also ask the assistant to set an input, to press a choice
 on a page, to send a page's form, or to publish a page. Before each change it shows you what will be

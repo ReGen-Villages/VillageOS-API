@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import {
-  NAVIGATION_AND_SETTINGS, bindingsOf, missingPartsOf, selectionReadOnce, subscriptionForSpecification, type TraverseRule,
+  NAVIGATION_AND_SETTINGS, bindingsOf, missingPartsOf, selectionReadOnce, slotsDrawnInAChat, slotsOf, subscriptionForSpecification, type TraverseRule,
 } from './pageSelector';
 import type { Binding, DashboardSpecification, Widget } from '../types/dashboard';
 import { NAMES_PROPERTY_OF_PREDICATE, PROPERTY_NAME_ROLE } from './propertyNames';
@@ -26,6 +26,28 @@ function specificationWith(over: Partial<DashboardSpecification>): DashboardSpec
 function specificationDrawing(value: DashboardSpecification['sections'][number]['widgets'][number]): DashboardSpecification {
   return specificationWith({ sections: [{ widgets: [value] }] });
 }
+
+describe('slotsDrawnInAChat', () => {
+  const outline: Binding = { kind: 'value', property: 'boundary' };
+  const places: Binding = { kind: 'thingList', archetype: identifierOf('spring') };
+  const flow: Binding = { kind: 'property', thing: SCOPE_ID, property: 'flow' };
+  const placesMap: Widget = {
+    type: 'placesMap', title: 'Springs', outline,
+    places: [{ label: 'Spring', colour: '#2563eb', rows: places, latitudeKey: 'latitude', longitudeKey: 'longitude' }],
+    figures: [{ key: 'flow', value: flow }],
+  };
+
+  it('keeps of a widget shown only in the console what its words are made from', () => {
+    expect(slotsOf(placesMap)).toEqual([outline, places, flow]);
+    expect(slotsDrawnInAChat(placesMap)).toEqual([flow]);
+  });
+
+  it('keeps every slot of a widget a chat draws', () => {
+    const card: Widget = { type: 'kpi', title: 'Flow', value: flow };
+
+    expect(slotsDrawnInAChat(card)).toEqual(slotsOf(card));
+  });
+});
 
 describe('selectionReadOnce', () => {
   const site = identifierOf('Site');

@@ -74,9 +74,6 @@ internal sealed class RecordedPage(JsonElement page)
 
     // The page as Node resolved it for one scope, or for none.
     public JsonElement AnswerFor(string? scopeId) => page.GetProperty("answers").GetProperty(scopeId ?? "");
-
-    public IEnumerable<string> ThingsUsedFor(string? scopeId) =>
-        page.GetProperty("thingsUsed").GetProperty(scopeId ?? "").EnumerateArray().Select(id => id.GetString()!);
 }
 
 internal sealed class RecordedThing(JsonElement thing)

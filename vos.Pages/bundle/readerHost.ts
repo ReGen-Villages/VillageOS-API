@@ -60,6 +60,7 @@ import {
   scopeEntities,
   selectionReadOnce,
   sendPress,
+  slotsDrawnInAChat,
   slotsOf,
   stampOf,
   statedProperties,
@@ -702,7 +703,7 @@ function lookUpInputsOf(widget: Widget, thing: VosThing, index: ModelIndex): voi
 }
 
 async function lookUpWhatIsDrawn(widget: Widget, context: ResolveContext): Promise<void> {
-  for (const binding of slotsOf(widget)) {
+  for (const binding of slotsDrawnInAChat(widget)) {
     const result = await resolveBinding(binding, context).catch(() => null);
     const cells = typeof result === 'string' ? [result] : asRows(result).flatMap((row) => Object.values(row));
     for (const cell of cells) {
