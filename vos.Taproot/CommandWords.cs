@@ -16,7 +16,7 @@ public static class CommandWords
     public static string[] Split(string text) => [.. Read(text).Select(Closed)];
 
     // The first words of a command whose last part is JSON or free text, and that part as it was typed.
-    public static (string[] Words, string Rest) Leading(string text, int count)
+    public static (string[] Words, string Remainder) Leading(string text, int count)
     {
         var words = Read(text).Take(count).ToList();
         var rest = words.Count == 0 ? string.Empty : text[words[^1].End..].Trim();
@@ -33,7 +33,7 @@ public static class CommandWords
         return words.Length == 1 ? words[0] : trimmed;
     }
 
-    public static (bool Found, string Rest) TakeOption(string text, params string[] spellings)
+    public static (bool Found, string Remainder) TakeOption(string text, params string[] spellings)
     {
         var options = Read(text).Where(word => spellings.Contains(word.AsTyped, StringComparer.OrdinalIgnoreCase)).Reverse().ToList();
         if (options.Count == 0) return (false, text);
