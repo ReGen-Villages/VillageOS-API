@@ -27,9 +27,7 @@ public sealed class DivisionResolver
         _logger = logger;
     }
 
-    // The division values worked out and written onto the site, or null where there was nothing to work out or
-    // nothing came of it.
-    public async Task<IReadOnlyDictionary<string, string>?> RegionAsync(
+    public async Task<SiteRegion> RegionAsync(
         Guid siteId, SiteCoverage coverage, PassedOnRequestDeadline deadline, CancellationToken cancellationToken)
     {
         if (coverage.Lookup is not { } lookup)
@@ -37,39 +35,41 @@ public sealed class DivisionResolver
             _logger.LogInformation(
                 "The model declares no division lookup, so site {SiteId} is addressed with whatever division "
                 + "its Places carry", siteId);
-            return null;
+            return SiteRegion.NothingToWorkOut;
         }
 
         // A project that coded its own Place decides. The site's own value and its Places' are already
         // layered here, so anything the model supplies keeps a run from resolving over it — and from
         // calling two providers on every run for a site that needs neither.
-        if (coverage.Address.ContainsKey(lookup.CodeProperty)) return null;
+        if (coverage.Address.ContainsKey(lookup.CodeProperty)) return SiteRegion.NothingToWorkOut;
 
-        if (await _reader.ReadAsync(lookup.AreaNameEndpoint, coverage.Address, deadline.TimeLeft, cancellationToken)
-            is not { } geocoded)
-            return null;
+        var located = await _reader.ReadAsync(lookup.AreaNameEndpoint, coverage.Address, deadline.TimeLeft, cancellationToken);
+        if (located is not EndpointReply.Answered geocoded)
+            return SiteRegion.NotWorkedOut(((EndpointReply.Refused)located).Reason);
 
-        if (HazardDivision.PositionIn(geocoded) is not { } position)
+        if (HazardDivision.PositionIn(geocoded.Body) is not { } position)
         {
             _logger.LogWarning(
                 "The area-name lookup answered nothing site {SiteId} can be searched by; no division is "
                 + "resolved", siteId);
-            return null;
+            return SiteRegion.NotWorkedOut($"{lookup.AreaNameEndpoint} named no country at the site's position.");
         }
 
-        if (await RelateToCodedPlaceAsync(siteId, coverage, lookup, position, cancellationToken) is { } supplied)
-            return supplied;
+        var (supplied, notRelated) = await RelateToCodedPlaceAsync(siteId, coverage, lookup, position, cancellationToken);
+        if (supplied is not null) return new SiteRegion(supplied);
 
         if (position.AreaNames.Count == 0)
         {
             _logger.LogInformation(
                 "The area-name lookup answered no county or state for site {SiteId}, so the hazard portal is not "
                 + "searched and the site keeps no division code", siteId);
-            return null;
+            return notRelated is null
+                ? SiteRegion.NoneMatches($"{lookup.AreaNameEndpoint} named no county or state in {position.Country} to search a division by.")
+                : SiteRegion.NotWorkedOut(notRelated);
         }
 
-        var terms = HazardDivision.SearchTermsFor(
-            position.AreaNames, await LocalAreaNamesAsync(siteId, coverage, lookup, deadline, cancellationToken));
+        var (localNames, notNamedLocally) = await LocalAreaNamesAsync(siteId, coverage, lookup, deadline, cancellationToken);
+        var terms = HazardDivision.SearchTermsFor(position.AreaNames, localNames);
 
         foreach (var term in terms)
         {
@@ -80,10 +80,13 @@ public sealed class DivisionResolver
 
             // A refused search is not a name the portal holds nothing for, so a coarser name is not asked
             // for: the run leaves the division unresolved and is driven again.
-            if (await _reader.ReadAsync(lookup.SearchEndpoint, searched, deadline.TimeLeft, cancellationToken) is not { } answered)
-                return null;
+            var found = await _reader.ReadAsync(lookup.SearchEndpoint, searched, deadline.TimeLeft, cancellationToken);
+            if (found is not EndpointReply.Answered answered)
+                return SiteRegion.NotWorkedOut(((EndpointReply.Refused)found).Reason);
+            if (!HazardDivision.ListsDivisions(answered.Body))
+                return SiteRegion.NotWorkedOut($"{lookup.SearchEndpoint} gave an answer that cannot be read as a list of divisions.");
 
-            if (HazardDivision.FinestIn(HazardDivision.DivisionsIn(answered), position.Country, term)
+            if (HazardDivision.FinestIn(HazardDivision.DivisionsIn(answered.Body), position.Country, term)
                 is not { } division)
                 continue;
 
@@ -95,40 +98,43 @@ public sealed class DivisionResolver
         _logger.LogInformation(
             "The hazard portal holds no division in {Country} named {Terms}, so site {SiteId} keeps no "
             + "division code", position.Country, string.Join(", ", terms), siteId);
-        return null;
+
+        // A lookup that failed on the way could have found the division, so the search is not settled.
+        return (notRelated ?? notNamedLocally) is { } gap
+            ? SiteRegion.NotWorkedOut(gap)
+            : SiteRegion.NoneMatches(
+                $"{lookup.SearchEndpoint} holds no single division in {position.Country} named {string.Join(", ", terms)}.");
     }
 
     // The names the portal holds a division under, where the model declares the call that answers them.
-    // Empty where it was refused or answered nothing: the English names are still worth searching, and
-    // a run stopped for a lookup it could do without would grade no Portuguese site for a Polish gap.
-    private async Task<IReadOnlyList<string>> LocalAreaNamesAsync(
+    // Empty, with the reason, where it was refused or answered nothing: the English names are still worth searching,
+    // and a run stopped for a lookup it could do without would grade no Portuguese site for a Polish gap.
+    private async Task<(IReadOnlyList<string> Names, string? Gap)> LocalAreaNamesAsync(
         Guid siteId, SiteCoverage coverage, DivisionLookup lookup, PassedOnRequestDeadline deadline,
         CancellationToken cancellationToken)
     {
-        if (lookup.LocalAreaNameEndpoint is not { } endpoint) return [];
+        if (lookup.LocalAreaNameEndpoint is not { } endpoint) return ([], null);
 
-        if (await _reader.ReadAsync(endpoint, coverage.Address, deadline.TimeLeft, cancellationToken) is not { } answered
-            || HazardDivision.PositionIn(answered) is not { } local)
-        {
-            _logger.LogInformation(
-                "The local area-name lookup answered nothing site {SiteId} can be searched by; the English "
-                + "names alone are searched", siteId);
-            return [];
-        }
+        var reply = await _reader.ReadAsync(endpoint, coverage.Address, deadline.TimeLeft, cancellationToken);
+        if (reply is EndpointReply.Answered answered && HazardDivision.PositionIn(answered.Body) is { } local)
+            return (local.AreaNames, null);
 
-        return local.AreaNames;
+        _logger.LogInformation(
+            "The local area-name lookup answered nothing site {SiteId} can be searched by; the English "
+            + "names alone are searched", siteId);
+        return ([], (reply as EndpointReply.Refused)?.Reason ?? $"{endpoint} named no country at the site's position.");
     }
 
     // By the standard's code the geocoder answers beside the names, because a name matches in one
     // provider's language and not the other's. The finest code first: a region's Place says more about
     // the site than its country's. A Place carrying no division is still related, since the next run
-    // reads its values through the relationship, and the search goes on. Null for whatever nothing was
-    // supplied: a refused relationship is the model's to explain, and the search still grades the site.
-    private async Task<IReadOnlyDictionary<string, string>?> RelateToCodedPlaceAsync(
+    // reads its values through the relationship, and the search goes on. After a refused relationship too, because
+    // the search can still grade the site.
+    private async Task<(IReadOnlyDictionary<string, string>? Supplied, string? Gap)> RelateToCodedPlaceAsync(
         Guid siteId, SiteCoverage coverage, DivisionLookup lookup, GeocodedPosition position,
         CancellationToken cancellationToken)
     {
-        if (coverage.CodedPlaces is not { } coded) return null;
+        if (coverage.CodedPlaces is not { } coded) return (null, null);
 
         foreach (var code in position.StandardCodes)
         {
@@ -154,27 +160,27 @@ public sealed class DivisionResolver
                 _logger.LogError(
                     "Site {SiteId} stands in {Place} by the code {Code}, and the relationship could not be "
                     + "written; the portal is searched instead", siteId, place.Name, code);
-                return null;
+                return (null, $"The site could not be related to {place.Name}.");
             }
 
             if (!place.SiteIsIn)
                 _logger.LogInformation("Site {SiteId} stands in {Place}, by the code {Code}", siteId, place.Name, code);
 
-            if (!place.Values.TryGetValue(lookup.CodeProperty, out var division)) return null;
+            if (!place.Values.TryGetValue(lookup.CodeProperty, out var division)) return (null, null);
 
-            return new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+            return (new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
             {
                 [lookup.CodeProperty] = division,
                 [lookup.NameProperty] = place.Values.GetValueOrDefault(lookup.NameProperty, place.Name),
-            };
+            }, null);
         }
 
-        return null;
+        return (null, null);
     }
 
     // The code first, because it is what addresses a grading. A name written beside a code that would not
     // go would read on the page as a division the gradings never came from.
-    private async Task<IReadOnlyDictionary<string, string>?> WriteAsync(
+    private async Task<SiteRegion> WriteAsync(
         Guid siteId, DivisionLookup lookup, PortalDivision division, CancellationToken cancellationToken)
     {
         if (!await _writer.WriteFactAsync(siteId, lookup.CodeProperty, division.Code, cancellationToken))
@@ -182,7 +188,7 @@ public sealed class DivisionResolver
             _logger.LogError(
                 "Site {SiteId} stands in {Division}, and the code could not be written onto it; the "
                 + "gradings stay outstanding and the next run resolves it again", siteId, division.FullName);
-            return null;
+            return SiteRegion.NotWorkedOut($"The site stands in {division.FullName}, and the division's code could not be written onto it.");
         }
 
         // Not retried: the code is written, so every later run skips the lookup and the label stays
@@ -196,10 +202,10 @@ public sealed class DivisionResolver
         _logger.LogInformation("Site {SiteId} stands in {Division}, graded at {Code}",
             siteId, division.FullName, division.Code);
 
-        return new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+        return new SiteRegion(new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
         {
             [lookup.CodeProperty] = division.Code,
             [lookup.NameProperty] = division.FullName,
-        };
+        });
     }
 }

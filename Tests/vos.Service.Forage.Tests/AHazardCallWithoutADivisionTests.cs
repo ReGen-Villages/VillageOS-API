@@ -139,7 +139,7 @@ public class AHazardCallWithoutADivisionTests
         var planned = await EndpointsPlannedAsync(model);
 
         planned.Should().Equal("OpenMeteoEndpoint");
-        model.OnTheHazardCoverage("failureReason").Should().Contain("HazardDivisionSearch gave an answer that lists no divisions");
+        model.OnTheHazardCoverage("failureReason").Should().Contain("HazardDivisionSearch gave an answer that cannot be read as a list of divisions");
         model.OnTheHazardCoverage("resolvedAt").Should().BeNull();
     }
 

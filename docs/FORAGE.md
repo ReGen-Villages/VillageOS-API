@@ -58,9 +58,8 @@ the root too — it is global — but its address needs an
 administrative division code (`hazardPortalDivision`), which a project can put on a Place its sites are
 related into and which a run otherwise works out for itself from the site's position — see
 [Resolving the hazard division](#resolving-the-hazard-division). A site that reaches no such Place and
-whose division could not be resolved has the portal's calls refused before the provider is contacted
-and reported with the unfilled placeholder named, so the gap in the model is reported, where leaving
-the source out would make the report look complete.
+whose division could not be resolved has no call made to the portal, and the coverage of each grading
+says why, so the gap is reported, where leaving the source out would make the report look complete.
 
 **Why not a `coverage` string.** The failure this path exists to prevent is a source that
 does cover the site being silently skipped because a country was written two ways —
@@ -345,8 +344,8 @@ per registration and Thing however often discovery runs — see
 
 **Before the fetches, Resolve region works out which administrative division the site stands in.** Every
 route the hazard portal serves takes a division code and none takes coordinates, so a site whose model
-supplies no code has every grading refused before the provider is contacted — which reaches a planner as
-an empty hazards table and reads as "no hazards here".
+supplies no code can be graded for nothing — which reaches a planner as an empty hazards table and reads
+as "no hazards here".
 
 **It is a step in the run because nothing else can see the site's country.** The portal's own search
 takes a *name*, and answers every division of that name in every country: `Santarem` answers one in
@@ -401,8 +400,20 @@ the first). Forage makes them itself, through Mycelium, to the endpoint service 
 `OutsideCalls.FetcherSubdomain`. They carry no reshape expression, so the provider's own body comes back
 and nothing is written from it (see [`TRIBUTARY.md`](TRIBUTARY.md#fetch-and-shape-not-derive--the-metabolism-boundary)).
 Neither is an `OpenDataSource`, neither covers a Place, and neither has a coverage: nothing they answer
-is a reading about the site. A step that resolves nothing writes nothing, so the gradings stay
-outstanding, the site stays in the state that started the run, and the next run tries again.
+is a reading about the site.
+
+**A grading is not asked for without a division, and its coverage says why.** Resolve region hands the
+reason on in its `address`, as `missingDivision`, and Plan calls writes it as the `failureReason` of each
+grading's coverage, in place of planning the call. Whether the coverage stays outstanding depends on what
+the lookups came to:
+
+| What happened | The coverage |
+| --- | --- |
+| A lookup was refused, gave no answer in its time or gave one that cannot be read, or the division could not be written onto the site | Stays outstanding, and the next run searches again |
+| The lookups were answered and no single division matches | Gets `resolvedAt` as well, because asking again would be answered the same; the assessment keeps no grade |
+
+The search is not repeated within one run. A coverage that was answered this way is not asked again when
+a division is later put on the site or on its Place.
 
 **A lookup is bounded twice.** A provider that accepts the connection and then goes quiet is ended by
 Mycelium's limit on the request it passes on. Forage's own wait ends a lookup the broker never
@@ -410,7 +421,7 @@ answers at all: `--passedOnRequestLimitSeconds` plus 5 seconds (30 seconds plus 
 given), so the broker, which holds the limit, always gives up first. Resolve region also gives
 each lookup only the time its own call has left, so the step answers inside Mycelium's limit on a
 passed-on request; a lookup not answered by then is given up, and the step answers the site's address
-without a division.
+without a division and with the reason.
 
 ## Resolving the fetched words
 

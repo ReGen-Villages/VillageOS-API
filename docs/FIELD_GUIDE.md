@@ -1042,7 +1042,7 @@ Its boxes, in order:
    one snapshot. A failed read writes nothing, because an unreachable server must never read as "no
    source covers this site"; the box fails and may be tried again. It also works out the site's
    administrative division with outside lookups; a lookup that is slow or refused leaves
-   the division out and does not fail the box.
+   the division out, hands on the reason, and does not fail the box.
 2. **Plan calls** records one coverage per call it plans: a Thing per site and source that says whether
    the call answered, when, how many attempts, and why not. Its identifier is worked out from the site
    and the source, and the record and its relationships go in one write, so writing it twice changes

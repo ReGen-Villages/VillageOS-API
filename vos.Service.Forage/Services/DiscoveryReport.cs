@@ -4,7 +4,8 @@ namespace vos.Service.Forage.Services;
 // reason, because a list that says only "not resolved" is the silently-short list this whole path
 // exists to replace. Subject names the Thing the call was about where that is not the site itself —
 // a portal answering for five of a site's assessments and not the sixth is reported per assessment,
-// or the report would blame the source for the half it did resolve.
+// or the report would blame the source for the half it did resolve. A resolved one carries a reason only
+// where there was nothing to ask the source about and asking again would change nothing.
 //
 // SubjectId and Written are what the fetcher learned from the fetch response: which Thing the call
 // was about, and the values the call put onto it. They are what the run resolves discovered words
