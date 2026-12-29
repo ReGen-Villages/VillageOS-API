@@ -986,7 +986,7 @@ public sealed class MyceliumGateway : MyceliumClientBase, IMyceliumGateway, IAsy
     // stream carries a role bound to another Thing.
     private async Task<Guid> BoundAsync(Role role, CancellationToken cancellationToken) =>
         await TryBoundAsync(role, cancellationToken)
-        ?? throw new InvalidOperationException($"The model binds nothing to the role {role.Word}.");
+        ?? throw new RefusedByTheModelException($"The model binds nothing to the role {role.Word}.");
 
     private async Task<Guid?> TryBoundAsync(Role role, CancellationToken cancellationToken)
     {
@@ -1035,8 +1035,11 @@ public sealed class MyceliumGateway : MyceliumClientBase, IMyceliumGateway, IAsy
             }),
             retractions = retractions.Count == 0 ? null : retractions.Select(edge => new { subject = edge.Subject, predicate = edge.Predicate, target = edge.Target }),
         }), TimeSpan.FromSeconds(15), cancellationToken);
-        if (!answer.IsDone)
-            throw new InvalidOperationException($"The platform refused '{name}': {ReasonFor(answer.Status, answer.Body)}");
+        if (answer.IsDone) return;
+        var reason = $"The platform refused '{name}': {ReasonFor(answer.Status, answer.Body)}";
+        throw answer.Status is HttpStatusCode.BadRequest or HttpStatusCode.Forbidden or HttpStatusCode.NotFound
+            ? new RefusedByTheModelException(reason)
+            : new InvalidOperationException(reason);
     }
 
     // The broker refuses a property written as a bare value, with a 400 carrying no body to say why.

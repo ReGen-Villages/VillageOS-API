@@ -57,11 +57,17 @@ internal sealed class FakeGateway : IMyceliumGateway
     }
 
     public List<Guid> SubjectsRead { get; } = new();
+    public Exception? SubjectReadFailure { get; set; }
+    public HashSet<Guid> DeletedThings { get; } = new();
 
     public Task<RunSubject?> SubjectAsync(Guid thingId, CancellationToken ct)
     {
         lock (SubjectsRead) SubjectsRead.Add(thingId);
-        return Task.FromResult(Graph.Thing(thingId) is { } thing ? new RunSubject(thing.Id, thing.Name) : null);
+        if (SubjectReadFailure is { } failure) return Task.FromException<RunSubject?>(failure);
+        lock (DeletedThings)
+            if (DeletedThings.Contains(thingId)) return Task.FromResult<RunSubject?>(null);
+        if (Graph.Thing(thingId) is { } thing) return Task.FromResult<RunSubject?>(new RunSubject(thing.Id, thing.Name));
+        lock (RunsCreated) return Task.FromResult(RunsCreated.Select(run => run.Subject).FirstOrDefault(subject => subject?.Id == thingId));
     }
 
     // The relationships the model holds, by id, answered with their predicate; any other id is one it does not hold.

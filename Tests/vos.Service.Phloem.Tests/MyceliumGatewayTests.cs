@@ -3327,7 +3327,7 @@ public class MyceliumGatewayTests
 
         var creating = () => gateway.CreateRunAsync(Guid.NewGuid(), Guid.NewGuid(), CancellationToken.None);
 
-        (await creating.Should().ThrowAsync<InvalidOperationException>())
+        (await creating.Should().ThrowAsync<RefusedByTheModelException>())
             .WithMessage($"*role {PipelineRoles.PipelineRun.Word}*");
     }
 

@@ -93,7 +93,10 @@ public sealed class PipelineExecutor
         using (await _turns.TakeAsync(rid, cancellationToken))
         {
             if (startsOnce && await _gateway.ReadRunRecordAsync(rid, cancellationToken) is not null)
+            {
+                recorded?.TrySetResult(null);
                 return PipelineRunResult.Failed(rid, pipelineId, AlreadyStarted);
+            }
             var (dag, refusal) = await LoadAsync(pipelineId, cancellationToken, new Start(runParams, rehearsal));
             var queueNumber = dag is null ? null : TakePlaceOrQueue(dag, rid, callRecordId, handedOver);
             try
@@ -112,6 +115,7 @@ public sealed class PipelineExecutor
                 _logger.LogError(error, "Run {RunId} of pipeline {PipelineId} could not be recorded, so it does not start", rid, pipelineId);
                 LeavePlace(pipelineId, rid);
                 Report(rid, callRecordId, RunStatus.Failed, refusal ?? error.Message);
+                if (error is RefusedByTheModelException) recorded?.TrySetException(error);
                 return PipelineRunResult.Failed(rid, pipelineId, refusal ?? error.Message);
             }
             recorded?.TrySetResult(refusal);
@@ -382,8 +386,14 @@ public sealed class PipelineExecutor
     {
         await BestEffort(() => _gateway.SetRunStatusAsync(runId, RunStatus.Cancelled, cancellationToken, request.Reason,
             heldUntilReported: callRecordId is not null), "set run stopped");
-        await BestEffort(() => _gateway.RelateStoppedByAsync(runId, request.RequestId, cancellationToken), "relate the stop");
+        await RelateStoppedByAsync(runId, request, cancellationToken);
         Report(runId, callRecordId, RunStatus.Cancelled, request.Reason);
+    }
+
+    private async Task RelateStoppedByAsync(Guid runId, StopRequested stop, CancellationToken cancellationToken)
+    {
+        if (stop.RequestId is { } requestId)
+            await BestEffort(() => _gateway.RelateStoppedByAsync(runId, requestId, cancellationToken), "relate the stop");
     }
 
     private static TaskCompletionSource<StopRequested> NewStop() => new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -1125,7 +1135,7 @@ public sealed class PipelineExecutor
         var recordedError = stopped?.Reason ?? (runStatus == RunStatus.Failed ? unhandled ?? verdict.Reason : null);
         await BestEffort(() => _gateway.SetRunStatusAsync(rid, runStatus, cancellationToken, recordedError, heldUntilReported: callRecordId is not null),
             "set run status");
-        if (stopped is not null) await BestEffort(() => _gateway.RelateStoppedByAsync(rid, stopped.RequestId, cancellationToken), "relate the stop");
+        if (stopped is not null) await RelateStoppedByAsync(rid, stopped, cancellationToken);
         Report(rid, callRecordId, runStatus, recordedError);
 
         var success = runStatus is RunStatus.Succeeded or RunStatus.Rehearsed;
@@ -1574,10 +1584,11 @@ public sealed class PipelineExecutor
 
         // Fan-out: if the node has a collection input and it carries a list, run the node once per item.
         var collection = node.CollectionInput;
+        var subject = SubjectCarriedBy(runParams);
         if (collection != null && items is not null)
-            return await RunFanOutAsync(node, runId, inputs, collection.PortName, items, itemsMade, answered, rehearsal, cancellationToken);
+            return await RunFanOutAsync(node, runId, subject, inputs, collection.PortName, items, itemsMade, answered, rehearsal, cancellationToken);
         if (collection != null && inputs.TryGetValue(collection.PortName, out var collValue) && collValue.ValueKind == JsonValueKind.Array)
-            return await RunFanOutAsync(node, runId, inputs, collection.PortName, NumberedAfresh(collValue, collection.EachItemOnce), itemsMade, answered, rehearsal, cancellationToken);
+            return await RunFanOutAsync(node, runId, subject, inputs, collection.PortName, NumberedAfresh(collValue, collection.EachItemOnce), itemsMade, answered, rehearsal, cancellationToken);
 
         AwaitedThing? awaited = null;
         if (node.Waits is { } wait)
@@ -1587,7 +1598,7 @@ public sealed class PipelineExecutor
                 return Failure(node, $"'{node.Name}' waits for the Thing reaching its port '{wait.PortName}', but what reached it names no Thing.");
         }
 
-        var result = await AttemptAsync(node, runId, inputs, index: null, total: 0, attemptsMade, place: null, rehearsal, cancellationToken);
+        var result = await AttemptAsync(node, runId, subject, inputs, index: null, total: 0, attemptsMade, place: null, rehearsal, cancellationToken);
         if (!rehearsal) await RecordProducedAsync(runId, node, index: null, result, cancellationToken);
         return awaited is not null && result.Status == RunStatus.Succeeded
             ? result with { Status = RunStatus.Waiting, Awaits = awaited }
@@ -1676,7 +1687,7 @@ public sealed class PipelineExecutor
     // Run the node once per item of its collection input (bounded), writing a per-item NodeRun for each,
     // and gather each output port into a list. onItemError chooses fail-fast vs collect-partial.
     private async Task<NodeRunResult> RunFanOutAsync(
-        DagNode node, Guid runId, IReadOnlyDictionary<string, JsonElement> baseInputs, string collectionPort,
+        DagNode node, Guid runId, RunSubject? subject, IReadOnlyDictionary<string, JsonElement> baseInputs, string collectionPort,
         ChannelReader<NumberedItem> items, IReadOnlyDictionary<int, NodeRecord> itemsMade, Action<NodeRunResult>? answered, bool rehearsal,
         CancellationToken cancellationToken)
     {
@@ -1686,7 +1697,7 @@ public sealed class PipelineExecutor
         await foreach (var item in items.ReadAllAsync(cancellationToken))
             running.Add(itemsMade.TryGetValue(item.Number.Index, out var made) && RunStatus.IsFinished(made.Status)
                 ? Task.FromResult(AnsweredBefore(node, item, made, answered))
-                : RunItemAsync(node, runId, baseInputs, collectionPort, item, made?.AttemptsMade ?? [], itemGate, answered, rehearsal, cancellationToken));
+                : RunItemAsync(node, runId, subject, baseInputs, collectionPort, item, made?.AttemptsMade ?? [], itemGate, answered, rehearsal, cancellationToken));
         var results = (await Task.WhenAll(running)).OrderBy(result => result.Number!.Index).ToArray();
         if (results.FirstOrDefault(result => result.Status == RunStatus.Cancelled) is { } stopped)
             return new NodeRunResult(node.NodeId, node.Name, RunStatus.Cancelled, NoOutputs, stopped.Error, Items: results);
@@ -1716,7 +1727,7 @@ public sealed class PipelineExecutor
     }
 
     private async Task<NodeRunResult> RunItemAsync(
-        DagNode node, Guid runId, IReadOnlyDictionary<string, JsonElement> baseInputs, string collectionPort, NumberedItem item,
+        DagNode node, Guid runId, RunSubject? subject, IReadOnlyDictionary<string, JsonElement> baseInputs, string collectionPort, NumberedItem item,
         IReadOnlyList<AttemptRecord> attemptsMade, SemaphoreSlim itemGate, Action<NodeRunResult>? answered, bool rehearsal, CancellationToken cancellationToken)
     {
         var place = new ItemPlace(itemGate);
@@ -1734,7 +1745,7 @@ public sealed class PipelineExecutor
             var inputs = new Dictionary<string, JsonElement>(baseInputs, StringComparer.Ordinal) { [collectionPort] = item.Value };
             var attempted = item.ItemTransformError is { } itemTransformError
                 ? new NodeRunResult(node.NodeId, node.Name, RunStatus.Failed, NoOutputs, $"Wire transform failed: {itemTransformError}")
-                : await AttemptAsync(node, runId, inputs, index, total, attemptsMade, place, rehearsal, cancellationToken);
+                : await AttemptAsync(node, runId, subject, inputs, index, total, attemptsMade, place, rehearsal, cancellationToken);
             var result = attempted with { Number = item.Number };
             await BestEffort(() => _gateway.SetNodeRunStatusAsync(runId, node.NodeId, node.Name, result.Status, result.Error, cancellationToken, index, total, result.Outputs,
                 result.Decision), "persist item terminal");
@@ -1814,13 +1825,16 @@ public sealed class PipelineExecutor
     // its failure can be tried again, each attempt written as it happens, with a pause between them measured on the
     // model clock. Any other answer from the service is final, a refusal among them.
     private async Task<NodeRunResult> AttemptAsync(
-        DagNode node, Guid runId, IReadOnlyDictionary<string, JsonElement> inputs, int? index, int total,
+        DagNode node, Guid runId, RunSubject? subject, IReadOnlyDictionary<string, JsonElement> inputs, int? index, int total,
         IReadOnlyList<AttemptRecord> attemptsMade, ItemPlace? place, bool rehearsal, CancellationToken cancellationToken)
     {
         if (node.Retries is not { } policy)
-            return (await CallOnceAsync(node, runId, inputs, index, rehearsal, cancellationToken)).Result;
+        {
+            var (only, _, _, _) = await CallOnceAsync(node, runId, inputs, index, rehearsal, cancellationToken);
+            return await EndedWithItsSubjectAsync(runId, subject, only, cancellationToken) ?? only;
+        }
 
-        var firstStarted = attemptsMade.Count > 0 ? attemptsMade[0].StartedUtc : Clock.GetUtcNow();
+        var tryingCountedFrom = attemptsMade.Count > 0 ? attemptsMade[0].StartedUtc : Clock.GetUtcNow();
         var number = attemptsMade.Count;
         if (attemptsMade.Count > 0)
             await PauseWithoutAPlaceAsync(place, runId, attemptsMade[^1].FinishedUtc + policy.PauseBefore(number + 1, 0), cancellationToken);
@@ -1829,24 +1843,60 @@ public sealed class PipelineExecutor
         {
             if (StopOf(runId) is { } stop)
                 return new NodeRunResult(node.NodeId, node.Name, RunStatus.Cancelled, NoOutputs, stop.Reason);
-            var started = Clock.GetUtcNow();
+            var started = NowOnBothClocks();
             var outcome = await CallOnceAsync(node, runId, inputs, index, rehearsal, cancellationToken);
-            var finished = Clock.GetUtcNow();
-            if (!outcome.NothingSent)
+            var finished = NowOnBothClocks();
+            if (outcome.NothingSent)
+            {
+                tryingCountedFrom += finished.ModelAheadOfRealSince(started);
+            }
+            else
             {
                 number++;
-                var attempt = new AttemptRecord(number, started, finished, outcome.Result.Status, outcome.Result.Error);
+                var attempt = new AttemptRecord(number, started.Model, finished.Model, outcome.Result.Status, outcome.Result.Error);
                 await BestEffort(() => _gateway.RecordAttemptAsync(runId, node.NodeId, index, attempt, cancellationToken), "record attempt");
             }
+            if (await EndedWithItsSubjectAsync(runId, subject, outcome.Result, cancellationToken) is { } ended) return ended;
             if (!outcome.CanBeTriedAgain || number >= policy.Attempts) return outcome.Result;
 
-            var timeLeft = firstStarted + policy.TryingTime - finished;
+            var timeLeft = tryingCountedFrom + policy.TryingTime - finished.Model;
             var nextPause = outcome.NothingSent
                 ? policy.PauseAfterNothingWasSent(outcome.AskedSeconds, Clock.Rate, timeLeft)
                 : policy.PauseBefore(number + 1, Random.Shared.NextDouble(), outcome.AskedSeconds, Clock.Rate, timeLeft);
             if (nextPause is not { } pause) return outcome.Result;
             await BestEffort(() => _gateway.SetNodeRunStatusAsync(runId, node.NodeId, node.Name, RunStatus.Trying, null, cancellationToken, index, total), "persist node trying");
-            await PauseWithoutAPlaceAsync(place, runId, finished + pause, cancellationToken);
+            await PauseWithoutAPlaceAsync(place, runId, finished.Model + pause.Length, cancellationToken);
+            if (pause.WasAskedFor) tryingCountedFrom += NowOnBothClocks().ModelAheadOfRealSince(finished);
+        }
+    }
+
+    // A service names a wait, and holds a call for its turn, in real seconds. On a model clock that runs faster than real
+    // time the trying time would be gone before such a wait is over, so it counts as it passes in real time.
+    private readonly record struct BothClocks(DateTimeOffset Model, DateTimeOffset Real)
+    {
+        public TimeSpan ModelAheadOfRealSince(BothClocks earlier) => Model - earlier.Model - (Real - earlier.Real);
+    }
+
+    private BothClocks NowOnBothClocks() => new(Clock.GetUtcNow(), _real.GetUtcNow());
+
+    private async Task<NodeRunResult?> EndedWithItsSubjectAsync(Guid runId, RunSubject? subject, NodeRunResult result, CancellationToken cancellationToken)
+    {
+        if (result.Status != RunStatus.Failed || subject is null || !await IsDeletedAsync(subject, cancellationToken)) return null;
+        var reason = $"'{subject.Name}', which the run is about, was deleted.";
+        _stops.GetOrAdd(runId, _ => NewStop()).TrySetResult(new StopRequested(RequestId: null, reason, [runId]));
+        return result with { Status = RunStatus.Cancelled, Outputs = NoOutputs, Error = $"{reason} The call failed with: {result.Error}" };
+    }
+
+    private async Task<bool> IsDeletedAsync(RunSubject subject, CancellationToken cancellationToken)
+    {
+        try
+        {
+            return await _gateway.SubjectAsync(subject.Id, cancellationToken) is null;
+        }
+        catch (Exception unread)
+        {
+            _logger.LogWarning(unread, "Whether '{Subject}' still exists could not be read, so its run goes on", subject.Name);
+            return false;
         }
     }
 

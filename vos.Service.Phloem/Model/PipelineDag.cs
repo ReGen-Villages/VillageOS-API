@@ -28,6 +28,9 @@ public sealed record Telling(Guid SystemId, string SystemName, Guid PredicateId)
 // The pipeline an end node stands for: a run reaching the end starts a run of it with what reached the end.
 public sealed record Starting(Guid PipelineId, string PipelineName);
 
+// The length is model time. A pause the service asked for counts against the trying time as it passes in real time.
+public readonly record struct RetryPause(TimeSpan Length, bool WasAskedFor);
+
 // How a node keeps calling a service it cannot reach, or one that answered its failure can be tried again: how many
 // attempts, the pause before the second in model minutes, the multiplier the pause grows by each attempt, the
 // fraction of the pause added at random, and how long trying may last from the first attempt.
@@ -36,22 +39,24 @@ public sealed record RetryPolicy(int Attempts, double PauseMinutes, double Pause
     public TimeSpan PauseBefore(int attemptNumber, double spreadDraw) =>
         TimeSpan.FromMinutes(PauseMinutes * Math.Pow(PauseGrowth, attemptNumber - 2) * (1 + PauseSpread * spreadDraw));
 
-    // The asked wait is real seconds, so it is turned into model time at the clock's rate; a clock standing still takes
-    // a pause in real time. It is compared in seconds, so a wait too long for a time span ends trying as any wait past
-    // the time left does.
-    public TimeSpan? PauseBefore(int attemptNumber, double spreadDraw, double? askedSeconds, double clockRate, TimeSpan timeLeft)
+    // An asked wait is compared with the time left in the real seconds it was asked in, and turned into model time only to
+    // be waited out; a clock standing still takes a pause in real time.
+    public RetryPause? PauseBefore(int attemptNumber, double spreadDraw, double? askedSeconds, double clockRate, TimeSpan timeLeft)
     {
         var pause = PauseBefore(attemptNumber, spreadDraw);
-        var askedInModelSeconds = askedSeconds * ModelSecondsInARealOne(clockRate);
-        if (pause > timeLeft || askedInModelSeconds > timeLeft.TotalSeconds) return null;
-        return askedInModelSeconds is { } seconds && seconds > pause.TotalSeconds ? TimeSpan.FromSeconds(seconds) : pause;
+        if (pause > timeLeft || askedSeconds > timeLeft.TotalSeconds) return null;
+        return askedSeconds * ModelSecondsInARealOne(clockRate) is { } seconds && seconds > pause.TotalSeconds
+            ? new RetryPause(TimeSpan.FromSeconds(seconds), WasAskedFor: true)
+            : new RetryPause(pause, WasAskedFor: false);
     }
 
     // Nought seconds counts as no wait asked, or the step would be called over and over without a pause.
-    public TimeSpan? PauseAfterNothingWasSent(double? askedSeconds, double clockRate, TimeSpan timeLeft)
+    public RetryPause? PauseAfterNothingWasSent(double? askedSeconds, double clockRate, TimeSpan timeLeft)
     {
-        var seconds = askedSeconds is { } asked and > 0 ? asked * ModelSecondsInARealOne(clockRate) : PauseBefore(2, spreadDraw: 0).TotalSeconds;
-        return seconds > timeLeft.TotalSeconds ? null : TimeSpan.FromSeconds(seconds);
+        if (askedSeconds is not > 0) return PauseBefore(2, spreadDraw: 0, askedSeconds: null, clockRate, timeLeft);
+        return askedSeconds > timeLeft.TotalSeconds
+            ? null
+            : new RetryPause(TimeSpan.FromSeconds(askedSeconds.Value * ModelSecondsInARealOne(clockRate)), WasAskedFor: true);
     }
 
     private static double ModelSecondsInARealOne(double clockRate) => clockRate > 0 ? clockRate : 1;
