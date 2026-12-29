@@ -582,6 +582,7 @@ export const es: PartialResources = {
     property: "Propiedad",
     selectProperty: "Selecciona una propiedad…",
     on: "en",
+    historyOfTheKind: "Historial del tipo {{kind}}",
     noVersions: "No hay versiones en este intervalo de tiempo.",
     stateQueryIntro: "Encuentra todas las cosas que coinciden actualmente con un estado específico. Los estados se determinan mediante evaluaciones de rango: una cosa está \"en\" un estado cuando sus criterios de rango se evalúan como activos.",
     stateName: "Nombre del estado",

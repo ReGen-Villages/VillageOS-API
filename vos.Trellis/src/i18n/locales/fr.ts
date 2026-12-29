@@ -582,6 +582,7 @@ export const fr: PartialResources = {
     property: "Propriété",
     selectProperty: "Sélectionner une propriété…",
     on: "sur",
+    historyOfTheKind: "Historique du type {{kind}}",
     noVersions: "Aucune version dans cette plage de temps.",
     stateQueryIntro: "Trouvez tous les objets correspondant actuellement à un état précis. Les états sont déterminés par des évaluations de plage — un objet est « dans » un état lorsque ses critères de plage sont évalués comme actifs.",
     stateName: "Nom de l'état",

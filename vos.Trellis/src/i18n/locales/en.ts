@@ -582,6 +582,7 @@ export const en = {
     property: "Property",
     selectProperty: "Select a property…",
     on: "on",
+    historyOfTheKind: "History of the kind {{kind}}",
     noVersions: "No versions in this time range.",
     stateQueryIntro: "Find all things currently matching a specific state. States are determined by range evaluations — a thing is \"in\" a state when its range criteria evaluate to active.",
     stateName: "State Name",

@@ -628,6 +628,7 @@ export const ar: WithArabicPluralForms<Resources> = {
     property: "خاصية",
     selectProperty: "اختر خاصية…",
     on: "على",
+    historyOfTheKind: "سجل النوع {{kind}}",
     noVersions: "لا توجد إصدارات في هذا النطاق الزمني.",
     stateQueryIntro: "اعثر على جميع الأشياء المطابقة حاليًا لحالة معيّنة. تُحدَّد الحالات عبر تقييمات النطاقات — يكون الشيء \"في\" حالة عندما تُقيَّم معايير نطاقه على أنها نشطة.",
     stateName: "اسم الحالة",

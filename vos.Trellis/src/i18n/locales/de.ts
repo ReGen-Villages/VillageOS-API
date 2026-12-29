@@ -582,6 +582,7 @@ export const de: PartialResources = {
     property: "Eigenschaft",
     selectProperty: "Eigenschaft auswählen…",
     on: "an",
+    historyOfTheKind: "Verlauf der Art {{kind}}",
     noVersions: "Keine Versionen in diesem Zeitraum.",
     stateQueryIntro: "Finde alle Dinge, die derzeit einem bestimmten Zustand entsprechen. Zustände werden durch Bereichsauswertungen bestimmt — ein Ding ist „in\" einem Zustand, wenn seine Bereichskriterien als aktiv ausgewertet werden.",
     stateName: "Zustandsname",

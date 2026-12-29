@@ -1470,7 +1470,7 @@ beside it, and closes again once a page is chosen.
 | **Model** | The whole building model in 3D, with filtering by element type and a map of where the site is |
 | **Pipelines** | The canvas where a pipeline is drawn, wired, run and watched (Part VI) |
 | **Temporal** | Every change to a property over a time range you choose; a property whose values name stored images shows them, with a slider across them and one moment pinned beside another to compare |
-| **Things**, **Properties** | Search the whole model by name, or by property name |
+| **Things**, **Properties** | Search the whole model by name, or by property name; a property found opens its history, which names the kind where the Thing inherits its value from one |
 | **Logs** | The server's log, live |
 | **Requests** | The requests the server passed to services in the last day, newest first, each added as it is recorded (chapter 55) |
 

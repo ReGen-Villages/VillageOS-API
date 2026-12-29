@@ -582,6 +582,7 @@ export const nl: PartialResources = {
     property: "Eigenschap",
     selectProperty: "Selecteer een eigenschap…",
     on: "op",
+    historyOfTheKind: "Geschiedenis van de soort {{kind}}",
     noVersions: "Geen versies in dit tijdbereik.",
     stateQueryIntro: "Vind alle dingen die momenteel overeenkomen met een specifieke status. Statussen worden bepaald door bereikevaluaties — een ding is \"in\" een status wanneer de bereikcriteria als actief worden geëvalueerd.",
     stateName: "Statusnaam",
