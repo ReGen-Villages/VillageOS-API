@@ -871,7 +871,7 @@ internal static class IntakeEndpoints
             Results.Json(new Refusal(RefusalCode.SiteNotSubmitted, "No submission was found for this site."),
                 statusCode: StatusCodes.Status404NotFound));
 
-    private static async Task<IResult> AnswerAWriteAsync(HttpContext context, ILogger logger, Func<Task<IResult>> write)
+    private static async Task<IResult> AnswerAWriteAsync(HttpContext context, Microsoft.Extensions.Logging.ILogger logger, Func<Task<IResult>> write)
     {
         try
         {
