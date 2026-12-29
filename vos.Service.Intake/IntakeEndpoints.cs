@@ -43,6 +43,7 @@ internal static class IntakeEndpoints
         MapStudySteps(app);
         MapFindingsReduction(app);
         MapStudyChanges(app);
+        MapLayoutRequests(app);
         MapBasemapTiles(app);
         MapDocumentUpload(app);
         MapDocumentList(app);
@@ -710,28 +711,15 @@ internal static class IntakeEndpoints
             ILogger<StudyChangeService> logger) =>
         {
             var token = MyceliumModelTokenExtensions.Bearer(context.Request.Headers.Authorization.ToString());
-            switch (await editors.CheckAsync(token, context.RequestAborted))
-            {
-                case SignInVerdict.Unreachable:
-                    return Unavailable(RefusalCode.ServiceUnavailable, "This service cannot answer at the moment.");
-                case SignInVerdict.NotSignedIn:
-                    return Refused(context, "the sign-in was not accepted",
-                        Results.Json(new Refusal(RefusalCode.SignInRequired, "Sign in to change this study."),
-                            statusCode: StatusCodes.Status401Unauthorized));
-                case SignInVerdict.MayNotChange:
-                    return Refused(context, "the sign-in may not change this model",
-                        Results.Json(new Refusal(RefusalCode.MayNotChange, "This sign-in may not change this study."),
-                            statusCode: StatusCodes.Status403Forbidden));
-            }
+            if (await SignInRefusalAsync(context, editors, token) is { } refused)
+                return refused;
 
             var asked = context.Request.ContentLength > SubmissionLimits.MaximumChangesBytes
                 ? null
                 : await ReadJsonAsync<SiteChangesAsked>(context);
             return await AnswerChangesAsync(context, logger, asked?.Changes,
                 changes => studies.ChangeInReviewAsync(site, token!, changes, context.RequestAborted),
-                () => Refused(context, "no submission proposes the site",
-                    Results.Json(new Refusal(RefusalCode.SiteNotSubmitted, "No submission was found for this site."),
-                        statusCode: StatusCodes.Status404NotFound)));
+                () => NoSubmissionProposesTheSite(context));
         }).RequireRateLimiting(SubmissionRate.SignedInPolicyName)
             .WithMetadata(new RequestSizeLimitAttribute(SubmissionLimits.MaximumChangesBytes));
 
@@ -810,7 +798,7 @@ internal static class IntakeEndpoints
                 Results.BadRequest(new Refusal(RefusalCode.FieldTooMany, $"'changes' holds at most {SubmissionLimits.MostChanges}.",
                     Refusal.With(("field", "changes"), ("most", SubmissionLimits.MostChanges)))));
 
-        try
+        return await AnswerAWriteAsync(context, logger, async () =>
         {
             if (await change(changes) is not { } verdict) return whereNoStudyIsFound();
 
@@ -819,6 +807,75 @@ internal static class IntakeEndpoints
                     Results.BadRequest(new Refusal(RefusalCode.ChangesRefused, "Nothing was saved, because a change was refused.",
                         Refusal.With(("changes", verdict.Refused)))))
                 : Results.Ok(new { returnedToReview = verdict.ReturnedToReview });
+        });
+    }
+
+    private static void MapLayoutRequests(WebApplication app)
+    {
+        app.MapPost("/submissions/layout-request", async (
+            HttpContext context,
+            LayoutRequestService layouts,
+            SubmissionTicket tickets,
+            ILogger<LayoutRequestService> logger) =>
+        {
+            if (TicketRefusal(context, tickets, out var presented) is { } refused)
+                return refused;
+
+            var asked = await ReadAsync<LayoutAsked>(context);
+            var (submissionId, emailAddress) = (asked?.SubmissionId, asked?.EmailAddress);
+            if (IsRefusedAsNotTheirs(context, tickets, presented, submissionId, emailAddress, out var notTheirs))
+                return notTheirs;
+
+            return await AnswerAWriteAsync(context, logger, async () =>
+            {
+                if (!await layouts.AskAsync(submissionId, emailAddress, context.RequestAborted)) return NamesNoSubmission(context);
+
+                context.Response.Headers[SubmissionTicket.HeaderName] = tickets.Issue(emailAddress);
+                return Results.NoContent();
+            });
+        }).RequireRateLimiting(SubmissionRate.PolicyName).HeldToASmallBody();
+
+        app.MapPost("/sites/{site:guid}/layout-request", async (
+            Guid site,
+            HttpContext context,
+            LayoutRequestService layouts,
+            SignedInEditors editors,
+            ILogger<LayoutRequestService> logger) =>
+        {
+            var token = MyceliumModelTokenExtensions.Bearer(context.Request.Headers.Authorization.ToString());
+            if (await SignInRefusalAsync(context, editors, token) is { } refused)
+                return refused;
+
+            return await AnswerAWriteAsync(context, logger, async () =>
+                await layouts.AskInReviewAsync(site, token!, context.RequestAborted)
+                    ? Results.NoContent()
+                    : NoSubmissionProposesTheSite(context));
+        }).RequireRateLimiting(SubmissionRate.SignedInPolicyName).HeldToASmallBody();
+    }
+
+    private static async Task<IResult?> SignInRefusalAsync(HttpContext context, SignedInEditors editors, string? token) =>
+        await editors.CheckAsync(token, context.RequestAborted) switch
+        {
+            SignInVerdict.MayChange => null,
+            SignInVerdict.Unreachable => Unavailable(RefusalCode.ServiceUnavailable, "This service cannot answer at the moment."),
+            SignInVerdict.NotSignedIn => Refused(context, "the sign-in was not accepted",
+                Results.Json(new Refusal(RefusalCode.SignInRequired, "Sign in to change this study."),
+                    statusCode: StatusCodes.Status401Unauthorized)),
+            _ => Refused(context, "the sign-in may not change this model",
+                Results.Json(new Refusal(RefusalCode.MayNotChange, "This sign-in may not change this study."),
+                    statusCode: StatusCodes.Status403Forbidden)),
+        };
+
+    private static IResult NoSubmissionProposesTheSite(HttpContext context) =>
+        Refused(context, "no submission proposes the site",
+            Results.Json(new Refusal(RefusalCode.SiteNotSubmitted, "No submission was found for this site."),
+                statusCode: StatusCodes.Status404NotFound));
+
+    private static async Task<IResult> AnswerAWriteAsync(HttpContext context, Microsoft.Extensions.Logging.ILogger logger, Func<Task<IResult>> write)
+    {
+        try
+        {
+            return await write();
         }
         catch (SubmissionError error)
         {
@@ -828,7 +885,7 @@ internal static class IntakeEndpoints
                                       || (error is TaskCanceledException
                                           && !context.RequestAborted.IsCancellationRequested))
         {
-            logger.LogError(error, "A study could not be changed: {Reason}", error.Message);
+            logger.LogError(error, "A study could not be written: {Reason}", error.Message);
             return Unavailable(RefusalCode.ServiceUnavailable, "This service cannot answer at the moment.");
         }
     }

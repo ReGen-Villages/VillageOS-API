@@ -10,7 +10,7 @@ it is reached at, its port and its program path.
     python3 declare_service.py --manifest quadrat.manifest.json --subdomain quadrat --port 5110 \\
         --program /srv/quadrat/app.py --into /path/to/Some.seed.json
 
-    # from a running service
+    # from a running service, with a token addressed to it in VOS_SERVICE_TOKEN
     python3 declare_service.py --manifest http://localhost:5110/manifest --subdomain quadrat --port 5110 \\
         --program /srv/quadrat/app.py --into /path/to/Some.seed.json
 
@@ -25,8 +25,10 @@ manifest's service and ports, because nothing says which of its own the connecti
 
 import argparse
 import json
+import os
 import shutil
 import sys
+import urllib.error
 import urllib.request
 from pathlib import Path
 
@@ -35,6 +37,10 @@ import generate as G
 from generate import typed
 
 TAG = "declared-service"
+
+# Read from the environment alone, because every process on the machine can read a command line. Not the VOS_TOKEN of
+# the platform's own tools: a service accepts only a token addressed to itself.
+TOKEN_VARIABLE = "VOS_SERVICE_TOKEN"
 
 # What a port in a manifest is read as; `type` empty is a wildcard, as the catalog's ports read it.
 PORT_DEFAULTS = {"type": "", "required": False, "collection": False, "eachItemOnce": False}
@@ -46,11 +52,29 @@ class ManifestError(Exception):
 
 def read_manifest(source):
     if source.startswith(("http://", "https://")):
-        with urllib.request.urlopen(source) as answer:
-            text = answer.read().decode("utf-8")
+        text = answered_manifest(source)
     else:
         text = Path(source).read_text(encoding="utf-8")
     return parse_manifest(json.loads(text))
+
+
+def answered_manifest(address):
+    token = os.environ.get(TOKEN_VARIABLE, "").strip()
+    request = urllib.request.Request(address)
+    if token:
+        # Unredirected, so a redirect cannot carry the token to another host.
+        request.add_unredirected_header("Authorization", f"Bearer {token}")
+    try:
+        with urllib.request.urlopen(request) as answer:
+            return answer.read().decode("utf-8")
+    except urllib.error.HTTPError as refused:
+        if refused.code != 401:
+            raise
+        if token:
+            raise ManifestError(f"the service at {address} refused the token in {TOKEN_VARIABLE}; "
+                                "it must be unexpired and addressed to that service") from refused
+        raise ManifestError(f"the service at {address} asks for a token: set {TOKEN_VARIABLE} to one addressed to "
+                            "that service, or give --manifest a saved copy") from refused
 
 
 def parse_manifest(document):
@@ -250,7 +274,8 @@ def describe(seed, kit, declared, found):
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--manifest", required=True, metavar="FILE_OR_URL",
-                        help="the service's manifest: a saved copy, or the GET /manifest address of a running service")
+                        help="the service's manifest: a saved copy, or the GET /manifest address of a "
+                             f"running service, sent the token in {TOKEN_VARIABLE}")
     parser.add_argument("--subdomain", required=True, help="the word the platform forwards a call to the service under")
     parser.add_argument("--into", required=True, metavar="SEED", help="the seed to edit in place")
     parser.add_argument("--port", type=int, metavar="NUMBER", help="the port the platform starts the service on")

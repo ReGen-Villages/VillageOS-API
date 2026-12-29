@@ -6,13 +6,18 @@ import type { StudyEdit } from '../study/editsPerPause';
 const intakeAddress = () => ((import.meta.env.VITE_SITE_CHANGES_URL as string | undefined) || '/intake').replace(/\/$/, '');
 
 export const siteChangesApi = {
-  send: async (siteId: string, changes: readonly StudyEdit[]): Promise<void> => {
-    const token = await apiClient.ensureToken();
-    const response = await fetch(`${intakeAddress()}/sites/${siteId}/changes`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-      body: JSON.stringify({ changes }),
-    });
-    if (!response.ok) throw await refusalFrom(response);
-  },
+  send: (siteId: string, changes: readonly StudyEdit[]): Promise<void> =>
+    posted(`/sites/${siteId}/changes`, { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ changes }) }),
+
+  askForPlaces: (siteId: string): Promise<void> => posted(`/sites/${siteId}/layout-request`),
 };
+
+async function posted(path: string, { headers, body }: { headers?: Record<string, string>; body?: string } = {}): Promise<void> {
+  const token = await apiClient.ensureToken();
+  const response = await fetch(`${intakeAddress()}${path}`, {
+    method: 'POST',
+    headers: { ...headers, Authorization: `Bearer ${token}` },
+    body,
+  });
+  if (!response.ok) throw await refusalFrom(response);
+}

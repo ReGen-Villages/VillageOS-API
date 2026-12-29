@@ -186,22 +186,25 @@ but their answer.
 
 ### What actually runs vs. what's editor-only
 
-A node calls the **Subdomain** on its connection. Where a real Managed Microservice is running at
-that subdomain — **echo**, **water-reserve**, **energy-balance**, **metabolism**, **model-bridge** — the run
-produces real output. The other services (Generate Text, Uppercase, Merge, Scorer, Publish, …) are
-stand-ins with no service behind them: they exercise the whole editor — drop, wire, validate, save, load, inspect — but a
-live Run needs the service listening at that subdomain.
+Everything on the **canvas** (building, wiring, validation, save/load, field mapping, transforms, boundary
+ports) works from seed data alone, and the seeded run history (Hello Echo, Fan-out Scoring) shows how a run
+is displayed.
 
-> **water-reserve has to be started by hand.** The site analysis works every figure that service computes
-> out for itself, so no site model declares a connection that starts it. The service answers over its
-> ports as a pipeline node — run it yourself before a live Run of Water Self-Sufficiency or Site Analysis
-> (Combined).
+A node calls the **Subdomain** on its connection. The broker passes a call on only to a service whose Thing
+states a port and a program. In the stand-alone seed that `generate.py --out` writes, **Echo**, **Water Reserve**,
+**Energy Balance** and **Model Bridge** state both, and the broker starts each at its first call. Build this repository first, because
+the seed names the built programs. A pipeline of these services alone, such as **Water Self-Sufficiency** or
+**Energy Self-Sufficiency**, then runs with real output.
 
-So everything on the **canvas** (building, wiring, validation, save/load, field mapping, transforms, boundary
-ports) works from seed data alone. A live **Run** with real results needs the target service up; the seeded
-run history (Hello Echo, Fan-out Scoring) shows how a run is displayed without one.
+The other services are stand-ins for the editor. The broker answers a call to one with `404`, and the node fails.
+**Hello Echo** begins at such a stand-in, Generate Text, so a run of it fails there.
 
-> **The stand-alone seed runs on its own.** A seed made with `generate.py --out` declares the
+In a model the playground is merged into with `--into`, or written for with `--namespace`, every service is a
+stand-in: two such models in one broker would each start a program of its own on the same port. To run a service
+in such a model, declare it under a subdomain the model does not hold yet, with
+[`declare_service.py`](../tools/pipeline-playground/README.md#declare-one-service-from-its-manifest).
+
+> **The stand-alone seed brings its own orchestrator.** A seed made with `generate.py --out` declares the
 > orchestrator, which the broker starts with itself under the subdomain `phloem` on port 7410 and runs as
 > a daemon, and binds the `Orchestrator` role, so **Run** on the Pipelines page, and **Start again** and
 > **Carry on** on the Dashboard, reach it with no site model. Its program path assumes the VillageOS-API

@@ -58,7 +58,7 @@ public class ReferenceParcelRunoffTests
 
         var analysed = TerrainAnalysis.Of(Recorded.Surface);
         var hollows = Hollows.Of(Recorded.Surface, analysed);
-        var codes = StormRunoff.GridCodesOf(Recorded.Surface, analysed, hollows, Inputs, storm, builtOver, Classes);
+        var codes = StormRunoff.Of(Recorded.Surface, analysed, hollows, Inputs, storm, builtOver, Classes).GridCodes;
 
         codes.Select(code => double.IsNaN(code) ? (double?)null : code).Should().Equal(expected);
         foreach (var shelf in ShelvesTheWaterNoLongerReaches[grid])

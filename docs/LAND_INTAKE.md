@@ -164,7 +164,7 @@ That comparison matters. Someone types "60 acres" off a deed, draws what they be
 is, and the two disagree by half. Catching that here stops a wrong area reaching every calculation,
 because **every** later figure is proportional to it. The two read as a match when they are within 8% of each
 other: loose enough for hand-drawing and tight enough to catch a wrong unit. The figure is the
-constant `AREA_MATCH_TOLERANCE` in `vos.Trellis/src/utils/parcelGeometry.ts`.
+constant `AREA_MATCH_TOLERANCE` in `vos.Trellis/src/utils/borderGeometry.ts`.
 
 > **How an area is measured is the model's choice.** The Parcel archetype relates along `measuresAreaWith`
 > to one area method, which the intake recognises through the role that binds it. `MeanSphere`
@@ -1285,7 +1285,7 @@ to whoever tried one.
 
 **The model decides what may travel.** Which page a submitter may read
 is the Thing bound to the page role the request names in `page`, `SubmitterLiteDataPage`,
-`SubmitterProDataPage`, `SubmitterProVillagePage` or `SubmitterLocationPage`; any other role is refused with `400` `pageNotOffered` before the model is
+`SubmitterProDataPage`, `SubmitterProVillagePage`, `SubmitterProLayoutPage` or `SubmitterLocationPage`; any other role is refused with `400` `pageNotOffered` before the model is
 read. The findings reduction and the shared-document routes read the contact's address alone and
 need no page bound. What never leaves the model is whatever `is`
 the archetype the `PersonalDetail` role binds, dropped whatever walk reached it rather than by trusting
@@ -1423,6 +1423,12 @@ study, the submitter's included, so the template and this service are deployed t
 
 The console reaches the route on its own host, under `/intake/sites/`. A proxy that cannot remove the `/intake`
 needs the service started with `--pathPrefix=/intake`; it answers with and without the prefix.
+
+**The Layout page asks for a study's places with a request of its own.** `POST /submissions/layout-request`, under
+the ticket, takes the `submissionId` and the `emailAddress`. `POST /sites/{site}/layout-request` takes the console
+sign-in and no body. Both write the model's time as `layoutAskedForAt` on the study and answer `204`; the model then
+starts the pipeline that works the places out. A request is not a change: it returns no decided submission to the
+waiting list, and it does not count as the last change. The refusals are those of the two routes for changes.
 
 **A submitter can read every change made to their study's inputs.** `POST /submissions/changes/history`, under
 the ticket, takes the `submissionId` and the `emailAddress`, and answers `steps`, oldest first. A step is what

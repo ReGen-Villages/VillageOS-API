@@ -11,11 +11,10 @@ public class CallCommandHandler : CommandHandlerWithOutputOptions
 
     public async Task ExecuteAsync()
     {
-        var parts = _arg.Split(' ', 3, StringSplitOptions.RemoveEmptyEntries);
-        if (parts.Length < 3)
+        var (parts, body) = CommandWords.Leading(_arg, 2);
+        if (body.Length == 0)
             throw new CommandRefusedException(Usage);
 
-        var body = parts[2].Trim();
         if (!CommandParser.IsJson(body))
             throw new CommandRefusedException("the body is not JSON. Nothing was sent.");
 

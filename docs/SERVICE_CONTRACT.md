@@ -257,7 +257,7 @@ on a launch command: you ask for the slice **by shape** and get exactly those ob
 | An archetype and its members by identifier, including ones made later | `{ "typeIds": ["<archetype guid>"], "includeLaterMatches": true }` |
 | The kinds a model declares beneath the one playing a role, without what holds them | `{ "boundKinds": ["<role thing guid>"] }` |
 | Just the Thing playing a role, to write `X is Y` or a relationship along it | `{ "boundArchetypes": ["<role thing guid>"] }` |
-| The members of a type whose property holds a given value, compared exactly and case included | `{ "typeIds": ["<archetype guid>"], "propertyValues": { "status": "open" } }`; refused without `typeIds` or `boundTypes`, or for a property no named type declares |
+| The members of a type whose property holds a given value, compared exactly and case included | `{ "typeIds": ["<archetype guid>"], "propertyValues": { "status": "open" } }`; refused without `types`, `typeIds` or `boundTypes`, or for a property no named type declares |
 | A type **and** its neighbours along a relationship | `{ "types": ["OpenDataSource"], "traverse": [{ "predicate": "provides", "direction": "outgoing", "depth": 1 }] }` |
 | Drop inherited type-default values | add `"includeIsAncestors": false` |
 | Things only, no relationships | add `"includeRelationships": false` |
@@ -280,7 +280,8 @@ the subject of an incoming one. In C#, `RelationshipRule.FarEndType` and `FarEnd
 relationships under the same rules, so a later match arrives with the relationships its snapshot would
 have carried. A rule naming its predicate more than one way, a rule naming its far-end kind both by
 name and by role, or rules given beside `"includeRelationships": false`, is refused with `400` rather
-than guessed at.
+than guessed at. On `POST /api/snapshots` a rule that names its far-end kind may also name states that far
+end must be in, as `farEndState`; a subscription with such a rule is refused with `400`.
 
 **Selecting by role rather than by name.** A role is a Thing with a fixed identifier that `binds` the
 one archetype or predicate playing it, so a handler can ask for the role instead of the name the model
@@ -400,6 +401,7 @@ Thing or a relationship you meet for the first time arrives whole and you fetch 
 | `RelationshipDeleted` | — | |
 | `PropertyChanged`, `RelationshipPropertyChanged` | `PropertyName`, `Value` | |
 | `PropertyDeleted`, `RelationshipPropertyDeleted` | `PropertyName` | |
+| `PropertyObserved` | `PropertyName`, `Value` | a reading, sent only to a subscription opened with `includeObservations`; it carries no `id:` and is not sent again on resume |
 
 A body is the entity as it stands when the event is written, so it may already hold a later change
 that then arrives again as its own event; apply both. `States` in a body are the states at that
@@ -412,6 +414,12 @@ change is not delivered — so a resume position names a sequence you received w
 does this automatically) or `?lastEventId=`; the server replays committed changes after it, with the
 entries and departures each caused, then goes live, with nothing missed and nothing sent twice. Initial connect
 resumes from the snapshot `watermark`.
+
+**Two events end the stream instead.** Neither carries an `id:`. `SnapshotRequired` says that the platform no
+longer keeps the changes after your position: subscribe again and start from the new snapshot.
+`CommitLogDamaged` says that the platform's record of changes is damaged at a place the replay had to read;
+opening the stream again does not help until an administrator restores it. Damage met before the stream
+has opened answers `409`.
 
 **A derived change carries no `id:`.** A derived property's change arrives as an ordinary
 property-changed event without an `id:`, because no Fact exists for it, so it does not move your resume
@@ -580,7 +588,9 @@ a stored write would only be overwritten on the next pass.
 
 **Gating.** A property declares which kinds it accepts (`AllowedWriteKinds`: `Both` / `FactOnly` /
 `ObservationOnly`). Writing the wrong kind is rejected with **405** — a Fact to an `ObservationOnly`
-property, or an observation to a `FactOnly` one. An unknown thing/property is **404**.
+property, or an observation to a `FactOnly` one. An unknown thing/property is **404**. When the queue of
+readings is full, an observation answers **503** with `Retry-After` and nothing of the request is queued: send
+it again after that wait.
 
 **A property holds only what its declared type can hold.** A value the type cannot hold is refused
 with **400** on every write kind, naming the property, the Thing, the value and the type expected —
@@ -604,7 +614,7 @@ relationships (including the `is` type relationship), and their initial values �
 
 | Route | Body | Success |
 |---|---|---|
-| `POST /api/model/fragment` | `{ "Name", "Things": [ {Id, Name, Properties} ], "Relationships": [ {Name, Subject, Predicate, Target} ] }` | `200 { thingsCreated, thingsUpdated, relationshipsCreated, things, thingsNotRendered, thingsRetired }`; `400` naming a key no field reads and where it sits |
+| `POST /api/model/fragment` | `{ "Name", "Things": [ {Id, Name, Properties} ], "Relationships": [ {Name, Subject, Predicate, Target} ] }`, and where needed `Retractions` and `Adjustments` | `200 { thingsCreated, thingsUpdated, relationshipsCreated, things, thingsNotRendered, thingsRetired }`; `400` naming a key no field reads and where it sits |
 
 The reply counts what the batch changed and lists the Things it leaves the caller holding.
 `thingsNotRendered` names, by id with the reason, any Thing the batch wrote but could not send back.
@@ -614,16 +624,28 @@ never told it created a Thing the model no longer holds live.
 - **Creates or updates, and safe to send again.** Existing Things and relationships are left in place
   (values written again); sending the same fragment again neither duplicates nor fails. It needs the
   `ModifyData` permission, which an editor, an administrator and a **service** hold.
-- **Only adds.** A fragment only *creates or updates*. It never deletes or retracts Things,
-  relationships, or properties, and never renames an existing Thing (identity is by `Id`; the `Name`
-  sent for a known `Id` is ignored). Anything in the model but absent from the fragment is left untouched — removing
-  structure is a separate, explicit operation.
+- **Removes only the relationships it names.** A fragment never deletes a Thing or a property, and never
+  renames an existing Thing (identity is by `Id`; the `Name` sent for a known `Id` is ignored). Its
+  `Retractions` list names relationships to retract in the same commit, each by `Id` or by `Subject`,
+  `Predicate` and `Target`; one already retracted is passed over. Anything in the model but absent from
+  the fragment is left untouched.
 - **All of it or none of it.** References, typed envelopes and computed names are validated up front, so
   those faults fail `400` with **zero** mutation. Every other refusal is found while the batch is
   written to copies, before the model changes, so a refused fragment leaves the model a caller reads
   afterwards exactly as they posted against it. The model changes only once the commit log holds every
   record the fragment writes. Sending a fragment again is safe either way, so a corrected fragment
-sent again puts the model right.
+  sent again puts the model right.
+- **It may move amounts in the same commit.** `Adjustments` holds `RecordedBy`, `Entries` and, where needed,
+  `Expecting`. The entries are those of `POST /api/adjustments` (see
+  [RELATIONSHIP_SERVICES.md](RELATIONSHIP_SERVICES.md)). One refused entry refuses the whole fragment with
+  `400` and gives its place as `entry`.
+  - `RecordedBy` names one of the fragment's own Things, the record of the move. When the model already
+    holds it, nothing is written and the answer carries `alreadyApplied` true under `adjustments`, so a
+    fragment sent again does not move the amounts twice. Give each move a record of its own.
+  - `Expecting` is for a record that stands before the move: `{ "PropertyName", "Value" }` names the value
+    the record must still hold, and the fragment writes another value to that property. A record that
+    already holds the new value is answered `alreadyApplied`; one that holds neither is answered `409`
+    with its value as `held`.
 - **Every key is one the platform reads.** A key no field reads — on the fragment, a Thing, a
   relationship or an override level — refuses the whole fragment with `400`, naming the key and where
   it sits; a key beginning with `_` is a note and is accepted. Every client in this repository sends

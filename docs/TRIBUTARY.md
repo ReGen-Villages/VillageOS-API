@@ -24,9 +24,9 @@ The `historyChanged` step takes one Thing on its `subject` input, as its id or a
 `id`, and asks the broker to judge that Thing's stored history
 (`POST /api/things/{id}/history/changed`): its current values move to the newest stored readings and
 the derived values reading those series are worked out again. The step passes `subject` on. A refusal
-below 500, such as a Thing the broker does not find or may not write, fails it for good. A 5xx (a busy
-broker's 503 with its `Retry-After`), a broker that cannot be reached, or no answer in time fails it
-so it may be tried again. `subject` is a collection marked `eachItemOnce`: a list runs once per Thing, and
+below 500, such as a Thing the broker does not find or may not write, fails it for good. A 408, a 429, a
+5xx (a busy broker's 503 with its `Retry-After`), a broker that cannot be reached, or no answer in time
+fails it so it may be tried again. `subject` is a collection marked `eachItemOnce`: a list runs once per Thing, and
 a Thing that several wires hand on is judged once in a run.
 
 It is deliberately **the same for every source** — there is no code for any one provider. A specific source
@@ -102,7 +102,7 @@ value and whether a registration is expected to change it.
 
 | Kind | Meaning | Examples |
 |------|---------|----------|
-| **Required; a registration fills it** | Declared blank on a template, so a registration may state it and must. A call that needs it and finds none is refused. | `url`; `tokenUrl`, `tokenRequest` (when asking for a token); `assetProperty`, `assetSubject` (when keeping retrievals) |
+| **Required; a registration fills it** | Declared blank on a template, so a registration may state it and must. A call that needs it and finds none is refused. | `url`; `tokenUrl`, `tokenRequest` (unless it states a `token` issued beforehand); `assetProperty`, `assetSubject` (when keeping retrievals) |
 | **Set by the source type** | A value a *child* template fixes because it makes the source type what it is; a registration does not normally change it. | `tokenPath`, `expiryPath`, `expiryUnit`; `offsetParameter`, `pageSizeParameter`, `hasMorePath`, `itemsPath` |
 | **Defaults to the standard value** | Has a fallback, in code or on a general template; an endpoint often changes it. | `enabled` (true; a Boolean on the root `Endpoint` template that a registration inherits, read on every call), `httpMethod` (GET), `requestContentType` (application/json), `timeout` (seconds, a number above zero, own or inherited: the root `Endpoint` template gives 10, and nothing in code does, so an endpoint whose model gives none, or one that is not a number, is refused with `400` naming the endpoint and nothing is fetched; one not shorter than `--passedOnRequestLimitSeconds` is warned about once, the first time it is used, naming both numbers and the property to change), `tokenParameter` (token), `unavailableAnswer` and `unavailableRetryAfter` (the words and the wait a proxy's 404 is read with — see *404 is the exception* below) |
 | **Optional** | May be absent entirely; the feature is then off. | `responseTransform` (absent → the body is returned unchanged, nothing is ingested), `headers`, `queryParams`, `acceptHeader`, `token` (one issued beforehand), `tokenHeader` / `tokenScheme`, `pageSize`, `observedAtParameter` |
@@ -116,7 +116,7 @@ The `EsriEndpoint` template is the worked example: it restates only the keys it 
 `OffsetPaging`, and fixes the ArcGIS field names, which a registration does not change
 (`tokenPath=token`, `expiryUnit=epochMillis`, `hasMorePath=exceededTransferLimit`,
 `itemsPath=features`, …). A registration then supplies only the required
-blanks (`url`, `tokenUrl`, `tokenRequest`). The full template JSON is below.
+blanks (`url`, and `tokenUrl` with `tokenRequest`, or a `token` issued beforehand). The full template JSON is below.
 
 ## An endpoint switched off
 
@@ -238,7 +238,8 @@ plain REST call (a *static* key needs no authentication kind — configure it di
 `queryParams` entry or header). Reaching **`TokenExchangeAuthentication`** selects the
 token-exchange mechanism:
 
-- a `token` issued beforehand is used directly; otherwise a token is asked for
+- a `token` issued beforehand is used directly and stands in for `tokenUrl`, `tokenRequest` and
+  `tokenPath`, which may then stay blank; otherwise a token is asked for
   by POSTing the configured `tokenRequest` form fields to `tokenUrl`, reading the token
   out at the simple dotted `tokenPath` (and optional `expiryPath` + `expiryUnit` of
   `epochMillis`/`epochSeconds`/`seconds`). Tokens live in a per-process
@@ -291,7 +292,8 @@ template that extends `Endpoint` and restates only the keys it narrows. In outli
 ```
 
 A registration under `EsriEndpoint` supplies the blanks (`url`, `tokenUrl`,
-`tokenRequest` = `{username, password, referer, f, client}`, optional `pageSize`). An
+`tokenRequest` = `{username, password, referer, f, client}`, optional `pageSize`), or a `token`
+in place of `tokenUrl` and `tokenRequest`. An
 OAuth2 source reuses the same code with `tokenPath=access_token`,
 `expiryPath=expires_in`, `expiryUnit=seconds`, `tokenHeader=Authorization`,
 `tokenScheme=Bearer`. A key declared blank may be stated by a registration, but
@@ -430,6 +432,9 @@ What the broker promises about what it keeps:
 A ticket the store does not hold answers `404`, and anything not shaped `sha256:<64 hex digits>`
 answers `400`. The console draws a property whose value is a ticket as the image it names, and lets a
 series of them be stepped through on its Temporal page.
+
+No template the platform ships declares `ModelAsset` or `keepsBy`. A model that keeps responses declares
+both itself, with the required keys below on the kind.
 
 The kind requires some keys and allows another — all of them names the model supplies,
 none of them meaningful to this service:
@@ -574,8 +579,8 @@ Tributary's contract is **fetch-and-shape**:
    and reports the role unbound. The entity is related to the endpoint through an `observed` relationship — **one per
    entity**,
    written whether this call created it or found it already there;
-   every reading's values are then written as **observations** on that entity's property series
-   (`POST /api/things/{id}/observations`). So Things scale with the number of entities, not
+   the values of every reading but the one the Thing was created with are then written as **observations** on
+   that entity's property series (`POST /api/things/{id}/observations`). So Things scale with the number of entities, not
    readings — the readings live in the time-series tier (Canopy → Sapwood), not the structural graph.
    On a call that names its subject, a **history source's** readings that carry a time go to
    `POST /api/sediment` instead, into long-term storage without working anything out again, until the
@@ -720,7 +725,8 @@ readable rather than being settled by whichever was written last.
 
 The expression the seed declares also keeps the portal's general recommendation and its
 climate-change recommendation beside the level, as `recommendation` and
-`climateChangeRecommendation`; the one above is shortened to the level and the date.
+`climateChangeRecommendation`, and hands on the portal's data sources and contacts as `related` entries;
+the one above is shortened to the level and the date.
 
 - **Neither placeholder is a value the subject itself carries.** `{hazardPortalDivision}` sits on the
   site or on a Place it is in, `{hazardPortalCode}` on the `HazardType` Thing the assessment `assesses` —

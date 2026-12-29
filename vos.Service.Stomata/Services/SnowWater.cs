@@ -1,3 +1,5 @@
+using vos.Service.Shared;
+
 namespace vos.Service.Stomata.Services;
 
 public static class SnowWater

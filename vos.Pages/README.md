@@ -9,6 +9,7 @@ Tendril's reader is TypeScript. This library bundles it into one JavaScript file
 | Call | Answers |
 | --- | --- |
 | `PageReader.ListPagesAsync` | Each page the model publishes: its identifier, its name, its title, the address the console gives it, and whether its description could be read. A page whose description cannot be read is still listed, with its name as its title |
+| `PageReader.ListPagesTakingPressesAsync` | Each page that holds an action list or a form: its identifier and title, the states its action lists wait on, and the choices written on it |
 | `PageReader.ScopesOfAsync` | The Things a page compares, each of which it can be read for |
 | `PageReader.ReadPageAsync` | One page for each scope asked for, worded as the console words it. A figure comes with its value, its worded value, its unit and the lines saying where it came from; a verdict as its sentences and the inputs it offers; a worked figure with its formula and inputs. A widget that draws a chart or a table comes back as what each of its bindings resolved to, with the columns a table declares, and no sentence. A month strip also words each month's figure as it is drawn, converted and with its unit. The page's Things are fetched once for all the scopes, and the other Things the page compares are left out unless a widget lists them |
 | `PageReader.ReadPageToDrawAsync` | The same words, and the identifiers of the Things a view needs to draw the page: every Thing the widgets looked up, the kinds above each, and what the view finds the page through. It resolves the widgets' bindings a second time |
@@ -21,7 +22,7 @@ Tendril's reader is TypeScript. This library bundles it into one JavaScript file
 | `PageReader.ComparePageAsync` | One page read for several Things at once and answered as one table, a row for each figure and verdict. The page's Things are fetched once for all the Things compared |
 | `PageReader.ListActionsAsync` | The action lists and forms of a page. With a widget and a row named, that row alone with the Things every field is chosen from. Where the list shows what changed since a promotion, each row carries it as `sinceTheLastPromotion`, and `changesNotRead` says why where it could not be read. A widget is named by its title, and a row by its identifier or a name only one row has. A listed choice is keyed `listed:<n>`, which holds only while the description is unchanged, and a drawn choice by its Thing |
 | `PageReader.CheckDescriptionAsync` | A page description checked as the console's designer checks it, against what a page knows and what the model holds: each refusal and warning, in words |
-| `PageReader.ComposePressAsync` | The writes a press makes, sending nothing. It is refused for a choice that asks a secret, before the answers are read, and for an answer missing, not asked for, or naming a Thing its field does not offer |
+| `PageReader.ComposePressAsync` | The writes a press makes, sending nothing. It is refused for a choice or a form that asks a secret, before the answers are read, and for an answer missing, not asked for, or naming a Thing its field does not offer |
 | `PageReader.CheckFormAsync` | Posts a form's answers under the act of its check, through `IPageReads`, and answers what the service said or refused. An answer is refused for the same reasons as a press, before anything is posted |
 | `PageReader.SendPressAsync` | Sends the composed writes through `IPageWrites`, stopping at the first one refused |
 
@@ -34,7 +35,7 @@ data, not sentences.
 The library speaks no HTTP. It asks every read of `IPageReads`, which the caller fills:
 
 - `SelectAsync` takes a selector and answers the Things it reaches and the relationships between them. On Mycelium that is `POST /api/snapshots`.
-- `GetAsync` takes a path on Mycelium, and `PostAsync` a path and a JSON body. The reader names each path. A page description is the model's data and a service binding names a route, so the caller sends only these and refuses every other path: `GET /api/states/{state}/things` with a query, `GET /api/things/{identifier}/ranges`, `POST /api/temporal/aggregate`, `POST /api/temporal/reduce` and `POST /api/endpoints/{name}`.
+- `GetAsync` takes a path on Mycelium, and `PostAsync` a path and a JSON body. The reader names each path. A page description is the model's data and a service binding names a route, so the caller sends only these and refuses every other path: `GET /api/states/{state}/things` with a query, `GET /api/things/{identifier}/ranges`, `POST /api/temporal/aggregate`, `POST /api/temporal/reduce`, `POST /api/model/promote/changes` and `POST /api/endpoints/{name}`.
 
 A press is sent through `IPageWrites`. `PressAsync` posts to the route the choice or widget names, `RelateAsync` relates the row to a drawn Thing, `StampAsync` sets the stamped time, and `RecordAction` is told of each post. Its route and identifiers come out of the page description, so the caller decides whether to send each write.
 
@@ -48,7 +49,7 @@ A press is sent through `IPageWrites`. `PressAsync` posts to the route the choic
 
 ## Language
 
-- Every call takes a language. Names a page lists are ordered as that language orders them, and never by the machine's own language.
+- Every call that words or orders its answer takes a language. Names a page lists are ordered as that language orders them, and never by the machine's own language.
 - Results are data.
 
 ## The engine
@@ -60,7 +61,7 @@ A press is sent through `IPageWrites`. `PressAsync` posts to the route the choic
 | Platform | Native package referenced | Proven |
 | --- | --- | --- |
 | macOS arm64 | Yes | Yes: the library's tests, and every page of a full-size model against a running Mycelium |
-| Linux x64 | Yes | Yes: on 2026-11-18 every test of the library, the wording cases and the recorded pages included, passed on the public host (Ubuntu on x86-64, C library 2.43, .NET 10.0.15). The native library needs C library 2.27 or later |
+| Linux x64 | Yes | Yes: every test of the library, the wording cases and the recorded pages included, on a Linux x64 machine. The native library needs C library 2.27 or later |
 | Windows x64 | No | Not required yet |
 
 The pipeline's agents are macOS, so no build proves Linux x64 again. Run the tests on a Linux x64 machine after changing the engine version.

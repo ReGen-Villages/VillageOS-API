@@ -17,17 +17,16 @@ public class RetryCommandHandler
 
     public async Task ExecuteAsync()
     {
-        var parts = _arg.Split(' ', 3, StringSplitOptions.RemoveEmptyEntries);
+        var (parts, reason) = CommandWords.Leading(_arg, 2);
         if (parts.Length < 2 || !parts[0].Equals("call", StringComparison.OrdinalIgnoreCase))
             throw new CommandRefusedException(Usage);
 
         if (!Guid.TryParse(parts[1], out var recordId))
             throw new CommandRefusedException($"'{parts[1]}' is not a record identifier. Nothing was sent.");
 
-        var reason = parts.Length > 2 ? parts[2].Trim() : null;
         try
         {
-            CommandParser.WriteJsonOrText(_writer, await _mycelium.RetryCallAsync(recordId, reason));
+            CommandParser.WriteJsonOrText(_writer, await _mycelium.RetryCallAsync(recordId, reason.Length > 0 ? reason : null));
         }
         catch (HttpRequestException refused) when (refused.StatusCode == HttpStatusCode.Conflict)
         {

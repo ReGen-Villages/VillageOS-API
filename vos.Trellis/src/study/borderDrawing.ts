@@ -1,5 +1,5 @@
 import type { BorderEdit } from '../components/map/borderEdit';
-import { enclosesLand, type BoundaryPoint } from '../utils/parcelGeometry';
+import { enclosesLand, type BoundaryPoint } from '../utils/borderGeometry';
 
 export interface BorderDrawing {
   readonly mode: 'drawing' | 'editing' | 'done';

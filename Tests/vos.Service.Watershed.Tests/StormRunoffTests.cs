@@ -41,10 +41,14 @@ public class StormRunoffTests
         new(multiplier, new RainfallIntensities([new RainfallIntensity(5, millimetresPerHour), new RainfallIntensity(1440, millimetresPerHour)]));
 
     private static IReadOnlyList<double> GridCodes(
+        TerrainSurface surface, DesignStormRain storm, bool builtOver = false, RunoffInputs? inputs = null, IReadOnlyList<RunoffClassRule>? classes = null) =>
+        Runoff(surface, storm, builtOver, inputs, classes).GridCodes;
+
+    private static StormRunoffResult Runoff(
         TerrainSurface surface, DesignStormRain storm, bool builtOver = false, RunoffInputs? inputs = null, IReadOnlyList<RunoffClassRule>? classes = null)
     {
         var analysed = TerrainAnalysis.Of(surface);
-        return StormRunoff.GridCodesOf(surface, analysed, Hollows.Of(surface, analysed), inputs ?? Inputs, storm, builtOver, classes ?? Classes);
+        return StormRunoff.Of(surface, analysed, Hollows.Of(surface, analysed), inputs ?? Inputs, storm, builtOver, classes ?? Classes);
     }
 
     private static TerrainSurface Bowl() => Surface((column, row) => 0.1 * Cell * Math.Sqrt(Math.Pow(column - Middle, 2) + Math.Pow(row - Middle, 2)));
@@ -79,6 +83,28 @@ public class StormRunoffTests
     public void A_bowl_in_too_little_rain_has_no_standing_water()
     {
         GridCodes(Bowl(), Rain(0.05), inputs: Inputs with { ShortestTimeOfConcentrationMinutes = 360 }).Should().NotContain(3);
+    }
+
+    // 11,600 m³ over a middle at 0 m, sides at 3 m and corners at 4.24 m stand at ≈ 4.65 m.
+    [Fact]
+    public void The_water_standing_in_a_bowl_is_as_deep_as_its_level_is_above_the_ground_of_each_cell()
+    {
+        var depths = Runoff(Bowl(), Rain(120), inputs: AnHourOfRain).StandingWaterMetres;
+
+        depths[At(Middle, Middle)].Should().BeApproximately(4.65, 0.1);
+        depths[At(Middle + 1, Middle)].Should().BeApproximately(depths[At(Middle, Middle)] - 3, 1e-9);
+        depths[At(Middle + 1, Middle + 1)].Should().BeApproximately(depths[At(Middle, Middle)] - 3 * Math.Sqrt(2), 1e-9);
+        depths[At(Middle + 3, Middle)].Should().Be(0);
+    }
+
+    [Fact]
+    public void A_full_dip_is_as_deep_as_its_pour_point_is_above_it_and_a_cell_outside_the_border_has_no_depth()
+    {
+        var depths = Runoff(Valley(3), Rain(200)).StandingWaterMetres;
+
+        depths[At(Middle, 3)].Should().BeApproximately(0.6, 1e-9);
+        Enumerable.Range(0, Side * Side).Where(cell => double.IsNaN(depths[cell]))
+            .Should().BeEquivalentTo(Enumerable.Range(0, Side * Side).Where(cell => !Interior(cell)));
     }
 
     // Store 0.6 × 900 = 540 m³; inflow over 2,000 m³.

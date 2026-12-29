@@ -410,6 +410,9 @@ export const nl: PartialResources = {
       along: '{{distance}} langs de lijn',
       value: 'Waarde',
     },
+    placesMap: {
+      noBorder: 'De grens van het terrein is niet bekend, dus er is geen kaart.',
+    },
     gridMap: {
       tooManyCells: 'Dit raster heeft {{cells}} cellen; een rasterkaart tekent er hoogstens {{most}}.',
       cellAt: 'Rij {{row}}, kolom {{column}}',
@@ -729,6 +732,7 @@ export const nl: PartialResources = {
         criteriaList: 'Criteria met uitslag',
         densityGrid: 'Dichtheidsraster',
         gridMap: 'Rasterkaart',
+        placesMap: 'Kaart van plekken',
         profileLine: 'Profiellijn',
         raisedSurface: 'Verhoogd vlak',
         lineSeries: 'Lijnreeks',
@@ -1032,6 +1036,15 @@ export const nl: PartialResources = {
       over: 'Tweede raster over het eerste',
       atLeast: 'Getekend vanaf',
       point: 'Gemarkeerd punt',
+      circles: 'Cirkels',
+      places: 'Plekken',
+      arrow: 'Richtingspijl',
+      latitudeKey: 'Breedtegraad uit',
+      longitudeKey: 'Lengtegraad uit',
+      radiusKey: 'Straal in meters uit',
+      numberKey: 'Nummer uit',
+      filledKey: 'Gevuld waar hier iets staat',
+      fromDegrees: 'Richting waar hij vandaan komt',
       latitude: 'Breedtegraad',
       longitude: 'Lengtegraad',
       classes: 'Klassen',
@@ -1885,6 +1898,10 @@ export const nl: PartialResources = {
       discoveryRunning: 'De ontdekking loopt nog. Waarden verschijnen hier zodra ze binnenkomen.',
       discoveryStopped:
         'De ontdekking is gestopt omdat sommige bronnen niet antwoordden. Ontbrekende waarden verschijnen zodra iemand de ontdekking opnieuw aanvraagt.',
+    },
+    layout: {
+      workingOut: 'De plekken worden bepaald. Ze verschijnen hier zodra ze binnenkomen.',
+      notWorkedOut: 'De plekken konden niet opnieuw worden bepaald en zijn mogelijk verouderd.',
     },
     edits: {
       workingOut: 'De cijfers worden opnieuw berekend. Ze veranderen hier zodra ze binnenkomen.',

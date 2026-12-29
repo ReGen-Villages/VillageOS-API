@@ -20,7 +20,7 @@ public sealed class CoverageLedger
 {
     // Fields a run writes onto a coverage. They are the run's report, per call and durable, rather than
     // a response body the broker discards and a log line.
-    private const string LastAttemptAtProperty = "lastAttemptAt";
+    public const string LastAttemptAtProperty = "lastAttemptAt";
     private const string AttemptsProperty = "attempts";
 
     // On the Site and on the catalogue source alike: when the coverage between it and its counterparts

@@ -33,6 +33,7 @@ import { CriteriaList } from './CriteriaList';
 import { PolarShares } from './PolarShares';
 import { DensityGrid } from './DensityGrid';
 import { GridMap } from './GridMap';
+import { PlacesMap } from './PlacesMap';
 import { ProfileLine } from './ProfileLine';
 import { RaisedSurface } from './RaisedSurface';
 import { LineSeries } from './LineSeries';
@@ -97,6 +98,7 @@ const SHOWN_ONLY_IN_THE_CONSOLE = {
   action: 'pageView.actionList',
   form: 'pageView.form',
   overlayMap: 'pageView.drawing',
+  placesMap: 'pageView.drawing',
 } as const;
 
 const isShownOnlyInTheConsole = (type: string): type is keyof typeof SHOWN_ONLY_IN_THE_CONSOLE => type in SHOWN_ONLY_IN_THE_CONSOLE;
@@ -160,6 +162,8 @@ function DrawnWidget({ widget, context, openDetail }: { widget: Widget; context:
       return <DensityGrid widget={widget} context={context} />;
     case 'gridMap':
       return <GridMap widget={widget} context={context} />;
+    case 'placesMap':
+      return <PlacesMap widget={widget} context={context} />;
     case 'profileLine':
       return <ProfileLine widget={widget} context={context} />;
     case 'raisedSurface':

@@ -7,6 +7,7 @@ import type {
   DepthProfileWidget,
   FunnelWidget,
   GridMapWidget,
+  PlacesMapWidget,
   ProfileLineWidget,
   RaisedSurfaceWidget,
   PolarSharesWidget,
@@ -563,6 +564,25 @@ describe('localizeSpecification over a heatmap widget', () => {
     expect(localized.hint).toBe('hora por día');
     expect(localized.unit).toBe('vatios');
     expect(localized.classes?.[0].label).toBe('brillante');
+  });
+});
+
+describe('localizeSpecification over a placesMap widget', () => {
+  it('translates the title, the hint and the name of each circle, kind of place and arrow', () => {
+    const rows: Binding = { kind: 'thingList', archetype: 'Spring' };
+    const written: PlacesMapWidget = {
+      type: 'placesMap', title: 'Places', hint: 'filled is used', outline: { kind: 'value', property: 'boundary' },
+      circles: [{ label: 'core', colour: '#b45309', rows, latitudeKey: 'latitude', longitudeKey: 'longitude', radiusKey: 'radius' }],
+      places: [{ label: 'spring', colour: '#2563eb', rows, latitudeKey: 'latitude', longitudeKey: 'longitude' }],
+      arrow: { label: 'wind', fromDegrees: { kind: 'const', value: 330 } },
+    };
+    const words = { Places: 'Lugares', 'filled is used': 'lleno en uso', core: 'centro', spring: 'manantial', wind: 'viento' };
+
+    const localized = localizeSpecification(
+      { title: 'Layout', sections: [{ widgets: [written] }], translations: { es: words } }, 'es').sections[0].widgets[0] as PlacesMapWidget;
+
+    expect([localized.title, localized.hint, localized.circles?.[0].label, localized.places?.[0].label, localized.arrow?.label])
+      .toEqual(Object.values(words));
   });
 });
 

@@ -6,6 +6,7 @@ import { figureText, originLines, leverSentence, verdictReadings, workingRuns, t
 import { MOST_CELLS_A_MAP_DRAWS, cellsIn, gridOf } from '../utils/gridValue';
 import { formatNumberIn } from './formatNumber';
 import { cellCountWords, cellWords, gridLegend, raisedSurfaceRange, type GridLegend, type SurfaceRange } from './gridReading';
+import { placesMapReading, type PlacesMapReading } from './placesMap';
 import { profileFigures, profilePoints, profileSpanOf, profileWords, type ProfileFigures } from './profileReading';
 
 interface Titled {
@@ -42,6 +43,7 @@ type WidgetReading =
       legend: GridLegend | null;
       worded: { cells: string; most: string; legend: Record<keyof GridLegend, string> | null } | null;
     })
+  | (Titled & { type: 'placesMap'; slots: Slot[] } & PlacesMapReading)
   | (Titled & {
       type: 'raisedSurface';
       slots: Slot[];
@@ -164,6 +166,10 @@ export async function readWidget(widget: Widget, context: ResolveContext): Promi
           ? { ...cellCountWords(grid, language), legend: legend ? { floor: worded(legend.floor), ceiling: worded(legend.ceiling) } : null }
           : null,
       };
+    }
+    case 'placesMap': {
+      const slots = await slotsRead(widget, context);
+      return { ...titled, type: 'placesMap', slots, ...placesMapReading(widget, slots.map((slot) => slot.result)) };
     }
     case 'raisedSurface': {
       const slots = await slotsRead(widget, context);

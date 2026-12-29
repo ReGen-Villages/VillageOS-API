@@ -15,6 +15,7 @@ export interface EditedStudy {
   form: FormOptions;
   lines: (string | null)[];
   writes: number;
+  readAgain: PageFindings['readAgain'];
 }
 
 type DrawStudy = (study: EditedStudy) => ReactNode;
@@ -99,6 +100,7 @@ function Edited({
         form,
         lines: [discoveryLine && t(discoveryLine), reading === 'settled' ? null : t(READING_LINES[reading])],
         writes,
+        readAgain,
       })}
     </StudyEditingProvider>
   );

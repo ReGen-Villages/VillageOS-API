@@ -3,14 +3,14 @@ using vos.Service.Shared.Subscriptions;
 
 namespace vos.Service.Forage.Services;
 
-// Turns the words a run's fetches wrote into the relationships the model declares. The declaration is
-// read from one scoped snapshot after the fetches; the words come from the fetch responses, so nothing
-// here races the observation drainer.
+// Turns the words a run's fetches wrote, and those an earlier run left without a relationship, into the
+// relationships the model declares. The declaration is read from one scoped snapshot after the fetches; this
+// run's words come from the fetch responses, so nothing here races the observation drainer.
 //
 // A word the vocabulary does not hold writes no relationship and is reported naming the source, the subject,
 // the property, the word and the vocabulary — neither silently dropped nor silently written. A stale
 // relationship is removed in the same write as its replacement, so a re-graded assessment carries one level,
-// and a refused write leaves the old level, is reported, and the next run's fetch resolves again.
+// and a refused write leaves the old level and is reported.
 public sealed class VocabularyEdgeWriter
 {
     private readonly ISubscriptionClient _subscriptions;
@@ -28,37 +28,43 @@ public sealed class VocabularyEdgeWriter
     }
 
     // Null where the declarations could not be read, which is not the same as no word resolving.
-    public async Task<WordsResolved?> ResolveAsync(DiscoveryReport report, CancellationToken cancellationToken)
+    public async Task<WordsResolved?> ResolveAsync(DiscoveryReport report, CancellationToken cancellationToken, Guid? siteId = null)
     {
         var fetched = report.Resolved
             .Where(outcome => outcome.SubjectId is not null && outcome.Written is { Count: > 0 })
             .Select(outcome => new FetchedWords(
                 outcome.SubjectId!.Value, outcome.Source, outcome.Written!))
             .ToList();
-        if (fetched.Count == 0) return new WordsResolved([], [], []);
+        if (fetched.Count == 0 && siteId is null) return new WordsResolved([], [], []);
 
-        if (await ReadDeclarationsAsync(fetched, cancellationToken) is not { } snapshot)
+        if (await ReadDeclarationsAsync(fetched, siteId, cancellationToken) is not { } snapshot)
         {
-            // The observations are already written and the site has left the state that starts a
-            // run, so nothing retries this by itself — logged as an error rather than left as words that
-            // quietly never became relationships.
             _logger.LogError(
-                "Could not read the vocabulary declarations for {Subjects}; the fetched words stay "
-                + "unresolved until the next discovery run", string.Join(", ", fetched.Select(words => words.SubjectId).Distinct()));
+                "Could not read the vocabulary declarations for site {Site} and {Subjects}; the fetched words stay "
+                + "unresolved until the next discovery run", siteId, string.Join(", ", fetched.Select(words => words.SubjectId).Distinct()));
             return null;
         }
 
-        var resolution = DiscoveredVocabularyResolver.Resolve(snapshot, fetched);
+        var resolution = DiscoveredVocabularyResolver.Resolve(snapshot, fetched, siteId);
 
         foreach (var unresolved in resolution.Unresolved)
             _logger.LogWarning(
-                "Source {Source} answered '{Word}' for {Subject}.{Property}, which names no member of "
+                "{Source} answered '{Word}' for {Subject}.{Property}, which names no member of "
                 + "{Vocabulary}; the word stays an observation and no edge is written",
-                unresolved.Source, unresolved.Word, unresolved.SubjectName,
+                unresolved.Source ?? "A source asked by an earlier run", unresolved.Word, unresolved.SubjectName,
                 unresolved.Property, unresolved.Vocabulary);
 
         var (written, notWritten, refused, faulted) = (new List<PlannedVocabularyEdge>(), new List<PlannedVocabularyEdge>(), new List<RefusedWord>(), new List<RefusedWord>());
         var unknown = resolution.Unresolved.ToList();
+
+        void Refuse(PlannedVocabularyEdge edge, string? reason)
+        {
+            if (edge.Fetched == WordFetched.BeforeTheSiteWasMarkedDiscovered) return;
+            _logger.LogWarning("The platform refused relating {Subject} to the member '{Word}' names, and will refuse it "
+                + "again: {Reason}", edge.SubjectName, edge.Word, reason);
+            refused.Add(new RefusedWord(edge, reason ?? string.Empty));
+        }
+
         foreach (var edge in resolution.Edges)
         {
             var outcome = await _mycelium.WriteRelationshipAsync(
@@ -71,13 +77,15 @@ public sealed class VocabularyEdgeWriter
                     written.Add(edge);
                     break;
                 case WriteAnswer.Refused:
-                    _logger.LogWarning("The platform refused relating {Subject} to the member '{Word}' names, and will refuse it "
-                        + "again: {Reason}", edge.SubjectName, edge.Word, outcome.Reason);
-                    refused.Add(new RefusedWord(edge, outcome.Reason ?? string.Empty));
+                    Refuse(edge, outcome.Reason);
                     break;
                 case WriteAnswer.Rejected:
-                    switch (await WhatARejectionMeansAsync(edge, fetched, cancellationToken))
+                    switch (await WhatARejectionMeansAsync(edge, fetched, siteId, cancellationToken))
                     {
+                        // Failing the step on it would keep every later run from marking the site discovered.
+                        case (Rejection.TheWriteItself, _) when edge.Fetched != WordFetched.ByThisRun:
+                            Refuse(edge, outcome.Reason);
+                            break;
                         case (Rejection.TheWriteItself, _):
                             faulted.Add(new RefusedWord(edge, outcome.Reason ?? string.Empty));
                             break;
@@ -103,13 +111,14 @@ public sealed class VocabularyEdgeWriter
 
     // A 400 carries only words, so the model read again tells a write that lost a race from one that is malformed.
     private async Task<(Rejection, UnresolvedWord?)> WhatARejectionMeansAsync(
-        PlannedVocabularyEdge edge, IReadOnlyList<FetchedWords> fetched, CancellationToken cancellationToken)
+        PlannedVocabularyEdge edge, IReadOnlyList<FetchedWords> fetched, Guid? siteId, CancellationToken cancellationToken)
     {
         var forSubject = fetched.Where(words => words.SubjectId == edge.SubjectId).ToList();
-        if (await ReadDeclarationsAsync(forSubject, cancellationToken) is not { } snapshot) return (Rejection.TheModelChangedSinceTheRead, null);
+        if (await ReadDeclarationsAsync(forSubject, siteId, cancellationToken) is not { } snapshot) return (Rejection.TheModelChangedSinceTheRead, null);
 
-        var again = DiscoveredVocabularyResolver.Resolve(snapshot, forSubject);
-        if (again.Edges.Any(planned => planned.Word == edge.Word && planned.PredicateId == edge.PredicateId && planned.MemberId == edge.MemberId))
+        var again = DiscoveredVocabularyResolver.Resolve(snapshot, forSubject, siteId);
+        if (again.Edges.Any(planned => planned.SubjectId == edge.SubjectId && planned.Word == edge.Word
+                                       && planned.PredicateId == edge.PredicateId && planned.MemberId == edge.MemberId))
             return (Rejection.TheWriteItself, null);
         return again.Unresolved.FirstOrDefault(word => word.Word == edge.Word && word.SubjectName == edge.SubjectName) is { } gone
             ? (Rejection.TheWordNamesNoMemberNow, gone)
@@ -117,13 +126,13 @@ public sealed class VocabularyEdgeWriter
     }
 
     private async Task<SnapshotDocument?> ReadDeclarationsAsync(
-        IReadOnlyList<FetchedWords> fetched, CancellationToken cancellationToken)
+        IReadOnlyList<FetchedWords> fetched, Guid? siteId, CancellationToken cancellationToken)
     {
         try
         {
             var read = await _subscriptions.ReadSnapshotAsync(
                 DiscoveredVocabularyResolver.SelectorFor(
-                    fetched.Select(words => words.SubjectId).Distinct().ToList()),
+                    fetched.Select(words => words.SubjectId).Distinct().ToList(), siteId),
                 cancellationToken);
             return read.Snapshot;
         }

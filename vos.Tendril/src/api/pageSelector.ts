@@ -161,6 +161,10 @@ function widgetBindings(widget: Widget): (Binding | undefined)[] {
       widget.grid, widget.outline, widget.over?.grid, widget.over?.atLeast, widget.point?.latitude, widget.point?.longitude,
       ...(widget.classes ?? []).flatMap((entry) => [entry.from, entry.to]),
     ];
+    case 'placesMap': return [
+      widget.outline, ...(widget.circles ?? []).map((circle) => circle.rows), ...(widget.places ?? []).map((place) => place.rows),
+      widget.arrow?.fromDegrees,
+    ];
     case 'profileLine': return [widget.profile, widget.span?.from, widget.span?.to];
     case 'raisedSurface': return [widget.surface];
     case 'lineSeries': return [
@@ -244,6 +248,7 @@ const REQUIRED_PARTS: Partial<Record<Widget['type'], readonly string[]>> = {
   columns: ['series'],
   historyTable: ['series'],
   monthStrip: ['value'],
+  placesMap: ['outline'],
   stackedShares: ['classes'],
   divergingBar: ['up', 'down'],
   smallMultiples: ['bars', 'line'],

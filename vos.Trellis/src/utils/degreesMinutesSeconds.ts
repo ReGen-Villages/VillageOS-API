@@ -1,4 +1,4 @@
-import type { BoundaryPoint } from './parcelGeometry';
+import type { BoundaryPoint } from './borderGeometry';
 
 const HUNDREDTHS_OF_A_SECOND_PER_DEGREE = 360_000;
 const HUNDREDTHS_OF_A_SECOND_PER_MINUTE = 6_000;

@@ -175,6 +175,18 @@ export const WIDGET_SCHEMAS: Record<Widget['type'], FieldSpecification[]> = {
     group('point', [binding('latitude', 'number'), binding('longitude', 'number'), text('label')]),
     list('classes', rangeBand), floor, ceiling, choice('scale', GRID_SCALES), format, unit,
   ],
+  placesMap: [
+    title, hint, binding('outline', 'shape'),
+    list('circles', [
+      text('label'), text('colour', undefined, true), binding('rows', 'rows'),
+      text('latitudeKey', 'rowKey', true), text('longitudeKey', 'rowKey', true), text('radiusKey', 'rowKey', true),
+    ]),
+    list('places', [
+      text('label'), text('colour', undefined, true), binding('rows', 'rows'),
+      text('latitudeKey', 'rowKey', true), text('longitudeKey', 'rowKey', true), text('numberKey', 'rowKey', true), text('filledKey', 'rowKey', true),
+    ]),
+    group('arrow', [text('label'), binding('fromDegrees', 'number')]),
+  ],
   profileLine: [title, hint, binding('profile', 'shape'), group('span', [binding('from', 'number'), binding('to', 'number')]), format, unit],
   raisedSurface: [title, hint, binding('surface', 'shape'), number('exaggeration'), format, unit],
   lineSeries: [

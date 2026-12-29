@@ -410,6 +410,9 @@ export const de: PartialResources = {
       along: '{{distance}} entlang der Linie',
       value: 'Wert',
     },
+    placesMap: {
+      noBorder: 'Die Grenze des Geländes ist nicht bekannt, daher gibt es keine Karte.',
+    },
     gridMap: {
       tooManyCells: 'Dieses Raster hat {{cells}} Zellen; eine Rasterkarte zeichnet höchstens {{most}}.',
       cellAt: 'Zeile {{row}}, Spalte {{column}}',
@@ -729,6 +732,7 @@ export const de: PartialResources = {
         criteriaList: 'Kriterien mit Ergebnis',
         densityGrid: 'Dichteraster',
         gridMap: 'Rasterkarte',
+        placesMap: 'Karte der Standorte',
         profileLine: 'Profillinie',
         raisedSurface: 'Erhöhte Fläche',
         lineSeries: 'Linienreihe',
@@ -1032,6 +1036,15 @@ export const de: PartialResources = {
       over: 'Zweites Raster über dem ersten',
       atLeast: 'Gezeichnet ab',
       point: 'Markierter Punkt',
+      circles: 'Kreise',
+      places: 'Standorte',
+      arrow: 'Richtungspfeil',
+      latitudeKey: 'Breitengrad aus',
+      longitudeKey: 'Längengrad aus',
+      radiusKey: 'Radius in Metern aus',
+      numberKey: 'Nummer aus',
+      filledKey: 'Ausgefüllt, wo hier etwas steht',
+      fromDegrees: 'Richtung, aus der er kommt',
       latitude: 'Breitengrad',
       longitude: 'Längengrad',
       classes: 'Klassen',
@@ -1885,6 +1898,10 @@ export const de: PartialResources = {
       discoveryRunning: 'Der Abruf läuft noch. Werte erscheinen hier, sobald sie eintreffen.',
       discoveryStopped:
         'Der Abruf wurde angehalten, weil einige Quellen nicht geantwortet haben. Fehlende Werte erscheinen, sobald jemand den Abruf erneut anstößt.',
+    },
+    layout: {
+      workingOut: 'Die Plätze werden bestimmt. Sie erscheinen hier, sobald sie eintreffen.',
+      notWorkedOut: 'Die Plätze konnten nicht neu bestimmt werden und sind möglicherweise nicht mehr aktuell.',
     },
     edits: {
       workingOut: 'Die Werte werden neu berechnet. Sie ändern sich hier, sobald sie eintreffen.',

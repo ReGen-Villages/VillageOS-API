@@ -409,6 +409,9 @@ export const en = {
       along: '{{distance}} along the line',
       value: 'Value',
     },
+    placesMap: {
+      noBorder: 'The border of the site is not known, so there is no map.',
+    },
     gridMap: {
       tooManyCells: 'This grid holds {{cells}} cells; a grid map draws at most {{most}}.',
       cellAt: 'Row {{row}}, column {{column}}',
@@ -728,6 +731,7 @@ export const en = {
         criteriaList: 'Criteria with results',
         densityGrid: 'Density grid',
         gridMap: 'Grid map',
+        placesMap: 'Map of places',
         profileLine: 'Profile line',
         raisedSurface: 'Raised surface',
         lineSeries: 'Line series',
@@ -1031,6 +1035,15 @@ export const en = {
       over: 'Second grid over the first',
       atLeast: 'Drawn from',
       point: 'Marked point',
+      circles: 'Circles',
+      places: 'Places',
+      arrow: 'Direction arrow',
+      latitudeKey: 'Latitude from',
+      longitudeKey: 'Longitude from',
+      radiusKey: 'Radius in metres from',
+      numberKey: 'Number from',
+      filledKey: 'Filled where this holds something',
+      fromDegrees: 'Direction it comes from',
       latitude: 'Latitude',
       longitude: 'Longitude',
       classes: 'Classes',
@@ -1884,6 +1897,10 @@ export const en = {
       discoveryRunning: 'Discovery is still running. Values appear here as they arrive.',
       discoveryStopped:
         'Discovery has stopped because some sources did not answer. Missing values appear once someone asks for discovery again.',
+    },
+    layout: {
+      workingOut: 'The places are being worked out. They appear here as they arrive.',
+      notWorkedOut: 'The places could not be worked out again, so they may be out of date.',
     },
     edits: {
       workingOut: 'The figures are being worked out again. They change here as they arrive.',

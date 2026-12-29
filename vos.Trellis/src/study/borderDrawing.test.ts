@@ -12,7 +12,7 @@ import {
   type BorderDrawing,
   type DrawingStep,
 } from './borderDrawing';
-import type { BoundaryPoint } from '../utils/parcelGeometry';
+import type { BoundaryPoint } from '../utils/borderGeometry';
 
 const at = (latitude: number, longitude: number): BoundaryPoint => ({ latitude, longitude });
 

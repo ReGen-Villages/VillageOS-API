@@ -1,8 +1,10 @@
 using FluentAssertions;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using vos.Service.Forage.Helpers;
 using vos.Service.Forage.Services;
 using vos.Service.Shared;
+using vos.Service.Shared.Roles;
 using vos.Service.Shared.Subscriptions;
 using vos.Tests.Shared;
 using Xunit;
@@ -38,14 +40,48 @@ public class ForageResolvesAWordOnceTests : IClassFixture<TheEngine>
         (await RegimesOfAsync(spring)).Should().Equal(await _engine.TheOnlyThingNamedAsync("steady"));
     }
 
+    [FactAgainstTheEngine]
+    public async Task A_word_an_earlier_run_left_on_a_thing_the_site_has_is_resolved_with_only_the_site_named()
+    {
+        var spring = await ArrangeSpringAsync("Elm Hollow spring", new Dictionary<string, object?> { ["flowRegime"] = "steady" });
+        var site = await _engine.DeclareAsync("Elm Hollow");
+        await _engine.RelateAsync(site, await _engine.PlayingAsync(PlatformRoles.Holding, "has"), spring);
+
+        var resolved = await Writer(Subscriptions(), NullLogger<VocabularyEdgeWriter>.Instance)
+            .ResolveAsync(new DiscoveryReport([], []), default, site);
+
+        resolved!.Written.Should().ContainSingle().Which.SubjectId.Should().Be(spring);
+        (await RegimesOfAsync(spring)).Should().Equal(await _engine.TheOnlyThingNamedAsync("steady"));
+    }
+
+    [FactAgainstTheEngine]
+    public async Task The_read_for_a_site_brings_the_coverages_of_what_it_has_and_no_other_sites()
+    {
+        var appliesTo = await _engine.PlayingAsync(LandIntakeRoles.AppliesTo, "appliesTo");
+        var has = await _engine.PlayingAsync(PlatformRoles.Holding, "has");
+        var (own, other) = (await ArrangeSpringAsync("Ash Vale spring"), await ArrangeSpringAsync("Oak Vale spring"));
+        var site = await _engine.DeclareAsync("Ash Vale");
+        await _engine.RelateAsync(site, has, own);
+        var (ownCoverage, otherCoverage) = (await _engine.DeclareAsync("Ash Vale spring × survey"), await _engine.DeclareAsync("Oak Vale spring × survey"));
+        await _engine.RelateAsync(ownCoverage, appliesTo, own);
+        await _engine.RelateAsync(otherCoverage, appliesTo, other);
+
+        var read = (await Subscriptions().ReadSnapshotAsync(DiscoveredVocabularyResolver.SelectorFor([], site))).Snapshot;
+
+        read.Things.Select(thing => thing.Id).Should().Contain([own, ownCoverage]).And.NotContain([other, otherCoverage]);
+        read.Relationships.Should().Contain(edge => edge.SubjectId == ownCoverage && edge.PredicateId == appliesTo && edge.TargetId == own);
+    }
+
+    private VocabularyEdgeWriter Writer(ISubscriptionClient reads, ILogger<VocabularyEdgeWriter> logger) => new(reads,
+        new MyceliumRelationshipClient(_engine.ClientFactory, NullLogger<MyceliumRelationshipClient>.Instance,
+            TheEngine.Url, new LaunchToken(_engine.AdminToken)),
+        logger);
+
     private async Task TwoRunsFromOneReadAsync(Guid spring)
     {
         var oneRead = new ReadOnce(Subscriptions());
         var logger = new CapturingLogger<VocabularyEdgeWriter>();
-        var writer = new VocabularyEdgeWriter(oneRead,
-            new MyceliumRelationshipClient(_engine.ClientFactory, NullLogger<MyceliumRelationshipClient>.Instance,
-                TheEngine.Url, new LaunchToken(_engine.AdminToken)),
-            logger);
+        var writer = Writer(oneRead, logger);
         var report = new DiscoveryReport(
             [new SourceOutcome("flow-survey", true, null, SubjectId: spring,
                 Written: new Dictionary<string, string> { ["flowRegime"] = "steady" })],
@@ -72,7 +108,7 @@ public class ForageResolvesAWordOnceTests : IClassFixture<TheEngine>
     }
 
     // Declared once per engine, because a second set of members would make each word name two of them.
-    private async Task<Guid> ArrangeSpringAsync(string name)
+    private async Task<Guid> ArrangeSpringAsync(string name, IReadOnlyDictionary<string, object?>? properties = null)
     {
         var isPredicate = await _engine.DeclareOnceAsync("is");
         if (await _engine.FindAsync("FlowRegime") is null)
@@ -88,7 +124,7 @@ public class ForageResolvesAWordOnceTests : IClassFixture<TheEngine>
             await _engine.RelateAsync(await _engine.DeclareAsync("flashy"), isPredicate, regime);
         }
 
-        var spring = await _engine.DeclareAsync(name);
+        var spring = await _engine.DeclareAsync(name, properties: properties);
         await _engine.RelateAsync(spring, isPredicate, await _engine.TheOnlyThingNamedAsync("Spring"));
         return spring;
     }

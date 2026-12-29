@@ -1,7 +1,5 @@
 using System.Collections.Concurrent;
 using System.Net;
-using System.Net.Http.Json;
-using System.Text;
 using System.Text.Json;
 using vos.Service.Shared;
 using vos.Service.Shared.DagNode;
@@ -10,9 +8,8 @@ using vos.Service.Shared.Subscriptions;
 
 namespace vos.Service.Stomata.Services;
 
-public sealed class StomataNode : DagNodeService, IAsyncDisposable
+public sealed class StomataNode : StudyStepService, IAsyncDisposable
 {
-    public const string SubjectPort = "subject";
     public const string StampProperty = "climateWorkedOutAt";
     public const string WindRoseCellReading = "windRoseCell";
     public const string HumidityRatioReading = "humidityRatioGramsPerKilogram";
@@ -97,7 +94,6 @@ public sealed class StomataNode : DagNodeService, IAsyncDisposable
     private const string NoSubject =
         "Stomata works out the SiteStudy on its 'subject' input: its identifier, or an object naming it by \"id\".";
 
-    private readonly SubscriptionClient _snapshots;
     private readonly IThermalComfort _comfort;
     private readonly ConcurrentDictionary<Guid, Task> _underWay = new();
     private readonly CancellationTokenSource _stopping = new();
@@ -107,7 +103,6 @@ public sealed class StomataNode : DagNodeService, IAsyncDisposable
         LaunchToken? launchToken = null, string? apiKey = null)
         : base(httpClientFactory, logger, myceliumUrl, launchToken, apiKey)
     {
-        _snapshots = new SubscriptionClient(httpClientFactory, logger, myceliumUrl, launchToken, apiKey: apiKey);
         _comfort = comfort;
     }
 
@@ -177,7 +172,7 @@ public sealed class StomataNode : DagNodeService, IAsyncDisposable
         {
             var groups = DesignStrategyGroups.From(snapshot);
             ReportGroupsNotTriedInTheirOwnPlace(groups);
-            var siteInputs = new StudyInputs(await GetAsync(MyceliumRoutes.ThingProperties(siteId), cancellationToken) ?? Empty, ServiceName);
+            var siteInputs = await InputsOfAsync(siteId, ServiceName, cancellationToken);
             (var readings, figures, var sectorByMonth) =
                 await WorkOutAsync(studyId, siteId, siteInputs, WindRose.From(snapshot), groups, cancellationToken);
             if (readings.Count > 0)
@@ -235,20 +230,10 @@ public sealed class StomataNode : DagNodeService, IAsyncDisposable
             : new NodeFailedException($"The model refused to take {property} off {thing}: {(int)response.StatusCode}");
     }
 
-    private async Task ApplyAsync(object fragment, string what, CancellationToken cancellationToken)
-    {
-        var answer = await AskToApplyFragmentAsync(
-            new StringContent(JsonSerializer.Serialize(fragment), Encoding.UTF8, "application/json"), BrokerPatience, cancellationToken);
-        if (!answer.IsDone)
-            throw (int)answer.Status >= 500
-                ? new FailureCanBeTriedAgainException($"The model could not take {what}: {answer.Body}")
-                : new NodeFailedException($"The model refused {what}: {answer.Body}");
-    }
-
     private async Task<(List<ObservationSample> Readings, StudyFigures Figures, IReadOnlyDictionary<int, Guid>? SectorByMonth)> WorkOutAsync(
         Guid studyId, Guid siteId, StudyInputs siteInputs, WindRose rose, DesignStrategyGroups groups, CancellationToken cancellationToken)
     {
-        var studyInputs = new StudyInputs(await GetAsync(MyceliumRoutes.ThingProperties(studyId), cancellationToken) ?? Empty, ServiceName);
+        var studyInputs = await InputsOfAsync(studyId, ServiceName, cancellationToken);
 
         var hours = HourlyClimate.Join(
             await SeriesAsync(siteId, TemperatureSeries, cancellationToken),
@@ -381,40 +366,6 @@ public sealed class StomataNode : DagNodeService, IAsyncDisposable
 
     private static IReadOnlyList<double?> Unknown(IReadOnlyList<ClimateHour> hours) => [.. hours.Select(_ => (double?)null)];
 
-    private static readonly JsonElement Empty = JsonDocument.Parse("{}").RootElement.Clone();
-
-    private async Task<IReadOnlyList<Reading>> SeriesAsync(Guid siteId, string series, CancellationToken cancellationToken)
-    {
-        var answer = await GetAsync($"/api/things/{siteId}/properties/{Uri.EscapeDataString(series)}/observations", cancellationToken);
-        if (answer is not { } observations || !observations.TryGetProperty("samples", out var samples)) return [];
-        return
-        [
-            .. samples.EnumerateArray()
-                .Where(sample => sample.TryGetProperty("value", out var value) && value.ValueKind == JsonValueKind.Number)
-                .Select(sample => new Reading(sample.GetProperty("observedAt").GetDateTime().ToUniversalTime(), sample.GetProperty("value").GetDouble())),
-        ];
-    }
-
-    // Null where the model holds no such Thing or property, which leaves a series or an input unknown rather than failing the run.
-    private async Task<JsonElement?> GetAsync(string path, CancellationToken cancellationToken)
-    {
-        try
-        {
-            var client = await CreateAuthenticatedClientAsync(BrokerPatience);
-            using var response = await client.GetAsync($"{MyceliumUrl}{path}", cancellationToken);
-            if (response.StatusCode == HttpStatusCode.NotFound) return null;
-            if ((int)response.StatusCode >= 500)
-                throw new FailureCanBeTriedAgainException($"The model could not answer {path}: {(int)response.StatusCode}");
-            if (!response.IsSuccessStatusCode)
-                throw new NodeFailedException($"The model refused {path}: {(int)response.StatusCode}");
-            return (await response.Content.ReadFromJsonAsync<JsonElement>(cancellationToken)).Clone();
-        }
-        catch (HttpRequestException unreachable)
-        {
-            throw new FailureCanBeTriedAgainException($"The model could not be reached for {path}: {unreachable.Message}");
-        }
-    }
-
     public static SubscriptionSelector Selector(Guid studyId) => new()
     {
         Ids =
@@ -427,31 +378,6 @@ public sealed class StomataNode : DagNodeService, IAsyncDisposable
         Traverse = [RoleBindings.FollowBindings, new TraverseRule { PredicateRole = PlatformRoles.Holding.Id }],
         IncludeRelationships = true,
     };
-
-    private async Task<SnapshotDocument> ReadAsync(SubscriptionSelector selector, CancellationToken cancellationToken)
-    {
-        try
-        {
-            return (await _snapshots.ReadSnapshotAsync(selector, cancellationToken)).Snapshot;
-        }
-        catch (HttpRequestException unreachable) when (unreachable.StatusCode is null or >= HttpStatusCode.InternalServerError)
-        {
-            throw new FailureCanBeTriedAgainException($"The model could not be read: {unreachable.Message}");
-        }
-        catch (HttpRequestException refused)
-        {
-            throw new NodeFailedException($"The model refused the read: {refused.Message}");
-        }
-    }
-
-    private static Guid? SiteOf(SnapshotDocument snapshot, Guid studyId)
-    {
-        if (snapshot.Bound(LandIntakeRoles.StudiedSite) is not [var studies]) return null;
-        return snapshot.Relationships
-            .Where(edge => edge.SubjectId == studyId && edge.PredicateId == studies.Id)
-            .Select(edge => (Guid?)edge.TargetId)
-            .FirstOrDefault();
-    }
 
     private static void Accept(BrokerAnswer answer, string what)
     {
@@ -483,17 +409,6 @@ public sealed class StomataNode : DagNodeService, IAsyncDisposable
                 },
             },
         };
-        var answer = await AskToApplyFragmentAsync(
-            new StringContent(JsonSerializer.Serialize(fragment), Encoding.UTF8, "application/json"), BrokerPatience, cancellationToken);
-        if (!answer.IsDone)
-            throw (int)answer.Status >= 500
-                ? new FailureCanBeTriedAgainException($"The model could not take the stamp: {answer.Body}")
-                : new NodeFailedException($"The model refused the stamp: {answer.Body}");
-    }
-
-    private static Guid? StudyOf(JsonElement? subject)
-    {
-        var named = subject is { ValueKind: JsonValueKind.Object } thing && thing.TryGetProperty("id", out var id) ? id : subject;
-        return named is { ValueKind: JsonValueKind.String } text && Guid.TryParse(text.GetString(), out var parsed) ? parsed : null;
+        await ApplyAsync(fragment, "the stamp", cancellationToken);
     }
 }

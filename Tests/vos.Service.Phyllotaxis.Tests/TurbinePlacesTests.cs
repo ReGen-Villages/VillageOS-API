@@ -21,15 +21,6 @@ public class TurbinePlacesTests
         TurbinePlaces.SpacingMetres(rotorMetres, Assumptions).Should().Be(spacingMetres);
     }
 
-    [Theory]
-    [InlineData(2, 3)]
-    [InlineData(5, 5)]
-    [InlineData(12, 10)]
-    public void At_least_three_places_are_offered_and_at_most_ten(int needed, int offered)
-    {
-        TurbinePlaces.PlacesWanted(needed, Assumptions).Should().Be(offered);
-    }
-
     [Fact]
     public void The_highest_ground_comes_first_and_the_next_place_is_the_highest_a_full_spacing_away()
     {

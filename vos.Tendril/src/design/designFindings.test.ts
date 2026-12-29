@@ -179,6 +179,7 @@ describe('a widget', () => {
 
   it.each([
     ['gridMap', (outline: Binding) => page({ type: 'gridMap', title: 'm', grid: { kind: 'value', property: 'heights' }, outline })],
+    ['placesMap', (outline: Binding) => page({ type: 'placesMap', title: 'm', outline })],
     ['overlayMap', (outline: Binding): DashboardSpecification =>
       ({ title: 'Springs', icon: 'waves', sections: [{ layout: 'bulletin', backdrop: { type: 'overlayMap', outline }, widgets: [] }] })],
   ])('refuses a %s whose outline is a shape in a chart\'s units, and takes a ground shape across a relationship', (_, drawing) => {
@@ -198,10 +199,15 @@ describe('a widget', () => {
   });
 
   it('refuses a map whose outline is read as a property, since a map draws a shape only from a value binding', () => {
-    const map = (outline: Binding): Widget => ({ type: 'gridMap', title: 'm', grid: { kind: 'value', property: 'heights' }, outline });
+    const maps: ((outline: Binding) => Widget)[] = [
+      (outline) => ({ type: 'gridMap', title: 'm', grid: { kind: 'value', property: 'heights' }, outline }),
+      (outline) => ({ type: 'placesMap', title: 'm', outline }),
+    ];
 
-    expect(codes(page(map({ kind: 'value', thing: '$scope', property: 'boundary' })))).not.toContain('refusal:mapOutlineIsNotAValue');
-    expect(codes(page(map({ kind: 'property', thing: '$scope', property: 'boundary' })))).toContain('refusal:mapOutlineIsNotAValue');
+    for (const map of maps) {
+      expect(codes(page(map({ kind: 'value', thing: '$scope', property: 'boundary' })))).not.toContain('refusal:mapOutlineIsNotAValue');
+      expect(codes(page(map({ kind: 'property', thing: '$scope', property: 'boundary' })))).toContain('refusal:mapOutlineIsNotAValue');
+    }
   });
 
   it('warns about a map bound to a grid larger than a map draws, when a Thing of the kind holds one', () => {

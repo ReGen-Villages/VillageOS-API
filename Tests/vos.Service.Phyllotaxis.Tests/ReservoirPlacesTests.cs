@@ -156,6 +156,31 @@ public class ReservoirPlacesTests
         places.Should().OnlyContain(place => place.Cell.Column != 1);
     }
 
+    [Fact]
+    public void A_place_moved_towards_the_middle_onto_ground_kept_clear_is_passed_over()
+    {
+        var grid = Grids.Build(11, 11, 30, (_, _) => 0, ground: (column, _) => column == 9 ? Ground.Floods : Ground.Buildable);
+        var movedOntoColumnNine = new ScoredCell(new Cell(10, 5), 1);
+        var keptWhereItIs = new ScoredCell(new Cell(5, 5), 0.5);
+
+        var places = ReservoirPlaces.Pick(
+            grid, [movedOntoColumnNine, keptWhereItIs], Grids.Rectangle(0, 0, 300, 300), new Point(150, 150), null, 0, 25, Assumptions with { PlacesShown = 1 });
+
+        places.Select(place => place.Cell).Should().Equal(new Cell(5, 5));
+    }
+
+    [Fact]
+    public void A_reservoir_may_reach_over_ground_that_floods_and_not_over_a_protected_zone()
+    {
+        IReadOnlyList<ReservoirPlace> Places(Ground beside) => ReservoirPlaces.Pick(
+            Grids.Build(11, 11, 30, (_, _) => 0, ground: (column, _) => column == 4 ? beside : Ground.Buildable),
+            [new ScoredCell(new Cell(5, 5), 1), new ScoredCell(new Cell(8, 5), 0.5)],
+            Grids.Rectangle(0, 0, 300, 300), new Point(150, 150), null, 0, 40, Assumptions with { PlacesShown = 1 });
+
+        Places(Ground.Floods).Select(place => place.Cell).Should().Equal(new Cell(5, 5));
+        Places(Ground.ProtectedZone).Select(place => place.Cell).Should().Equal(new Cell(8, 5));
+    }
+
     // With a radius of 35 m the lattice's outer points do not fit, and those within 85 m of the village are passed over.
     [Fact]
     public void The_search_keeps_clear_of_the_village_and_inside_the_border()

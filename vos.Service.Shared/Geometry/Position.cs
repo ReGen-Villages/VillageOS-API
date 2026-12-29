@@ -1,4 +1,4 @@
-namespace vos.Service.Watershed.Terrain;
+namespace vos.Service.Shared.Geometry;
 
 public readonly record struct Position(double Latitude, double Longitude);
 

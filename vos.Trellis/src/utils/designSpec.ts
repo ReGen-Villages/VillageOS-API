@@ -61,6 +61,7 @@ export function emptyWidget(kind: Widget['type'], title: string): Widget {
     };
     case 'densityGrid': return { type: 'densityGrid', title, cells: UNBOUND, across: { label: '' }, up: { label: '' } };
     case 'gridMap': return { type: 'gridMap', title, grid: UNBOUND };
+    case 'placesMap': return { type: 'placesMap', title, outline: UNBOUND };
     case 'profileLine': return { type: 'profileLine', title, profile: UNBOUND };
     case 'raisedSurface': return { type: 'raisedSurface', title, surface: UNBOUND };
     case 'lineSeries': return { type: 'lineSeries', title, series: [] };

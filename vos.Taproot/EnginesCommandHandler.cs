@@ -23,7 +23,7 @@ public class EnginesCommandHandler
 
     public async Task ExecuteAsync()
     {
-        var tok = _arg.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        var tok = CommandWords.Split(_arg);
         switch (tok.Length == 0 ? "" : tok[0])
         {
             case "":

@@ -200,6 +200,38 @@ public class EndpointMapperTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Simulations_WithoutAToken_ReturnsUnauthorized()
+    {
+        using var unsigned = ClientWithNoToken();
+
+        var response = await unsigned.GetAsync("/simulations");
+
+        response.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
+    }
+
+    [Fact]
+    public async Task DeleteSimulation_WithoutAToken_ReturnsUnauthorized_AndTheSimulationKeepsRunning()
+    {
+        var rel = Guid.NewGuid();
+        await _client.PostAsJsonAsync("/handle", ValidHandleBody(rel));
+        using var unsigned = ClientWithNoToken();
+
+        var response = await unsigned.DeleteAsync($"/simulations/{rel}");
+
+        response.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
+        var simulations = await _client.GetFromJsonAsync<JsonElement[]>("/simulations");
+        simulations!.Select(simulation => simulation.GetProperty("relationshipId").GetString())
+            .Should().Equal(rel.ToString());
+    }
+
+    private HttpClient ClientWithNoToken()
+    {
+        var client = _factory.CreateClient();
+        client.DefaultRequestHeaders.Authorization = null;
+        return client;
+    }
+
+    [Fact]
     public async Task Shutdown_ReturnsMessage_AndSchedulesAppStop()
     {
         _factory.SignInForTheStopRoute(_client);

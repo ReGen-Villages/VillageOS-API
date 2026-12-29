@@ -21,7 +21,7 @@ public class LogsCommandHandler
 
     public async Task ExecuteAsync()
     {
-        var tokens = _arg.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        var tokens = CommandWords.Split(_arg);
         if (tokens.Length == 0)
             throw new CommandRefusedException(Usage);
 

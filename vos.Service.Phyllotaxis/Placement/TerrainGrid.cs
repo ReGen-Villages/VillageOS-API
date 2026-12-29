@@ -59,6 +59,8 @@ public sealed class TerrainGrid
 
     public int CellCount => Columns * Rows;
 
+    public Point Middle => new((Columns - 1) / 2.0 * CellMetres, (Rows - 1) / 2.0 * CellMetres);
+
     public int IndexOf(Cell cell) => cell.Row * Columns + cell.Column;
 
     public Cell CellAt(int index) => new(index % Columns, index / Columns);
@@ -66,6 +68,12 @@ public sealed class TerrainGrid
     public bool Holds(Cell cell) => cell.Column >= 0 && cell.Row >= 0 && cell.Column < Columns && cell.Row < Rows;
 
     public bool IsInside(Cell cell) => Holds(cell) && Inside[IndexOf(cell)];
+
+    public bool IsBuildableInside(Point point)
+    {
+        var index = IndexOf(NearestCell(point));
+        return Inside[index] && Ground[index] == Placement.Ground.Buildable;
+    }
 
     public Point CentreOf(Cell cell) => new(cell.Column * CellMetres, cell.Row * CellMetres);
 

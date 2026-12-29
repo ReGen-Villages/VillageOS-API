@@ -1,4 +1,4 @@
-import { enclosesLand, type BoundaryPoint } from './parcelGeometry';
+import { enclosesLand, type BoundaryPoint } from './borderGeometry';
 
 /** The words the intake's form names its area method by, one per method the platform implements. */
 export type AreaMethod = 'meanSphereAreaMethod' | 'wgs84EllipsoidAreaMethod';
