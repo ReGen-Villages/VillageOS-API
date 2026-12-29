@@ -68,3 +68,11 @@ describe('myceliumApi.shutdown', () => {
     expect(mockPost).toHaveBeenCalledWith('/api/mycelium/shutdown');
   });
 });
+
+describe('myceliumApi.getRunningModels', () => {
+  it('asks the platform for the models the caller may enter', async () => {
+    mockGet.mockResolvedValue([{ Id: 'model-1', Name: 'Catchments' }]);
+    expect(await myceliumApi.getRunningModels()).toEqual([{ Id: 'model-1', Name: 'Catchments' }]);
+    expect(mockGet).toHaveBeenCalledWith('/api/models');
+  });
+});
