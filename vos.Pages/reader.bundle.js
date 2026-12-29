@@ -3111,8 +3111,8 @@
     return archetype ? thingsWithIds(instancesBelow([archetype], index), index) : [];
   }
   function thingIdBoundBy(roleId, index) {
-    const bound = boundBy(roleId, index);
-    return bound.length === 1 ? bound[0] : void 0;
+    const bound2 = boundBy(roleId, index);
+    return bound2.length === 1 ? bound2[0] : void 0;
   }
   function thingsWithIds(ids, index) {
     const out = [];
@@ -3288,6 +3288,9 @@
   function declaredWords(property, holderIds, index) {
     const name = nearestPropertyName(property, holderIds, index);
     return name ? wordingIn(effectiveProperties(name, index)[PROPERTY_NAME_WORDING]) ?? void 0 : void 0;
+  }
+  function propertyNameOf(thing, property, index) {
+    return nearestPropertyName(property, [thing.Id], index);
   }
   function nearestPropertyName(property, holderIds, index) {
     const names = propertyNamesByArchetype(index);
@@ -3837,6 +3840,12 @@
   function asRows(r) {
     return Array.isArray(r) && (r.length === 0 || typeof r[0] === "object") ? r : [];
   }
+  function scaledRows(result, scale) {
+    if (scale === void 0) return result;
+    const rows = asRows(result);
+    if (rows.length === 0) return result;
+    return rows.map((row) => typeof row.value === "number" ? { ...row, value: row.value * scale } : row);
+  }
 
   // vos.Tendril/src/api/askedOptions.ts
   var chooses = (field) => field.kind === "choice" || field.kind === "multichoice";
@@ -3883,6 +3892,15 @@
     return via.startsWith("/");
   }
 
+  // vos.Tendril/src/design/shownOnlyInTheConsole.ts
+  var SHOWN_ONLY_IN_THE_CONSOLE = {
+    action: "pageView.actionList",
+    form: "pageView.form",
+    overlayMap: "pageView.drawing",
+    placesMap: "pageView.drawing"
+  };
+  var isShownOnlyInTheConsole = (type) => type in SHOWN_ONLY_IN_THE_CONSOLE;
+
   // vos.Tendril/src/api/studyInputs.ts
   var ADJUSTABLE_BY_ROLE = "7c909c7b-521e-5266-a5da-e391d8b84543";
   var SUBMITTER_ROLE = "5059dc1b-9e15-57e7-872b-66426c15f266";
@@ -3896,6 +3914,93 @@
   var YES_OR_NO_ROLE = "78f18b00-3e29-5b28-84d3-4db9462369dc";
   var FOLLOWED_FROM_AN_INPUT = [ADJUSTABLE_BY_ROLE, HIGHEST_HELD_BY_ROLE, FALLS_BACK_TO_ROLE, SOURCE_STATUS_ROLE, RESTS_ON_ROLE, MEASURED_IN_ROLE];
   var RECOGNISED_BESIDE_AN_INPUT = [SUBMITTER_ROLE, UNSOURCED_ROLE, NUMBER_WITHOUT_UNIT_ROLE, YES_OR_NO_ROLE];
+  var WORKED_OUT_TYPE = "vos.Derived";
+  function inputOn(thing, property, index) {
+    const name = propertyNameOf(thing, property, index);
+    const declared = name ? effectiveProperties(name, index) : {};
+    const value = effectiveProperties(thing, index)[property] ?? null;
+    const type = effectivePropertyTypes(thing, index)[property];
+    const along = (roleId) => name ? thingsAlong(roleId, name, index) : [];
+    const status = along(SOURCE_STATUS_ROLE)[0];
+    const inForce = value ?? figureNamedBy(along(FALLS_BACK_TO_ROLE)[0], thing, index);
+    return {
+      thingId: thing.Id,
+      inputId: name?.Id,
+      words: wordingIn(declared[PROPERTY_NAME_WORDING]) ?? void 0,
+      explanation: wordingIn(declared.explanation) ?? void 0,
+      unit: unitWords(along(MEASURED_IN_ROLE)[0], index),
+      sourceStatus: status && wordsOf(status, index),
+      isUnsourced: status !== void 0 && status.Id === thingIdBoundBy(UNSOURCED_ROLE, index),
+      sources: along(RESTS_ON_ROLE).map((source) => sourceNamed(source, index)),
+      lowest: numberOrNone(declared.lowest),
+      highest: highestFor(numberOrNone(figureNamedBy(along(HIGHEST_HELD_BY_ROLE)[0], thing, index)), inForce, numberOrNone(declared.highest)),
+      step: numberOrNone(declared.stepSize),
+      value,
+      inForce,
+      isStated: statedProperties(thing)[property] != null && !type?.startsWith(WORKED_OUT_TYPE),
+      isWhole: type === "vos.LongInteger",
+      isYesOrNo: type === "vos.Boolean",
+      isEditable: name !== void 0 && maySubmitterSet(name.Id, index)
+    };
+  }
+  function inputBehind(thing, property, index) {
+    const own = inputOn(thing, property, index);
+    if (own.isEditable) return own;
+    const readAlong = effectiveDerivedDefinitions(thing, index)[property]?.ReadsAlong ?? [];
+    const settable = readAlong.flatMap(({ Path, Term }) => thingsAlongPath(thing, Path, index).map((holder) => inputOn(holder, Term, index))).filter((input) => input.isEditable);
+    return settable.length === 1 ? settable[0] : own;
+  }
+  function choiceOn(thing, predicateId, index) {
+    const chosenBy = (holderId) => thingsRelatedTo(holderId, predicateId, index)[0]?.Id;
+    const holders = [thing.Id, ...kindsNearestFirst(thing.Id, index)];
+    const holder = holders.find((holderId) => chosenBy(holderId) !== void 0);
+    return {
+      thingId: thing.Id,
+      inputId: predicateId,
+      chosenId: holder && chosenBy(holder),
+      isStated: holder === thing.Id,
+      isEditable: maySubmitterSet(predicateId, index)
+    };
+  }
+  function kindsNearestFirst(thingId, index) {
+    const reached = /* @__PURE__ */ new Set([thingId]);
+    for (const id of reached) index.isParents.get(id)?.forEach((kindId) => reached.add(kindId));
+    return [...reached].slice(1);
+  }
+  function highestFor(room, inForce, highest) {
+    if (room === void 0) return highest;
+    return Math.min(highest ?? Infinity, Math.max(room, numberOrNone(inForce) ?? room));
+  }
+  function figureNamedBy(name, thing, index) {
+    const property = name && effectiveProperties(name, index)[NAMED_PROPERTY];
+    return typeof property === "string" ? effectiveProperties(thing, index)[property] ?? null : null;
+  }
+  function thingsAlong(roleId, from, index) {
+    const predicateId = thingIdBoundBy(roleId, index);
+    return predicateId ? thingsRelatedTo(from.Id, predicateId, index) : [];
+  }
+  function wordsOf(thing, index) {
+    return wordingIn(effectiveProperties(thing, index)[PROPERTY_NAME_WORDING]) ?? void 0;
+  }
+  function unitWords(unit, index) {
+    const drawnAsNone = [NUMBER_WITHOUT_UNIT_ROLE, YES_OR_NO_ROLE].some((roleId) => thingIdBoundBy(roleId, index) === unit?.Id);
+    return unit && !drawnAsNone ? wordsOf(unit, index) : void 0;
+  }
+  function sourceNamed(source, index) {
+    const { title, address } = effectiveProperties(source, index);
+    return {
+      title: typeof title === "string" ? title : source.Name,
+      address: typeof address === "string" ? address : void 0
+    };
+  }
+  function maySubmitterSet(inputId, index) {
+    const adjustableBy = thingIdBoundBy(ADJUSTABLE_BY_ROLE, index);
+    const submitter = thingIdBoundBy(SUBMITTER_ROLE, index);
+    return adjustableBy !== void 0 && submitter !== void 0 && thingsRelatedTo(inputId, adjustableBy, index).some((allowed) => allowed.Id === submitter);
+  }
+  function numberOrNone(value) {
+    return typeof value === "number" && Number.isFinite(value) ? value : void 0;
+  }
 
   // vos.Tendril/src/api/pageSelector.ts
   var NAVIGATION_AND_SETTINGS = {
@@ -3978,6 +4083,13 @@
           widget.point?.latitude,
           widget.point?.longitude,
           ...(widget.classes ?? []).flatMap((entry) => [entry.from, entry.to])
+        ];
+      case "placesMap":
+        return [
+          widget.outline,
+          ...(widget.circles ?? []).map((circle) => circle.rows),
+          ...(widget.places ?? []).map((place) => place.rows),
+          widget.arrow?.fromDegrees
         ];
       case "profileLine":
         return [widget.profile, widget.span?.from, widget.span?.to];
@@ -4074,6 +4186,7 @@
     columns: ["series"],
     historyTable: ["series"],
     monthStrip: ["value"],
+    placesMap: ["outline"],
     stackedShares: ["classes"],
     divergingBar: ["up", "down"],
     smallMultiples: ["bars", "line"],
@@ -4095,11 +4208,16 @@
     }
     return missing;
   }
+  var bound = (bindings) => bindings.filter((binding) => !!binding);
+  var wordedSlots = (widget) => (widget.figures ?? []).flatMap((figure) => [figure.value, figure.months?.atOrAbove, figure.months?.below]);
   function slotsOf(widget) {
     if (missingPartsOf(widget).length > 0) return [];
-    const worded = (widget.figures ?? []).flatMap((figure) => [figure.value, figure.months?.atOrAbove, figure.months?.below]);
     const tagged = (widget.overlayTag ?? []).flatMap((sentence) => sentence.figures.map((figure) => figure.value));
-    return [...widgetBindings(widget) ?? [], ...worded, ...tagged].filter((binding) => !!binding);
+    return bound([...widgetBindings(widget) ?? [], ...wordedSlots(widget), ...tagged]);
+  }
+  function slotsDrawnInAChat(widget) {
+    if (!isShownOnlyInTheConsole(widget.type)) return slotsOf(widget);
+    return missingPartsOf(widget).length > 0 ? [] : bound(wordedSlots(widget));
   }
   function bindingsOf(widget) {
     return slotsOf(widget).flatMap(withNested);
@@ -4173,17 +4291,20 @@
     ];
   }
   var READS_ITS_TYPE_LOCALLY = /* @__PURE__ */ new Set(["thingList", "aggregate", "stateList"]);
-  function drawnTypes(specification, scopeId) {
+  function listedTypes(specification, scopeId) {
     const types = /* @__PURE__ */ new Set();
-    if (specification.compare) types.add(specification.compare.archetype);
     for (const binding of specificationBindings(specification)) {
+      if (binding.kind === "compareEntities" && specification.compare) types.add(specification.compare.archetype);
       if (!READS_ITS_TYPE_LOCALLY.has(binding.kind)) continue;
       const archetype = "archetype" in binding ? binding.archetype : void 0;
       if (!archetype) continue;
       const narrowed = "scope" in binding && !!binding.scope || binding.kind === "thingList" && !!binding.via?.length;
       if (!narrowed || scopeId === null) types.add(archetype);
     }
-    return [...types];
+    return types;
+  }
+  function drawnTypes(specification, scopeId) {
+    return [.../* @__PURE__ */ new Set([...specification.compare ? [specification.compare.archetype] : [], ...listedTypes(specification, scopeId)])];
   }
   function namedThings(specification) {
     const referenced = /* @__PURE__ */ new Set();
@@ -4232,6 +4353,18 @@
       includeLaterMatches: true,
       includeObservations: true,
       traverse
+    };
+  }
+  function selectionReadOnce(specification, scopeIds) {
+    const named = scopeIds.filter((scopeId) => scopeId !== null);
+    const selector = subscriptionForSpecification(specification, null, named);
+    const isReadAcrossAll = named.length === 0 || named.length < scopeIds.length;
+    const listed = listedTypes(specification, isReadAcrossAll ? null : named[0]);
+    return {
+      ...selector,
+      typeIds: isReadAcrossAll ? selector.typeIds : selector.typeIds.filter((type) => listed.has(type)),
+      includeLaterMatches: false,
+      includeObservations: false
     };
   }
   function choicesDrawnFromTheModel(specification) {
@@ -4338,6 +4471,7 @@
     criteriaList: null,
     densityGrid: "chartUnits",
     gridMap: "map",
+    placesMap: "map",
     profileLine: null,
     raisedSurface: null,
     lineSeries: null,
@@ -4399,6 +4533,8 @@
         return widget.cells ? [] : ["cells"];
       case "gridMap":
         return widget.grid ? [] : ["grid"];
+      case "placesMap":
+        return widget.outline ? [] : ["outline"];
       case "profileLine":
         return widget.profile ? [] : ["profile"];
       case "raisedSurface":
@@ -4559,7 +4695,7 @@
         if (property?.declaredType === CHART_SHAPE_TYPE) report.refuse("mapReadsAChartShape", where, property.name);
       }
     }
-    if ((widget.type === "gridMap" || widget.type === "overlayMap") && widget.outline && widget.outline.kind !== "value")
+    if ((widget.type === "gridMap" || widget.type === "placesMap" || widget.type === "overlayMap") && widget.outline && widget.outline.kind !== "value")
       report.refuse("mapOutlineIsNotAValue", where);
   }
   function propertyOfTheValue(binding, context) {
@@ -4705,6 +4841,7 @@
     criteriaList: true,
     densityGrid: true,
     gridMap: true,
+    placesMap: true,
     profileLine: true,
     raisedSurface: true,
     lineSeries: true,
@@ -4790,14 +4927,14 @@
   function asksOf(widget, choice) {
     return choice.asks ?? widget.asks ?? [];
   }
-  function offeredChoices(widget, drawn, wordsOf) {
+  function offeredChoices(widget, drawn, wordsOf2) {
     const listed = widget.writes.choices;
     const drawnIds = new Set(drawn.map((row) => String(row.id ?? "")));
     const asListed = (choice) => ({ key: `listed:${listed.indexOf(choice)}`, choice });
     const fromTheModel = drawn.map((row) => {
       const drawnId = String(row.id ?? "");
       const replacing = listed.find((choice) => choice.target !== void 0 && choice.target === drawnId);
-      return replacing ? { ...asListed(replacing), drawnId } : { key: drawnId, choice: { label: wordsOf(row) }, drawnId };
+      return replacing ? { ...asListed(replacing), drawnId } : { key: drawnId, choice: { label: wordsOf2(row) }, drawnId };
     });
     const listedOnly = listed.filter((choice) => choice.target === void 0 || !drawnIds.has(choice.target)).map(asListed);
     return [...fromTheModel, ...listedOnly];
@@ -5070,11 +5207,39 @@
     return { cells: formatNumberIn(cellsIn(grid), "integer", language), most: formatNumberIn(MOST_CELLS_A_MAP_DRAWS, "integer", language) };
   }
 
+  // vos.Tendril/src/wording/placesMap.ts
+  function placesMapReading(widget, answers) {
+    const { circles = [], places = [], arrow } = widget;
+    const placesFrom = 1 + circles.length;
+    const fromDegrees = arrow ? nullableNumber(answers[placesFrom + places.length]) : null;
+    return {
+      circles: circles.flatMap(({ label, colour, latitudeKey, longitudeKey, radiusKey }, at) => asRows(answers[1 + at]).flatMap((row) => {
+        const [latitude, longitude, radiusMetres] = [latitudeKey, longitudeKey, radiusKey].map((key) => nullableNumber(row[key]));
+        return latitude === null || longitude === null || radiusMetres === null ? [] : [{ label, colour, latitude, longitude, radiusMetres }];
+      })),
+      places: places.flatMap(({ label, colour, latitudeKey, longitudeKey, numberKey, filledKey }, at) => asRows(answers[placesFrom + at]).flatMap((row) => {
+        const [latitude, longitude] = [latitudeKey, longitudeKey].map((key) => nullableNumber(row[key]));
+        if (latitude === null || longitude === null) return [];
+        const number2 = numberKey ? nullableNumber(row[numberKey]) : null;
+        return [{ label, colour, latitude, longitude, number: number2, filled: filledKey === void 0 || Boolean(row[filledKey]) }];
+      }).sort((one, other) => (one.number ?? 0) - (other.number ?? 0))),
+      arrow: arrow && fromDegrees !== null ? { label: arrow.label, towardsDegrees: (fromDegrees + 180) % 360 } : null
+    };
+  }
+
   // vos.Tendril/src/wording/readWidget.ts
-  async function slotsRead(widget, context) {
+  async function bindingsRead(bindings, context) {
     const slots = [];
-    for (const binding of slotsOf(widget)) slots.push({ kind: binding.kind, result: await resolveBinding(binding, context) });
+    for (const binding of bindings) slots.push({ kind: binding.kind, result: await resolveBinding(binding, context) });
     return slots;
+  }
+  var slotsRead = (widget, context) => bindingsRead(slotsOf(widget), context);
+  async function periodColumn({ label, value, format, unit, scale }, context) {
+    const periods = asRows(scaledRows(await resolveBinding(value, context), scale)).map((row) => {
+      const figure = nullableNumber(row.value);
+      return { key: String(row.key), value: figure, worded: formatNumberIn(figure, format, context.language ?? BASE_LANGUAGE) };
+    });
+    return { label, ...unit ? { unit } : {}, periods };
   }
   async function readWidget(widget, context) {
     const language = context.language ?? BASE_LANGUAGE;
@@ -5122,14 +5287,16 @@
       }
       case "historyTable": {
         const columns = [];
-        for (const { label, value, format, unit } of widget.series) {
-          const periods = asRows(await resolveBinding(value, context)).map((row) => {
-            const figure = nullableNumber(row.value);
-            return { key: String(row.key), value: figure, worded: formatNumberIn(figure, format, language) };
-          });
-          columns.push({ label, ...unit ? { unit } : {}, periods });
-        }
+        for (const series of widget.series) columns.push(await periodColumn(series, context));
         return { ...titled, type: "historyTable", columns };
+      }
+      case "monthStrip": {
+        const { value, low, note, format, unit, scale } = widget;
+        const columns = [await periodColumn({ label: "value", value, format, unit, scale }, context)];
+        if (low) columns.push(await periodColumn({ label: "low", value: low, format, unit, scale }, context));
+        if (note) columns.push(await periodColumn({ label: "note", ...note }, context));
+        const worded = [value, low, note?.value];
+        return { ...titled, type: "monthStrip", columns, slots: await bindingsRead(slotsOf(widget).filter((binding) => !worded.includes(binding)), context) };
       }
       case "profileLine": {
         const points = profilePoints(await resolveBinding(widget.profile, context));
@@ -5157,6 +5324,10 @@
           legend,
           worded: grid ? { ...cellCountWords(grid, language), legend: legend ? { floor: worded(legend.floor), ceiling: worded(legend.ceiling) } : null } : null
         };
+      }
+      case "placesMap": {
+        const slots = await slotsRead(widget, context);
+        return { ...titled, type: "placesMap", slots, ...placesMapReading(widget, slots.map((slot) => slot.result)) };
       }
       case "raisedSurface": {
         const slots = await slotsRead(widget, context);
@@ -5485,9 +5656,9 @@
       const property = properties[NAMED_PROPERTY];
       if (typeof property !== "string") continue;
       const bounds = {};
-      for (const bound of BOUND_NAMES) {
-        const stated = nullableNumber(properties[bound]);
-        if (stated !== null) bounds[bound] = stated;
+      for (const bound2 of BOUND_NAMES) {
+        const stated = nullableNumber(properties[bound2]);
+        if (stated !== null) bounds[bound2] = stated;
       }
       if (Object.keys(bounds).length === 0) continue;
       const byKind = declared.get(property) ?? /* @__PURE__ */ new Map();
@@ -5606,6 +5777,79 @@
       sections.push({ ...section.title !== void 0 ? { title: section.title } : {}, widgets });
     }
     return sections;
+  }
+  function tellOfLookups(map, told) {
+    const get2 = map.get.bind(map);
+    map.get = (key) => {
+      const found = get2(key);
+      if (found !== void 0) told(key, found);
+      return found;
+    };
+    map.has = (key) => map.get(key) !== void 0;
+  }
+  function noteLookups(index) {
+    const noted = /* @__PURE__ */ new Set();
+    const note = (id) => {
+      noted.add(id);
+    };
+    const noteThing = (_name, thing) => note(thing.Id);
+    index.archetypeMembers.clear();
+    index.adjacencyByPredicate.clear();
+    index.propertyNames = null;
+    tellOfLookups(index.byId, note);
+    tellOfLookups(index.byName, noteThing);
+    tellOfLookups(index.kindsByName, noteThing);
+    tellOfLookups(index.otherTypesByName, (_name, ids) => ids.forEach(note));
+    tellOfLookups(index.predicateNameToId, (_name, id) => note(id));
+    tellOfLookups(index.predicateIdToName, note);
+    const remember = index.adjacencyByPredicate.set.bind(index.adjacencyByPredicate);
+    index.adjacencyByPredicate.set = (key, reachedFrom) => {
+      tellOfLookups(reachedFrom, (from, reached) => [from, ...reached].forEach(note));
+      return remember(key, reachedFrom);
+    };
+    return noted;
+  }
+  function lookUpInputsOf(widget, thing, index) {
+    switch (widget.type) {
+      case "table":
+        for (const column of widget.columns ?? []) if (column.editable) inputBehind(thing, column.key, index);
+        break;
+      case "shareBoxes":
+      case "checkList":
+        inputOn(thing, widget.property, index);
+        break;
+      case "inputs":
+        for (const field of widget.fields) {
+          if ("predicate" in field) choiceOn(thing, field.predicate, index);
+          else inputOn(thing, field.property, index);
+        }
+    }
+  }
+  async function lookUpWhatIsDrawn(widget, context) {
+    for (const binding of slotsDrawnInAChat(widget)) {
+      const result = await resolveBinding(binding, context).catch(() => null);
+      const cells = typeof result === "string" ? [result] : asRows(result).flatMap((row) => Object.values(row));
+      for (const cell of cells) {
+        const thing = typeof cell === "string" ? context.index.byId.get(cell) : void 0;
+        if (thing) lookUpInputsOf(widget, thing, context.index);
+      }
+    }
+  }
+  async function thingsUsedBy(index, page, scopeIds, language, host) {
+    const { sections, compare } = page.specification;
+    const noted = noteLookups(index);
+    for (const scopeId of scopeIds) {
+      const context = contextFor(index, scopeId, language, host, compare?.archetype);
+      if (scopeId === null) scopeEntities(page.specification, index);
+      else index.byId.get(scopeId);
+      for (const widget of sections.flatMap((section) => section.widgets)) await lookUpWhatIsDrawn(widget, context);
+    }
+    const roles = [PAGE_ROLE_ID, PREDICATE_ROLE_ID];
+    for (const role of roles) thingIdBoundBy(role, index);
+    index.predicateNameToId.get(IS_PREDICATE);
+    const used = /* @__PURE__ */ new Set([page.id, ...roles, ...noted]);
+    for (const id of used) for (const kind of index.isParents.get(id) ?? []) used.add(kind);
+    return [...used];
   }
   function comparedRows(readings) {
     const rows = [];
@@ -5737,6 +5981,7 @@
       return JSON.stringify(discoverDashboardsFromIndex(indexHeldAs(key), language).map((page) => ({
         id: page.id,
         name: page.name,
+        title: textOr(page.specification?.title, page.name),
         address: page.routeKey,
         readable: page.specification !== null
       })));
@@ -5753,14 +5998,10 @@
         }];
       }));
     },
-    /** What one page needs sent, to be read for no scope and for each of the given ones. Nothing is
-     *  asked to be kept up to date: the Things are read once and let go. */
     selectorFor(key, pageId, scopeIdsJson) {
       const page = pageOf(indexHeldAs(key), pageId);
       if (!page.specification) throw new Error(`The description of the page "${page.name}" could not be read.`);
-      const selector = subscriptionForSpecification(page.specification, null);
-      const scopeIds = JSON.parse(scopeIdsJson);
-      return JSON.stringify({ ...selector, ids: [.../* @__PURE__ */ new Set([...selector.ids ?? [], ...scopeIds])], includeLaterMatches: false, includeObservations: false });
+      return JSON.stringify(selectionReadOnce(page.specification, JSON.parse(scopeIdsJson)));
     },
     /** What one Thing needs sent for its figures to be explained: the Thing, the kinds it is, and the
      *  Things that word its inputs, with the kinds whose members hold an input where it totals over them. */
@@ -5793,6 +6034,10 @@
       const index = indexHeldAs(key);
       const page = pageOf(index, pageId);
       return JSON.stringify({ page: page.name, scopeId, language, sections: await sectionsRead(index, page, scopeId, language, host) });
+    },
+    async thingsUsed(key, pageId, scopeIdsJson, language, host) {
+      const index = indexHeldAs(key);
+      return JSON.stringify(await thingsUsedBy(index, pageOf(index, pageId), JSON.parse(scopeIdsJson), language, host));
     },
     async comparePage(key, pageId, scopeIdsJson, language, host) {
       const index = indexHeldAs(key);
