@@ -35,9 +35,7 @@ public sealed record ClearanceAssumptions(double ClearOfVillageMetres, double Cl
 public sealed record TurbineAssumptions(
     double SteepestSlopePercent,
     double SpacingRotorDiameters,
-    double SmallestSpacingMetres,
-    int PlacesLeast,
-    int PlacesMost);
+    double SmallestSpacingMetres);
 
 public sealed record SunAssumptions(int FirstHour, int LastHour, double LowestElevationSine, int ShadeSearchCells);
 

@@ -67,6 +67,12 @@ public sealed class TerrainGrid
 
     public bool IsInside(Cell cell) => Holds(cell) && Inside[IndexOf(cell)];
 
+    public bool IsBuildableInside(Point point)
+    {
+        var index = IndexOf(NearestCell(point));
+        return Inside[index] && Ground[index] == Placement.Ground.Buildable;
+    }
+
     public Point CentreOf(Cell cell) => new(cell.Column * CellMetres, cell.Row * CellMetres);
 
     public Cell NearestCell(Point point) =>
