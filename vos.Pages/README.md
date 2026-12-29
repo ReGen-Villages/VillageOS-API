@@ -59,7 +59,7 @@ A press is sent through `IPageWrites`. `PressAsync` posts to the route the choic
 | Platform | Native package referenced | Proven |
 | --- | --- | --- |
 | macOS arm64 | Yes | Yes: the library's tests, and every page of a full-size model against a running Mycelium |
-| Linux x64 | Yes | Yes: on 2026-11-18 every test of the library, the wording cases and the recorded pages included, passed on the public host (Ubuntu on x86-64, C library 2.43, .NET 10.0.15). The native library needs C library 2.27 or later |
+| Linux x64 | Yes | Yes: every test of the library, the wording cases and the recorded pages included, on a Linux x64 machine. The native library needs C library 2.27 or later |
 | Windows x64 | No | Not required yet |
 
 The pipeline's agents are macOS, so no build proves Linux x64 again. Run the tests on a Linux x64 machine after changing the engine version.

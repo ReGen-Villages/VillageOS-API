@@ -11,13 +11,12 @@ It's the Python analogue of the canonical C# [`vos.Service.CSharp.Echo`](../vos.
 ```bash
 python3 -m venv .venv
 .venv/bin/python -m pip install -r requirements.txt
-ApiKey=<api-key> .venv/bin/python app.py --port=5103 --myceliumUrl=https://localhost:7243
-
-# with inbound auth, as Mycelium launches it (Mycelium hands a launched service a Token):
-Token=<service-jwt> VerificationKey=<base64-public-key> \
+ApiKey=<api-key> VerificationKey=<base64-public-key> \
   .venv/bin/python app.py --port=5103 --myceliumUrl=https://localhost:7243 \
     --issuer=VillageOS --audience=python-echo-handler
 ```
+
+Mycelium hands a service it launches a `Token` in place of the `ApiKey`.
 
 macOS has no `python` command, and the `python3` on your PATH usually refuses to install packages
 into itself, so the virtual environment is not optional.
@@ -35,8 +34,8 @@ Interactive OpenAPI docs are available at `/docs` (FastAPI built-in).
 |------|----------|---------|
 | `--port` | ✓ | Port to listen on (1–65535) |
 | `--myceliumUrl` | ✓ | Base URL of the Mycelium gateway |
-| `--issuer` | | JWT issuer to check against; required whenever `VerificationKey` is set |
-| `--audience` | | This service's own recipient name, which an inbound token must carry; required whenever `VerificationKey` is set. There is no default |
+| `--issuer` | ✓ | JWT issuer to check against |
+| `--audience` | ✓ | This service's own recipient name, which an inbound token must carry. There is no default |
 | `--serviceCallLimitSeconds` | | How long Mycelium waits for the service to answer a service call, in whole seconds; absent or unusable reads as no limit. The service reads it and has no limit of its own to check against it |
 | `--passedOnRequestLimitSeconds` | | The same for a request Mycelium passes on to the service |
 
@@ -48,7 +47,7 @@ All come from the environment and are never flags. A command line is readable by
 |----------|---------|
 | `ApiKey` | An API key, presented in the `Authorization: Basic` header of `POST /oauth/token` for a token. The token is held and exchanged again thirty seconds before it runs out. A key is used before a `Token` given beside it. A run by hand uses this |
 | `Token` | A service JWT, used when no `ApiKey` is set; Mycelium hands one to a service it launches. With neither set, the service makes no call to Mycelium, says so in one line, and still answers its own routes |
-| `VerificationKey` | Base64 of Mycelium's public signing key; when set, `/handle` and `/shutdown` require a valid Mycelium-signed JWT addressed to this service. It checks a signature and cannot make one |
+| `VerificationKey` | Base64 of Mycelium's public signing key, which checks each inbound token. The service refuses to start without it. It checks a signature and cannot make one |
 
 ## Endpoints
 
@@ -59,14 +58,14 @@ All come from the environment and are never flags. A command line is readable by
 | GET | `/stats` | — | Service metadata |
 | POST | `/shutdown` | JWT* | Graceful shutdown |
 
-\* Enforced only when a `VerificationKey` is supplied.
+\* A valid Mycelium-signed JWT addressed to this service. `/shutdown` takes only a stop token, and the other routes refuse one with `403`.
 
 ## How it maps to the contract
 
 The pieces below are in `vos.Service.Python.Shared`, which is tested there.
 
-- **Registration** — `MyceliumClient.register()` POSTs the registration envelope to `/api/mycelium/register` with a bearer token; `ServiceHost` runs it from the FastAPI `lifespan` startup hook.
-- **JWT validation** — `verifier(config)` returns a FastAPI dependency (`host.verify_request`, which `/handle`, `/shutdown` and this service's demo routes use) that uses PyJWT with `algorithms=["ES256"]` — naming the one algorithm rather than honouring the token's own — against the public key read from `VerificationKey`, plus issuer, this service's own recipient name, and expiry, allowing 30 seconds of clock difference (matching `ServiceTokenValidator`).
+- **Registration** — `MyceliumClient.register()` POSTs the registration envelope to `/api/mycelium/register` with a bearer token; `ServiceHost` runs it from the FastAPI `lifespan` startup hook. While Mycelium cannot be reached or is still starting, `register_until_settled()` asks again: after the `Retry-After` Mycelium names, otherwise after one second, doubling up to five minutes.
+- **JWT validation** — `verifier(config)` returns a FastAPI dependency (`host.verify_request` for `/handle` and this service's demo routes, `host.verify_stop_request` for `/shutdown`) that uses PyJWT with `algorithms=["ES256"]` — naming the one algorithm rather than honouring the token's own — against the public key read from `VerificationKey`, plus issuer, this service's own recipient name, and expiry, allowing 30 seconds of clock difference (matching `ServiceTokenValidator`).
 - **Shutdown** — `POST /shutdown` acknowledges and then stops the server, which is how a service Mycelium did not start itself is stopped. The `lifespan` hook makes no call to the broker on the way out. It does not deregister, which a service may do for the registration it made itself with `DELETE /api/mycelium/services/{handler_id}`; the broker's liveness monitor removes a registration after repeated failed health checks, unless the broker supervises the service.
 
 ## Test

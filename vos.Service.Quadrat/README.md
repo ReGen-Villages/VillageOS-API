@@ -319,27 +319,36 @@ tile, so a change in how Quadrat reads fails them, and the published height is t
 Quadrat's own reading. `tests/test_smoke.py` runs the script against a real Quadrat process on a grid whose values are
 known, so a script that always said pass would fail the tests.
 
-Run it against a service you started, from this folder:
+Run it against a service you started, from this folder. The service refuses to start without a key and refuses a call
+without a token, so first make a key and a token that fits it. This prints the key, then a token that lasts five
+minutes:
+
+```
+.venv/bin/python -c "import sys; sys.path.insert(0, '../vos.Service.Python.Shared/tests'); from host_sign_in import HostSignIn; s = HostSignIn(); print(s.verification_key()); print(s.token())"
+```
+
+On Windows the interpreter is `.venv\Scripts\python.exe`.
 
 ```powershell
 # Windows. Start-Process keeps the service running after the shell that started it ends; a background shell job may not.
 $svc = "<path to your checkout>\vos.Service.Quadrat"
+$env:VerificationKey = "<key>"
 $p = Start-Process -FilePath "$svc\.venv\Scripts\python.exe" -WorkingDirectory $svc -WindowStyle Hidden -PassThru `
-  -ArgumentList @("app.py", "--port=5611", "--myceliumUrl=http://127.0.0.1:9", "--rasterDirectory=$svc\samples") `
+  -ArgumentList @("app.py", "--port=5611", "--myceliumUrl=http://127.0.0.1:9", "--issuer=VillageOS", "--audience=service-under-test", "--rasterDirectory=$svc\samples") `
   -RedirectStandardOutput "$env:TEMP\quadrat.out.log" -RedirectStandardError "$env:TEMP\quadrat.err.log"
-.venv\Scripts\python.exe smoke.py --url http://127.0.0.1:5611 --checks smoke_tatra.json --rasters samples
+.venv\Scripts\python.exe smoke.py --url http://127.0.0.1:5611 --checks smoke_tatra.json --rasters samples --token "<token>"
 Stop-Process -Id $p.Id -Force      # the worker processes end with it
 ```
 
 ```bash
 # Linux and macOS
-.venv/bin/python app.py --port=5611 --myceliumUrl=http://127.0.0.1:9 --rasterDirectory=samples &
-.venv/bin/python smoke.py --url http://127.0.0.1:5611 --checks smoke_tatra.json --rasters samples; kill %1
+VerificationKey="<key>" .venv/bin/python app.py --port=5611 --myceliumUrl=http://127.0.0.1:9 \
+  --issuer=VillageOS --audience=service-under-test --rasterDirectory=samples &
+.venv/bin/python smoke.py --url http://127.0.0.1:5611 --checks smoke_tatra.json --rasters samples --token "<token>"; kill %1
 ```
 
 - `--myceliumUrl` is required even for a service that never registers. Without an `ApiKey` or `Token` in the
-  environment it does not try to, and without a `VerificationKey` it does not check tokens, so a local run needs no
-  platform. Pass `--token <jwt>` to `smoke.py` for a service that does verify them.
+  environment it does not try to, so a local run needs no platform.
 - A raster named without a folder in the checks is looked for in `--rasters`, so the run does not depend on the folder
   the service was started from. The service itself reads only what `--rasterDirectory` allows.
 - `smoke.py` uses the standard library only. It prints `PASS` or `FAIL` for each check with the value it got, and exits

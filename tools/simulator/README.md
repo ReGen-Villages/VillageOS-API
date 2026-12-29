@@ -100,11 +100,9 @@ python3 simulator.py --url https://localhost:7243 --timeline run.jsonl \
   (at the **same offset**, with the new Thing as their subject) into one `apply_fragment`. The server
   then creates the Thing bare, adds the `is` relationship, stores any inherited value as an
   **override**, and records the Facts and events each step would have. Posting the same fragment again
-  adds nothing, so no duplicate check is needed. A fragment only adds and updates — it never deletes,
-  retracts or renames — so retiring a Thing stays a separate `delete_thing`. The server checks a
-  fragment **before** applying it (references, typed values, composed names), so a malformed one fails
-  with `400` and changes nothing, and a failure while it is being applied is undone before the `400`.
-  Properties travel as typed values, so decimals are not cut to whole numbers. The **setup**'s
+  adds nothing, so no duplicate check is needed. A fragment never deletes or renames a Thing, so
+  retiring one stays a separate `delete_thing`. A fragment the server refuses changes nothing: it
+  changes the model only once every part of the fragment is accepted. Properties travel as typed values, so decimals are not cut to whole numbers. The **setup**'s
   creations become one fragment (`ledger_set` actions still come before it, and every other setup
   action after it); `--seed-first` instead loads the separate creations through `POST /api/model` and
   applies the rest one at a time. An `is` relationship at a later offset than its Thing is made to a

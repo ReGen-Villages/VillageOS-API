@@ -24,9 +24,9 @@ The `historyChanged` step takes one Thing on its `subject` input, as its id or a
 `id`, and asks the broker to judge that Thing's stored history
 (`POST /api/things/{id}/history/changed`): its current values move to the newest stored readings and
 the derived values reading those series are worked out again. The step passes `subject` on. A refusal
-below 500, such as a Thing the broker does not find or may not write, fails it for good. A 5xx (a busy
-broker's 503 with its `Retry-After`), a broker that cannot be reached, or no answer in time fails it
-so it may be tried again. `subject` is a collection marked `eachItemOnce`: a list runs once per Thing, and
+below 500, such as a Thing the broker does not find or may not write, fails it for good. A 408, a 429, a
+5xx (a busy broker's 503 with its `Retry-After`), a broker that cannot be reached, or no answer in time
+fails it so it may be tried again. `subject` is a collection marked `eachItemOnce`: a list runs once per Thing, and
 a Thing that several wires hand on is judged once in a run.
 
 It is deliberately **the same for every source** — there is no code for any one provider. A specific source
@@ -238,7 +238,8 @@ plain REST call (a *static* key needs no authentication kind — configure it di
 `queryParams` entry or header). Reaching **`TokenExchangeAuthentication`** selects the
 token-exchange mechanism:
 
-- a `token` issued beforehand is used directly; otherwise a token is asked for
+- a `token` issued beforehand is used directly, and the registration still fills `tokenUrl` and
+  `tokenRequest`, because the kind requires them; otherwise a token is asked for
   by POSTing the configured `tokenRequest` form fields to `tokenUrl`, reading the token
   out at the simple dotted `tokenPath` (and optional `expiryPath` + `expiryUnit` of
   `epochMillis`/`epochSeconds`/`seconds`). Tokens live in a per-process
@@ -431,6 +432,9 @@ A ticket the store does not hold answers `404`, and anything not shaped `sha256:
 answers `400`. The console draws a property whose value is a ticket as the image it names, and lets a
 series of them be stepped through on its Temporal page.
 
+No template the platform ships declares `ModelAsset` or `keepsBy`. A model that keeps responses declares
+both itself, with the required keys below on the kind.
+
 The kind requires some keys and allows another — all of them names the model supplies,
 none of them meaningful to this service:
 
@@ -574,8 +578,8 @@ Tributary's contract is **fetch-and-shape**:
    and reports the role unbound. The entity is related to the endpoint through an `observed` relationship — **one per
    entity**,
    written whether this call created it or found it already there;
-   every reading's values are then written as **observations** on that entity's property series
-   (`POST /api/things/{id}/observations`). So Things scale with the number of entities, not
+   the values of every reading but the one the Thing was created with are then written as **observations** on
+   that entity's property series (`POST /api/things/{id}/observations`). So Things scale with the number of entities, not
    readings — the readings live in the time-series tier (Canopy → Sapwood), not the structural graph.
    On a call that names its subject, a **history source's** readings that carry a time go to
    `POST /api/sediment` instead, into long-term storage without working anything out again, until the
@@ -720,7 +724,8 @@ readable rather than being settled by whichever was written last.
 
 The expression the seed declares also keeps the portal's general recommendation and its
 climate-change recommendation beside the level, as `recommendation` and
-`climateChangeRecommendation`; the one above is shortened to the level and the date.
+`climateChangeRecommendation`, and hands on the portal's data sources and contacts as `related` entries;
+the one above is shortened to the level and the date.
 
 - **Neither placeholder is a value the subject itself carries.** `{hazardPortalDivision}` sits on the
   site or on a Place it is in, `{hazardPortalCode}` on the `HazardType` Thing the assessment `assesses` —

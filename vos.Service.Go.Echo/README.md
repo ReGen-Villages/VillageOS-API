@@ -9,16 +9,13 @@ This is the Go analogue of the canonical C# [`vos.Service.CSharp.Echo`](../vos.S
 ## Run
 
 ```bash
-# Standalone (against a running Mycelium on https://localhost:7243), with an API key:
-ApiKey=<api-key> go run . --port=5101 --myceliumUrl=https://localhost:7243
-
-# with inbound auth, as Mycelium launches it (Mycelium hands a launched service a Token):
-Token=<service-jwt> VerificationKey=<base64-public-key> \
+# Against a running Mycelium on https://localhost:7243, with an API key:
+ApiKey=<api-key> VerificationKey=<base64-public-key> \
   go run . --port=5101 --myceliumUrl=https://localhost:7243 \
            --issuer=VillageOS --audience=go-echo-handler
 ```
 
-Normally you don't run it by hand — Mycelium launches it as a daemon when a relationship using your predicate is created, passing the flags on the command line and the credentials on the environment.
+Normally you don't run it by hand — Mycelium launches it as a daemon when a relationship using your predicate is created, passing the flags on the command line and the credentials on the environment, with a `Token` in place of the `ApiKey`.
 
 ## CLI arguments
 
@@ -26,8 +23,8 @@ Normally you don't run it by hand — Mycelium launches it as a daemon when a re
 |------|----------|---------|
 | `--port` | ✓ | Port to listen on (1–65535) |
 | `--myceliumUrl` | ✓ | Base URL of the Mycelium gateway |
-| `--issuer` | | JWT issuer to check against; required whenever `VerificationKey` is set |
-| `--audience` | | This service's own recipient name, which an inbound token must carry; required whenever `VerificationKey` is set. There is no default |
+| `--issuer` | ✓ | JWT issuer to check against |
+| `--audience` | ✓ | This service's own recipient name, which an inbound token must carry. There is no default |
 
 ## Credentials
 
@@ -37,7 +34,7 @@ All come from the environment and are never flags. A command line is readable by
 |----------|---------|
 | `ApiKey` | An API key, presented in the `Authorization: Basic` header of `POST /oauth/token` for a token. The token is held and exchanged again thirty seconds before it runs out. Give this or a `Token`, not both: the service refuses to start with the two. A run by hand uses this |
 | `Token` | A service JWT; Mycelium hands one to a service it launches. With neither set, the service makes no call to Mycelium, says so in one line, and still answers its own routes |
-| `VerificationKey` | Base64 of Mycelium's public signing key; when set, `/handle` and `/shutdown` require a valid Mycelium-signed JWT addressed to this service. It checks a signature and cannot make one |
+| `VerificationKey` | Base64 of Mycelium's public signing key, which checks each inbound token. The service refuses to start without it. It checks a signature and cannot make one |
 
 ## Endpoints
 
@@ -50,11 +47,11 @@ All come from the environment and are never flags. A command line is readable by
 | GET | `/stats` | — | Service metadata |
 | POST | `/shutdown` | JWT* | Graceful shutdown |
 
-\* Enforced only when a `VerificationKey` is supplied (matches the .NET handlers).
+\* A valid Mycelium-signed JWT addressed to this service. `/shutdown` takes only a stop token, and the other routes refuse one with `403`.
 
 ## How it maps to the contract
 
-- **Registration** — `register()` POSTs to `/api/mycelium/register` with `{handlerId, serviceName, endpointUrl, startCommand, stopEndpoint, healthEndpoint}` after obtaining a bearer token.
+- **Registration** — `register()` POSTs to `/api/mycelium/register` with `{handlerId, serviceName, endpointUrl, startCommand, stopEndpoint, healthEndpoint}` after obtaining a bearer token. While Mycelium is not listening yet or still starting, `registration()` asks again: after the `Retry-After` Mycelium names, otherwise after one second, doubling up to five minutes.
 - **JWT validation** — `verifyES256()` refuses any header naming an algorithm other than ES256, checks the elliptic-curve signature against `base64decode(VerificationKey)`, then checks issuer, this service's own recipient name, and expiry, allowing 30 seconds of clock difference — the same parameters as `ServiceTokenValidator` on the .NET side.
 - **Shutdown** — `shutdown()` stops the listener on SIGINT/SIGTERM and on `/shutdown`. It does not deregister, which a service may do for the registration it made itself with `DELETE /api/mycelium/services/{handlerId}`; the broker's liveness monitor removes a registration after repeated failed health checks, unless the broker supervises the service.
 
