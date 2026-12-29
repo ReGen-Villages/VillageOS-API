@@ -44,7 +44,7 @@ public class PhloemRunsAreRetiredByTheBrokerTests : IClassFixture<TheEngineRetir
     private async Task<Guid> ARunWithANodeRunAndAnAttemptAsync(MyceliumGateway gateway)
     {
         var runId = Guid.NewGuid();
-        var node = Guid.NewGuid();
+        var node = await _engine.DeclareANodeAsync();
         await gateway.CreateRunAsync(runId, await _engine.DeclareAsync($"Pipeline {Guid.NewGuid():N}"), CancellationToken.None);
         await gateway.SetNodeRunStatusAsync(runId, node, "Box", RunStatus.Succeeded, null, CancellationToken.None);
         await gateway.RecordAttemptAsync(runId, node, null, new AttemptRecord(1, Noon, Noon.AddSeconds(1), RunStatus.Succeeded, null), CancellationToken.None);

@@ -61,7 +61,13 @@ def bound_in_seed(seed, word):
     return [r["Target"] for r in seed["Relationships"] if r["Subject"] == G.role_id(word) and r["Predicate"] in binds]
 
 
-def declared_into(seed, manifest=RASTER_MANIFEST, subdomain="raster", port=5110, program="/srv/raster/app.py", name=None):
+def reached_along(seed, subject, word):
+    """The Things a Thing reaches along the predicate the role for `word` binds."""
+    predicates = bound_in_seed(seed, word)
+    return [r["Target"] for r in rels_of(seed, subject) if r["Predicate"] in predicates]
+
+
+def declared_into(seed,manifest=RASTER_MANIFEST, subdomain="raster", port=5110, program="/srv/raster/app.py", name=None):
     parsed = D.parse_manifest(manifest)
     kit, declared = D.build(parsed, subdomain, name or parsed["name"] or subdomain, port, program)
     found = D.already_declared(seed, declared, subdomain)
@@ -158,7 +164,7 @@ class EmptySeedTests(unittest.TestCase):
         [archetype] = bound_in_seed(self.seed, "connection")
         self.assertEqual(len(rels_of(self.seed, connection["Id"], "is", archetype)), 1)
         [service] = things_named(self.seed, "Raster reader service")
-        self.assertEqual(len(rels_of(self.seed, connection["Id"], "has", service["Id"])), 1)
+        self.assertEqual(reached_along(self.seed, connection["Id"], "runsOn"), [service["Id"]])
         [http] = bound_in_seed(self.seed, "httpTrigger")
         self.assertEqual(len(rels_of(self.seed, connection["Id"], "triggeredBy", http)), 1)
 
@@ -166,7 +172,7 @@ class EmptySeedTests(unittest.TestCase):
         [service] = things_named(self.seed, "Raster reader service")
         [port_archetype] = bound_in_seed(self.seed, "port")
         [error_port] = bound_in_seed(self.seed, "errorPort")
-        held = [r["Target"] for r in rels_of(self.seed, service["Id"], "has") if r["Target"] != error_port]
+        held = [port for port in reached_along(self.seed, service["Id"], "holdsPort") if port != error_port]
         ports = {value(t, "portName"): t for t in self.seed["Things"] if t["Id"] in held}
         self.assertEqual(set(ports), {"raster", "lon", "bbox", "result"})
         for port in ports.values():
@@ -186,12 +192,12 @@ class EmptySeedTests(unittest.TestCase):
     def test_the_service_holds_the_bound_error_port_its_node_wires_to_the_output_node(self):
         [service] = things_named(self.seed, "Raster reader service")
         [error_port] = bound_in_seed(self.seed, "errorPort")
-        self.assertEqual(len(rels_of(self.seed, service["Id"], "has", error_port)), 1)
+        self.assertEqual(reached_along(self.seed, service["Id"], "holdsPort").count(error_port), 1)
 
     def test_the_validator_refuses_the_error_wire_of_a_service_that_does_not_hold_the_bound_error_port(self):
         [service] = things_named(self.seed, "Raster reader service")
         [error_port] = bound_in_seed(self.seed, "errorPort")
-        held_error_port = rels_of(self.seed, service["Id"], "has", error_port)
+        held_error_port = rels_of(self.seed, service["Id"], target=error_port)
         self.seed["Relationships"] = [r for r in self.seed["Relationships"] if r not in held_error_port]
         run = validate(self.seed)
         self.assertEqual(run.returncode, 1, run.stdout + run.stderr)
@@ -213,7 +219,9 @@ class EmptySeedTests(unittest.TestCase):
     def test_every_role_the_orchestrator_requires_binds_one_thing(self):
         for word in ("connection", "service", "pipeline", "pipelineNode", "pipelineInput", "pipelineOutput", "port",
                      "pipelineWire", "inputConnector", "outputConnector", "takenOn", "success", "fail", "errorPort",
-                     "decisionPath", "comparesWith", "httpTrigger", "configuration", "operation", "predicate"):
+                     "decisionPath", "comparesWith", "httpTrigger", "configuration", "operation", "predicate",
+                     "holdsBox", "holdsPort", "callsThrough", "runsOn", "holdsWire", "holdsPath", "holdsRun",
+                     "holdsNodeRun", "holdsAttempt", "holdsMessage", "runOf", "nodeRunOf"):
             self.assertEqual(len(bound_in_seed(self.seed, word)), 1, word)
 
     def test_the_service_node_binds_each_required_in_port_to_the_run_parameter_of_its_name_and_no_input_node_is_drawn(self):
@@ -260,13 +268,15 @@ class EmptySeedTests(unittest.TestCase):
 
 def seed_declaring_its_own_service(binding_the_roles=True):
     """A seed declaring a service the way a site seed does: the connection and service archetypes under its
-    own names, bound by the roles the platform reads them through; the service's port inherited from a
-    prototype; one of the manifest's ports missing."""
-    role_things = [{"Id": G.role_id("connection"), "Name": "Connection", "Properties": {}},
-                   {"Id": G.role_id("service"), "Name": "Service", "Properties": {}},
-                   {"Id": "v-binds", "Name": "binds", "Properties": {}}] if binding_the_roles else []
-    bindings = [{"Id": "b1", "Name": "", "Subject": G.role_id("connection"), "Predicate": "v-binds", "Target": "v-connection-kind", "Properties": {}},
-                {"Id": "b2", "Name": "", "Subject": G.role_id("service"), "Predicate": "v-binds", "Target": "v-service-kind", "Properties": {}}] if binding_the_roles else []
+    own names, bound by the roles the platform reads them through; every part joined along one predicate; the
+    service's port inherited from a prototype; one of the manifest's ports missing."""
+    bound = {"connection": "v-connection-kind", "service": "v-service-kind", "runsOn": "v-has", "holdsPort": "v-has",
+             "callsThrough": "v-has", "holdsBox": "v-has", "holdsWire": "v-has"} if binding_the_roles else {}
+    role_things = [{"Id": G.role_id(word), "Name": G.role_name(word), "Properties": {}} for word in bound]
+    if binding_the_roles:
+        role_things.append({"Id": "v-binds", "Name": "binds", "Properties": {}})
+    bindings = [{"Id": f"b-{word}", "Name": "", "Subject": G.role_id(word), "Predicate": "v-binds", "Target": target, "Properties": {}}
+                for word, target in bound.items()]
     return {"Name": "Village", "Things": [
         *role_things,
         {"Id": "v-is", "Name": "is", "Properties": {}},
@@ -338,15 +348,26 @@ class SeedAlreadyDeclaringTheServiceTests(unittest.TestCase):
         self.assertEqual(bound_in_seed(self.seed, "service"), ["v-service-kind"])
         self.assertEqual(things_named(self.seed, "PlatformServiceConnection"), [])
 
-    def test_a_seed_binding_no_role_has_its_connection_and_service_placed_under_the_archetypes_the_roles_come_to_bind(self):
+    def test_the_service_and_its_ports_are_found_along_what_the_roles_bind_whatever_the_seed_calls_it(self):
+        seed = seed_declaring_its_own_service()
+        [joining] = things_named(seed, "has")
+        joining["Name"] = "joins"
+        _, declared, found, _ = declared_into(seed)
+
+        self.assertEqual(found[declared["service"]], "v-service")
+        self.assertEqual(found[declared["ports"][("raster", "in")]], "v-port-raster")
+        self.assertEqual(found[declared["ports"][("result", "out")]], "v-port-result")
+        run = validate(seed)
+        self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
+
+    def test_a_seed_binding_no_role_keeps_its_connection_which_comes_to_reach_the_manifests_service(self):
         seed = seed_declaring_its_own_service(binding_the_roles=False)
-        declared_into(seed)
+        _, declared, found, _ = declared_into(seed)
+
+        self.assertEqual(found, {declared["connection"]: "v-connection"})
         [connection_archetype] = bound_in_seed(seed, "connection")
-        [service_archetype] = bound_in_seed(seed, "service")
-        self.assertEqual({t["Name"] for t in seed["Things"] if t["Id"] in (connection_archetype, service_archetype)},
-                         {"PlatformServiceConnection", "Service"})
         self.assertEqual(len(rels_of(seed, "v-connection", "is", connection_archetype)), 1)
-        self.assertEqual(len(rels_of(seed, "v-service", "is", service_archetype)), 1)
+        self.assertEqual(reached_along(seed, "v-connection", "runsOn"), [declared["service"]])
         run = validate(seed)
         self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
 

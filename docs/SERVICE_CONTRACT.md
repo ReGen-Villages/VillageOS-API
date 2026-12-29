@@ -105,16 +105,18 @@ JSON, counts as done.
 service's archetype — reads a 2xx from `/handle` as accepted, and the call stays open. The service then
 reports on the call record named by `relationshipId`, with its own token:
 `POST /api/relationships/{relationshipId}/report` with `{"report":"received"}` once it has the work,
-then `{"report":"completed"}` or `{"report":"failed","reason":"…"}`. The answer is `200 { "state": … }`;
-`400` for an unknown report or a failure without a reason; `403` for anyone but the service that was
+then `{"report":"completed"}`, `{"report":"failed","reason":"…"}`, or `{"report":"stopped","reason":"…"}`
+for work a person stopped. The answer is `200 { "state": … }`;
+`400` for an unknown report, or a failed or stopped one without a reason; `403` for anyone but the service that was
 called or an administrator; `409` for a record not waiting for that report; `404` for an unknown
 relationship. `received` is taken on a `Sent` call finished by the done state or a report;
-`completed` and `failed` on a `Sent` or `Received` call finished by a report. A received call is not
-sent again whichever way it finishes, and a failed one is not sent again on its own: a person retries
-it. Past the connection's `done_within`, a call still waiting for its report is failed with "no
+the other three on a `Sent` or `Received` call finished by a report. A received call is not
+sent again whichever way it finishes. After a failed one, a connection that calls again makes a new
+call, with its own `relationshipId`, once its wait has passed and while the Thing stays in the state;
+on any other connection a person retries it. A stopped one always waits for a person's retry. Past the connection's `done_within`, a call still waiting for its report is failed with "no
 completion reported". In C#, `MyceliumClientBase.ReportCallAsync(callRecordId, report)` posts the
-report (`CallReport.Received`, `CallReport.Completed`, `CallReport.Failed(reason)`, the last refusing
-an empty reason before anything is sent); a `409` raises `CallRecordNoLongerWaitingException`, and any
+report (`CallReport.Received`, `CallReport.Completed`, `CallReport.Failed(reason)`,
+`CallReport.Stopped(reason)`, the last two refusing an empty reason before anything is sent); a `409` raises `CallRecordNoLongerWaitingException`, and any
 other answer outside 2xx raises `HttpRequestException` carrying the status.
 
 **Every call carries `Vos-Request-Id`**, naming the broker's request-log entry for that call, so a
@@ -411,16 +413,30 @@ does this automatically) or `?lastEventId=`; the server replays committed change
 entries and departures each caused, then goes live, with nothing missed and nothing sent twice. Initial connect
 resumes from the snapshot `watermark`.
 
-**Derived changes are live-only.** A derived property's change arrives as an ordinary
-property-changed event, but no Fact exists for it, so a resume — which replays the commit log —
-never re-delivers it. After a reconnect, re-read the current values of the computed properties
-you depend on.
+**A derived change carries no `id:`.** A derived property's change arrives as an ordinary
+property-changed event without an `id:`, because no Fact exists for it, so it does not move your resume
+position. Each time a stream opens, the first connection included, the server first sends the current value
+of every covered derived property that changed since the position you open from. On the same subscription you
+therefore need not read derived values again. You may be sent a value you already hold, and not every value a
+property had in between.
 
 ### Mutable membership (no reconnect)
 
 - `POST /api/subscriptions/{id}/objects` (selector body) — add objects; returns a snapshot of the added objects alone, or the watermark alone with `"includeSnapshot": false`
 - `DELETE /api/subscriptions/{id}/objects` (`{ "ids": [...] }`) — drop objects
 - `DELETE /api/subscriptions/{id}` — unsubscribe
+
+**The answer to an addition is not in order with an open stream.** The stream can bring a change to an added
+object before the answer arrives. An object deleted, or a relationship made, while the platform works out the
+answer can be wrong in the answer and missing from the stream. A reader that must be exact has two ways: add the
+objects before it opens the stream, or, once it has applied the answer, open the stream again with
+`?lastEventId=` set to the answer's `watermark`. The server then sends every later change to what the
+subscription covers, the added objects included; changes you already applied arrive again, and applying them
+again is harmless. This does not cover `States`: their changes come on the events stream, which cannot resume,
+so a state in the answer can be older than one you were already told.
+
+Wait for the answer to one change of the membership before you send the next. A removal and an addition of the
+same object sent together can be handled in either order.
 
 ### `GET /api/events/stream` → operational events
 

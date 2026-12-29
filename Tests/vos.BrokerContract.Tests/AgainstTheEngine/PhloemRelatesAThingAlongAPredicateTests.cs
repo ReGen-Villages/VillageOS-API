@@ -142,16 +142,19 @@ public sealed class PhloemRelatesAThingAlongAPredicateTests : IClassFixture<TheE
     // because each case has a service listening on a port of its own.
     private async Task<Drawing> DrawAsync(bool errorPortCarriesOnSuccess = false)
     {
-        foreach (var builtIn in new[] { PlatformPredicates.Is, ModelNames.Has, ModelNames.Of, ModelNames.Binds })
+        foreach (var builtIn in new[] { PlatformPredicates.Is, ModelNames.Binds })
             await _engine.DeclareOnceAsync(builtIn);
-        await _engine.BindOnceAsync(PlatformRoles.Holding, await _engine.TheOnlyThingNamedAsync(ModelNames.Has));
+        await _engine.BindTheRunRecordRolesAsync();
         var @is = await _engine.TheOnlyThingNamedAsync(PlatformPredicates.Is);
-        var has = await _engine.TheOnlyThingNamedAsync(ModelNames.Has);
+        var holdsBox = await _engine.JoinedAlongAsync(PipelineRoles.HoldsBox);
+        var holdsPort = await _engine.JoinedAlongAsync(PipelineRoles.HoldsPort);
+        var holdsWire = await _engine.JoinedAlongAsync(PipelineRoles.HoldsWire);
+        await _engine.JoinedAlongAsync(PipelineRoles.CallsThrough);
+        await _engine.JoinedAlongAsync(PipelineRoles.HoldsPath);
         var firstCase = await _engine.FindAsync("PipelineRelate") is null;
 
         var connectionKind = await _engine.PlayingAsync(PipelineRoles.Connection, "PlatformServiceConnection", isArchetype: true);
         var serviceKind = await _engine.PlayingAsync(PipelineRoles.Service, "Service", isArchetype: true);
-        await _engine.BindOnceAsync(PipelineRoles.RunsOn, has);
         var range = await _engine.PlayingAsync(RangeRole, "Range", isArchetype: true);
         var judges = await _engine.PlayingAsync(JudgedThingRole, "judges");
         await _engine.PlayingAsync(PipelineRoles.StateWatch, "watches");
@@ -185,7 +188,7 @@ public sealed class PhloemRelatesAThingAlongAPredicateTests : IClassFixture<TheE
         {
             var port = await _engine.DeclareAsync(thingName ?? $"{name}.{direction} {Guid.NewGuid():N}", properties: PortNamed(name, direction, "any"));
             await _engine.RelateAsync(port, @is, portKind);
-            await _engine.RelateAsync(holder, has, port);
+            await _engine.RelateAsync(holder, holdsPort, port);
             return port;
         }
 
@@ -231,22 +234,22 @@ public sealed class PhloemRelatesAThingAlongAPredicateTests : IClassFixture<TheE
         await _engine.RelateAsync(pipeline, @is, pipelineKind);
         var start = await _engine.DeclareAsync($"A study is recorded {Guid.NewGuid():N}");
         await _engine.RelateAsync(start, @is, inputKind);
-        await _engine.RelateAsync(pipeline, has, start);
+        await _engine.RelateAsync(pipeline, holdsBox, start);
         var subjectOut = await PortAsync(start, PipelineExecutor.SubjectParam, ModelNames.DirectionOut);
         var relate = await _engine.DeclareAsync($"Work it out {Guid.NewGuid():N}");
         await _engine.RelateAsync(relate, @is, relateKind);
         await _engine.RelateAsync(relate, standsFor, predicate);
-        await _engine.RelateAsync(pipeline, has, relate);
+        await _engine.RelateAsync(pipeline, holdsBox, relate);
         var end = await _engine.DeclareAsync($"Worked out {Guid.NewGuid():N}");
         await _engine.RelateAsync(end, @is, outputKind);
-        await _engine.RelateAsync(pipeline, has, end);
+        await _engine.RelateAsync(pipeline, holdsBox, end);
         var endIn = await PortAsync(end, ModelNames.Thing, ModelNames.DirectionIn);
 
         async Task WireAsync(Guid from, Guid outPort, Guid to, Guid inPort)
         {
             var wire = await _engine.DeclareAsync($"wire {Guid.NewGuid():N}");
             await _engine.RelateAsync(wire, @is, wireKind);
-            await _engine.RelateAsync(from, has, wire);
+            await _engine.RelateAsync(from, holdsWire, wire);
             await _engine.RelateAsync(wire, carries, to);
             await _engine.RelateAsync(wire, inputConnector, outPort);
             await _engine.RelateAsync(wire, outputConnector, inPort);

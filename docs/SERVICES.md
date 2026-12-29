@@ -285,7 +285,12 @@ ApplySnapshot(added.Snapshot); // incremental snapshot hydrates the newly-added 
 await sub.RemoveObjectsAsync(all.SubscriptionId, new[] { relationshipId, subjectId });
 ```
 
-A subclass adds the service's own calls (`ApplyQuantityAsync`, …). A subclass
+An addition made while the stream is open can be answered with something older than the stream has already
+brought. A service that uses the values in the answer adds its objects before it opens the stream, as Metabolism
+does, or calls `StreamAsync` again from `added.Watermark` after applying the answer. The console does the second.
+[SERVICE_CONTRACT.md](SERVICE_CONTRACT.md) gives the rule under "Mutable membership".
+
+A subclass adds the service's own calls (Metabolism's `MoveQuantityAsync`). A subclass
 that registers also gives a `RegisterUntilSettledAsync(port, cancellationToken)`
 overload that calls the base with its `(serviceName, startCommand)`. Phloem's
 gateway is the example:
@@ -569,10 +574,10 @@ What makes it work:
   threw instead would have its call recorded `__CallState=Failed` and called again each time
   the broker retries failed calls, for the life of the model, which reads in the log exactly like a service that is broken.
   Text where a number belongs is refused: that is a model to fix rather than a figure to wait for.
-- **A reconnect recomputes.** A derived value is sent only to those following at the time and is never
-  stored with the model's changes, so a resumed stream does not send it again. `ISubscriptionClient.Reconnected` fires after any gap in the stream,
-  on the same subscription or on one opened because the broker no longer held it, and every watched
-  subject is recomputed rather than trusted — **each subject once**, however many Things it reads. A
+- **A reconnect recomputes.** `ISubscriptionClient.Reconnected` fires after any gap in the stream, on the same
+  subscription or on one opened because the broker no longer held it. The stream of a new subscription
+  carries nothing that changed before it, so every watched
+  subject is recomputed — **each subject once**, however many Things it reads. A
   follower whose subscription is gone, or whose position the broker no longer keeps the changes after,
   opens another, adds its watched Things again and recomputes each subject once.
 - **Each project is followed separately.** Mycelium binds a subscription to one model when it creates it, and
@@ -687,8 +692,7 @@ embedded as resources in the shared assembly. The validator runtime lives in
 | `mycelium-register-request` | a registering microservice → Mycelium `POST /api/mycelium/register` | `MyceliumClientBase.RegisterAsync`, which sends the optional `logFilePrefix` when the host writes a log file, and `logDirectory` when the service was given a log folder |
 | `token-response` | Mycelium `POST /oauth/token` → a microservice: `access_token`, `token_type`, `expires_in`, and `issued_token_type` for a token exchange | No client checks a reply against it now: the key exchange (`ApiKeyTokenSource`) reads the same reply without the schema check |
 | `handle-request-metabolism` | Mycelium → Metabolism `POST /handle` | `vos.Service.Metabolism.Models.HandleRequest` |
-| `apply-quantity-request` | Metabolism → Mycelium `POST /api/things/{id}/properties/{path}/{decrements\|increments}` | `vos.Service.Metabolism.Services.MyceliumClient.ApplyQuantityAsync` |
-| `relationship-property-increment-request` | Metabolism → Mycelium `POST /api/relationships/{id}/properties/{path}/increments` | `vos.Service.Metabolism.Services.MyceliumClient.IncrementRelationshipPropertyAsync` |
+| `adjustments-request` | Metabolism → Mycelium `POST /api/adjustments` | `vos.Service.Metabolism.Services.MyceliumClient.MoveQuantityAsync` |
 | `fact-write-request`, `observation-write-request`, `observation-batch-request`, `sediment-deposit-request` | a microservice → Mycelium's write routes | The write helpers on `MyceliumClientBase` (§15) |
 
 Each schema uses `additionalProperties: false` on every object subschema —
@@ -775,11 +779,11 @@ on every call. What a violation does is set by
 Tests pin both paths regardless of build configuration through the virtual
 `OutboundViolationMode` on `MyceliumClientBase`.
 
-### 9.6 Metabolism's own calls
+### 9.6 Metabolism's own call
 
-`ApplyQuantityAsync` and `IncrementRelationshipPropertyAsync` validate their
-outbound bodies on every tick, through the `protected` `ValidateOutbound` any
-subclass can call, under the same policy as §9.5. Inbound
+`MoveQuantityAsync` validates its outbound body on every tick, through the
+`protected` `ValidateOutbound` any subclass can call, under the same policy as
+§9.5. Inbound
 `RelationshipPropertyChanged` events arriving over the change stream are not
 schema-validated — `MetabolismSubscriptionService` applies them directly.
 
@@ -1235,14 +1239,16 @@ graph LR
   PROTO -->|has| PORT["Port<br/>(direction/type/required)"]
 ```
 
-- A **PipelineNode** binds a **Connection** (`node ‑has→ Connection ‑runsOn→ Service`); the Connection reaches
-  its service along the predicate the `runsOn` role binds (`has` in every shipped template), never along
-  another predicate, and Phloem
-  names that role when the model binds no predicate to it. The Connection's `Subdomain` is the address
-  Phloem forwards each node's call to.
+- **A pipeline's parts are joined along predicates that roles bind.** A pipeline reaches its nodes along
+  the one `holdsBox` binds, a node its ports along `holdsPort`, its connection along `callsThrough`, its
+  wires along `holdsWire` and its choices along `holdsPath`, and a connection its service along `runsOn`.
+  Every shipped template binds `has` to each. Phloem follows the roles and never the name `has`, and a
+  pipeline in a model that leaves one of them unbound is refused, naming the role.
+- A **PipelineNode** binds a **Connection** (`node ‑callsThrough→ Connection ‑runsOn→ Service`). The
+  Connection's `Subdomain` is the address Phloem forwards each node's call to.
 - **Ports** are `Port` Things of their own on the service **prototype**, found by following the bound
   service's `is` chain (relationships are **not** inherited through `is`, so ports are found when read).
-- A **wire** is a Thing of the wire archetype that its node `has`. It reaches the node it feeds along
+- A **wire** is a Thing of the wire archetype that its node holds. It reaches the node it feeds along
   `carries`, the predicate the `WirePredicate` role binds, and Phloem follows whichever relationship
   from the wire reaches a node. It reaches the out port it takes its value from along the predicate the
   `InputConnector` role binds, and the in port it delivers to along the one the `OutputConnector` role
@@ -1333,6 +1339,12 @@ its first answer, so a restart that caught the call may make it again (§16.3).
   each `{ name, required, values, default }`: the values a node carries as properties and the service
   reads from `params`. `tools/pipeline-playground/declare_service.py` reads the manifest to declare the
   service, its connection, its ports and a published pipeline that runs it in a seed.
+- **Explaining the service and its choices.** State `explanation`, `whenToUse` and `example` on the service
+  Thing in the seed, each a `vos.String` holding a JSON object of words by language, and the Pipelines page
+  shows them. A Thing an in port offers may state the same three, and may relate to each Thing it applies to
+  along the predicate the `ChoiceAppliesTo` role binds. A service that writes those relationships declares the
+  predicate and both ends on its prototype, through a `RelationshipWrite` Thing. The manifest carries none of
+  these texts.
 - **Collection inputs.** A port may be `collection: true`: when that input receives a **list**,
   Phloem runs the node **once per item**, hands every item the node's other inputs, and
   **gathers** each output port into a list for the nodes after it; an out port marked as a collection gathers every
@@ -1451,13 +1463,18 @@ POST /api/endpoints/phloem   { "pipelineId": "<guid>", "parameters": { } }
 // → { "runId", "pipelineId", "success", "nodes": [ { "nodeId","name","status","outputs","error" } ], "error" }
 ```
 
-**Spawn — http, answered at once.** The Trellis editor spawns with `"async": true` so it gets the run id
-**immediately** and shows the run's progress from the stream of model changes instead of waiting:
+**Spawn — http, answered once the run is recorded.** The Trellis editor spawns with `"async": true` so it gets
+the run id **before the pipeline runs** and shows the run's progress from the stream of model changes instead
+of waiting for the result:
 
 ```jsonc
 POST /api/endpoints/phloem   { "pipelineId": "<guid>", "parameters": { }, "async": true }
 // → { "success": true, "accepted": true, "runId": "<guid>", "pipelineId": "<guid>" }
 ```
+
+A run that cannot be recorded does not start, and is answered with the reason as `error`: `400` when the model
+refuses the run, so that asking again cannot help, and `503` otherwise. A pipeline
+Phloem refuses is still accepted, because its run is recorded as refused, with the reason.
 
 **A subject in `parameters`.** Either spawn may name the run's subject as `parameters.subject`, an
 identifier or `{id, name}`. It is read from the model before any run is created: the run carries
@@ -1469,7 +1486,7 @@ Either body may also carry `"rehearsal": true`. **A pipeline without `published:
 model never starts it — a state, a relationship, a cadence or a follow-on node naming it is refused —
 and a draft runs only as a rehearsal.
 
-**Spawn — graph (`X runs Pipeline`, answered at once).** A pipeline can also be spawned **from the model**,
+**Spawn — graph (`X runs Pipeline`, answered once the run is recorded).** A pipeline can also be spawned **from the model**,
 like `consumes`/`produces` drive Metabolism: the `seed-migrate` tool declares a `runs` predicate that
 names, along `notifies`, a **graph Connection** bound to the Phloem Service. Creating a `<X> runs <Pipeline>` relationship makes Mycelium
 forward the relationship envelope (`{relationshipId, subjectId, targetId, properties}`) to the same
@@ -1479,8 +1496,10 @@ forward the relationship envelope (`{relationshipId, subjectId, targetId, proper
 `PipelineStart` role binds, and anything else is refused with `400`; `properties` are the parameters.
 So **any service can start a pipeline** by creating that relationship. Because Mycelium gives a
 graph-triggered call only its service call limit (fifteen seconds by default),
-Phloem answers at once and runs the pipeline in the background, writing the
-result to the `PipelineRun`.
+Phloem answers once the run is recorded and runs the pipeline in the background, writing the
+result to the `PipelineRun`. A run that cannot be recorded now is answered `503` with the reason, and
+Mycelium sends the relationship again. A run the model refuses, such as one about a Thing deleted since,
+is answered `400` with the reason and is not sent again.
 
 **Spawn — graph (any other predicate naming a Phloem connection).** A relationship written along any
 other predicate that names a Phloem connection along `notifies` starts a pipeline: one whose start node
@@ -1507,15 +1526,17 @@ which Mycelium refuses once it expires; it never presents the service's own cred
 `whenTheServiceReportsCompletion`, so the state entry's call stays open while the run goes. A state
 entry is the call whose target is a connection; the request's `relationshipId` is then the call record,
 and the run keeps it as its `callRecordId` property. The orchestrator reports `received` once the run is
-recorded, then `completed` when the run succeeds, or `failed` with the run's reason when it fails, is
-refused at its start, or is stopped (the reason reads `Run stopped: <the stop's reason>`); a failed run
+recorded, then `completed` when the run succeeds, `failed` with the run's reason when it fails or is
+refused at its start, or `stopped` when a person stopped it or the Thing it is about was deleted (the reason
+reads `Run stopped: <why>`). The platform starts a failed run again while its Thing stays in the state, within the
+connection's limits; a stopped one waits for a person's retry. A failed run
 also records its reason in its `error` property. A run started by hand, by a `runs` relationship, by a
 cadence or by another pipeline reports nothing, which is why `RunsPipelineConnection`, `StopsConnection` and
 `ResumesRunConnection` each declare `whenTheServiceAnswers`. Reports for one call record go in order. A report that does not
 reach the broker, or that the broker fails on with a `5xx`, is sent again after a pause that starts at
 one second, doubles each time and stops growing at five minutes, until the broker takes it; a `409` or
 `404` stops the sending, and any other `4xx` stops it with a warning, since the same report would be
-refused again. A run with a call record stays held by the orchestrator along `has` until its last
+refused again. A run with a call record stays held by the orchestrator until its last
 report is taken, even when the run is refused at its start, and on start, before recovering waits and
 unfinished runs, the orchestrator sends again what each such run owes: `received` for one still going,
 its end for one that has ended.
@@ -1574,17 +1595,23 @@ taken on, more than one choice without a rule on one node, an Output node standi
 pipeline, a node standing for the pipeline it is in, and a rule on the Output node that does not
 compile. Every problem is listed, each node's own among them, and a refused run is written once with
 status `refused` and every reason in `error`, before any node is called; (4) **record the run**: the
-run with its `is` and `of`, and each node run with its `is` and `has`, are written as one fragment. A
-run the broker refuses to record does not start, and its result carries the broker's reason;
+run with its `is`, the relationship to its pipeline along the predicate the `runOf` role binds, the one
+that holds it and those to its subject, to the run that started it and to the run it repeats are written
+as one fragment. So is each node run with its `is`, the relationship its run holds it by (`holdsNodeRun`)
+and the one to its node (`nodeRunOf`). A run the broker refuses to record does not start and leaves nothing in the model, and its
+result carries the broker's reason;
 (5) run — each node starts as soon as every node wired into it has finished; nodes that do not depend
 on each other run at the same time, up to a limit, each called through Mycelium's endpoint route, with each wire that carries to the
 input it feeds. A node every wire into which carried nothing is recorded `notTaken` and never called;
 (6) **keep the run current** — the node run is created with `startedUtc` and declares `outputs`,
 `finishedUtc` and `attempts`, and its final status writes `outputs` and `finishedUtc`, on **one
 `NodeRun` Thing per node** (its identifier is worked out from the run and the node, so a page following the change stream sees a property
-change, not duplicate Things), each change of state written as one fragment; a Thing answered under an
+change, not duplicate Things), each change of state written as one fragment, and a node run whose first
+write failed written whole with its next status and the time it started; a Thing answered under an
 out port marked `produces` is related from the node run along the predicate the `ProducedThing` role
-binds; the run itself keeps `parameters` as given and writes `finishedUtc` when it ends.
+binds, all that one answer named in one fragment, so none is related when the broker refuses one; the
+run itself keeps `parameters` as given, and the fragment that writes `finishedUtc` when it ends also
+retracts the relationship that holds it, unless a report on it is still owed.
 
 **The broker retires finished runs.** The orchestrator reads no finished run and deletes none. The run
 kind's template declares, along the predicate the `RetiringState` role binds, the state a run must be
@@ -1618,6 +1645,11 @@ relationship; a delivery of a stop carrying it is answered `alreadyAnswered` and
 stop sent again never stops a run started after it. A stop that did not finish carries no mark and is
 carried out again on its next delivery.
 
+**When the Thing a run is about is deleted.** After a call fails, Phloem reads the run's subject. When the
+model no longer holds it, the run ends: no further item, attempt or node is called, and the run is recorded
+`cancelled` with the deletion as its `error`, without a `stoppedBy`. A subject that cannot be read ends
+nothing. A run whose calls succeed does not read its subject again.
+
 **A stop node.** A pipeline can stop runs itself. A node of the kind the `PipelineStop` role binds takes
 `things` (one Thing or a list) and `reason`, and writes one stop request per Thing carrying the reason,
 related along `requestedBy` to its own run and along the `runStopping` predicate to the Thing. It
@@ -1628,22 +1660,24 @@ and carries on. The run a request is `requestedBy` is never stopped by it.
 `pauseGrowth`, `pauseSpread` and `tryingMinutes`) calls again while a call never reaches its service —
 a transport failure, a timeout, a server error from the broker — and when the service answers `fail`
 with `"retry": {}`, optionally `{ "afterSeconds": n }`; the wait asked for is taken in real time when
-it is longer than the policy's pause, and counts against the trying time. A wait, asked for or the
+it is longer than the policy's pause, and counts against the trying time as it passes in real time. A wait, asked for or the
 policy's own, that would end past the trying time ends trying, and the node takes the service's answer. Any other answer from the
 service is final, a refusal among them. Each attempt is an `Attempt` Thing the node run holds, written with its
 relationship as one fragment, its count on the node run's `attempts`, and the node run stands at
 `trying` between them. The pause is in model minutes. A node that gives up fails like any other. An answer
 whose `retry` says `"nothingSent": true` is no attempt: the step only waited, for its turn at an outside
 provider or for a call already under way, so it is neither counted nor written. The node stands at `trying` and calls again after the wait
-asked for, or after the policy's first pause when none was asked for, until the trying time ends. The trying
+asked for, or after the policy's first pause when none was asked for, until the trying time ends. Such a call
+counts against the trying time as it passes in real time too; calls that were sent and the policy's own pauses
+count on the model clock. The trying
 time is counted from the first start and is not written, so an orchestrator restarted before any attempt was
-written starts it again. A
+written starts it again, and one restarted later counts all the time since the first attempt on the model clock. A
 written `attempts` that is not a whole number, or a written `pauseMinutes`, `pauseGrowth`,
 `pauseSpread` or `tryingMinutes` that is not a number, refuses the drawing, naming the box, the setting
 and the value; one left out or blank means no retries, or that setting's default.
 
-**After a restart.** The orchestrator holds each run along `has`, from the Thing the `Orchestrator`
-role binds, from its first write until it finishes, so on start, and when the broker hands it a
+**After a restart.** The orchestrator holds each run along the predicate the `holdsRun` role binds, from the Thing the
+`Orchestrator` role binds, from its first write until it finishes, so on start, and when the broker hands it a
 further model, it reads that model's runs under way rather than every run ever recorded. It carries a trying node run on, and each item of a once-per-item node
 from its own record: an item that answered is not called again, a paused item's next attempt is
 numbered after those recorded, and an item with no record is called. A node or item caught in the
@@ -1653,6 +1687,13 @@ again, and the caught node is recorded `interrupted`. A start or end node caught
 tell, follow-on or stop node caught mid-step fails the run, because what it does may already be done.
 A run that already ended is left alone. Queued runs go back in the order of their `queueNumber`,
 behind the runs carried on, and a queued run whose pipeline is deleted is recorded refused.
+
+**When a pipeline or a node is deleted.** Its runs lose the relationship to it, and Phloem reads that as
+deleted. A run caught in a call fails on the next start when its pipeline or that node is gone, and the
+node run is recorded `interrupted`. A run waiting at a deleted node fails on the next start, or as soon as
+the answer or the deadline comes. A run waiting in a deleted pipeline fails when its answer or its deadline
+comes, not before. Such a run can be started again only while its pipeline exists. The Pipelines page still
+lists the run and leaves the deleted node out of it.
 
 **Starting again, or carrying on, a run a restart stopped.** Two more `/handle` shapes answer a run
 the restart failed with a node `interrupted`. `{"startAgain": runId}` starts a fresh run of the same
@@ -1677,10 +1718,13 @@ and to the range along the one the `StateWatch` role binds. The platform answers
 through the connection its archetype names along `notifies` (the template declares
 `NodeRun notifies ResumesRunConnection`); a call whose target is a node run resumes its run, and an answer that
 arrives while the placing sweep still holds the run resumes it once that sweep ends. Resuming is one
-write: the node run succeeds, both relationships are retracted and the run is running again. Any other
+write: the node run succeeds, both relationships are retracted and the run is running again. An answer
+that carries `__CallFailedWith` says that the service call meant to bring the Thing into the range
+failed for good: the node fails with that error, reads nothing along a predicate it follows, and takes
+its fail wires or fails the run. Any other
 status that ends the wait retracts both relationships in its own write. On start the orchestrator
-resumes a waiting node run whose call record is `Completed`, leaves one the platform is still answering,
-and writes both relationships again for one missing either, reading the awaited Thing from its port
+ends the wait of a node run whose call record is `Completed` the same way, as a failure where the record
+carries `__CallFailedWith`, leaves one the platform is still answering, and writes both relationships again for one missing either, reading the awaited Thing from its port
 when the `awaits` relationship is gone; a wait whose Thing or range is gone fails, saying which.
 
 **A wait may carry a limit.** A node that waits, a wait node or a relate node may hold
@@ -1708,7 +1752,7 @@ run before anything runs.
 
 **A relate node** — of the kind the `PipelineRelate` role binds — starts a service the way the model
 does. It stands for a predicate along `standsFor`, reads the connection that predicate names along
-`notifies`, and from it the service it `has` and the state it relates along `provenBy`. It relates the
+`notifies`, and from it the service it runs on and the state it relates along `provenBy`. It relates the
 Thing on its `thing` port along the predicate to that service, unless the relationship is there
 already, so the platform calls the service; a write refused because another run's write landed first counts as already related. It then
 waits for the connection's state as a wait node does, and gives the Thing on `thing` and, on
@@ -1723,7 +1767,7 @@ same change to the other.
 
 **A tell node** — of the kind the `PipelineTell` role binds — stands for an external system and sends it
 what reached the node: it writes a Thing under the archetype the `SentMessage` role binds, holding that
-value, held on the run along `has` and related to the system along the predicate the system is told
+value, held on the run along the predicate the `holdsMessage` role binds and related to the system along the predicate the system is told
 through (reached along the predicate the `ToldThrough` role binds), the message and its relationships as
 one fragment. The broker delivers it once to the connection that predicate names along `notifies`, as it
 does any relationship written along a predicate that names one. Only the told-through predicate's own
@@ -1752,7 +1796,7 @@ and a model may call its archetypes anything.
    `interrupted` when a restart caught it in the middle of a call); **Cancel**
    writes a stop request for the run, and is
    offered on a run that is queued, running, waiting or trying. Or create an `X runs Pipeline` relationship to
-   start it from the model (answered at once).
+   start it from the model (answered once the run is recorded).
 
 > **Scope.** Spawns that wait and spawns answered at once, nodes that run at the same time once their
 > inputs are ready, **live run status and Cancel**, past runs shown again from the run history,

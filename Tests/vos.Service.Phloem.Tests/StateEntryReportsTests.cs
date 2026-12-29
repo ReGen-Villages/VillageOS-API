@@ -93,7 +93,7 @@ public class StateEntryReportsTests
     }
 
     [Fact]
-    public async Task A_waiting_run_that_is_stopped_reports_failed_saying_it_was_stopped()
+    public async Task A_waiting_run_that_is_stopped_reports_that_it_was_stopped_and_why()
     {
         var waiting = TestGraphs.WaitingPipeline();
         var gateway = new FakeGateway(waiting.Fixture.Build()) { OnCall = (subdomain, _) => subdomain == "review" ? Answer("notice", "sent for review") : Answer() };
@@ -106,12 +106,12 @@ public class StateEntryReportsTests
         await ReportedItsEndAsync(gateway, run.RunId);
 
         whileWaiting.Should().Equal((OutOfDateRecord, CallReport.Received));
-        gateway.ReportsSentSoFar().Should().Equal(
-            (OutOfDateRecord, CallReport.Received), (OutOfDateRecord, CallReport.Failed("Run stopped: withdrawn by its owner")));
+        gateway.ReportsSentSoFar().Select(sent => (sent.CallRecordId, sent.Report.Word, sent.Report.Reason)).Should().Equal(
+            (OutOfDateRecord, "received", null), (OutOfDateRecord, "stopped", "Run stopped: withdrawn by its owner"));
     }
 
     [Fact]
-    public async Task A_run_stopped_while_its_node_is_called_reports_failed_saying_it_was_stopped()
+    public async Task A_run_stopped_while_its_node_is_called_reports_that_it_was_stopped_and_why()
     {
         var waiting = TestGraphs.WaitingPipeline();
         PipelineExecutor executor = null!;
@@ -129,7 +129,8 @@ public class StateEntryReportsTests
         await ReportedItsEndAsync(gateway, result.RunId);
 
         gateway.RunStatuses[result.RunId].Should().Be(RunStatus.Cancelled);
-        gateway.ReportsSentSoFar().Last().Should().Be((OutOfDateRecord, CallReport.Failed("Run stopped: withdrawn by its owner")));
+        var (callRecord, last) = gateway.ReportsSentSoFar().Last();
+        (callRecord, last.Word, last.Reason).Should().Be((OutOfDateRecord, "stopped", "Run stopped: withdrawn by its owner"));
     }
 
     [Fact]

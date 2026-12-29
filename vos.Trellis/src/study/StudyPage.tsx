@@ -1,7 +1,8 @@
-import { useEffect, useId, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { wordsInLanguage } from '@tendril-ui/tendril';
 import { askedUnderTicket, type HeldTicket } from '../api/heldTicket';
+import { intakeApi, type FormOptions } from '../api/intakeApi';
 import { LAND_INTAKE_ROLE } from '../api/landIntakeRoles';
 import { studyStepsApi, type StudyStepAnswer } from '../api/studyStepsApi';
 import { useStandalonePageDocument } from '../hooks/useStandalonePageDocument';
@@ -71,6 +72,14 @@ function StudyFrame({ session, ticket, hidden }: { session: StudySession; ticket
   const confirmedSubmission = confirmedSites[shownSite]?.submissionId ?? null;
   const severalStudied = confirmedSites.length > 1;
   const [locationNeeded, setLocationNeeded] = useState(false);
+  const form = useRef<Promise<FormOptions> | null>(null);
+  const readForm = useCallback(() => {
+    form.current ??= intakeApi.formOptions(ticket.current).catch((error: unknown) => {
+      form.current = null;
+      throw error;
+    });
+    return form.current;
+  }, [ticket]);
 
   useEffect(() => {
     let live = true;
@@ -158,12 +167,14 @@ function StudyFrame({ session, ticket, hidden }: { session: StudySession; ticket
               submissionId={confirmedSubmission}
               page={shown}
               ticket={ticket}
+              readForm={readForm}
             />
           </>
         ) : (
           <LocationPage
             session={session}
             ticket={ticket}
+            readForm={readForm}
             submissionId={confirmedSubmission}
             site={site}
             onSiteChange={siteChanged}

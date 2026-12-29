@@ -31,6 +31,15 @@ public class RetryTests
         public override DateTimeOffset GetUtcNow() => _started + (System.GetUtcNow() - _started) / 2;
     }
 
+    private sealed class ClockMovedByHand : TimeProvider
+    {
+        private long _aheadTicks;
+
+        public void Move(TimeSpan by) => Interlocked.Add(ref _aheadTicks, by.Ticks);
+
+        public override DateTimeOffset GetUtcNow() => System.GetUtcNow() + TimeSpan.FromTicks(Interlocked.Read(ref _aheadTicks));
+    }
+
     private static (TestGraphs.RetryFixture Retry, FakeGateway Gateway, PipelineExecutor Executor) Arrange(
         Func<int, NodeCallResult> answerToCall, bool bindsHandOver = false, double clockRate = 6000, TimeProvider? real = null, bool perItem = false,
         params (string Name, object Value)[] policy)
@@ -41,7 +50,7 @@ public class RetryTests
         {
             OnCall = (_, _) => answerToCall(Interlocked.Increment(ref calls)),
         };
-        return (retry, gateway, new PipelineExecutor(gateway, NullLogger<PipelineExecutor>.Instance, FastClock(clockRate, real)));
+        return (retry, gateway, new PipelineExecutor(gateway, NullLogger<PipelineExecutor>.Instance, FastClock(clockRate, real), real: real));
     }
 
     private static NodeCallResult Answer() => new(200, JsonSerializer.Serialize(new { result = "success", outputs = new { @out = "echoed" } }));
@@ -229,12 +238,168 @@ public class RetryTests
     [Fact]
     public async Task A_wait_the_step_asks_for_that_runs_past_the_trying_time_ends_the_trying()
     {
-        var (retry, gateway, executor) = Arrange(_ => FailureThatCanBeTriedAgain(afterSeconds: 120), policy: [("attempts", 5), ("pauseMinutes", 0), ("tryingMinutes", 60)]);
+        var (retry, gateway, executor) = Arrange(_ => FailureThatCanBeTriedAgain(afterSeconds: 3700), policy: [("attempts", 5), ("pauseMinutes", 0), ("tryingMinutes", 60)]);
 
         var result = await executor.RunAsync(retry.PipelineId, Seed(), CancellationToken.None);
 
         result.Success.Should().BeFalse();
-        gateway.Called.Should().HaveCount(1, "two real minutes on a clock 6000 times faster is 200 model hours, past the hour of trying");
+        gateway.Called.Should().HaveCount(1, "3700 real seconds are past the hour of trying");
+    }
+
+    [Theory]
+    [InlineData("""{"afterSeconds":0.7,"nothingSent":true}""")]
+    [InlineData("""{"afterSeconds":0.7}""")]
+    public async Task Bug10578_A_wait_the_step_asks_for_counts_in_real_time_against_the_trying_time(string retryAnswer)
+    {
+        var (retry, gateway, executor) = Arrange(call => call < 3 ? FailureAnswering(retryAnswer) : Answer(),
+            policy: [("attempts", 3), ("pauseMinutes", 0), ("tryingMinutes", 60)]);
+
+        var result = await executor.RunAsync(retry.PipelineId, Seed(), CancellationToken.None);
+
+        result.Success.Should().BeTrue("0.7 real seconds are far within an hour, though the model clock runs 70 minutes in them");
+        gateway.Called.Should().HaveCount(3);
+    }
+
+    [Fact]
+    public async Task Bug10578_A_call_that_was_held_and_sent_nothing_counts_in_real_time_against_the_trying_time()
+    {
+        var real = new ClockMovedByHand();
+        var (retry, gateway, executor) = Arrange(
+            call =>
+            {
+                if (call > 1) return Answer();
+                real.Move(TimeSpan.FromSeconds(20));
+                return FailureAnswering("""{"afterSeconds":0.01,"nothingSent":true}""");
+            },
+            real: real, policy: [("attempts", 2), ("pauseMinutes", 1), ("tryingMinutes", 60)]);
+
+        var result = await executor.RunAsync(retry.PipelineId, Seed(), CancellationToken.None);
+
+        result.Success.Should().BeTrue("the call was held for 20 real seconds, in which the model clock runs 2000 minutes");
+        gateway.Called.Should().HaveCount(2);
+    }
+
+    [Fact]
+    public async Task Bug10578_An_item_kept_from_its_place_after_a_wait_it_asked_for_counts_that_time_in_real_time()
+    {
+        var real = new ClockMovedByHand();
+        var (retry, gateway, executor) = Arrange(_ => Answer(), real: real, perItem: true,
+            policy: [("attempts", 2), ("pauseMinutes", 1), ("tryingMinutes", 60), (ModelNames.ItemsAtOnce, 1)]);
+        var northCalls = 0;
+        gateway.OnCall = (_, envelope) =>
+        {
+            if (ReadingOf(envelope) == "North")
+                return Interlocked.Increment(ref northCalls) < 3 ? FailureAnswering("""{"afterSeconds":0.01,"nothingSent":true}""") : Answer();
+            real.Move(TimeSpan.FromSeconds(20));
+            return Answer();
+        };
+
+        var result = await executor.RunAsync(retry.PipelineId,
+            JsonSerializer.SerializeToElement(new { seed = new[] { "North", "South" } }), CancellationToken.None);
+
+        result.Success.Should().BeTrue("the other item's call took 20 real seconds, in which the model clock runs 2000 minutes");
+        ReadingsCalled(gateway).Count(reading => reading == "North").Should().Be(3);
+    }
+
+    [Fact]
+    public async Task A_sent_call_that_outlasts_the_trying_time_on_the_model_clock_ends_the_trying()
+    {
+        var real = new ClockMovedByHand();
+        var (retry, gateway, executor) = Arrange(
+            _ =>
+            {
+                real.Move(TimeSpan.FromSeconds(20));
+                return FailureThatCanBeTriedAgain();
+            },
+            real: real, policy: [("attempts", 3), ("pauseMinutes", 0), ("tryingMinutes", 60)]);
+
+        var result = await executor.RunAsync(retry.PipelineId, Seed(), CancellationToken.None);
+
+        result.Success.Should().BeFalse();
+        gateway.Called.Should().HaveCount(1);
+    }
+
+    private static JsonElement ThreeReadings() => JsonSerializer.SerializeToElement(new { seed = new[] { "North", "South", "East" } });
+
+    private static readonly (string, object)[] OneItemAtOnceGoingOnAfterAFailure =
+        [("attempts", 3), ("pauseMinutes", 0), (ModelNames.ItemsAtOnce, 1), (ModelNames.OnItemError, ModelNames.OnItemErrorContinue)];
+
+    private static NodeCallResult Refused() => new(200, """{"result":"fail","error":"the model refused the write"}""");
+
+    [Fact]
+    public async Task Bug10579_A_run_whose_subject_was_deleted_ends_at_its_first_failed_item_and_calls_nothing_more()
+    {
+        var (retry, gateway, executor) = Arrange(_ => Answer(), perItem: true, policy: OneItemAtOnceGoingOnAfterAFailure);
+        gateway.OnCall = (_, _) =>
+        {
+            lock (gateway.DeletedThings) gateway.DeletedThings.Add(Plot.Id);
+            return Refused();
+        };
+
+        var result = await executor.RunAsync(retry.PipelineId, ThreeReadings(), CancellationToken.None, subject: Plot);
+
+        gateway.Called.Should().HaveCount(1);
+        gateway.RunStatusOf(result.RunId).Should().Be(RunStatus.Cancelled);
+        gateway.RunError.Should().Contain("Plot 7").And.Contain("deleted");
+        gateway.StoppedBy.Should().BeEmpty("no stop request ended it");
+        gateway.NodeErrorsWritten.Should().Contain(written => written.Name == "Echo" && written.Error.Contains("the model refused the write"),
+            "the item that failed keeps why it failed");
+    }
+
+    [Fact]
+    public async Task Bug10579_A_failure_that_could_be_tried_again_is_not_when_the_runs_subject_was_deleted()
+    {
+        var (retry, gateway, executor) = Arrange(_ => FailureThatCanBeTriedAgain(), policy: [("attempts", 3), ("pauseMinutes", 0)]);
+        gateway.DeletedThings.Add(Plot.Id);
+
+        var result = await executor.RunAsync(retry.PipelineId, Seed(), CancellationToken.None, subject: Plot);
+
+        gateway.Called.Should().HaveCount(1);
+        gateway.RunStatusOf(result.RunId).Should().Be(RunStatus.Cancelled);
+    }
+
+    [Fact]
+    public async Task Bug10579_A_step_with_no_retry_policy_that_fails_after_the_runs_subject_was_deleted_ends_the_run_as_cancelled()
+    {
+        var (retry, gateway, executor) = Arrange(_ => Refused());
+        gateway.DeletedThings.Add(Plot.Id);
+
+        var result = await executor.RunAsync(retry.PipelineId, Seed(), CancellationToken.None, subject: Plot);
+
+        gateway.RunStatusOf(result.RunId).Should().Be(RunStatus.Cancelled);
+    }
+
+    [Fact]
+    public async Task A_failed_item_of_a_run_whose_subject_stands_leaves_the_others_going()
+    {
+        var (retry, gateway, executor) = Arrange(_ => Answer(), perItem: true, policy: OneItemAtOnceGoingOnAfterAFailure);
+        gateway.OnCall = (_, envelope) => ReadingOf(envelope) == "North" ? Refused() : Answer();
+
+        await executor.RunAsync(retry.PipelineId, ThreeReadings(), CancellationToken.None, subject: Plot);
+
+        ReadingsCalled(gateway).Should().BeEquivalentTo("North", "South", "East");
+    }
+
+    [Fact]
+    public async Task A_run_whose_calls_succeed_never_reads_its_subject_again()
+    {
+        var (retry, gateway, executor) = Arrange(_ => Answer(), perItem: true, policy: OneItemAtOnceGoingOnAfterAFailure);
+
+        await executor.RunAsync(retry.PipelineId, ThreeReadings(), CancellationToken.None, subject: Plot);
+
+        gateway.SubjectsRead.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task A_subject_that_cannot_be_read_does_not_end_the_run()
+    {
+        var (retry, gateway, executor) = Arrange(_ => Answer(), perItem: true, policy: OneItemAtOnceGoingOnAfterAFailure);
+        gateway.OnCall = (_, envelope) => ReadingOf(envelope) == "North" ? Refused() : Answer();
+        gateway.SubjectReadFailure = new HttpRequestException("the broker is away");
+
+        await executor.RunAsync(retry.PipelineId, ThreeReadings(), CancellationToken.None, subject: Plot);
+
+        gateway.Called.Should().HaveCount(3);
     }
 
     private static NodeCallResult FailureAnswering(string retryAnswer) =>
@@ -302,7 +467,7 @@ public class RetryTests
     {
         var (retry, gateway, executor) = Arrange(
             _ => FailureAnswering("""{"afterSeconds":0.05,"nothingSent":true}"""),
-            policy: [("attempts", 2), ("pauseMinutes", 1), ("tryingMinutes", 60)]);
+            policy: [("attempts", 2), ("pauseMinutes", 1), ("tryingMinutes", 0.005)]);
 
         var result = await executor.RunAsync(retry.PipelineId, Seed(), CancellationToken.None);
 
@@ -815,6 +980,58 @@ public class RetryTests
 
         gateway.RunStatusOf(runId).Should().Be(RunStatus.Failed);
         gateway.Records[(runId, retry.Echo.Id)].Status.Should().Be(RunStatus.Interrupted);
+    }
+
+    [Fact]
+    public async Task A_restarted_orchestrator_ends_a_run_whose_caught_node_is_deleted_and_marks_that_nodes_run_interrupted()
+    {
+        var (retry, gateway, executor, runId) = ArrangeARunCaughtInTheMiddleOfACall();
+        gateway.DeletedNodes.Add(retry.Echo.Id);
+
+        (await executor.RecoverUnfinishedAsync()).Should().Be(0);
+
+        gateway.Called.Should().BeEmpty();
+        gateway.RunStatusOf(runId).Should().Be(RunStatus.Failed);
+        gateway.RunError.Should().Be("The node the run was at when the orchestrator stopped is deleted, so the run cannot be carried on.");
+        gateway.Records[(runId, retry.Echo.Id)].Status.Should().Be(RunStatus.Interrupted);
+        gateway.WrittenOfDeletedNodes.Should().ContainSingle();
+    }
+
+    [Fact]
+    public async Task A_restarted_orchestrator_ends_a_run_whose_pipeline_is_deleted_with_that_reason()
+    {
+        var (retry, gateway, executor, runId) = ArrangeARunCaughtInTheMiddleOfACall();
+        gateway.DeletedPipelines.Add(retry.PipelineId);
+
+        (await executor.RecoverUnfinishedAsync()).Should().Be(0);
+
+        gateway.RunStatusOf(runId).Should().Be(RunStatus.Failed);
+        gateway.RunError.Should().Be("The run's pipeline is deleted.");
+        gateway.Records[(runId, retry.Echo.Id)].Status.Should().Be(RunStatus.Interrupted);
+    }
+
+    [Fact]
+    public async Task A_run_a_restart_stopped_is_still_started_again_when_its_interrupted_node_is_deleted_since()
+    {
+        var (retry, gateway, executor, runId) = await ARunARestartStoppedAsync();
+        gateway.DeletedNodes.Add(retry.Echo.Id);
+
+        var (startedAgain, refusal) = await executor.StartAgainAsync(runId, CancellationToken.None);
+
+        refusal.Should().BeNull();
+        await Settle.UntilAsync(() => gateway.RunStatusOf(startedAgain!.Value) == RunStatus.Succeeded, "the fresh run runs to its end");
+    }
+
+    [Fact]
+    public async Task A_run_a_restart_stopped_is_neither_carried_on_nor_started_again_when_its_pipeline_is_deleted()
+    {
+        var (retry, gateway, executor, runId) = await ARunARestartStoppedAsync();
+        gateway.DeletedPipelines.Add(retry.PipelineId);
+
+        (await executor.CarryOnAsync(runId, CancellationToken.None)).Should().Be("The run's pipeline is deleted.");
+        (await executor.StartAgainAsync(runId, CancellationToken.None)).Should().Be(((Guid?)null, "The run's pipeline is deleted."));
+
+        gateway.RunsCreated.Should().NotContain(run => run.Repeats == runId);
     }
 
     [Fact]

@@ -26,15 +26,18 @@ public class PhloemReadsAWiresPortsTests : IClassFixture<TheEngine>
     {
         var firstDrawing = await _engine.FindAsync("carries") is null;
         var @is = await _engine.DeclareOnceAsync(PlatformPredicates.Is);
-        var has = await _engine.DeclareOnceAsync(ModelNames.Has);
         await _engine.DeclareOnceAsync(ModelNames.Binds);
+        var holdsBox = await _engine.JoinedAlongAsync(PipelineRoles.HoldsBox);
+        var holdsPort = await _engine.JoinedAlongAsync(PipelineRoles.HoldsPort);
+        var callsThrough = await _engine.JoinedAlongAsync(PipelineRoles.CallsThrough);
+        var holdsWire = await _engine.JoinedAlongAsync(PipelineRoles.HoldsWire);
+        var holdsPath = await _engine.JoinedAlongAsync(PipelineRoles.HoldsPath);
         var pipelineArchetype = await _engine.PlayingAsync(PipelineRoles.Pipeline, "Pipeline", isArchetype: true);
         var nodeArchetype = await _engine.PlayingAsync(PipelineRoles.PipelineNode, "PipelineNode", isArchetype: true);
         await _engine.PlayingAsync(PipelineRoles.PipelineInput, "PipelineInput", isArchetype: true);
         var outputArchetype = await _engine.PlayingAsync(PipelineRoles.PipelineOutput, "PipelineOutput", isArchetype: true);
         var connectionArchetype = await _engine.PlayingAsync(PipelineRoles.Connection, "PlatformServiceConnection", isArchetype: true);
         var serviceArchetype = await _engine.PlayingAsync(PipelineRoles.Service, "Service", isArchetype: true);
-        await _engine.BindOnceAsync(PipelineRoles.RunsOn, has);
         var portArchetype = await _engine.PlayingAsync(PipelineRoles.Port, "Port", isArchetype: true);
         var wireArchetype = await _engine.PlayingAsync(PipelineRoles.PipelineWire, "PipelineWire", isArchetype: true);
         var inputConnector = await _engine.PlayingAsync(PipelineRoles.InputConnector, "inputConnector", isArchetype: false);
@@ -61,7 +64,7 @@ public class PhloemReadsAWiresPortsTests : IClassFixture<TheEngine>
             var port = await _engine.DeclareAsync($"transform.{direction}.text",
                 properties: new Dictionary<string, object?> { ["portName"] = "text", ["direction"] = direction, ["type"] = "string" });
             await _engine.RelateAsync(port, @is, portArchetype);
-            await _engine.RelateAsync(portHolder, has, port);
+            await _engine.RelateAsync(portHolder, holdsPort, port);
             return port;
         }
         var textIn = await PortAsync("in");
@@ -78,15 +81,15 @@ public class PhloemReadsAWiresPortsTests : IClassFixture<TheEngine>
             await _engine.RelateToItsServiceAsync(connection, transform);
             var node = await _engine.DeclareAsync(name);
             await _engine.RelateAsync(node, @is, nodeArchetype);
-            await _engine.RelateAsync(node, has, connection);
+            await _engine.RelateAsync(node, callsThrough, connection);
             return node;
         }
         var uppercase = await NodeAsync("Uppercase");
         var reverse = await NodeAsync("Reverse");
         var pipeline = await _engine.DeclareAsync("Text Studio");
         await _engine.RelateAsync(pipeline, @is, pipelineArchetype);
-        await _engine.RelateAsync(pipeline, has, uppercase);
-        await _engine.RelateAsync(pipeline, has, reverse);
+        await _engine.RelateAsync(pipeline, holdsBox, uppercase);
+        await _engine.RelateAsync(pipeline, holdsBox, reverse);
 
         if (firstDrawing) await _engine.RelateAsync(outputArchetype, @is, nodeArchetype);
         var end = await _engine.DeclareAsync("Text Studio end");
@@ -94,8 +97,8 @@ public class PhloemReadsAWiresPortsTests : IClassFixture<TheEngine>
         var reached = await _engine.DeclareAsync("end.text",
             properties: new Dictionary<string, object?> { ["portName"] = "text", ["direction"] = "in", ["type"] = "string" });
         await _engine.RelateAsync(reached, @is, portArchetype);
-        await _engine.RelateAsync(end, has, reached);
-        await _engine.RelateAsync(pipeline, has, end);
+        await _engine.RelateAsync(end, holdsPort, reached);
+        await _engine.RelateAsync(pipeline, holdsBox, end);
 
         Guid? shout = null, loud = null;
         if (uppercaseChooses)
@@ -103,7 +106,7 @@ public class PhloemReadsAWiresPortsTests : IClassFixture<TheEngine>
             loud = await _engine.DeclareAsync("loud");
             shout = await _engine.DeclareAsync("shout", properties: new Dictionary<string, object?> { [ModelNames.When] = "outputs.volume in $things.id" });
             await _engine.RelateAsync(shout.Value, @is, decisionPath);
-            await _engine.RelateAsync(uppercase, has, shout.Value);
+            await _engine.RelateAsync(uppercase, holdsPath, shout.Value);
             await _engine.RelateAsync(shout.Value, comparesWith, loud.Value);
         }
 
@@ -111,7 +114,7 @@ public class PhloemReadsAWiresPortsTests : IClassFixture<TheEngine>
         {
             var drawn = await _engine.DeclareAsync(name);
             await _engine.RelateAsync(drawn, @is, wireArchetype);
-            await _engine.RelateAsync(from, has, drawn);
+            await _engine.RelateAsync(from, holdsWire, drawn);
             await _engine.RelateAsync(drawn, carries, to);
             await _engine.RelateAsync(drawn, inputConnector, outPort);
             await _engine.RelateAsync(drawn, outputConnector, inPort);
@@ -146,12 +149,12 @@ public class PhloemReadsAWiresPortsTests : IClassFixture<TheEngine>
             var port = await _engine.DeclareAsync($"tell.{direction}.text",
                 properties: new Dictionary<string, object?> { ["portName"] = "text", ["direction"] = direction, ["type"] = "string" });
             await _engine.RelateAsync(port, @is, portArchetype);
-            await _engine.RelateAsync(tell, has, port);
+            await _engine.RelateAsync(tell, holdsPort, port);
             return port;
         }
         var toldIn = await TellPortAsync("in");
         var toldOut = await TellPortAsync("out");
-        await _engine.RelateAsync(pipeline, has, tell);
+        await _engine.RelateAsync(pipeline, holdsBox, tell);
         await WireAsync("text to the office", reverse, textOut, tell, toldIn, success);
         await WireAsync("told to the end", tell, toldOut, end, reached, success);
         return new TextStudio(pipeline, uppercase, reverse, textOut, textIn, shout, loud, tell, office, predicateTheOfficeIsToldThrough);

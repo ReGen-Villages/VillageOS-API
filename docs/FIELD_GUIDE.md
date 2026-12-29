@@ -928,8 +928,8 @@ Every change on the stream carries the sequence number it was committed at, so a
 drops its connection resumes from the last sequence it applied and misses nothing. When the platform
 no longer keeps the changes after that position, the shared client closes the subscription and ends
 the stream, and a follower opens a new subscription and recomputes once. A derived
-value's change is announced on the stream but never sent again after a reconnect, so a reconnecting
-client re-reads the derived values it depends on. The membership of a live subscription can be
+value's change is not in the commit log, so every stream that opens is first sent the current value of each
+covered derived value that changed since the position it opens from. The membership of a live subscription can be
 widened or narrowed without reconnecting.
 
 A snapshot carries every relationship touching what it selects, so a service that needs only a
@@ -1139,9 +1139,10 @@ The **Pipelines** page in the console is the editor.
   its kind's ports, and the stop row a **stop node** (chapter 42); each is offered only where the model
   binds its kind. The pipeline rows leave out the open pipeline, any draft of a live pipeline, and, on
   an open draft, the live pipeline it revises. The **services** stand under the outputs: clicking
-  one drops a node bound to its connection, with the typed ports the service declares. Only a service
-  that declares at least one port is listed, so the platform's own connections (the orchestrator,
-  Tributary and Delta), which declare none, are not.
+  one drops a node bound to its connection, with the typed ports the service declares. Under its name
+  each service says what it does, where its `explanation` states that (chapter 43). Only a service
+  that declares at least one port is listed, so the platform's own connections (the orchestrator
+  and Delta), which declare none, are not.
 - **A boundary node stands for its catalyst or its outcome**, read through roles, never by name. The
   **findings** under the canvas list what stops a run, including an end standing for the wrong kind of
   Thing, and a follow-on node standing for a pipeline not yet published, which publishing that
@@ -1157,12 +1158,21 @@ The **Pipelines** page in the console is the editor.
   after each addition. For each in port that offers Things, the inspector shows the one the node
   chose, which can be changed or cleared. Clicking the Output node shows its rule; adding one starts it
   as `$count(failures) = 0`, and removing it returns the node to failing the run on any fail wire.
+- **What a service and a choice do.** The inspector says what the node's service does, when to use it
+  and an example, and the same for the Thing chosen on an in port. *Explain all choices* unfolds the
+  texts of every Thing the port offers, so they can be compared before one is chosen. *Applies to* lists
+  which Things each choice is right for, by name. A long list is cut short and ends with how many there
+  are in all. A service or a choice that states none of this is shown by its name alone.
 - **Field mapping** on a wire picks a part of the upstream value and places it at a named part of
   the downstream input, so several wires into one input merge into one composed object.
 - **Transforms** on a wire reshape the value on its way, in the same expression language Tributary
   uses. The wire's inspector has two fields, each saying what it sees: an **item transform** sees one
   item, which goes on by itself, and a **list transform** sees every item at once, so the items meet on
   that wire. An invalid expression is caught before the run.
+- **What a service step works by.** A step that calls a service may stand for Things it is configured by,
+  such as a table of ranges, along the predicate the `StandsFor` role binds. The inspector names each one
+  under *Works by*, for reading only. A draft's step stands for the same Things as the live step it copies,
+  and a save adds a missing relationship but never removes one.
 - **A tell or follow-on node** chooses what it stands for, and edits each value it passes on as one in
   and one out port. A **stop node** binds its in ports to run parameters.
 - **A wait node** chooses the state it waits for (every declared state, grouped by the kind it
@@ -1186,7 +1196,7 @@ The **Pipelines** page in the console is the editor.
   node has them.
 - **Parameters.** An unwired input can be bound to a run parameter by name; the parameters appear
   in a bar above the canvas where values are typed at run time.
-- **Validation** runs before every run: a required input neither wired nor bound, a wire with a
+- **Validation** runs before every run: a required input that no wire, parameter or choice fills, a wire with a
   loose end, a wait node with no state, a relate node with no predicate or one the orchestrator would
   refuse (with the reason), a wait or relate node with nothing wired into its port, a limit that is
   not a whole number of minutes above zero, and a retry number out of range each disable Run, **Try
@@ -1265,7 +1275,8 @@ reaches, so "wait until decided" hands on the decision; a read that fails fails 
 `notifies` the connection the platform calls. It relates the Thing reaching it along that predicate to
 the connection's service unless it is related already, so the platform calls the service, and waits
 until the state that connection is proven by holds. It then gives the Thing on, and says whether this
-run wrote the relationship. A wait or relate node may carry `waitsAtMostMinutes`, a whole number of
+run wrote the relationship. Both fail with the service's error when the platform says that the call
+meant to bring the Thing into the state failed for good. A wait or relate node may carry `waitsAtMostMinutes`, a whole number of
 model minutes above zero; once that passes without the Thing entering the state, the node fails with a
 reason naming the Thing, the state and the minutes. A node waiting for work done outside the model, such
 as a service that fetches readings, carries `waitsAtMostRealMinutes` instead: the same whole number,
@@ -1276,10 +1287,14 @@ A node may carry a **retry policy**: while a call never reaches its service — 
 timeout, an error from the server — it is called again after a pause in model minutes. It is
 also called again when the service answers *fail* and says the failure can be tried again, optionally
 naming how many seconds to wait; a wait longer than the policy's pause is taken in real time, and
-counts against the trying time. A wait that would end past the trying time ends trying, and the node
+counts against the trying time as it passes in real time, as does a call the service held back and never sent.
+A wait that would end past the trying time ends trying, and the node
 takes the service's answer. Any other answer from the service is final, a refusal among them. Each attempt is recorded as an attempt Thing
 the node run holds, and the node run stands at *trying* between attempts. A node that gives up fails
 like any other.
+
+When a call fails and the Thing the run is about has been deleted, the run ends: nothing further is called,
+and the run is recorded *cancelled*, saying the Thing was deleted.
 
 **After a restart of the orchestrator** a run carries on from its record. A node or item caught in
 the middle of a call is called again only when its service says it may be called again; otherwise the
@@ -1370,6 +1385,14 @@ An input may arrive as a **reference** to a Thing's property rather than the val
 the node resolves before running — the way to hand a large value, or a derived value, into a
 pipeline without copying it through every wire. A derived reference may resolve to nothing, and a
 node handles that rather than assuming a number.
+
+**A service explains itself in the model.** The service Thing may state three texts, which the Pipelines
+page shows: `explanation` says what it does, `whenToUse` when to choose it, and `example` gives a case.
+Each is a JSON object of words by language, like `wording`, and each may be left out. A Thing an in port
+offers may state the same three. It may also relate to each Thing it is the right choice for, along the
+predicate the `ChoiceAppliesTo` role binds. The model's author states those relationships or the service
+writes them, and a service that writes them declares it on its prototype, as for any relationship it
+writes. The page reads all of this from the model and calls no service for it.
 
 ### 44. Reaching the model from a pipeline: ModelBridge
 Phloem assembles a node's inputs from wires and run parameters only. **ModelBridge** is the node
@@ -1558,7 +1581,8 @@ the nearest kinds along `is` that relate to a page. The link opens in a new tab 
 with the Thing's identifier in place of `{id}`. An address is accepted only when it is a path on this
 host that holds `{id}`, does not start with `/api`, and holds no space, control character or backslash.
 The Thing detail window shows the same link, and so does the Pipelines page's step inspector, under the
-node's name for the Thing the node stands for and under each Thing a step chose.
+node's name for the Thing the node stands for, under each Thing a service step works by, and under each
+Thing a step chose.
 
 **Right-click a node** for a menu: view details, expand its relationships, show or hide the logical
 Things under it, view it in 3D, copy its identifier, and delete it after a confirmation. Right-click
@@ -2018,7 +2042,7 @@ written `2026-01-15T12:30:00Z`, in universal time, or as `now`.
 | `start service <service>`, `stop service <service>` | Start a service's process; stop it |
 | `call endpoint <subdomain> <json>`, `call service <handler> <json>` | Post the rest of the line as a JSON body to the endpoint service at that subdomain, or to the handler's service (started if needed), and print the answer, formatted when it is JSON; a body that is not JSON is refused before anything is sent, and a service answering with an error status is reported as `Error:` followed by its status and body |
 | `retry call <recordId> [reason]` | Ask the platform to send a Failed or Blocked call again, with the rest of the line as the reason it keeps in the record's history, and print its answer; a `409` is reported as "The call was not retried" and a `403` as "may not change the model", each beside the platform's words |
-| `pipeline list`, `pipeline run <pipeline> [json parameters] [--wait]`, `pipeline cancel <run-id> [reason]`, `pipeline history <pipeline>` | Every pipeline, found through the role that binds its archetype; start a run through the orchestrator (`--wait` prints the per-node result instead of the run id); write a stop request for a run that is running, waiting or trying; the runs, newest first, a run started by a request ending with `request <id>`, the request-log entry it started from |
+| `pipeline list`, `pipeline run <pipeline> [json parameters] [--wait]`, `pipeline cancel <run-id> [reason]`, `pipeline history <pipeline>` | Every pipeline, found through the role that binds its archetype; start a run through the orchestrator (`--wait` prints the per-node result instead of the run id); write a stop request for a run that is running, waiting or trying; the runs, found along the predicate the `RunOf` role binds, newest first, a run started by a request ending with `request <id>`, the request-log entry it started from |
 | `requests latest [--limit=N] [--connection=<connection>]`, `requests follow [--for=SECONDS] [--connection=<connection>]`, `requests download [--hour=yyyyMMddHH] [file]`, `requests show <request-id>` | The request log: the newest requests the server passed to services in the last day; entries as they are recorded for the given seconds (default 30); one hour's file; one entry in full, or that it is no longer kept once past the log's retention period. A connection is named by identifier or by a unique name |
 | `events watch [--for=SECONDS]` | Each model event as it arrives — time, name, payload — for the given number of seconds (default 30), then return; a watch that received nothing says so |
 | `logs tail [--lines=N] [--service=name]`, `logs follow [--for=SECONDS] [--service=name]`, `logs download [--service=name] [file]` | The last lines of the Mycelium log, or of the named service's log; lines as they are appended for the given number of seconds (default 30); the whole current log file saved into the working directory, under the platform's file name unless one is given |
@@ -2818,7 +2842,8 @@ once, with its credit and licences from `GET /submissions/form`; each basemap's 
 libraries the console ships. The study page sets its own tab title, language, reading direction and
 dark theme, since it is served with no application shell.
 Every request after sign-in carries the ticket, renewed from each answer, so the page is counted
-against the signed-in budget. A ticket lapses after 30 minutes without an answered request. A request
+against the signed-in budget. The form's options are read once for each study and shared by its steps
+and sites; reloading the page reads them again. A ticket lapses after 30 minutes without an answered request. A request
 refused for its ticket brings back the sign-in, with the address and project filled in; the step and
 topic stay open behind it, and the request is asked again once the person has signed in. A test reads the build's pages from `vite.public.config.ts` and walks every
 import of every script they load, and fails if one leads to the server client, the signed-in state,
@@ -2943,7 +2968,13 @@ Things its pipeline roles reach: every role Thing by identifier, the members of 
 the Thing every other role binds, the built-in predicates by name, and one step along stands-for,
 offers, compares-with, trigger and judged-kind, and keeps following all of it. While a choice searches
 the wider list, the page adds the kinds the node's in ports offer to its subscription by identifier and
-takes them out again when the search ends. A
+takes them out again when the search ends. While a node is selected, it adds in the same way the few
+Things it names as what each offered choice applies to. The answer to such an addition can be older than what
+the stream has already brought, so the page applies it and then opens its stream again from the change number
+the answer carries; additions made together cause one reopening. The states of an added Thing are the exception,
+because their changes come on a stream that cannot resume. The page sends one addition or removal at a time, so
+a removal never overtakes the addition after it, and a Thing that both the wider list and the selected node name
+stays until neither does. A
 published page asks for what its description implies: the compare entities, the kinds its lists
 draw, the Things it names, the selected entity, the name Things a page naming the inputs that would move a figure reads and
 `namesPropertyOf` one step on from them, the same for a page that sets inputs, with who may set each, the figure that
@@ -2954,7 +2985,7 @@ reload, each series held to the platform's cadence. Two platform rules shape thi
 name, by identifier or by a mark, the kinds a role binds, and what one step of a walk reaches keep matching
 Things created later, while identifiers, names and deeper walks fix their part when the page opens and
 are refreshed by asking again; and a
-derived value's change is announced but never sent again after a reconnect, so a reconnect re-reads.
+derived value that changed while the stream was away is sent when the stream opens again.
 
 **How the store applies a change.** Deletions, entries and departures are applied from the event
 with no request. A created Thing or relationship arrives whole and is applied from the event, so a

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { HeldTicket } from '../api/heldTicket';
-import { intakeApi, type FormOptions } from '../api/intakeApi';
+import type { FormOptions } from '../api/intakeApi';
 import { afterReadingAgain, type DrawnFindings } from './drawnFindings';
 import { readPageFindings } from './pageFindings';
 import type { StudySession } from './SignIn';
@@ -12,6 +12,7 @@ export interface PageAsked {
   submissionId: string;
   page: string;
   ticket: HeldTicket;
+  readForm: () => Promise<FormOptions>;
 }
 
 export interface PageFindings {
@@ -23,7 +24,7 @@ export interface PageFindings {
 
 /** `readStarted` is called as a read begins, and what it answers is called once that read is drawn. */
 export function usePageFindings(
-  { session, submissionId, page, ticket }: PageAsked,
+  { session, submissionId, page, ticket, readForm }: PageAsked,
   readStarted: () => () => void,
 ): PageFindings {
   const [loaded, setLoaded] = useState<PageFindings['loaded']>(null);
@@ -37,7 +38,7 @@ export function usePageFindings(
     if (reading.current?.submissionId !== submissionId) {
       reading.current = {
         submissionId,
-        answer: Promise.all([intakeApi.formOptions(), readPageFindings(page, session, submissionId, ticket)]).then(
+        answer: Promise.all([readForm(), readPageFindings(page, session, submissionId, ticket)]).then(
           ([form, drawn]) => ({ form, drawn }),
         ),
       };
@@ -53,7 +54,7 @@ export function usePageFindings(
     return () => {
       live = false;
     };
-  }, [session, submissionId, page, ticket]);
+  }, [session, submissionId, page, ticket, readForm]);
 
   const lastStarted = useRef(0);
   const lastDrawn = useRef(0);

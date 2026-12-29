@@ -3,8 +3,11 @@ import { useTranslation } from 'react-i18next';
 import type { Edge, Node } from '@xyflow/react';
 import { PipelineModel, ROLE } from '../pipeline/model';
 import type { OutputRow } from '../pipeline/catalysts';
+import type { ChoiceExplanations } from '../components/pipeline/ChoiceExplanations';
 import type { PipelineNodeData } from '../components/pipeline/PipelineNodeView';
-import { useWiderList } from './useWiderList';
+import { useThingsNamed, useWiderList } from './useWiderList';
+
+export const NAMES_SHOWN_FOR_A_CHOICE = 10;
 
 interface PipelineSelectionInputs {
   model: PipelineModel;
@@ -59,9 +62,30 @@ export function usePipelineSelection({ model, nodes, edges, outputs, currentNode
     const d = n.data as unknown as PipelineNodeData;
     return [...Object.values(d.chosen ?? {}), ...(d.choices ?? []).flatMap((choice) => choice.comparesWith)];
   })), [currentNodes]);
-  useWiderList(kindsOffered, referencedByTheDrawing);
   const widerList = useMemo(() => (kindsOffered ? model.thingsOfKinds(kindsOffered) : []), [model, kindsOffered]);
   const nameOf = useCallback((thingId: string) => model.labelOf(thingId, i18n.language), [model, i18n.language]);
+
+  const reachedByChoice = useMemo(() => Object.fromEntries(Object.values(offeredByPort).flat()
+    .map((offered) => [offered.Id, model.choiceAppliesTo(offered.Id)] as const)
+    .filter(([, reached]) => reached.length > 0)), [offeredByPort, model]);
+  const named = useMemo(
+    () => [...new Set(Object.values(reachedByChoice).flatMap((reached) => reached.slice(0, NAMES_SHOWN_FOR_A_CHOICE)))],
+    [reachedByChoice],
+  );
+  useWiderList(kindsOffered, referencedByTheDrawing);
+  useThingsNamed(named, referencedByTheDrawing);
+  const selectedConnectionId = (selectedNode?.data as PipelineNodeData | undefined)?.connectionId;
+  const explanations: ChoiceExplanations = useMemo(() => {
+    const service = selectedConnectionId ? model.serviceOf(selectedConnectionId) : undefined;
+    return {
+      service: service ? model.textsOf(service.Id, i18n.language) : {},
+      textsOf: (thingId) => model.textsOf(thingId, i18n.language),
+      appliesTo: Object.fromEntries(Object.entries(reachedByChoice).map(([choiceId, reached]) => [choiceId, {
+        names: reached.slice(0, NAMES_SHOWN_FOR_A_CHOICE).filter((id) => model.thing(id)).map(nameOf),
+        count: reached.length,
+      }])),
+    };
+  }, [selectedConnectionId, reachedByChoice, model, nameOf, i18n.language]);
   const selectedKind = (selectedNode?.data as PipelineNodeData | undefined)?.kind;
   const standsForOptions = useMemo(() => outputs
     .filter((row) => (selectedKind === 'tell' && row.kind === 'externalSystem') || (selectedKind === 'followOn' && row.kind === 'pipeline'))
@@ -72,6 +96,6 @@ export function usePipelineSelection({ model, nodes, edges, outputs, currentNode
 
   return {
     selectedNode, selectedEdge, selectNode, selectEdge, clearSelection, closeNodeInspector, closeWireInspector,
-    resultsOf, wiredInputs, offeredByPort, widerList, setWidened, nameOf, standsForOptions, portNameOf,
+    resultsOf, wiredInputs, offeredByPort, widerList, setWidened, nameOf, explanations, standsForOptions, portNameOf,
   };
 }

@@ -19,12 +19,14 @@ public class ReportCallTests
         { "received", """{"report":"received"}""" },
         { "completed", """{"report":"completed"}""" },
         { "failed", """{"report":"failed","reason":"the rainfall source answered nothing"}""" },
+        { "stopped", """{"report":"stopped","reason":"the catchment was withdrawn"}""" },
     };
 
     private static CallReport Named(string word) => word switch
     {
         "received" => CallReport.Received,
         "completed" => CallReport.Completed,
+        "stopped" => CallReport.Stopped("the catchment was withdrawn"),
         _ => CallReport.Failed("the rainfall source answered nothing"),
     };
 
@@ -47,13 +49,15 @@ public class ReportCallTests
     [InlineData("")]
     [InlineData("   ")]
     [InlineData(null)]
-    public async Task A_failed_report_without_a_reason_is_refused_before_anything_is_sent(string? reason)
+    public async Task A_failed_or_stopped_report_without_a_reason_is_refused_before_anything_is_sent(string? reason)
     {
         var (client, handler) = BuildClient(_ => new HttpResponseMessage(HttpStatusCode.OK));
 
-        var reporting = () => client.ReportCallAsync(CallRecord, CallReport.Failed(reason!));
+        var reportingAFailure = () => client.ReportCallAsync(CallRecord, CallReport.Failed(reason!));
+        var reportingAStop = () => client.ReportCallAsync(CallRecord, CallReport.Stopped(reason!));
 
-        (await reporting.Should().ThrowAsync<ArgumentException>()).WithParameterName("reason");
+        (await reportingAFailure.Should().ThrowAsync<ArgumentException>()).WithParameterName("reason");
+        (await reportingAStop.Should().ThrowAsync<ArgumentException>()).WithParameterName("reason");
         handler.Requests.Should().BeEmpty();
     }
 

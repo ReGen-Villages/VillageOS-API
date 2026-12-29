@@ -35,9 +35,9 @@ public class PhloemRecordsARunTests : IClassFixture<TheEngine>
     // by name — so the arrangement would break the thing it exists to set up.
     private async Task<Guid> AModelThatBindsItsRunRolesAsync()
     {
-        foreach (var predicate in new[] { PlatformPredicates.Is, ModelNames.Has, ModelNames.Of, ModelNames.Binds })
+        foreach (var predicate in new[] { PlatformPredicates.Is, ModelNames.Binds })
             await _engine.DeclareOnceAsync(predicate);
-        await _engine.BindOnceAsync(PlatformRoles.Holding, await _engine.TheOnlyThingNamedAsync(ModelNames.Has));
+        await _engine.BindTheRunRecordRolesAsync();
 
         await _engine.PlayingAsync(PipelineRoles.PipelineRun, "PipelineRun", isArchetype: true);
         await _engine.PlayingAsync(PipelineRoles.NodeRun, "NodeRun", isArchetype: true);
@@ -68,7 +68,8 @@ public class PhloemRecordsARunTests : IClassFixture<TheEngine>
         await Gateway().CreateRunAsync(runId, pipelineId, CancellationToken.None);
 
         (await _engine.ValueOfAsync(runId, "status")).Should().Be(RunStatus.Running);
-        (await _engine.ValueOfAsync(runId, "pipelineId")).Should().Be(pipelineId.ToString());
+        (await Gateway().ReadRunRecordAsync(runId, CancellationToken.None))!.PipelineId.Should().Be(pipelineId);
+        (await _engine.ReadAsync(runId)).GetProperty("Properties").TryGetProperty("pipelineId", out _).Should().BeFalse();
     }
 
     // The result is known only when the run ends, and the engine sets only a property the
@@ -94,7 +95,7 @@ public class PhloemRecordsARunTests : IClassFixture<TheEngine>
     {
         var pipelineId = await AModelThatBindsItsRunRolesAsync();
         var runId = Guid.NewGuid();
-        var nodeId = Guid.NewGuid();
+        var nodeId = await _engine.DeclareANodeAsync();
         var gateway = Gateway();
         await gateway.CreateRunAsync(runId, pipelineId, CancellationToken.None);
 
@@ -104,7 +105,8 @@ public class PhloemRecordsARunTests : IClassFixture<TheEngine>
         var nodeRunId = await _engine.TheOnlyThingNamedAsync("NodeRun Echo");
         (await _engine.ValueOfAsync(nodeRunId, "status")).Should().Be(RunStatus.Failed);
         (await _engine.ValueOfAsync(nodeRunId, "error")).Should().Be("boom");
-        (await _engine.ValueOfAsync(nodeRunId, "nodeId")).Should().Be(nodeId.ToString());
+        (await gateway.NodeRunAsync(nodeRunId, CancellationToken.None)).Should().Be(new HeldNodeRun(runId, nodeId));
+        (await _engine.ReadAsync(nodeRunId)).GetProperty("Properties").TryGetProperty("nodeId", out _).Should().BeFalse();
     }
 
     [FactAgainstTheEngine]
@@ -112,7 +114,7 @@ public class PhloemRecordsARunTests : IClassFixture<TheEngine>
     {
         var pipelineId = await AModelThatBindsItsRunRolesAsync();
         var runId = Guid.NewGuid();
-        var nodeId = Guid.NewGuid();
+        var nodeId = await _engine.DeclareANodeAsync();
         var nodeName = $"Assess {nodeId:N}";
         var gateway = Gateway();
         await gateway.CreateRunAsync(runId, pipelineId, CancellationToken.None);
@@ -138,7 +140,7 @@ public class PhloemRecordsARunTests : IClassFixture<TheEngine>
     {
         var pipelineId = await AModelThatBindsItsRunRolesAsync();
         var runId = Guid.NewGuid();
-        var nodeId = Guid.NewGuid();
+        var nodeId = await _engine.DeclareANodeAsync();
         var nodeName = $"Assess {nodeId:N}";
         var gateway = Gateway();
         await gateway.CreateRunAsync(runId, pipelineId, CancellationToken.None);

@@ -59,7 +59,7 @@ public class SimulationTokenTests
             _ => TokenRoute.Granted(swappedToken),
             request =>
         {
-            if (request.RequestUri!.AbsolutePath.StartsWith("/api/things/"))
+            if (request.RequestUri!.AbsolutePath == "/api/adjustments")
                 firstTick.TrySetResult(request.Headers.Authorization?.Parameter);
             return Json(HttpStatusCode.OK, "{}");
         });

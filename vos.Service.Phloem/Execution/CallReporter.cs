@@ -25,7 +25,7 @@ public sealed class CallReporter
     {
         _ when !RunStatus.IsFinished(status) => CallReport.Received,
         RunStatus.Succeeded or RunStatus.Rehearsed => CallReport.Completed,
-        RunStatus.Cancelled => CallReport.Failed(RunStatus.StoppedBecause(error)),
+        RunStatus.Cancelled => CallReport.Stopped(RunStatus.StoppedBecause(error)),
         _ => CallReport.Failed(string.IsNullOrWhiteSpace(error) ? $"The run ended {status}, and its record gives no reason." : error),
     };
 

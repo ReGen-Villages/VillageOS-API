@@ -9,6 +9,7 @@ import { dropAt, replaceAt } from '../../utils/listEdits';
 import type { OutsideEditorLink } from '../../api/outsideEditors';
 import { OutsideEditorLinks } from '../common/OutsideEditorLinks';
 import { ThingPicker } from '../common/ThingPicker';
+import { ExplanationTexts, OfferedChoices, type ChoiceExplanations } from './ChoiceExplanations';
 import type { PipelineNodeData } from './PipelineNodeView';
 
 interface Props {
@@ -38,6 +39,7 @@ interface Props {
   /** The node's attempts in the chosen run, absent when no run is chosen. */
   attempts?: AttemptInformation[];
   outsideEditorLinksOf: (thingId: string) => OutsideEditorLink[];
+  explanations: ChoiceExplanations;
   onClose: () => void;
 }
 
@@ -60,7 +62,7 @@ const NO_FAILURE_REACHED = '$count(failures) = 0';
 export function NodeInspector({
   nodeId, data, wiredInputs, offeredByPort, widerList, onWiden, nameOf, standsForOptions, onSetStandsFor,
   onSetPorts, onSetBinding, onSetChosen, onSetChoices, onSetRule, waitChoices, onSetWait, relateChoices,
-  onSetRetry, attempts, outsideEditorLinksOf, onClose,
+  onSetRetry, attempts, outsideEditorLinksOf, explanations, onClose,
 }: Props) {
   const { t } = useTranslation();
   const [searchingChoices, setSearchingChoices] = useState<ReadonlySet<string>>(new Set());
@@ -94,7 +96,21 @@ export function NodeInspector({
         <span className="truncate">{data.label}</span>
         <button onClick={onClose} aria-label={t('pipeline.closeInspector')} className="text-zinc-400 hover:text-zinc-600">×</button>
       </div>
+      <ExplanationTexts label={t('pipeline.explained.of', { name: data.label })} texts={explanations.service} />
       {data.standsForId && <OutsideEditorLinks links={outsideEditorLinksOf(data.standsForId)} />}
+      {data.standsForIds && (
+        <div className="mb-2">
+          <div className="text-zinc-400">{t('pipeline.worksBy')}</div>
+          <ul aria-label={t('pipeline.worksBy')}>
+            {data.standsForIds.map((thingId) => (
+              <li key={thingId}>
+                <span className="block break-words text-zinc-600 dark:text-zinc-300">{nameOf(thingId)}</span>
+                <OutsideEditorLinks links={outsideEditorLinksOf(thingId)} />
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
       {data.kind === 'wait' ? (
         <WaitSettings nodeId={nodeId} data={data} choices={waitChoices} nameOf={nameOf} onSetWait={onSetWait} />
       ) : data.kind === 'relate' ? (
@@ -199,6 +215,7 @@ export function NodeInspector({
                     </select>
                   </label>
                   {chosen[p.portId] && <OutsideEditorLinks links={outsideEditorLinksOf(chosen[p.portId])} />}
+                  <OfferedChoices offered={offeredByPort[p.portId]} chosenId={chosen[p.portId]} explanations={explanations} nameOf={nameOf} />
                 </div>
               ))}
             </>

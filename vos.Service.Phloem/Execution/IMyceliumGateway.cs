@@ -32,7 +32,7 @@ public interface IMyceliumGateway
     // The predicate a relationship was written along, or none when the model does not hold it.
     Task<Guid?> PredicateOfAsync(Guid relationshipId, CancellationToken cancellationToken);
 
-    // A message the run leaves for an external system: written, held by the run, then related to the system
+    // A message the run leaves for an external system: in one commit it is written, held by the run and related to the system
     // along the predicate it is told through, which the broker delivers to the connection that predicate names.
     Task SendMessageAsync(Guid runId, Telling telling, JsonElement payload, CancellationToken cancellationToken);
 
@@ -49,7 +49,6 @@ public interface IMyceliumGateway
 
     Task BeginQueuedRunAsync(Guid runId, CancellationToken cancellationToken);
 
-    // One read of the runs the orchestrator holds; a queued run's pipeline is named whether or not the model still holds it.
     Task<HeldRunsListing> ListHeldRunsAsync(CancellationToken cancellationToken);
 
     // Upsert a NodeRun Thing and set its status — running before its service is called, then the terminal
@@ -61,6 +60,8 @@ public interface IMyceliumGateway
     // relationships in the same commit; any other status retracts them there, so a wait never outlives its node run.
     Task SetNodeRunStatusAsync(Guid runId, Guid nodeId, string nodeName, string status, string? error, CancellationToken cancellationToken, int? index = null, int total = 0,
         IReadOnlyDictionary<string, JsonElement>? outputs = null, Guid? decision = null, Watch? watch = null, bool ranOverNoItems = false);
+
+    Task SetStatusOfADeletedNodesRunAsync(Guid nodeRunId, string status, string? error, Watch? watch, CancellationToken cancellationToken);
 
     // In one commit: the node run succeeds with its outputs, its watch is retracted and its run is running again.
     Task ResumeFromWaitAsync(Guid runId, Guid nodeId, string nodeName, IReadOnlyDictionary<string, JsonElement> outputs, Guid? decision, Watch watch,
@@ -91,8 +92,8 @@ public interface IMyceliumGateway
 
     Task MarkStopAnsweredAsync(Guid relationshipId, CancellationToken cancellationToken);
 
-    // A stop request a stop node writes, related to the run that wrote it and then to the Thing, which the broker sends
-    // back as a stop.
+    // A stop request a stop node writes, related in one commit to the run that wrote it and to the Thing, which the broker
+    // sends back as a stop.
     Task WriteStopRequestAsync(Guid runId, Guid thingId, string? reason, CancellationToken cancellationToken);
 
     // The reason a stop request carries, and the runs it stops: the target itself when it is a run, otherwise the

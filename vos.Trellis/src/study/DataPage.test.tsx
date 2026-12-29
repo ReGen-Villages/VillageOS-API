@@ -1,6 +1,6 @@
 import { StrictMode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import type { VosThing } from '@tendril-ui/tendril';
 import i18n from '../i18n';
 import type { FormOptions } from '../api/intakeApi';
@@ -94,13 +94,31 @@ const FORM = {
   basemapSources: [],
 } as unknown as FormOptions;
 
+const readForm = () => intakeApi.formOptions('ticket-4');
+
 function draw(ticket = { current: 'ticket-4' }) {
   render(
     <StrictMode>
-      <DataPage session={SESSION} submissionId="submission-1" page={LAND_INTAKE_ROLE.SubmitterProDataPage} ticket={ticket} />
+      <DataPage
+        session={SESSION}
+        submissionId="submission-1"
+        page={LAND_INTAKE_ROLE.SubmitterProDataPage}
+        ticket={ticket}
+        readForm={readForm}
+      />
     </StrictMode>,
   );
   return ticket;
+}
+
+// The facts, the card's reading and the card's icon each arrive on their own after the heading.
+async function drawWhole(ticket?: { current: string }) {
+  const held = draw(ticket);
+  await screen.findByText('87 m');
+  const card = screen.getByRole('group');
+  await within(card).findByText(/^21[.,]4$/);
+  await waitFor(() => expect(card.querySelector('svg')).toBeInTheDocument());
+  return held;
 }
 
 beforeEach(async () => {
@@ -112,9 +130,9 @@ beforeEach(async () => {
 
 describe('the Data step', () => {
   it('reads the Pro Data page once under the ticket it is handed, and keeps the ticket the read answers with', async () => {
-    const ticket = draw();
+    const ticket = await drawWhole();
 
-    expect(await screen.findByRole('heading', { name: 'Site data' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Site data' })).toBeInTheDocument();
     expect(findingsApi.readWithTicket).toHaveBeenCalledTimes(1);
     expect(findingsApi.readWithTicket).toHaveBeenCalledWith(
       'submission-1', 'ana.ferreira@example.pt', LAND_INTAKE_ROLE.SubmitterProDataPage, 'ticket-4',
@@ -123,8 +141,7 @@ describe('the Data step', () => {
   });
 
   it('opens Sources and credits from the bottom right of the page, and closes it again', async () => {
-    draw();
-    await screen.findByRole('heading', { name: 'Site data' });
+    await drawWhole();
 
     fireEvent.click(screen.getByRole('button', { name: 'Sources and credits' }));
     const dialog = screen.getByRole('dialog', { name: 'Sources and credits' });
@@ -139,8 +156,7 @@ describe('the Data step', () => {
       ...FORM,
       basemapSources: [{ id: 'streets', name: 'Streets', attribution: '© Street map', kind: 'raster', tileUrl: 'x', maximumZoom: 19 }],
     } as unknown as FormOptions);
-    draw();
-    await screen.findByRole('heading', { name: 'Site data' });
+    await drawWhole();
 
     fireEvent.click(screen.getByRole('button', { name: 'Sources and credits' }));
     const tiles = within(screen.getByRole('dialog', { name: 'Sources and credits' })).getByRole('region', { name: 'Map tiles' });
@@ -165,10 +181,10 @@ describe('the Data step', () => {
   });
 
   it('draws the section marked facts as one row of its figures, each with its title and its value in its format and unit', async () => {
-    draw();
-    const facts = within(await screen.findByRole('region', { name: 'Climate data point' }));
+    await drawWhole();
+    const facts = within(screen.getByRole('region', { name: 'Climate data point' }));
 
-    expect(await facts.findByText('38.50° N')).toBeInTheDocument();
+    expect(facts.getByText('38.50° N')).toBeInTheDocument();
     expect(facts.getByText('87 m')).toBeInTheDocument();
     expect(facts.getAllByRole('term').map((title) => title.textContent)).toEqual([
       'Latitude', 'Elevation', 'Distance from the site',
@@ -176,30 +192,29 @@ describe('the Data step', () => {
   });
 
   it('shows a fact with no answer as a dash without its unit', async () => {
-    draw();
-    const facts = within(await screen.findByRole('region', { name: 'Climate data point' }));
-    await facts.findByText('87 m');
+    await drawWhole();
+    const facts = within(screen.getByRole('region', { name: 'Climate data point' }));
 
     expect(facts.getAllByRole('definition').map((value) => value.textContent)).toEqual(['38.50° N', '87 m', '—']);
   });
 
   it('draws the themed sections as cards in the themes the form declares, and the facts among none of them', async () => {
-    draw();
-    const card = await screen.findByRole('group', { name: 'Temperature and comfort' });
+    await drawWhole();
+    const card = screen.getByRole('group', { name: 'Temperature and comfort' });
 
     expect(card).toHaveStyle({ backgroundColor: '#F0A840' });
-    expect(await within(card).findByText('21.4')).toBeInTheDocument();
+    expect(within(card).getByText('21.4')).toBeInTheDocument();
     expect(screen.getAllByRole('group')).toHaveLength(1);
   });
 
   it('reads in the page language chosen: the title, a fact\'s title, the topic\'s words and the card\'s unit', async () => {
     await i18n.changeLanguage('de');
-    draw();
+    await drawWhole();
 
-    expect(await screen.findByRole('heading', { name: 'Standortdaten' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Standortdaten' })).toBeInTheDocument();
     expect(screen.getByText('Breitengrad')).toBeInTheDocument();
     const card = screen.getByRole('group', { name: 'Temperatur und Behaglichkeit' });
-    expect(await within(card).findByText('Grad Celsius')).toBeInTheDocument();
+    expect(within(card).getByText('Grad Celsius')).toBeInTheDocument();
   });
 });
 
@@ -215,8 +230,7 @@ describe('the Data step while the site awaits discovery', () => {
 
   it('shows a value written after the step opened, 15 seconds later and without leaving the step', async () => {
     reads(awaiting(), awaiting(4.26));
-    draw();
-    await screen.findByRole('heading', { name: 'Site data' });
+    await drawWhole();
     expect(distance()).toHaveTextContent('—');
 
     await fifteenSeconds();
@@ -229,9 +243,9 @@ describe('the Data step while the site awaits discovery', () => {
 
   it('says discovery is still running while the answer says so, in the page language', async () => {
     reads(awaiting());
-    draw();
+    await drawWhole();
 
-    expect(await screen.findByRole('status')).toHaveTextContent(DISCOVERY_RUNNING);
+    expect(screen.getByRole('status')).toHaveTextContent(DISCOVERY_RUNNING);
 
     await act(() => i18n.changeLanguage('de'));
     expect(screen.getByRole('status')).toHaveTextContent('Der Abruf läuft noch.');
@@ -239,8 +253,7 @@ describe('the Data step while the site awaits discovery', () => {
 
   it('says nothing of discovery and reads once when the first answer says the site does not await it', async () => {
     reads(discovered());
-    draw();
-    await screen.findByRole('heading', { name: 'Site data' });
+    await drawWhole();
 
     await fifteenSeconds();
     await fifteenSeconds();
@@ -251,8 +264,8 @@ describe('the Data step while the site awaits discovery', () => {
 
   it('drops the line and reads no more once an answer says the site no longer awaits discovery', async () => {
     reads(awaiting(), discovered(4.26));
-    draw();
-    await screen.findByRole('status');
+    await drawWhole();
+    expect(screen.getByRole('status')).toBeInTheDocument();
 
     await fifteenSeconds();
     expect(screen.queryByRole('status')).toBeNull();
@@ -265,8 +278,7 @@ describe('the Data step while the site awaits discovery', () => {
 
   it('says nothing of discovery running and reads once when the first answer says discovery has stopped', async () => {
     reads(stopped());
-    draw();
-    await screen.findByRole('heading', { name: 'Site data' });
+    await drawWhole();
 
     await fifteenSeconds();
     await fifteenSeconds();
@@ -277,8 +289,8 @@ describe('the Data step while the site awaits discovery', () => {
 
   it('drops the running line and reads no more once an answer says discovery has stopped', async () => {
     reads(awaiting(), stopped(4.26));
-    draw();
-    await screen.findByText(DISCOVERY_RUNNING);
+    await drawWhole();
+    expect(screen.getByText(DISCOVERY_RUNNING)).toBeInTheDocument();
 
     await fifteenSeconds();
     expect(screen.queryByText(DISCOVERY_RUNNING)).toBeNull();
@@ -291,8 +303,8 @@ describe('the Data step while the site awaits discovery', () => {
 
   it('says discovery has stopped and that someone must ask for it again once an answer says so', async () => {
     reads(awaiting(), stopped());
-    draw();
-    await screen.findByText(DISCOVERY_RUNNING);
+    await drawWhole();
+    expect(screen.getByText(DISCOVERY_RUNNING)).toBeInTheDocument();
 
     await fifteenSeconds();
 
@@ -301,8 +313,8 @@ describe('the Data step while the site awaits discovery', () => {
 
   it('makes no read while the tab is hidden, and one at once when it is shown again', async () => {
     reads(awaiting(), awaiting(4.26));
-    draw();
-    await screen.findByRole('status');
+    await drawWhole();
+    expect(screen.getByRole('status')).toBeInTheDocument();
 
     await showTheTab(true);
     await fifteenSeconds();
@@ -324,8 +336,8 @@ describe('the Data step while the site awaits discovery', () => {
     vi.mocked(findingsApi.readWithTicket)
       .mockResolvedValueOnce({ findings: awaiting(), ticket: 'ticket-5' })
       .mockRejectedValue(new Error('Too many requests.'));
-    draw();
-    await screen.findByRole('status');
+    await drawWhole();
+    expect(screen.getByRole('status')).toBeInTheDocument();
 
     await fifteenSeconds();
     await fifteenSeconds();

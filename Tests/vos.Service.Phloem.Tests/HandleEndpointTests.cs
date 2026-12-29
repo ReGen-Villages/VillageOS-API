@@ -227,6 +227,106 @@ public class HandleEndpointTests
             .GetProperty(ModelNames.Rehearsal).GetProperty("value").GetString().Should().Be("true");
     }
 
+    [Fact]
+    public async Task Handle_ARunStartedByHandThatCannotBeRecorded_IsAnsweredWithTheReason_NotAccepted()
+    {
+        var (drawing, pipelineId) = ADrawingThatRuns();
+        await using var factory = new PhloemWebApplicationFactory { Drawing = drawing };
+        var client = factory.CreateClient();
+
+        var response = await client.PostAsync("/handle", new StringContent(
+            JsonSerializer.Serialize(new { pipelineId, async = true, parameters = new { note = Unrecordable } }), Encoding.UTF8, "application/json"));
+
+        response.StatusCode.Should().Be(HttpStatusCode.ServiceUnavailable);
+        var body = await response.Content.ReadFromJsonAsync<JsonElement>();
+        body.TryGetProperty("accepted", out _).Should().BeFalse();
+        body.GetProperty("error").GetString().Should().Contain("The broker takes no writes now");
+    }
+
+    [Theory]
+    [InlineData(HttpStatusCode.BadRequest, HttpStatusCode.BadRequest)]
+    [InlineData(HttpStatusCode.Forbidden, HttpStatusCode.BadRequest)]
+    [InlineData(HttpStatusCode.NotFound, HttpStatusCode.BadRequest)]
+    [InlineData(HttpStatusCode.Conflict, HttpStatusCode.ServiceUnavailable)]
+    [InlineData(HttpStatusCode.ServiceUnavailable, HttpStatusCode.ServiceUnavailable)]
+    public async Task Bug10807_Handle_ARelationshipWhoseRunTheBrokerRefuses_IsRefusedOnlyWhereSendingItAgainCannotHelp(
+        HttpStatusCode brokersAnswer, HttpStatusCode expected)
+    {
+        var (drawing, pipelineId) = ADrawingThatRuns();
+        await using var factory = new PhloemWebApplicationFactory { Drawing = drawing, RunRecordsAreAnswered = brokersAnswer };
+        var client = factory.CreateClient();
+
+        var response = await client.PostAsync("/handle", StateEntry(target: pipelineId));
+
+        response.StatusCode.Should().Be(expected);
+        (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("error").GetString().Should().Contain("The broker does not take this run");
+    }
+
+    [Fact]
+    public async Task Handle_ARelationshipWhoseDrawingIsRefused_IsAccepted_BecauseTheRunRecordsTheRefusal()
+    {
+        await using var factory = new PhloemWebApplicationFactory();
+        var client = factory.CreateClient();
+
+        var response = await client.PostAsync("/handle", StateEntry(target: Drawn));
+
+        response.StatusCode.Should().Be(HttpStatusCode.OK);
+        JsonDocument.Parse(factory.RunRecordFor(Drawn)).RootElement.GetProperty("properties")
+            .GetProperty(ModelNames.Status).GetProperty("value").GetString().Should().Be(RunStatus.Refused);
+    }
+
+    private static readonly Guid Unrecordable =Guid.Parse("50000000-0000-0000-0000-000000000097");
+
+    private static (string Drawing, Guid PipelineId) ADrawingThatRuns()
+    {
+        var (fixture, pipelineId) = TestGraphs.DemoPipeline();
+        fixture.Playing("Run", PipelineRoles.PipelineRun);
+        fixture.Playing("Step run", PipelineRoles.NodeRun);
+        fixture.Playing("runsPipeline", PipelineRoles.RunOf);
+        fixture.Playing("keepsNodeRun", PipelineRoles.HoldsNodeRun);
+        fixture.Playing("recordsStep", PipelineRoles.NodeRunOf);
+        return (fixture.AsSnapshot(), pipelineId);
+    }
+
+    [Fact]
+    public async Task Handle_ARunStartedByHandWhoseDrawingIsRefused_IsAccepted_BecauseTheRunRecordsTheRefusal()
+    {
+        await using var factory = new PhloemWebApplicationFactory();
+        var client = factory.CreateClient();
+
+        var response = await client.PostAsync("/handle", new StringContent(
+            JsonSerializer.Serialize(new { pipelineId = Loose, async = true }), Encoding.UTF8, "application/json"));
+
+        response.StatusCode.Should().Be(HttpStatusCode.OK);
+        factory.RunsRecordedFor(Loose).Should().Be(1);
+        JsonDocument.Parse(factory.RunRecordFor(Loose)).RootElement.GetProperty("properties")
+            .GetProperty(ModelNames.Status).GetProperty("value").GetString().Should().Be(RunStatus.Refused);
+    }
+
+    [Fact]
+    public async Task Handle_ARunStartedByHand_IsAnsweredOnceItIsRecorded_WhileItStillRuns()
+    {
+        var theRunMayGoOn = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var (drawing, pipelineId) = ADrawingThatRuns();
+        await using var factory = new PhloemWebApplicationFactory { Drawing = drawing, WritesAfterTheRunRecordWaitFor = theRunMayGoOn.Task };
+        var client = factory.CreateClient();
+        try
+        {
+            var posting = client.PostAsync("/handle", new StringContent(
+                JsonSerializer.Serialize(new { pipelineId, async = true }), Encoding.UTF8, "application/json"));
+
+            await Settle.ForAsync(posting, "the start is answered while the run waits for its next write");
+
+            (await posting).StatusCode.Should().Be(HttpStatusCode.OK);
+            factory.RunsRecordedFor(pipelineId).Should().Be(1);
+            await Settle.UntilAsync(() => factory.WritesAfterTheRunRecord > 0, "the run reaches its next write");
+        }
+        finally
+        {
+            theRunMayGoOn.SetResult();
+        }
+    }
+
     [Theory]
     [InlineData(Start.ByHandAnsweredAtOnce)]
     [InlineData(Start.ByHandAwaited)]
@@ -383,7 +483,26 @@ public class HandleEndpointTests
         private readonly MockHttpMessageHandler _broker;
         private readonly TestHostSignIn _signIn = new();
 
-        public PhloemWebApplicationFactory() => _broker = new MockHttpMessageHandler(Respond);
+        private int _fragmentsWritten;
+
+        public PhloemWebApplicationFactory() => _broker = MockHttpMessageHandler.AnsweringAsynchronously(async request =>
+        {
+            if (request.RequestUri!.AbsolutePath == "/api/model/fragment" && Interlocked.Increment(ref _fragmentsWritten) > 1
+                && WritesAfterTheRunRecordWaitFor is { } released)
+                await released;
+            if (request.RequestUri!.AbsolutePath == "/api/model/fragment" && RunRecordsAreAnswered is { } answered)
+                return new HttpResponseMessage(answered)
+                    { Content = new StringContent("""{"error":"The broker does not take this run"}""", Encoding.UTF8, "application/json") };
+            return Respond(request, Drawing);
+        });
+
+        public HttpStatusCode? RunRecordsAreAnswered { get; init; }
+
+        public string Drawing { get; init; } = OneDrawing();
+
+        public Task? WritesAfterTheRunRecordWaitFor { get; init; }
+
+        public int WritesAfterTheRunRecord => Math.Max(0, Volatile.Read(ref _fragmentsWritten) - 1);
 
         public CapturingLogger<Program> Log { get; } = new();
 
@@ -432,7 +551,7 @@ public class HandleEndpointTests
             _signIn.SignIn(client);
         }
 
-        private static HttpResponseMessage Respond(HttpRequestMessage request)
+        private static HttpResponseMessage Respond(HttpRequestMessage request, string drawing)
         {
             var uri = request.RequestUri!;
             if (uri.AbsolutePath == TokenRoute.Path)
@@ -443,7 +562,7 @@ public class HandleEndpointTests
                 if (selector.Contains(Unreadable.ToString())) return new HttpResponseMessage(HttpStatusCode.ServiceUnavailable);
                 return Json(selector.Contains(WaitingNodeRun.ToString()) ? TheWaitingNodeRun()
                     : selector.Contains(PipelineRoles.RunStopping.Id.ToString()) ? TheStopsConnection()
-                    : OneDrawing());
+                    : drawing);
             }
             if (uri.AbsolutePath == "/api/things" && uri.Query.Contains("name="))
                 return Json(JsonSerializer.Serialize(new { Id = Guid.NewGuid(), Name = "a predicate", Properties = new { } }));
@@ -463,6 +582,9 @@ public class HandleEndpointTests
                                 Properties = new Dictionary<string, object> { [ModelNames.AnsweredUtc] = "2026-12-11T08:00:00Z" },
                             }))
                             : new HttpResponseMessage(HttpStatusCode.NotFound);
+            if (uri.AbsolutePath == "/api/model/fragment" && request.Content!.ReadAsStringAsync().Result.Contains(Unrecordable.ToString()))
+                return new HttpResponseMessage(HttpStatusCode.ServiceUnavailable)
+                    { Content = new StringContent("""{"error":"The broker takes no writes now"}""", Encoding.UTF8, "application/json") };
             return new HttpResponseMessage(HttpStatusCode.OK);
         }
 
@@ -490,7 +612,8 @@ public class HandleEndpointTests
         private static string TheWaitingNodeRun()
         {
             var binds = Guid.NewGuid();
-            var has = Guid.NewGuid();
+            var keepsNodeRun = Guid.NewGuid();
+            var recordsStep = Guid.NewGuid();
             var isPredicate = Guid.NewGuid();
             var nodeRunArchetype = Guid.NewGuid();
             var run = Guid.NewGuid();
@@ -500,22 +623,25 @@ public class HandleEndpointTests
                 {
                     things = new object[]
                     {
-                        new { id = WaitingNodeRun, name = "NodeRun Review", properties = new Dictionary<string, object>
-                        {
-                            ["nodeId"] = new { typeInfo = "vos.String", value = Guid.NewGuid().ToString() },
-                        } },
+                        new { id = WaitingNodeRun, name = "NodeRun Review", properties = new Dictionary<string, object>() },
+                        new { id = PipelineRoles.NodeRunOf.Id, name = "nodeRunOf role", properties = new Dictionary<string, object>() },
+                        new { id = recordsStep, name = "recordsStep", properties = new Dictionary<string, object>() },
                         new { id = PipelineRoles.NodeRun.Id, name = "nodeRun role", properties = new Dictionary<string, object>() },
                         new { id = nodeRunArchetype, name = "NodeRun", properties = new Dictionary<string, object>() },
                         new { id = isPredicate, name = "is", properties = new Dictionary<string, object>() },
                         new { id = binds, name = "binds", properties = new Dictionary<string, object>() },
-                        new { id = has, name = "has", properties = new Dictionary<string, object>() },
+                        new { id = keepsNodeRun, name = "keepsNodeRun", properties = new Dictionary<string, object>() },
+                        new { id = PipelineRoles.HoldsNodeRun.Id, name = "holdsNodeRun role", properties = new Dictionary<string, object>() },
                         new { id = run, name = "PipelineRun", properties = new Dictionary<string, object>() },
                     },
                     relationships = new[]
                     {
                         new { id = Guid.NewGuid(), subjectId = PipelineRoles.NodeRun.Id, predicateId = binds, targetId = nodeRunArchetype },
                         new { id = Guid.NewGuid(), subjectId = WaitingNodeRun, predicateId = isPredicate, targetId = nodeRunArchetype },
-                        new { id = Guid.NewGuid(), subjectId = run, predicateId = has, targetId = WaitingNodeRun },
+                        new { id = Guid.NewGuid(), subjectId = PipelineRoles.HoldsNodeRun.Id, predicateId = binds, targetId = keepsNodeRun },
+                        new { id = Guid.NewGuid(), subjectId = run, predicateId = keepsNodeRun, targetId = WaitingNodeRun },
+                        new { id = Guid.NewGuid(), subjectId = PipelineRoles.NodeRunOf.Id, predicateId = binds, targetId = recordsStep },
+                        new { id = Guid.NewGuid(), subjectId = WaitingNodeRun, predicateId = recordsStep, targetId = Guid.NewGuid() },
                     },
                 },
             });
@@ -527,7 +653,8 @@ public class HandleEndpointTests
             var startArchetype = Guid.NewGuid();
             var connectionArchetype = Guid.NewGuid();
             var isPredicate = Guid.NewGuid();
-            var hasPredicate = Guid.NewGuid();
+            var containsBox = Guid.NewGuid();
+            var runsPipeline = Guid.NewGuid();
             var standsFor = Guid.NewGuid();
             var arrival = Guid.NewGuid();
             var binds = Guid.NewGuid();
@@ -552,7 +679,10 @@ public class HandleEndpointTests
                         Thing(startArchetype, "Beginning"),
                         Thing(connectionArchetype, "Binding"),
                         Thing(isPredicate, "is"),
-                        Thing(hasPredicate, "has"),
+                        Thing(containsBox, "containsBox"),
+                        Thing(PipelineRoles.HoldsBox.Id, "holdsBox role"),
+                        Thing(runsPipeline, "runsPipeline"),
+                        Thing(PipelineRoles.RunOf.Id, "runOf role"),
                         Thing(binds, "binds"),
                         Thing(standsFor, "standsFor"),
                         Thing(PipelineRoles.Pipeline.Id, "pipeline role"),
@@ -581,17 +711,19 @@ public class HandleEndpointTests
                         Edge(PipelineRoles.StandsFor.Id, binds, standsFor),
                         Edge(PipelineRoles.PipelineRun.Id, binds, runArchetype),
                         Edge(PipelineRoles.NodeRun.Id, binds, nodeRunArchetype),
+                        Edge(PipelineRoles.HoldsBox.Id, binds, containsBox),
+                        Edge(PipelineRoles.RunOf.Id, binds, runsPipeline),
                         Edge(Watching, isPredicate, connectionArchetype),
                         Edge(Loose, isPredicate, connectionArchetype),
                         Edge(arrival, isPredicate, startArchetype),
                         Edge(arrival, standsFor, Watching),
-                        Edge(Drawn, hasPredicate, arrival),
+                        Edge(Drawn, containsBox, arrival),
                         Edge(Drawn, isPredicate, pipelineArchetype),
                         Edge(PipelineRoles.NotifiedConnection.Id, binds, notifies),
                         Edge(Drains, notifies, Watching),
                         Edge(arrivalAlongDrains, isPredicate, startArchetype),
                         Edge(arrivalAlongDrains, standsFor, Drains),
-                        Edge(DrawnFromDrains, hasPredicate, arrivalAlongDrains),
+                        Edge(DrawnFromDrains, containsBox, arrivalAlongDrains),
                         Edge(DrawnFromDrains, isPredicate, pipelineArchetype),
                     },
                 },

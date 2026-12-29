@@ -19,7 +19,7 @@ seed fragment or merges it into an existing seed in place.
 
 Every id is a version 5 identifier derived from a stable key, so running it again replaces the same
 Things rather than adding copies. When merging, the target's own vocabulary is reused rather than
-doubled: the built-in `is`/`has`/`of`/`binds` predicates are matched by name, and each archetype or predicate
+doubled: the built-in `is`/`binds` predicates are matched by name, and each archetype or predicate
 playing a role by what the target's role Thing binds — so a model that renamed one keeps its own.
 """
 
@@ -96,6 +96,18 @@ ARCHETYPE_ROLE = {
 }
 
 PREDICATE_ROLE = {
+    "holdsBox": "holdsBox",
+    "holdsPort": "holdsPort",
+    "callsThrough": "callsThrough",
+    "reachesService": "runsOn",
+    "holdsWire": "holdsWire",
+    "holdsPath": "holdsPath",
+    "holdsRun": "holdsRun",
+    "holdsNodeRun": "holdsNodeRun",
+    "holdsAttempt": "holdsAttempt",
+    "holdsMessage": "holdsMessage",
+    "runOf": "runOf",
+    "nodeRunOf": "nodeRunOf",
     "triggeredBy": "trigger",
     "sends": "sends",
     "told": "told",
@@ -183,8 +195,8 @@ def wording(words):
 
 class Kit:
     """Gathers the playground's Things and relationships, keyed by derived id so building again gives the
-    same set. `shared` holds the generic vocabulary (is, has, of, binds and the pipeline archetypes), which
-    is matched against a target model's own when merging rather than copied."""
+    same set. `shared` holds the generic vocabulary (is, binds, the predicates and archetypes that play a role),
+    which is matched against a target model's own when merging rather than copied."""
 
     def __init__(self):
         self.things = {}          # id -> Thing dict
@@ -237,8 +249,8 @@ class Kit:
         return tid
 
     def predicate(self, name):
-        """A predicate found on merge by the role it plays, or by name: the built-in `is`, `has` and `of`, or
-        one a target already holds under the name, which then plays the role as it reconciles."""
+        """A predicate found on merge by the role it plays, or by name: the built-in `is`, or one a target
+        already holds under the name, which then plays the role as it reconciles."""
         tid = self.thing(stable_id(_TAG, "predicate", name), name, shared=True)
         self.predicates.add(tid)
         return self.bind(PREDICATE_ROLE[name], tid) if name in PREDICATE_ROLE else tid
@@ -258,12 +270,23 @@ def port_of(port_ids, node_id, also_held_by, name, direction):
 
 
 def declare_dag_vocabulary(k):
-    """What the orchestrator resolves a drawing from, every role it requires bound: the predicates, the
-    archetypes, the two results a wire is taken on, the error port and the trigger a service's connection is
-    reached over. Shared, so a merge reuses what a target already holds."""
+    """What the orchestrator resolves a drawing from and records a run along, every role it requires bound: the
+    predicates, the archetypes, the two results a wire is taken on, the error port and the trigger a service's
+    connection is reached over. Shared, so a merge reuses what a target already holds."""
     v = SimpleNamespace()
     v.is_ = k.predicate("is")
-    v.has = k.predicate("has")
+    v.holds_box = k.predicate("holdsBox")
+    v.holds_port = k.predicate("holdsPort")
+    v.calls_through = k.predicate("callsThrough")
+    v.reaches_service = k.predicate("reachesService")
+    v.holds_wire = k.predicate("holdsWire")
+    v.holds_path = k.predicate("holdsPath")
+    v.holds_node_run = k.predicate("holdsNodeRun")
+    v.run_of = k.predicate("runOf")
+    v.node_run_of = k.predicate("nodeRunOf")
+    k.predicate("holdsRun")
+    k.predicate("holdsAttempt")
+    k.predicate("holdsMessage")
     v.carries = k.predicate("carries")
     v.triggered_by = k.predicate("triggeredBy")
     v.input_connector = k.predicate("inputConnector")
@@ -320,7 +343,7 @@ def declare_port(k, v, port_ids, owner_id, owner_key, name, direction, type, req
         props["eachItemOnce"] = typed(True, "vos.Boolean")
     k.thing(pid, f"{owner_key}.{direction}.{name}", props)
     k.rel(pid, v.is_, v.Port)
-    k.rel(owner_id, v.has, pid)
+    k.rel(owner_id, v.holds_port, pid)
     return pid
 
 
@@ -329,7 +352,7 @@ def graph_connection_notified_by(k, v, predicate, graph, service, connection_id)
     connection = k.thing(connection_id, f"{k.things[predicate]['Name']} connection")
     k.rel(connection, v.is_, v.Connection)
     k.rel(connection, v.triggered_by, graph)
-    k.rel(connection, v.has, service)
+    k.rel(connection, v.reaches_service, service)
     k.rel(predicate, k.predicate("notifies"), connection)
     return connection
 
@@ -363,7 +386,7 @@ def declare_orchestrator(k, v):
     k.held_by_shared[connection] = prototype
     k.rel(connection, v.is_, v.Connection)
     k.rel(connection, v.triggered_by, v.http)
-    k.rel(connection, v.has, service)
+    k.rel(connection, v.reaches_service, service)
     return service, run_mode
 
 
@@ -416,13 +439,12 @@ def place_under_roots(k, v, configured=(), operational=()):
 def build():
     k = Kit()
     v = declare_dag_vocabulary(k)
-    is_, has, carries, triggered_by = v.is_, v.has, v.carries, v.triggered_by
+    is_, carries, triggered_by = v.is_, v.carries, v.triggered_by
     input_connector, output_connector, taken_on, compares_with = v.input_connector, v.output_connector, v.taken_on, v.compares_with
     Pipeline, PipelineNode, PipelineInput, PipelineOutput = v.Pipeline, v.PipelineNode, v.PipelineInput, v.PipelineOutput
     Service, Connection, PipelineWire, DecisionPath = v.Service, v.Connection, v.PipelineWire, v.DecisionPath
     http, results, error_port = v.http, v.results, v.error_port
 
-    of = k.predicate("of")
     sends = k.predicate("sends")
     told = k.predicate("told")
     told_through = k.predicate("toldThrough")
@@ -501,7 +523,7 @@ def build():
         conn_id = k.thing(stable_id(_TAG, "connection", svc["key"]), svc["name"],
                           {"wording": wording(svc["label"]), "Subdomain": typed(svc["subdomain"], "vos.String")})
         k.rel(conn_id, is_, Connection)
-        k.rel(conn_id, has, svc_id)
+        k.rel(conn_id, v.reaches_service, svc_id)
         k.rel(conn_id, triggered_by, http)
         connection_by_key[svc["key"]] = conn_id
 
@@ -570,7 +592,7 @@ def build():
                 label = node.get("label", next(s["label"]["en"] for s in SERVICES if s["key"] == node["service"]))
                 k.thing(nid, label, props)
                 k.rel(nid, is_, PipelineNode)
-                k.rel(nid, has, connection_by_key[node["service"]])
+                k.rel(nid, v.calls_through, connection_by_key[node["service"]])
                 for (pname, ptype) in node.get("outPorts", []):
                     make_port(nid, f"{pipe['name']}.{node['key']}", pname, "out", ptype, False, False)
                 if node.get("chooses"):
@@ -580,7 +602,7 @@ def build():
                     choice_id = k.thing(stable_id(_TAG, "decisionPath", pipe["name"], node["key"], choice["name"]), choice["name"],
                                         {"when": typed(choice.get("when", ""), "vos.String")})
                     k.rel(choice_id, is_, DecisionPath)
-                    k.rel(nid, has, choice_id)
+                    k.rel(nid, v.holds_path, choice_id)
                     for port_name, name in choice.get("comparesWith", []):
                         k.rel(choice_id, compares_with, offered_by_key[(node["service"], port_name, name)])
                     choice_by_key[(node["key"], choice["name"])] = choice_id
@@ -607,7 +629,7 @@ def build():
                     kind, key = node["standsFor"]
                     k.rel(nid, stands_for, stood_for[kind][key])
 
-            k.rel(pipe_id, has, nid)
+            k.rel(pipe_id, v.holds_box, nid)
 
         # Every value is declared, empty where unset, because a property write on a Thing updates and does not
         # create, so the page could never set one left out.
@@ -617,7 +639,7 @@ def build():
             k.thing(wid, f"{k.things[source]['Name']}.{wire['fromPort']} to {k.things[target]['Name']}.{wire['toPort']}",
                     {name: typed(wire.get(name, ""), "vos.String") for name in ("fromPath", "toPath", "listTransform", "itemTransform")})
             k.rel(wid, is_, PipelineWire)
-            k.rel(source, has, wid)
+            k.rel(source, v.holds_wire, wid)
             k.rel(wid, carries, target)
             out_port = error_port if wire["fromPort"] == "error" else port_of(port_ids, source, ports_also_held_by.get(wire["from"]), wire["fromPort"], "out")
             k.rel(wid, input_connector, out_port)
@@ -625,7 +647,7 @@ def build():
             for taken in wire.get("takenOn", ["success"]):
                 k.rel(wid, taken_on, results.get(taken) or choice_by_key[(wire["from"], taken)])
 
-        # Seeded run history: a PipelineRun -of-> pipeline, each carrying NodeRuns so the History
+        # Seeded run history: a PipelineRun -runOf-> pipeline, holding NodeRuns so the History
         # panel and node status rings show data with no live Phloem. A fan-out node also gets per-item NodeRuns
         # (carrying index/total) that drive its progress count.
         for run_index, run in enumerate(pipe.get("runs", [])):
@@ -635,29 +657,29 @@ def build():
                 "startedUtc": typed(run["startedUtc"], "vos.String"),
             })
             k.rel(run_id, is_, PipelineRun)
-            k.rel(run_id, of, pipe_id)
+            k.rel(run_id, v.run_of, pipe_id)
             for nr in run["nodes"]:
                 target = node_id[nr["node"]]
                 agg_id = stable_id(_TAG, "noderun", pipe["name"], run_index, nr["node"])
                 k.thing(agg_id, f"{nr['node']} @ run {run_index + 1}", {
-                    "nodeId": typed(target, "vos.String"),
                     "status": typed(nr["status"], "vos.String"),
                 })
                 k.rel(agg_id, is_, NodeRun)
-                k.rel(run_id, has, agg_id)
+                k.rel(agg_id, v.node_run_of, target)
+                k.rel(run_id, v.holds_node_run, agg_id)
                 fan = nr.get("fanout")
                 if fan:
                     for item in range(fan["total"]):
                         item_id = stable_id(_TAG, "noderun-item", pipe["name"], run_index, nr["node"], item)
                         status = "succeeded" if item < fan["done"] else "failed"
                         k.thing(item_id, f"{nr['node']} item {item} @ run {run_index + 1}", {
-                            "nodeId": typed(target, "vos.String"),
                             "status": typed(status, "vos.String"),
                             "index": typed(item, "vos.LongInteger"),
                             "total": typed(fan["total"], "vos.LongInteger"),
                         })
                         k.rel(item_id, is_, NodeRun)
-                        k.rel(run_id, has, item_id)
+                        k.rel(item_id, v.node_run_of, target)
+                        k.rel(run_id, v.holds_node_run, item_id)
 
     place_under_roots(k, v, configured=(ExternalSystem, MessageKind, Cadence, strategy_kind, run_mode),
                       operational=(PipelineRun, NodeRun, SentMessage, StopRequest))
@@ -712,7 +734,7 @@ class MergeRefused(ValueError):
 def merge_into(kit, seed, found=None):
     """Merge the kit into a loaded seed in place, reusing the target's own vocabulary instead of duplicating
     it: a Thing playing a role is found through what the target's role Thing binds, so a model that renamed
-    one keeps its name, and the built-in `is`/`has`/`of`/`binds` predicates are found by name. A Thing the
+    one keeps its name, and the built-in `is`/`binds` predicates are found by name. A Thing the
     target has under the same name but has never bound comes to play the role as it reconciles, because the
     binding is the only thing that says what it is for. A role Thing, and a Thing the site template declares
     that no role binds, is matched by its identifier alone and a target's own is kept, since every model

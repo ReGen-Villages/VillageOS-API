@@ -34,6 +34,8 @@ export interface EditorNode {
   /** The Thing a node stands for — its catalyst at the start, its outcome at the end, the system a tell node tells, the
    *  pipeline a follow-on node starts — written as a relationship through the predicate the model binds to that role. */
   standsForId?: string;
+  /** Every Thing a node calling a service stands for, which the person reads and does not change here. */
+  standsForIds?: string[];
   choices?: ChoiceInformation[];
   /** In-port identifier → the Thing the node chose among those that port offers. */
   chosen?: Record<string, string>;
@@ -81,8 +83,10 @@ interface LoadedPipeline {
 
 /** What a save needs the model to declare, in the order a refusal names them. */
 export const PIPELINE_DECLARATIONS = [
-  'isPredicate', 'hasPredicate', 'pipelineArchetype', 'nodeArchetype', 'wireArchetype', 'wirePredicate',
+  'isPredicate', 'pipelineArchetype', 'nodeArchetype', 'wireArchetype', 'wirePredicate',
   'inputConnector', 'outputConnector', 'takenOnPredicate', 'successResult',
+  'holdsBoxPredicate', 'holdsPortPredicate', 'callsThroughPredicate', 'runsOnPredicate', 'holdsWirePredicate',
+  'holdsPathPredicate',
 ] as const;
 type PipelineDeclaration = (typeof PIPELINE_DECLARATIONS)[number];
 
@@ -123,7 +127,7 @@ export async function savePipeline(
   await modelApi.applyFragment(JSON.stringify({ Name: name, Things: fragment.things, Relationships: fragment.relationships }));
 
   const persistedNodeIds = existingPipelineId
-    ? model.outgoing(existingPipelineId, 'has').filter((t) => model.isOf(t.Id, ROLE.PipelineNode)).map((t) => t.Id)
+    ? model.reachedAlong(existingPipelineId, ROLE.HoldsBox).filter((t) => model.isOf(t.Id, ROLE.PipelineNode)).map((t) => t.Id)
     : [];
   await saveWires(edges, nodes, nodeThingId, persistedNodeIds, roles, model);
   await relateEachChoice(nodes, nodeThingId, model);
@@ -133,9 +137,19 @@ export async function savePipeline(
   return { pipelineId, nodeIdMap: Object.fromEntries(nodeThingId) };
 }
 
+/** A relationship in a fragment carries the predicate's name beside its identifier. */
+interface JoinPredicate {
+  id: string;
+  name: string;
+}
+
 interface SavingRoles {
   isId: string;
-  hasId: string;
+  holdsBox: JoinPredicate;
+  holdsPort: JoinPredicate;
+  callsThrough: JoinPredicate;
+  holdsWire: JoinPredicate;
+  holdsPath: JoinPredicate;
   wireId: string;
   pipelineArchetype: string;
   nodeArchetype: string;
@@ -152,7 +166,16 @@ interface SavingRoles {
 
 function rolesForSaving(nodes: EditorNode[], model: PipelineModel, options: SaveOptions): SavingRoles {
   const isId = model.predicateIdByName('is');
-  const hasId = model.predicateIdByName('has');
+  const joinAlong = (roleId: string): JoinPredicate | undefined => {
+    const id = model.boundTo(roleId);
+    return id ? { id, name: model.thing(id)?.Name ?? '' } : undefined;
+  };
+  const holdsBox = joinAlong(ROLE.HoldsBox);
+  const holdsPort = joinAlong(ROLE.HoldsPort);
+  const callsThrough = joinAlong(ROLE.CallsThrough);
+  const runsOn = joinAlong(ROLE.RunsOn);
+  const holdsWire = joinAlong(ROLE.HoldsWire);
+  const holdsPath = joinAlong(ROLE.HoldsPath);
   const wireId = model.boundTo(ROLE.WirePredicate);
   const pipelineArchetype = model.boundTo(ROLE.Pipeline);
   const nodeArchetype = model.boundTo(ROLE.PipelineNode);
@@ -164,11 +187,13 @@ function rolesForSaving(nodes: EditorNode[], model: PipelineModel, options: Save
   const takenOnId = model.boundTo(ROLE.TakenOn);
   const successId = model.boundTo(ROLE.Success);
   // The refusal names only what is missing; these checks also narrow each value to a string below.
-  if (!isId || !hasId || !wireId || !wireArchetype || !pipelineArchetype || !nodeArchetype || !inputConnector || !outputConnector
-      || !takenOnId || !successId) {
+  if (!isId || !wireId || !wireArchetype || !pipelineArchetype || !nodeArchetype || !inputConnector || !outputConnector
+      || !takenOnId || !successId || !holdsBox || !holdsPort || !callsThrough || !runsOn || !holdsWire || !holdsPath) {
     const found: Record<PipelineDeclaration, string | undefined> = {
-      isPredicate: isId, hasPredicate: hasId, pipelineArchetype, nodeArchetype, wireArchetype, wirePredicate: wireId,
+      isPredicate: isId, pipelineArchetype, nodeArchetype, wireArchetype, wirePredicate: wireId,
       inputConnector, outputConnector, takenOnPredicate: takenOnId, successResult: successId,
+      holdsBoxPredicate: holdsBox?.id, holdsPortPredicate: holdsPort?.id, callsThroughPredicate: callsThrough?.id,
+      runsOnPredicate: runsOn?.id, holdsWirePredicate: holdsWire?.id, holdsPathPredicate: holdsPath?.id,
     };
     const missing = PIPELINE_DECLARATIONS.filter((declaration) => !found[declaration])
       .map((declaration) => i18n.t(`pipeline.declarations.${declaration}`));
@@ -180,7 +205,7 @@ function rolesForSaving(nodes: EditorNode[], model: PipelineModel, options: Save
   if (nodes.some((n) => n.kind && (!kindArchetype(n.kind) || (!portsAreTheKinds(n.kind) && !portArchetype))))
     throw new Error(i18n.t('pipeline.noPortRoles'));
   const standsForId = model.boundTo(ROLE.StandsFor);
-  if (nodes.some((n) => n.standsForId) && !standsForId)
+  if (nodes.some((n) => n.standsForId || n.standsForIds?.length) && !standsForId)
     throw new Error(i18n.t('pipeline.noStandsForRole'));
   const choiceArchetype = model.boundTo(ROLE.DecisionPath);
   if (nodes.some((n) => n.choices?.length) && !choiceArchetype)
@@ -197,7 +222,8 @@ function rolesForSaving(nodes: EditorNode[], model: PipelineModel, options: Save
     throw new Error(i18n.t('pipeline.noRevisesRole'));
 
   return {
-    isId, hasId, wireId, pipelineArchetype, nodeArchetype, wireArchetype, inputConnector, outputConnector, takenOnId,
+    isId, holdsBox, holdsPort, callsThrough, holdsWire, holdsPath,
+    wireId, pipelineArchetype, nodeArchetype, wireArchetype, inputConnector, outputConnector, takenOnId,
     portArchetype, standsForId, choiceArchetype, revisesId, kindArchetype,
   };
 }
@@ -217,10 +243,12 @@ interface PipelineFragment {
   standsForToRetract: string[];
 }
 
-function addHeldThing(fragment: PipelineFragment, roles: SavingRoles, ownerId: string, thing: FragmentThing, archetypeId: string) {
+function addHeldThing(
+  fragment: PipelineFragment, roles: SavingRoles, ownerId: string, along: JoinPredicate, thing: FragmentThing, archetypeId: string,
+) {
   fragment.things.push(thing);
   fragment.relationships.push({ Name: 'is', Subject: thing.Id, Predicate: roles.isId, Target: archetypeId });
-  fragment.relationships.push({ Name: 'has', Subject: ownerId, Predicate: roles.hasId, Target: thing.Id });
+  fragment.relationships.push({ Name: along.name, Subject: ownerId, Predicate: along.id, Target: thing.Id });
 }
 
 interface PipelineBeingSaved {
@@ -267,7 +295,7 @@ function pipelineFragment(
       }
     // Each kind's archetype is itself a pipeline node archetype, so a node of a kind is typed by its kind alone.
     const archetype = n.kind ? roles.kindArchetype(n.kind)! : nodeArchetype;
-    addHeldThing(fragment, roles, pipelineId, { Id: thingId, Name: n.label, Properties: props }, archetype);
+    addHeldThing(fragment, roles, pipelineId, roles.holdsBox, { Id: thingId, Name: n.label, Properties: props }, archetype);
     if (n.revises)
       fragment.relationships.push({ Name: 'revises', Subject: thingId, Predicate: roles.revisesId!, Target: n.revises });
 
@@ -287,7 +315,7 @@ function addNodeOfAKind(
   const stale = new Set(model.ownPortRelationships(n.id).map((r) => r.portId));
   for (const p of portsAreTheKinds(kind) ? [] : n.ports) {
     stale.delete(p.portId);
-    addHeldThing(fragment, roles, thingId, {
+    addHeldThing(fragment, roles, thingId, roles.holdsPort, {
       Id: p.portId,
       Name: p.portName,
       Properties: {
@@ -307,10 +335,16 @@ function addNodeOfAKind(
 }
 
 function addConnectionNode(n: EditorNode, thingId: string, roles: SavingRoles, model: PipelineModel, fragment: PipelineFragment) {
-  fragment.relationships.push({ Name: 'has', Subject: thingId, Predicate: roles.hasId, Target: n.connectionId });
+  fragment.relationships.push({ Name: roles.callsThrough.name, Subject: thingId, Predicate: roles.callsThrough.id, Target: n.connectionId });
+  // Only added, never retracted: a draft saved before drafts kept them would otherwise take them off the live step.
+  const alreadyStoodFor = new Set(model.everyThingStoodFor(thingId));
+  for (const stoodForId of n.standsForIds ?? [])
+    if (!alreadyStoodFor.has(stoodForId))
+      fragment.relationships.push({ Name: 'standsFor', Subject: thingId, Predicate: roles.standsForId!, Target: stoodForId });
   const held = new Set((n.choices ?? []).map((choice) => choice.id));
   for (const choice of n.choices ?? [])
-    addHeldThing(fragment, roles, thingId, { Id: choice.id, Name: choice.name, Properties: { when: env(STRING, choice.when) } }, roles.choiceArchetype!);
+    addHeldThing(fragment, roles, thingId, roles.holdsPath,
+      { Id: choice.id, Name: choice.name, Properties: { when: env(STRING, choice.when) } }, roles.choiceArchetype!);
   for (const persisted of model.choicesOf(thingId))
     if (!held.has(persisted.id)) fragment.choicesToRetract.push(persisted.id);
 }
@@ -362,13 +396,13 @@ async function updateWire(
 }
 
 async function createWire(w: DesiredWire, portNames: Map<string, string>, roles: SavingRoles) {
-  const { isId, hasId, wireId, wireArchetype, inputConnector, outputConnector, takenOnId } = roles;
+  const { isId, holdsWire, wireId, wireArchetype, inputConnector, outputConnector, takenOnId } = roles;
   const wire = await thingApi.create(`${portNames.get(w.outPortId) ?? ''} to ${portNames.get(w.inPortId) ?? ''}`, false);
   // Every value is declared at creation, empty where unset, because a Thing's property write updates and
   // does not create — so a path added later is an update rather than a call that answers "no such property".
   for (const field of WIRE_TEXT_FIELDS) await thingApi.addProperty(wire.Id, field, STRING, w[field]);
   await relationshipApi.create(wire.Id, isId, wireArchetype);
-  await relationshipApi.create(w.from, hasId, wire.Id);
+  await relationshipApi.create(w.from, holdsWire.id, wire.Id);
   await relationshipApi.create(wire.Id, wireId, w.to);
   await relationshipApi.create(wire.Id, inputConnector, w.outPortId);
   await relationshipApi.create(wire.Id, outputConnector, w.inPortId);
@@ -413,7 +447,7 @@ export async function publishPipeline(pipelineId: string, name: string): Promise
 
 /** Removes a draft once it is published or discarded. */
 export async function retractPipeline(pipelineId: string, model: PipelineModel): Promise<void> {
-  for (const nodeId of model.outgoing(pipelineId, 'has').filter((t) => model.isOf(t.Id, ROLE.PipelineNode)).map((t) => t.Id)) {
+  for (const nodeId of model.reachedAlong(pipelineId, ROLE.HoldsBox).filter((t) => model.isOf(t.Id, ROLE.PipelineNode)).map((t) => t.Id)) {
     for (const wire of model.outgoingWires(nodeId)) await thingApi.remove(wire.wireId);
     for (const held of model.ownPortRelationships(nodeId)) await thingApi.remove(held.portId);
     for (const choice of model.choicesOf(nodeId)) await thingApi.remove(choice.id);
@@ -468,7 +502,7 @@ export function loadPipeline(pipelineId: string, model: PipelineModel): LoadedPi
   if (!pipe || !model.isOf(pipelineId, ROLE.Pipeline)) return null;
 
   const connectionsById = new Map(model.connections().map((c) => [c.connectionId, c]));
-  const nodeThings = model.outgoing(pipelineId, 'has').filter((t) => model.isOf(t.Id, ROLE.PipelineNode));
+  const nodeThings = model.reachedAlong(pipelineId, ROLE.HoldsBox).filter((t) => model.isOf(t.Id, ROLE.PipelineNode));
   const nodeIds = new Set(nodeThings.map((t) => t.Id));
 
   const nodes: EditorNode[] = nodeThings.map((t, i) => {
@@ -499,11 +533,12 @@ export function loadPipeline(pipelineId: string, model: PipelineModel): LoadedPi
       };
     }
 
-    const conn = model.outgoing(t.Id, 'has').find((c) => model.isOf(c.Id, ROLE.Connection));
+    const conn = model.reachedAlong(t.Id, ROLE.CallsThrough).find((c) => model.isOf(c.Id, ROLE.Connection));
     const ports = conn ? connectionsById.get(conn.Id)?.ports ?? [] : [];
     const retry = retrySettingsOf(stated);
+    const standsForIds = model.everyThingStoodFor(t.Id);
     return {
-      ...base, connectionId: conn?.Id ?? '', ports,
+      ...base, connectionId: conn?.Id ?? '', ports, ...(standsForIds.length > 0 ? { standsForIds } : {}),
       choices: model.choicesOf(t.Id), chosen: model.chosenForEachInPort(t.Id, ports),
       ...(retry ? { retry } : {}),
     };

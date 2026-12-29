@@ -364,12 +364,12 @@ describe('DashboardPage runs a restart stopped', () => {
   const related = (SubjectId: string, PredicateId: string, TargetId: string) =>
     ({ Id: `${SubjectId} ${PredicateId}`, Name: '', SubjectId, PredicateId, TargetId, Properties: {} });
   const [things, relationships] = withRoles([
-    thing('is', 'is'), thing('of', 'of'), thing('has', 'has'),
+    thing('is', 'is'), thing('runs', 'runs', playing(ROLE.RunOf)), thing('logs-step', 'logsStep', playing(ROLE.HoldsNodeRun)),
     thing('run-kind', 'PipelineRun', playing(ROLE.PipelineRun)),
     thing('pipeline', 'Rainfall reading'),
     thing('run-1', 'Run 1', { status: 'failed', startedUtc: '2026-11-04T10:00:00Z', error: "'Read the gauge' was calling its service" }),
-    thing('node-run-1', 'NodeRun Read the gauge', { nodeId: 'node-gauge', status: 'interrupted' }),
-  ], [related('run-1', 'is', 'run-kind'), related('run-1', 'of', 'pipeline'), related('run-1', 'has', 'node-run-1')]);
+    thing('node-run-1', 'NodeRun Read the gauge', { status: 'interrupted' }),
+  ], [related('run-1', 'is', 'run-kind'), related('run-1', 'runs', 'pipeline'), related('run-1', 'logs-step', 'node-run-1')]);
   const row = () => screen.getByText('Rainfall reading').closest('li')!;
 
   beforeEach(() => {

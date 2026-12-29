@@ -12,7 +12,7 @@ namespace vos.BrokerContract.Tests.AgainstTheEngine;
 public class TheConsoleReadsAndChoosesAConnectionsCallSettingsTests : IClassFixture<TheEngine>
 {
     private static readonly string[] SettingsInOrder =
-        ["completesWhen", "callsAgainWhileItsThingStaysIn", "doesNotCallAgainForSeconds", "callsAgainForNoLongerThanSeconds", "callsAgainAtMost"];
+        ["completesWhen", "callsAgainWhileItsThingStaysIn", "doesNotCallAgainForSeconds", "callsAgainForNoLongerThanSeconds", "callsAgainAtMost", "attemptsAtMost"];
 
     private static Role RoleOf(string word) => new(word, RoleIdentity.Of(word));
 
@@ -110,7 +110,8 @@ public class TheConsoleReadsAndChoosesAConnectionsCallSettingsTests : IClassFixt
 
         var settings = await CallSettingsAsync(connection);
 
-        settings.EnumerateObject().Select(setting => setting.Name).Should().Equal(SettingsInOrder);
+        settings.EnumerateObject().Select(setting => setting.Name).Should().ContainInOrder(SettingsInOrder,
+            "the panel lists whatever the platform answers, so a setting the platform adds is no fault");
         var completesWhen = settings.GetProperty("completesWhen");
         completesWhen.GetProperty("value").GetGuid().Should().Be(vocabulary.WhenTheServiceReportsCompletion);
         completesWhen.GetProperty("source").GetString().Should().Be("serviceArchetype");

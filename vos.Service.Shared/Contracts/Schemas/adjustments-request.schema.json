@@ -1,0 +1,27 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://villageos/contracts/adjustments-request.schema.json",
+  "title": "AdjustmentsRequest",
+  "description": "Payload Metabolism POSTs to {mycelium}/api/adjustments on each simulation tick. Mycelium writes every entry in one commit, or refuses the whole list.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["entries"],
+  "properties": {
+    "entries": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["propertyName", "amount"],
+        "properties": {
+          "thingId":        { "type": "string", "description": "The Thing whose property is moved. An entry names a Thing or a relationship, not both." },
+          "relationshipId": { "type": "string", "description": "The relationship whose property is moved." },
+          "propertyName":   { "type": "string", "minLength": 1, "description": "Name or full path of the property." },
+          "amount":         { "type": "number", "description": "How much to move it by; more than zero." },
+          "decrement":      { "type": "boolean", "description": "True lowers the value. Left out, the entry raises it." }
+        }
+      }
+    }
+  }
+}

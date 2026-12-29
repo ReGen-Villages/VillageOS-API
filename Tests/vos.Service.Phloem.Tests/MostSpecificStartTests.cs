@@ -47,7 +47,7 @@ public class MostSpecificStartTests
         if (published) _fixture.Publish(pipeline);
         var start = _fixture.Thing($"{name} · start");
         _fixture.Rel(start, _vocabulary.Is, _vocabulary.PipelineInput);
-        _fixture.Rel(pipeline, _vocabulary.Has, start);
+        _fixture.Rel(pipeline, _vocabulary.HoldsBox, start);
         foreach (var stood in standsFor) _fixture.Rel(start, _standsFor, stood);
         return pipeline;
     }

@@ -17,6 +17,7 @@ export interface PipelineNodeData {
   progress?: NodeRunProgress;
   /** The Thing a boundary node stands for, held by id on the drawing and read off the model for display. */
   standsForId?: string;
+  standsForIds?: string[];
   standsFor?: EndInformation;
   /** What really happens at this end today, where drawing it is not what makes it happen. */
   note?: string;

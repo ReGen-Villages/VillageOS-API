@@ -94,8 +94,7 @@ flowchart TB
     DST -->|"launch process"| CONS & PROD & ECHO
     DLM -->|"POST /handle"| CONS & PROD & ECHO
 
-    CONS -->|"POST /api/things/{id}/properties/{propertyName}/decrements"| API
-    PROD -->|"POST /api/things/{id}/properties/{propertyName}/increments"| API
+    CONS & PROD -->|"POST /api/adjustments"| API
 
     ECHO -->|"POST /api/mycelium/register"| API
 ```
@@ -224,14 +223,14 @@ Both `consumes` and `produces` are handled by a single `Metabolism` program, dif
 - **Continuous Simulation**: Registers relationships for ongoing resource flow (not one-shot)
 - **Configurable Frequency**: Each relationship ticks at its own interval
 - **Staggered Startup**: Initial ticks are offset by `(registrationOrder * 200ms) + random(0..500ms)` so the loops do not all fire at once
-- **Mode-based Operation**: `consumes` mode posts to the target property's `decrements` route, `produces` mode to its `increments` route
-- **Per-relationship Tracking**: Each tick also increments `total_consumed` or `total_produced` on the relationship itself. Increments are durable, exactly-once `PropertyValueAsserted` Facts (applied under the commit lock), so the running total survives restart and never loses a tick — see [Write model: everything is a Fact](#write-model-everything-is-a-fact).
+- **Mode-based Operation**: `consumes` mode lowers the target property, `produces` mode raises it
+- **Per-relationship Tracking**: The same request raises `total_consumed` or `total_produced` on the relationship itself. Mycelium writes both values in one commit or refuses both, so the running total always agrees with what the target gave or took. Both are durable `PropertyValueAsserted` Facts, so they survive a restart — see [Write model: everything is a Fact](#write-model-everything-is-a-fact).
 
 ### Relationship Properties
 
 | Property | Type | Default | Description |
 |----------|------|---------|-------------|
-| `quantity` | number | 1.0 | Amount per tick |
+| `quantity` | number | 1.0 | Amount per tick. Zero pauses the flow. Under zero, `/handle` answers `400` |
 | `propertyPath` | string | `"quantity"` | Property path to modify on the target |
 | `unit` | string | `""` | Unit label for logging |
 | `frequencySeconds` | number | 60 | Seconds between ticks: at least 1, fractions allowed. Under 1, `/handle` answers `400` |
@@ -297,7 +296,7 @@ The `Metabolism` class manages all active simulation loops using a `ConcurrentDi
 1. **Start delay**: If `startDelaySeconds > 0`, the loop waits for that duration first (status: `delayed`). No ticks fire during this phase
 2. **Wait for start time**: After the delay, if `startUtc` is still in the future, the loop delays until then (status: `waiting`)
 3. **Stagger initial tick**: If `startUtc` is already past, waits `(order * 200ms) + jitter` to prevent all simulations from firing simultaneously
-4. **Tick loop**: Calls `MyceliumClient.ApplyQuantityAsync()` at the configured frequency (status: `active`)
+4. **Tick loop**: Calls `MyceliumClient.MoveQuantityAsync()` at the configured frequency (status: `active`)
 5. **Ending**: The loop exits when `endUtc` is reached, and the simulation reads `completed`. A simulation that is stopped, cancelled or registered again reads `cancelled`, wherever in its run the stop arrived
 6. **Re-registration**: If a relationship is registered again, the previous simulation is cancelled and replaced
 
@@ -337,9 +336,8 @@ Home-1 --[consumes quantity=0.01, frequencySeconds=30]--> VillageElectricityPool
 When this relationship is registered:
 
 1. Handler registers it as a continuous simulation
-2. Every 30 seconds, decrements `VillageElectricityPool.quantity` by 0.01
-3. Simultaneously increments `total_consumed` on the relationship itself
-4. Simulation runs until `endUtc` or handler shutdown
+2. Every 30 seconds, one request lowers `VillageElectricityPool.quantity` by 0.01 and raises `total_consumed` on the relationship by 0.01
+3. Simulation runs until `endUtc` or handler shutdown
 
 ---
 
@@ -513,27 +511,29 @@ A service started by hand with neither an `ApiKey` nor a `Token` has nothing to 
 |----------|--------|---------|
 | `https://localhost:7243/oauth/token` | POST | Exchange an API key (`Authorization: Basic` header, `grant_type=client_credentials`) for a short-lived JWT |
 | `https://localhost:7243/api/things/{id}` | GET | Get thing with all properties |
-| `https://localhost:7243/api/things/{id}/properties/{propertyName}/increments` | POST | Increment numeric property (used by `produces`) |
-| `https://localhost:7243/api/things/{id}/properties/{propertyName}/decrements` | POST | Decrement numeric property (used by `consumes`) |
+| `https://localhost:7243/api/adjustments` | POST | Raise and lower several numeric properties in one commit (used by `consumes` and `produces`) |
+| `https://localhost:7243/api/things/{id}/properties/{propertyName}/increments` | POST | Increment a numeric property |
+| `https://localhost:7243/api/things/{id}/properties/{propertyName}/decrements` | POST | Decrement a numeric property |
 | `https://localhost:7243/api/things/{id}/properties/by-path/{path}` | GET | Get property by path |
 | `https://localhost:7243/api/relationships/{id}/properties/{propertyName}/increments` | POST | Increment a relationship property |
-| `https://localhost:7243/api/relationships/{id}/report` | POST | Report how a service call went — `received`, `completed`, or `failed` with a reason — where the connection finishes its calls on the service's report (see [`SERVICE_CONTRACT.md`](SERVICE_CONTRACT.md)) |
+| `https://localhost:7243/api/relationships/{id}/report` | POST | Report how a service call went — `received`, `completed`, or `failed` or `stopped` with a reason — where the connection finishes its calls on the service's report (see [`SERVICE_CONTRACT.md`](SERVICE_CONTRACT.md)) |
 | `https://localhost:7243/api/mycelium/register` | POST | Register handler with Mycelium |
 | `https://localhost:7243/api/mycelium/services/{handlerId}` | DELETE | Remove a handler's registration: the service's own, or any for an administrator |
 
-### Quantity Endpoint Payload
+### Payloads that move a quantity
 
-Both the increments and the decrements route accept:
+`POST /api/adjustments` takes a list. Each entry names a Thing or a relationship, a property and an amount above zero; `decrement` says that the entry lowers the value. One refused entry refuses the whole list, and the answer gives its place as `entry`, counted from zero:
 
 ```json
 {
-  "amount": 5.0,
-  "subjectName": "Cottage-01",
-  "unit": "kWh"
+  "entries": [
+    { "thingId": "<target>", "propertyName": "quantity", "amount": 5.0, "decrement": true },
+    { "relationshipId": "<relationship>", "propertyName": "total_consumed", "amount": 5.0 }
+  ]
 }
 ```
 
-The property path is carried in the URL (`.../properties/{propertyName}/{increments|decrements}`), not the body.
+The single increments and decrements routes take `{ "amount": 5.0 }`. The property is carried in their URL, not the body. An amount of zero changes nothing, and one below zero is refused with `400`.
 
 ---
 

@@ -137,6 +137,32 @@ try
         return answer!;
     }
 
+    static async Task<IResult> AnswerOnceRecordedAsync(
+        HttpContext httpContext, AnswerTimings timings, Guid runId, Guid pipelineId, Func<TaskCompletionSource<string?>, Task<PipelineRunResult>> runAsync)
+    {
+        var recorded = new TaskCompletionSource<string?>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var running = Task.Run(() => LoggingAFailureAsync(runId, pipelineId, () => runAsync(recorded)));
+        await timings.TimeAsync("recording the run", () => Task.WhenAny(recorded.Task, running).WaitAsync(httpContext.RequestAborted));
+        if (recorded.Task.Exception?.InnerException is RefusedByTheModelException refused)
+            return Results.BadRequest(new { error = refused.Message });
+        return recorded.Task.IsCompleted
+            ? Results.Ok(new { success = true, accepted = true, runId, pipelineId })
+            : Results.Json(new { error = (await running).Error }, statusCode: StatusCodes.Status503ServiceUnavailable);
+    }
+
+    static async Task<PipelineRunResult> LoggingAFailureAsync(Guid runId, Guid pipelineId, Func<Task<PipelineRunResult>> runAsync)
+    {
+        try
+        {
+            return await runAsync();
+        }
+        catch (Exception ex)
+        {
+            Log.Error(ex, "Pipeline run {RunId} ({PipelineId}) failed", runId, pipelineId);
+            return PipelineRunResult.Failed(runId, pipelineId, ex.Message);
+        }
+    }
+
     static async Task<IResult> AnswerUnderTheHeldTokenAsync(
         HttpContext httpContext, PipelineExecutor executor, PipelineStarter starter, SpawnTrigger trigger, AnswerTimings timings,
         Guid? requestId, RunSubject? heldSubject)
@@ -144,18 +170,11 @@ try
         switch (trigger.Kind)
         {
             case SpawnKind.Http when trigger.Async:
-                // Async spawn — return the run id immediately and run the pipeline in the background so the
-                // editor animates it from the change stream rather than blocking. A detached token lets the run outlive the request.
+                // A detached token lets the run outlive the request.
                 var asyncRunId = Guid.NewGuid();
-                var asyncPipelineId = trigger.PipelineId;
-                var asyncParameters = trigger.Parameters;
-                var asyncRehearsal = trigger.Rehearsal;
-                _ = Task.Run(async () =>
-                {
-                    try { await executor.RunAsync(asyncPipelineId, asyncParameters, CancellationToken.None, asyncRunId, subject: heldSubject, requestId: requestId, rehearsal: asyncRehearsal); }
-                    catch (Exception ex) { Log.Error(ex, "Async pipeline run {RunId} ({PipelineId}) failed", asyncRunId, asyncPipelineId); }
-                });
-                return Results.Ok(new { success = true, accepted = true, runId = asyncRunId, pipelineId = trigger.PipelineId });
+                return await AnswerOnceRecordedAsync(httpContext, timings, asyncRunId, trigger.PipelineId, recorded =>
+                    executor.RunAsync(trigger.PipelineId, trigger.Parameters, CancellationToken.None, asyncRunId,
+                        subject: heldSubject, requestId: requestId, rehearsal: trigger.Rehearsal, recorded: recorded));
 
             case SpawnKind.Http:
                 // The caller, such as a program, waits for the result.
@@ -180,18 +199,17 @@ try
                 });
                 return Results.Ok(new { success = true, accepted = true, stops = stopping });
 
-            case SpawnKind.Relationship when await executor.TakesAsAnAnswerAsync(trigger.TargetId, timings, httpContext.RequestAborted):
+            case SpawnKind.Relationship when await executor.TakesAsAnAnswerAsync(trigger.TargetId, trigger.CallFailedWith, timings, httpContext.RequestAborted):
                 // The answer to a wait comes as a state entry whose target is the waiting node run. It is acknowledged
                 // before the run carries on, which can take longer than the broker waits.
                 return Results.Ok(new { success = true, accepted = true, resumes = trigger.TargetId });
 
             case SpawnKind.Relationship:
                 // A relationship the broker sends — a `X runs Pipeline` write or a Thing entering a watched state —
-                // fires while Mycelium waits ~15s, so the pipeline is resolved and the run acknowledged before
-                // the pipeline runs in the background. The result lands on the PipelineRun, which the editor
-                // animates from the change stream. A
-                // detached token lets it outlive the request. A start that fits no pipeline, or fits two equally,
-                // is refused with 400: the broker records that as refused rather than failed, and nothing retries it.
+                // fires while Mycelium waits ~15s, so it is answered once the run is recorded and the pipeline runs in the
+                // background. A run that cannot be recorded now is answered 503, which the broker sends again. A start that
+                // fits no pipeline, or fits two equally, or whose run the model refuses, is refused with 400: the broker
+                // records that as refused rather than failed, and nothing retries it.
                 var relationship = trigger.RelationshipId;
                 if (relationship is { } sentBefore
                     && await timings.TimeAsync("checking for the run it already started",
@@ -208,15 +226,13 @@ try
                 var subject = trigger.Subject;
                 var callRecordId = start.CallRecordId;
                 var runId = relationship is { } startedBy ? PipelineExecutor.RunStartedBy(startedBy) : Guid.NewGuid();
-                _ = Task.Run(async () =>
-                {
-                    try
-                    {
-                        await executor.RunAsync(pipelineId, runParameters, CancellationToken.None, runId, subject: subject, requestId: requestId,
-                            callRecordId: callRecordId, startsOnce: relationship is not null);
-                    }
-                    catch (Exception ex) { Log.Error(ex, "Pipeline run {PipelineId} started by the broker failed", pipelineId); }
-                });
+                Task<PipelineRunResult> RunAsync(TaskCompletionSource<string?>? recorded) =>
+                    executor.RunAsync(pipelineId, runParameters, CancellationToken.None, runId, subject: subject, requestId: requestId,
+                        callRecordId: callRecordId, startsOnce: relationship is not null, recorded: recorded);
+                if (callRecordId is null) return await AnswerOnceRecordedAsync(httpContext, timings, runId, pipelineId, RunAsync);
+
+                // Not waited for: a run started by a state entry reports to its call record, even when it could not be recorded.
+                _ = Task.Run(() => LoggingAFailureAsync(runId, pipelineId, () => RunAsync(recorded: null)));
                 return Results.Ok(new { success = true, accepted = true, runId, pipelineId });
 
             case SpawnKind.StartAgain:

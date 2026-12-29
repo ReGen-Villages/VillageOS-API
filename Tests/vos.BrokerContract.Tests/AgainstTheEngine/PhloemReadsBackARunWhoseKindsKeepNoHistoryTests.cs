@@ -25,10 +25,10 @@ public class PhloemReadsBackARunWhoseKindsKeepNoHistoryTests : IClassFixture<The
     private static readonly (Role Role, string Kind, string[] Names)[] Kinds =
     [
         (PipelineRoles.PipelineRun, "RunKind",
-            [ModelNames.Status, "pipelineId", ModelNames.StartedUtc, ModelNames.FinishedUtc, ModelNames.Parameters, ModelNames.Result,
+            [ModelNames.Status, ModelNames.StartedUtc, ModelNames.FinishedUtc, ModelNames.Parameters, ModelNames.Result,
                 ModelNames.Error, ModelNames.Rehearsal, ModelNames.RequestId, ModelNames.CallRecordId]),
         (PipelineRoles.NodeRun, "NodeRunKind",
-            [ModelNames.Status, ModelNames.NodeId, ModelNames.Error, ModelNames.StartedUtc, ModelNames.FinishedUtc, ModelNames.Outputs,
+            [ModelNames.Status, ModelNames.Error, ModelNames.StartedUtc, ModelNames.FinishedUtc, ModelNames.Outputs,
                 ModelNames.Attempts, ModelNames.Decision, ModelNames.WaitsUntil, ModelNames.Index, ModelNames.Total]),
         (PipelineRoles.Attempt, "AttemptKind",
             [ModelNames.Number, ModelNames.StartedUtc, ModelNames.FinishedUtc, ModelNames.Status, ModelNames.Error]),
@@ -36,9 +36,9 @@ public class PhloemReadsBackARunWhoseKindsKeepNoHistoryTests : IClassFixture<The
 
     private async Task<Guid> AModelWhoseRunKindsKeepNoHistoryAsync()
     {
-        foreach (var predicate in new[] { PlatformPredicates.Is, ModelNames.Has, ModelNames.Of, ModelNames.Binds })
+        foreach (var predicate in new[] { PlatformPredicates.Is, ModelNames.Binds })
             await _engine.DeclareOnceAsync(predicate);
-        await _engine.BindOnceAsync(PlatformRoles.Holding, await _engine.TheOnlyThingNamedAsync(ModelNames.Has));
+        await _engine.BindTheRunRecordRolesAsync();
 
         foreach (var (role, kind, names) in Kinds)
         {
@@ -74,7 +74,7 @@ public class PhloemReadsBackARunWhoseKindsKeepNoHistoryTests : IClassFixture<The
         var pipelineId = await AModelWhoseRunKindsKeepNoHistoryAsync();
         var gateway = Gateway();
         var runId = Guid.NewGuid();
-        var nodeId = Guid.NewGuid();
+        var nodeId = await _engine.DeclareANodeAsync();
         var started = DateTimeOffset.UtcNow;
         var outputs = new Dictionary<string, JsonElement> { ["echo"] = JsonSerializer.SerializeToElement("hello") };
 
@@ -107,7 +107,7 @@ public class PhloemReadsBackARunWhoseKindsKeepNoHistoryTests : IClassFixture<The
     {
         var pipelineId = await AModelWhoseRunKindsKeepNoHistoryAsync();
         var gateway = Gateway();
-        var (runId, nodeId) = (Guid.NewGuid(), Guid.NewGuid());
+        var (runId, nodeId) = (Guid.NewGuid(), await _engine.DeclareANodeAsync());
         await gateway.CreateRunAsync(runId, pipelineId, CancellationToken.None);
         await gateway.SetNodeRunStatusAsync(runId, nodeId, "Echo", RunStatus.Running, null, CancellationToken.None);
 
@@ -123,7 +123,7 @@ public class PhloemReadsBackARunWhoseKindsKeepNoHistoryTests : IClassFixture<The
         var pipelineId = await AModelWhoseRunKindsKeepNoHistoryAsync();
         var gateway = Gateway();
         var runId = Guid.NewGuid();
-        var nodeId = Guid.NewGuid();
+        var nodeId = await _engine.DeclareANodeAsync();
         var nodeName = $"Echo {nodeId:N}";
         var started = DateTimeOffset.UtcNow;
         await gateway.CreateRunAsync(runId, pipelineId, CancellationToken.None);
@@ -147,8 +147,8 @@ public class PhloemReadsBackARunWhoseKindsKeepNoHistoryTests : IClassFixture<The
         var pipelineId = await AModelWhoseRunKindsKeepNoHistoryAsync();
         var gateway = Gateway();
         var runId = Guid.NewGuid();
-        var waiting = Guid.NewGuid();
-        var running = Guid.NewGuid();
+        var waiting = await _engine.DeclareANodeAsync();
+        var running = await _engine.DeclareANodeAsync();
         var until = new DateTimeOffset(2031, 5, 4, 12, 0, 0, TimeSpan.Zero);
         await gateway.CreateRunAsync(runId, pipelineId, CancellationToken.None);
         await gateway.SetNodeRunStatusAsync(runId, waiting, "Review", RunStatus.Running, null, CancellationToken.None);

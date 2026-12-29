@@ -461,6 +461,32 @@ public class SubscriptionClientTests
     }
 
     [Fact]
+    public async Task StreamAsync_yields_a_commit_and_every_derived_change_after_it_and_resumes_from_the_commit()
+    {
+        static string Changed(string property) =>
+            $"event: PropertyChanged\ndata: {{\"Kind\":\"PropertyChanged\",\"EntityId\":\"{Guid.NewGuid()}\",\"PropertyName\":\"{property}\",\"Value\":4}}\n\n";
+        var lastEventIds = new List<string?>();
+        var (client, _) = Build(req =>
+        {
+            lastEventIds.Add(req.Headers.TryGetValues("Last-Event-ID", out var v) ? v.First() : null);
+            return Sse(lastEventIds.Count == 1
+                ? "id: 43\n" + Changed("level") + Changed("twiceTheLevel") + Changed("threeTimesTheLevel")
+                : "id: 44\n" + Changed("closing"));
+        });
+
+        using var cts = new CancellationTokenSource(Settle.Ceiling);
+        var got = new List<ModelChangeEvent>();
+        await foreach (var e in client.StreamAsync(Guid.NewGuid(), fromSequence: 42, cts.Token))
+        {
+            got.Add(e);
+            if (e.PropertyName == "closing") break;
+        }
+
+        got.Select(e => e.PropertyName).Should().Equal("level", "twiceTheLevel", "threeTimesTheLevel", "closing");
+        lastEventIds.Should().Equal("42", "43");
+    }
+
+    [Fact]
     public async Task StreamAsync_reconnects_and_resumes_with_last_event_id()
     {
         var entityId = Guid.NewGuid();

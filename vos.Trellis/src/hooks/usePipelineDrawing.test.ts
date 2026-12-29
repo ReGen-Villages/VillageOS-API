@@ -197,6 +197,18 @@ describe('usePipelineDrawing — drafts', () => {
     expect(result.current.nodes.map((n) => n.id)).toEqual(nodes.map((n) => n.id));
   });
 
+  it('saves a draft\'s service step with what the live step stands for', async () => {
+    vi.mocked(savePipeline).mockResolvedValue({ pipelineId: 'new-draft', nodeIdMap: {} });
+    const model = liveAndDraft({ checkStandsForRanges: true });
+    const { result } = renderHook(() => usePipelineDrawing({ model, connections: [], setError: vi.fn() }));
+    act(() => { result.current.load('L'); });
+
+    await act(async () => { await result.current.save(); });
+
+    const [, nodes] = vi.mocked(savePipeline).mock.calls[0];
+    expect(nodes.map((n) => [n.revises, n.standsForIds])).toEqual([['S', undefined], ['N', ['ranges']]]);
+  });
+
   it('saves a new draft a second time into the Things its first save wrote', async () => {
     vi.mocked(savePipeline).mockImplementation(async (_name, nodes) =>
       ({ pipelineId: 'new-draft', nodeIdMap: Object.fromEntries(nodes.map((n) => [n.id, `thing-${n.id}`])) }));
@@ -301,6 +313,24 @@ describe('usePipelineDrawing — a wait limited in real minutes', () => {
     expect(kinds()).not.toContain('wait-limit-on-both-clocks');
     act(() => result.current.setWait('WAIT', { waitsAtMostMinutes: 5 }));
     expect(kinds()).toContain('wait-limit-on-both-clocks');
+  });
+});
+
+describe('usePipelineDrawing — a required input filled by a choice', () => {
+  it('finds nothing wrong with a loaded node that chose a Thing for it, until the choice is taken off', () => {
+    const { result } = renderHook(() => usePipelineDrawing({ model: liveAndDraft(), connections: [], setError: vi.fn() }));
+    vi.mocked(loadPipeline).mockReturnValueOnce({
+      name: 'Climate', edges: [],
+      nodes: [{
+        id: 'MEASURE', label: 'Measure', connectionId: '', x: 0, y: 0, chosen: { 'measure.in.method': 'S2' },
+        ports: [{ portId: 'measure.in.method', portName: 'method', direction: 'in', type: '', required: true }],
+      }],
+    });
+    act(() => { result.current.load('L'); });
+
+    expect(result.current.validationIssues).toEqual([]);
+    act(() => result.current.setChosen('MEASURE', {}));
+    expect(result.current.validationIssues.map((issue) => issue.kind)).toEqual(['unbound-required-input']);
   });
 });
 

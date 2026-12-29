@@ -36,6 +36,13 @@ FAIL = "661cb599-dbca-56ca-a0dc-f9f162e587c3"
 ERROR_PORT = "9aa04638-d93e-5375-ba25-3f81ae1a25a4"
 DECISION_PATH = "75c2351b-0e8d-5c97-a20d-18e4d5c46363"
 COMPARES_WITH = "9bb384be-5a61-5fff-9ed9-c423a2c74c37"
+HOLDS_BOX = "0051aae1-0884-5838-af9b-cae7451261d8"
+HOLDS_PORT = "b0efc52b-ee5a-5192-9069-250423ad14d2"
+CALLS_THROUGH = "edf50757-fad6-5410-8c87-9f1462a720f6"
+RUNS_ON = "8d474436-c6b3-565d-901f-5ef043ee6fb5"
+HOLDS_WIRE = "241800f1-71f5-5362-807a-cd34516d4c85"
+HOLDS_PATH = "21e54e9b-9943-5415-9168-d0d426a0e4f2"
+RUN_OF = "ac3bb71f-b074-554a-a694-4b89dc0cd9e9"
 # Read only when bound: a model that binds none of them draws no tell, follow-on or stop node.
 PIPELINE_TELL = "7fed4d74-0cb1-547d-85d8-bbcfc5992667"
 PIPELINE_FOLLOW_ON = "0ed6e1fc-cbac-5d4e-b3f0-ef83f4a09e43"
@@ -48,7 +55,10 @@ DAG_ROLES = {PIPELINE: "pipeline", PIPELINE_NODE: "pipelineNode", PIPELINE_INPUT
              PIPELINE_OUTPUT: "pipelineOutput", PORT: "port", SERVICE: "service", CONNECTION: "connection",
              PIPELINE_WIRE: "pipelineWire", INPUT_CONNECTOR: "inputConnector", OUTPUT_CONNECTOR: "outputConnector",
              TAKEN_ON: "takenOn", SUCCESS: "success", FAIL: "fail", ERROR_PORT: "errorPort",
-             DECISION_PATH: "decisionPath", COMPARES_WITH: "comparesWith"}
+             DECISION_PATH: "decisionPath", COMPARES_WITH: "comparesWith", HOLDS_BOX: "holdsBox", HOLDS_PORT: "holdsPort",
+             CALLS_THROUGH: "callsThrough", RUNS_ON: "runsOn", HOLDS_WIRE: "holdsWire", HOLDS_PATH: "holdsPath"}
+
+NODE_PART_JOINS = (HOLDS_WIRE, HOLDS_PORT, CALLS_THROUGH, HOLDS_PATH)
 
 
 def unwrap(props):
@@ -100,14 +110,14 @@ class Model:
         return False
 
     def resolve_ports(self, owner_id):
-        """The Port Things an owner `has`, up its `is` chain: a service's, or the ones a node holds itself."""
+        """The Port Things an owner holds, up its `is` chain: a service's, or the ones a node holds itself."""
         ports, seen, stack = [], set(), [owner_id]
         while stack:
             i = stack.pop()
             if i in seen:
                 continue
             seen.add(i)
-            for t in self.outgoing(i, "has"):
+            for t in self.reached_along(i, HOLDS_PORT):
                 if self.is_of(t["Id"], PORT):
                     p = t["P"]
                     ports.append({"id": t["Id"],
@@ -127,7 +137,7 @@ class Model:
             sub = t["P"].get("Subdomain")
             if not isinstance(sub, str) or not sub:
                 continue
-            svc = next((s for s in self.outgoing(t["Id"], "has") if self.is_of(s["Id"], SERVICE)), None)
+            svc = next((s for s in self.reached_along(t["Id"], RUNS_ON) if self.is_of(s["Id"], SERVICE)), None)
             if not svc:
                 continue
             ports = self.resolve_ports(svc["Id"])
@@ -152,7 +162,7 @@ class Model:
 
     def wires(self, subj):
         out = []
-        for held in self.outgoing(subj, "has"):
+        for held in self.reached_along(subj, HOLDS_WIRE):
             if not self.is_of(held["Id"], PIPELINE_WIRE):
                 continue
             target = next((r["Target"] for r in self.bysubj.get(held["Id"], []) if self.is_of(r["Target"], PIPELINE_NODE)), None)
@@ -162,10 +172,12 @@ class Model:
                             "in": [p["Id"] for p in self.reached_along(held["Id"], OUTPUT_CONNECTOR)]})
         return out
 
-    # Nothing legitimate relates one node to another but `is` and `has`, as PipelineDagBuilder reads it, so
-    # the wire predicate need not be found to spot a wire drawn as a relationship.
+    # Nothing legitimate relates one node to another but `is` and what a node's own parts are joined along, as
+    # PipelineDagBuilder reads it, so the wire predicate need not be found to spot a wire drawn as a relationship.
     def relationship_wires(self, subj):
-        return [r["Target"] for r in self.bysubj.get(subj, []) if self.name(r["Predicate"]) not in ("is", "has")]
+        joins = {self.bound_to(role) for role in NODE_PART_JOINS}
+        return [r["Target"] for r in self.bysubj.get(subj, [])
+                if self.name(r["Predicate"]) != "is" and r["Predicate"] not in joins]
 
 
 def main():
@@ -188,7 +200,7 @@ def main():
     pipelines = [t for t in m.things.values() if m.is_of(t["Id"], PIPELINE)]
     print(f"\nPipelines: {len(pipelines)}")
     for pipe in sorted(pipelines, key=lambda t: t["Name"]):
-        node_things = [t for t in m.outgoing(pipe["Id"], "has") if m.is_of(t["Id"], PIPELINE_NODE)]
+        node_things = [t for t in m.reached_along(pipe["Id"], HOLDS_BOX) if m.is_of(t["Id"], PIPELINE_NODE)]
         node_ids = {t["Id"] for t in node_things}
         nodes = []
         for t in node_things:
@@ -201,7 +213,7 @@ def main():
             if kind:
                 ports = m.resolve_ports(t["Id"])
             else:
-                conn = next((c for c in m.outgoing(t["Id"], "has") if m.is_of(c["Id"], CONNECTION)), None)
+                conn = next((c for c in m.reached_along(t["Id"], CALLS_THROUGH) if m.is_of(c["Id"], CONNECTION)), None)
                 if not conn:
                     problems.append(f"[{pipe['Name']}] node '{t['Name']}' binds no connection")
                     ports = []
@@ -283,7 +295,7 @@ def main():
                 stands.append(f"{t['Name']} -> {stood['Name']}")
 
         runs = [t for t in m.things.values() if m.is_of(t["Id"], PIPELINE_RUN)
-                and any(x["Id"] == pipe["Id"] for x in m.outgoing(t["Id"], "of"))]
+                and any(x["Id"] == pipe["Id"] for x in m.reached_along(t["Id"], RUN_OF))]
         print(f"  - {pipe['Name']:26} nodes={len(nodes):2} edges={edges:2} runs={len(runs)}"
               + (f"  stands for: {'; '.join(stands)}" if stands else ""))
 

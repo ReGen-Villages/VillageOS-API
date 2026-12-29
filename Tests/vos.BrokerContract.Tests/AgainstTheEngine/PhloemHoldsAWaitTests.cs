@@ -33,9 +33,9 @@ public class PhloemHoldsAWaitTests : IClassFixture<TheEngine>
     // Every case arranges this and the host is shared by the class, so the vocabulary is written once.
     private async Task<Village> AVillageWithAPlotToWaitForAsync()
     {
-        foreach (var predicate in new[] { PlatformPredicates.Is, ModelNames.Has, ModelNames.Of, ModelNames.Binds })
+        foreach (var predicate in new[] { PlatformPredicates.Is, ModelNames.Binds })
             await _engine.DeclareOnceAsync(predicate);
-        await _engine.BindOnceAsync(PlatformRoles.Holding, await _engine.TheOnlyThingNamedAsync(ModelNames.Has));
+        await _engine.BindTheRunRecordRolesAsync();
         var isPredicate = await _engine.TheOnlyThingNamedAsync(PlatformPredicates.Is);
 
         await _engine.BindOnceAsync(PipelineRoles.PipelineRun, await _engine.DeclareOnceAsync("PipelineRun", isArchetype: true));
@@ -87,10 +87,10 @@ public class PhloemHoldsAWaitTests : IClassFixture<TheEngine>
     private static readonly IReadOnlyDictionary<string, JsonElement> Noticed =
         new Dictionary<string, JsonElement> { ["notice"] = JsonSerializer.SerializeToElement("sent for review") };
 
-    private static async Task<(Guid RunId, Guid NodeId)> AWaitingNodeRunAsync(MyceliumGateway gateway, Village village)
+    private async Task<(Guid RunId, Guid NodeId)> AWaitingNodeRunAsync(MyceliumGateway gateway, Village village)
     {
         var runId = Guid.NewGuid();
-        var nodeId = Guid.NewGuid();
+        var nodeId = await _engine.DeclareANodeAsync();
         await gateway.CreateRunAsync(runId, village.PipelineId, CancellationToken.None,
             parameters: JsonSerializer.SerializeToElement(new { subject = new { id = village.Plot, name = "Plot 7" } }));
         await gateway.SetNodeRunStatusAsync(runId, nodeId, "Review", RunStatus.Running, null, CancellationToken.None);
@@ -136,7 +136,7 @@ public class PhloemHoldsAWaitTests : IClassFixture<TheEngine>
         var transport = new RecordingTransport(_engine.Transport);
         var gateway = Gateway(transport);
         var runId = Guid.NewGuid();
-        var nodeId = Guid.NewGuid();
+        var nodeId = await _engine.DeclareANodeAsync();
         var until = new DateTimeOffset(2030, 6, 1, 13, 30, 0, TimeSpan.Zero);
         await gateway.CreateRunAsync(runId, village.PipelineId, CancellationToken.None);
         await gateway.SetNodeRunStatusAsync(runId, nodeId, "Review", RunStatus.Running, null, CancellationToken.None);
@@ -169,7 +169,7 @@ public class PhloemHoldsAWaitTests : IClassFixture<TheEngine>
         var transport = new RecordingTransport(_engine.Transport);
         var gateway = Gateway(transport);
         var runId = Guid.NewGuid();
-        var nodeId = Guid.NewGuid();
+        var nodeId = await _engine.DeclareANodeAsync();
         await gateway.CreateRunAsync(runId, village.PipelineId, CancellationToken.None);
         await gateway.SetNodeRunStatusAsync(runId, nodeId, "Review", RunStatus.Running, null, CancellationToken.None);
         var watch = new Watch(village.Plot, village.Decided);
@@ -274,15 +274,20 @@ public class PhloemHoldsAWaitTests : IClassFixture<TheEngine>
     {
         var read = await _engine.Admin.PostAsJsonAsync("/api/snapshots", new
         {
-            ids = new[] { runId },
-            names = new[] { ModelNames.Has },
+            ids = new[] { runId, PipelineRoles.HoldsNodeRun.Id },
+            names = new[] { ModelNames.Binds },
+            traverse = new object[] { new { predicate = ModelNames.Binds, direction = "outgoing", depth = 1 } },
             includeIsAncestors = false,
             includeRelationships = true,
-            relationships = new object[] { new { predicate = ModelNames.Has, direction = "outgoing" } },
+            relationships = new object[]
+            {
+                new { predicate = ModelNames.Binds, direction = "outgoing" },
+                new { predicateRole = PipelineRoles.HoldsNodeRun.Id, direction = "outgoing" },
+            },
         });
         read.EnsureSuccessStatusCode();
         var graph = SnapshotParser.Parse(await read.Content.ReadFromJsonAsync<JsonElement>());
-        return graph.RelationshipsFrom(graph.Thing(runId)!, ModelNames.Has).Single().TargetId;
+        return graph.RelationshipsAlong(graph.Thing(runId)!, PipelineRoles.HoldsNodeRun).Single().TargetId;
     }
 
     [FactAgainstTheEngine]
@@ -291,7 +296,7 @@ public class PhloemHoldsAWaitTests : IClassFixture<TheEngine>
         var village = await AVillageWithAPlotToWaitForAsync();
         var gateway = Gateway();
         var runId = Guid.NewGuid();
-        var nodeId = Guid.NewGuid();
+        var nodeId = await _engine.DeclareANodeAsync();
         await gateway.CreateRunAsync(runId, village.PipelineId, CancellationToken.None);
         await gateway.SetNodeRunStatusAsync(runId, nodeId, "Review", RunStatus.Running, null, CancellationToken.None);
         var gone = Guid.NewGuid();
@@ -312,7 +317,7 @@ public class PhloemHoldsAWaitTests : IClassFixture<TheEngine>
         for (var run = 0; run < 25; run++)
         {
             var runId = Guid.NewGuid();
-            var nodeId = Guid.NewGuid();
+            var nodeId = await _engine.DeclareANodeAsync();
             await gateway.CreateRunAsync(runId, village.PipelineId, CancellationToken.None);
             await gateway.SetNodeRunStatusAsync(runId, nodeId, "Review", RunStatus.Running, null, CancellationToken.None);
             await gateway.SetNodeRunStatusAsync(runId, nodeId, "Review", RunStatus.Succeeded, null, CancellationToken.None, outputs: Noticed);

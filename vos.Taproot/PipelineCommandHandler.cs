@@ -9,13 +9,12 @@ public class PipelineCommandHandler : CommandHandlerWithOutputOptions
 {
     public static readonly Guid PipelineRoleId = new("f8bc9986-6eef-54d9-9940-4aca2497109b");
     public static readonly Guid PipelineRunRoleId = new("b682b68f-0101-5ab4-a7a9-13c3e43df873");
+    private static readonly Guid RunOfRoleId = new("ac3bb71f-b074-554a-a694-4b89dc0cd9e9");
 
     // The orchestrator is reached as the endpoint service at this subdomain, as Trellis reaches it.
     public const string OrchestratorSubdomain = "phloem";
 
-    // The platform's own predicate a run is written through, and the property naming the request-log entry a run
-    // started from; neither is a model's vocabulary.
-    private const string OfPredicateName = "of";
+    // Names the request-log entry a run started from; the platform's own word, not a model's.
     private const string RequestIdProperty = "requestId";
 
     // A run is stopped by a stop request related to it along the orchestrator's own connection; both are found
@@ -108,9 +107,11 @@ public class PipelineCommandHandler : CommandHandlerWithOutputOptions
         var model = await ModelSnapshot.ReadAsync(_mycelium);
         if (BoundBy(model, PipelineRunRoleId) is not { } runArchetype)
             throw new CommandRefusedException("This model binds no archetype to the pipeline run role.");
+        if (BoundBy(model, RunOfRoleId) is not { } runOf)
+            throw new CommandRefusedException("This model binds no predicate to the runOf role.");
 
-        var ofThisPipeline = model.Relationships.EnumerateArray()
-            .Where(edge => Target(edge) == resolved.Id && NameOf(model, Predicate(edge)) == OfPredicateName)
+        var ofThisPipeline = EdgesThrough(model, runOf)
+            .Where(edge => Target(edge) == resolved.Id)
             .Select(Subject)
             .ToHashSet();
         var runs = (await _mycelium.GetThingsAsync(new ThingListNarrowing(Type: NameOf(model, runArchetype))))

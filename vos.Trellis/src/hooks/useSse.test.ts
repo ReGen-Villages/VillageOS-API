@@ -1,8 +1,8 @@
 import { renderHook, act, waitFor } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import {
-  SUBSCRIPTION_CHANGING, SUBSCRIPTION_OPENED, addToSubscription, removeFromSubscription, resubscribe, useSse, useSubscription,
-  useDefaultSubscription,
+  SUBSCRIPTION_CHANGING, SUBSCRIPTION_OPENED, addToSubscription, inTurn, removeFromSubscription, resubscribe, useSse,
+  useSubscription, useDefaultSubscription,
 } from './useSse';
 import { apiClient } from '../api/client';
 import type { SubscriptionSelector, SubscriptionOpened } from '../types/subscription';
@@ -553,6 +553,57 @@ describe('useSse', () => {
       expect(covered!.things).toEqual([{ Id: 'k1', Name: 'Strategy', Properties: { rank: 2 }, PropertyTypes: { rank: 'vos.Int32' }, States: ['current'] }]);
       expect(covered!.relationships).toHaveLength(1);
       expect(covered!.thingStates).toEqual(new Map([['k1', ['current']]]));
+      expect(covered!.watermark).toBe(9);
+      unmount();
+    });
+
+    it('answers null when another subscription opened before the answer came', async () => {
+      const { unmount } = renderHook(() => useSse());
+      await waitFor(() => expect(objectStreams().length).toBe(1));
+      let answer: (response: Response) => void = () => {};
+      vi.mocked(globalThis.fetch).mockReturnValueOnce(new Promise((resolve) => { answer = resolve; }));
+      const covered = addToSubscription({ typeIds: ['k1'] });
+      await waitFor(() => expect(requests()).toHaveLength(1));
+
+      vi.mocked(globalThis.fetch).mockResolvedValue({ ok: true, json: async () => ({ subscriptionId: 's2', watermark: 12 }) } as Response);
+      act(() => resubscribe());
+      await waitFor(() => expect(objectStreams().length).toBe(2));
+      answer({ ok: true, json: async () => ({ watermark: 9, snapshot: {} }) } as Response);
+
+      expect(await covered).toBeNull();
+      unmount();
+    });
+
+    it('drops a change meant for a closed subscription, and lets none that never ends hold up the next one', async () => {
+      const { unmount } = renderHook(() => useSse());
+      await waitFor(() => expect(objectStreams().length).toBe(1));
+      const neverEnds = vi.fn(() => new Promise<void>(() => {}));
+      const forTheClosedOne = vi.fn().mockResolvedValue(undefined);
+      void inTurn(neverEnds);
+      void inTurn(forTheClosedOne);
+      await waitFor(() => expect(neverEnds).toHaveBeenCalled());
+
+      act(() => resubscribe());
+      await waitFor(() => expect(objectStreams().length).toBe(2));
+      const forTheNextOne = vi.fn().mockResolvedValue(undefined);
+      await inTurn(forTheNextOne);
+
+      expect(forTheNextOne).toHaveBeenCalledOnce();
+      expect(forTheClosedOne).not.toHaveBeenCalled();
+      unmount();
+    });
+
+    it('makes the next change although the one before it failed', async () => {
+      const { unmount } = renderHook(() => useSse());
+      await waitFor(() => expect(objectStreams().length).toBe(1));
+      const next = vi.fn().mockResolvedValue(undefined);
+
+      const failed = inTurn(() => Promise.reject(new Error('refused')));
+      const made = inTurn(next);
+
+      await expect(failed).rejects.toThrow('refused');
+      await made;
+      expect(next).toHaveBeenCalledOnce();
       unmount();
     });
 

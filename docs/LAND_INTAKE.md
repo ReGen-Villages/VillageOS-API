@@ -1237,8 +1237,8 @@ one is.
 
 **What the form is drawn with is held for ten seconds.** The form's options, the submission's shape,
 the vocabularies and the shared-document declarations are held in the service for ten seconds and
-read from the model again after that, so an edit to the model reaches the public pages within ten
-seconds. They are held for a short while rather than until a change is heard, because the model's
+read from the model again after that, so an edit to the model reaches a public page opened ten seconds
+later; a study that is already open keeps the options it began with. They are held for a short while rather than until a change is heard, because the model's
 change stream goes quiet while the broker replaces its model. The read of one submission's contact is
 never held.
 

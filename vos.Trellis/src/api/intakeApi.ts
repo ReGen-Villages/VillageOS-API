@@ -137,8 +137,8 @@ export const intakeApi = {
   /** Decides whether the wizard is offered, because one that collects a submission it cannot post is worse than none. */
   configured: () => intakeUrl().length > 0,
 
-  formOptions: async (): Promise<FormOptions> => {
-    const response = await intakeRequest('/submissions/form');
+  formOptions: async (ticket: string): Promise<FormOptions> => {
+    const response = await intakeRequest('/submissions/form', { ticket });
     const answered = (await response.json()) as {
       allocationCategories?: Term[];
       basemapSources?: DeclaredBasemapSource[];
@@ -300,8 +300,12 @@ export const intakeApi = {
 
   /** Null for no register, a position outside every register, or no parcel there, because in each case the
    *  page does the same thing and lets the person draw. */
-  parcelAt: async (latitude: number, longitude: number): Promise<FetchedParcel | null> => {
-    const response = await intakeRequest('/submissions/parcel-at-position', { body: { latitude, longitude }, passNotFound: true });
+  parcelAt: async (latitude: number, longitude: number, ticket: string): Promise<FetchedParcel | null> => {
+    const response = await intakeRequest('/submissions/parcel-at-position', {
+      body: { latitude, longitude },
+      ticket,
+      passNotFound: true,
+    });
     if (response.status === 404) return null;
     const answered = (await response.json()) as FetchedParcel;
     return { boundary: answered.boundary ?? [], attribution: answered.attribution ?? null };

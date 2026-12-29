@@ -78,6 +78,7 @@ type ElevationLookup = { readonly kind: 'loading' } | { readonly kind: 'found'; 
 export function LocationPage({
   session,
   ticket,
+  readForm,
   submissionId,
   site,
   onSiteChange,
@@ -86,6 +87,7 @@ export function LocationPage({
   session: StudySession;
   /** Renewed from every answer the intake gives, so each request carries the newest, on this step and the next. */
   ticket: HeldTicket;
+  readForm: () => Promise<FormOptions>;
   /** Null until the site is confirmed, since the findings are read from, and a data layer is sent to, the submission the confirmation posted. */
   submissionId: string | null;
   site: LocationSite | null;
@@ -98,14 +100,14 @@ export function LocationPage({
 
   useEffect(() => {
     let live = true;
-    intakeApi.formOptions().then(
+    readForm().then(
       (loaded) => live && setForm(loaded),
       (error: unknown) => live && setRefusal(messageOf(error)),
     );
     return () => {
       live = false;
     };
-  }, []);
+  }, [readForm]);
 
   const [query, setQuery] = useState('');
   const [searchNotice, setSearchNotice] = useState<string | null>(null);
@@ -349,10 +351,10 @@ export function LocationPage({
     return sending;
   }
 
-  async function sendWhatIsMissing(posting: LocationSite, sending: SiteSending) {
+  async function sendWhatIsMissing(posting: LocationSite, sending: SiteSending, options: FormOptions) {
     const { submissionId } = sending;
     if (!sending.posted) {
-      const submission = siteDocument(posting, session, submissionId, { boundarySources: form?.boundarySources ?? {} });
+      const submission = siteDocument(posting, session, submissionId, options);
       const posted = await askedUnderTicket(ticket, (current) => intakeApi.submitWithTicket(submission, current));
       ticket.current = posted.ticket;
       sending.posted = true;
@@ -380,7 +382,9 @@ export function LocationPage({
           .map((area) => ({ site: fileAreaChosen(site, area), name: fileAreaName(area), sending: sendingOf(area) }))
       : [{ site, name: site.parcelName ?? '', sending: sendingOf(site) }];
     try {
-      for (const { site: posting, sending } of studied) if (!sending.complete) await sendWhatIsMissing(posting, sending);
+      const options = form ?? (await readForm());
+      setForm(options);
+      for (const { site: posting, sending } of studied) if (!sending.complete) await sendWhatIsMissing(posting, sending, options);
       sendings.current.clear();
       onConfirmed(studied.map(({ sending, name }) => ({ submissionId: sending.submissionId, name })));
     } catch (error) {

@@ -90,6 +90,82 @@ class NamespaceTests(unittest.TestCase):
         self.assertEqual(is_things[0]["Id"], "target-is")
 
 
+JOINING_ROLES = ("holdsBox", "holdsPort", "callsThrough", "runsOn", "holdsWire", "holdsPath", "holdsRun", "holdsNodeRun",
+                 "holdsAttempt", "holdsMessage", "runOf", "nodeRunOf")
+
+
+def seed_joining_everything_along_one_predicate():
+    return {"Name": "Target",
+            "Things": [{"Id": "target-binds", "Name": "binds", "Properties": {}},
+                       {"Id": "target-joins", "Name": "joins", "Properties": {}},
+                       *({"Id": G.role_id(word), "Name": word, "Properties": {}} for word in JOINING_ROLES)],
+            "Relationships": [{"Id": f"target-{word}", "Name": "", "Subject": G.role_id(word), "Predicate": "target-binds",
+                               "Target": "target-joins", "Properties": {}} for word in JOINING_ROLES]}
+
+
+class JoiningRoleTests(unittest.TestCase):
+    """A pipeline's parts and a run's records are joined along what each joining role binds."""
+
+    def setUp(self):
+        G.set_namespace(None)
+
+    def test_each_joining_role_binds_a_predicate_of_its_own_and_none_is_named_has_or_of(self):
+        kit = G.build()
+        things, rels = list(kit.things.values()), list(kit.rels.values())
+        bound = [tid for word in JOINING_ROLES for tid in bound_by(things, rels, word)]
+
+        self.assertEqual(len(bound), len(JOINING_ROLES))
+        self.assertEqual(len(set(bound)), len(JOINING_ROLES))
+        self.assertTrue(set(bound) <= kit.predicates)
+        self.assertEqual([t["Name"] for t in things if t["Name"] in ("has", "of")], [])
+
+    def test_a_merge_joins_everything_along_the_one_predicate_the_targets_roles_all_bind_and_writes_each_join_once(self):
+        seed = seed_joining_everything_along_one_predicate()
+        G.merge_into(G.build(), seed)
+
+        for word in JOINING_ROLES:
+            self.assertEqual(bound_in_seed(seed, word), ["target-joins"], word)
+        kit_names = {kit_name for kit_name, word in G.PREDICATE_ROLE.items() if word in JOINING_ROLES}
+        roles = {G.role_id(word) for word in JOINING_ROLES}
+        self.assertEqual([t["Name"] for t in seed["Things"] if t["Name"] in kit_names and t["Id"] not in roles], [])
+        joins = [(r["Subject"], r["Predicate"], r["Target"]) for r in seed["Relationships"]]
+        self.assertEqual(len(joins), len(set(joins)))
+        run = CatalystVocabularyTests.validate(seed)
+        self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
+
+    def test_a_second_merge_into_such_a_target_adds_nothing(self):
+        seed = seed_joining_everything_along_one_predicate()
+        G.merge_into(G.build(), seed)
+
+        self.assertEqual(G.merge_into(G.build(), seed), (0, 0))
+
+    def test_a_target_binding_no_joining_role_gets_the_playgrounds_own_predicates_beside_its_has(self):
+        seed = {"Name": "Target", "Things": [{"Id": "target-has", "Name": "has", "Properties": {}}], "Relationships": []}
+        G.merge_into(G.build(), seed)
+
+        self.assertEqual([word for word in JOINING_ROLES if "target-has" in bound_in_seed(seed, word)], [])
+        self.assertEqual([r for r in seed["Relationships"] if r["Predicate"] == "target-has"], [])
+
+    def test_each_seeded_run_reaches_its_pipeline_and_each_node_run_its_node_by_relationship_alone(self):
+        seed = G.as_fragment(G.build())
+        [is_] = [t["Id"] for t in seed["Things"] if t["Name"] == "is"]
+
+        def instances(word):
+            kinds = bound_in_seed(seed, word)
+            return {r["Subject"] for r in seed["Relationships"] if r["Predicate"] == is_ and r["Target"] in kinds}
+
+        runs, node_runs = instances("pipelineRun"), instances("nodeRun")
+        self.assertGreater(len(node_runs), 0)
+        held = [node_run for run in runs for node_run in related_along(seed, run, "holdsNodeRun")]
+        self.assertEqual(sorted(held), sorted(node_runs))
+        for run in runs:
+            [pipeline] = related_along(seed, run, "runOf")
+            for node_run in related_along(seed, run, "holdsNodeRun"):
+                [node] = related_along(seed, node_run, "nodeRunOf")
+                self.assertIn(node, related_along(seed, pipeline, "holdsBox"))
+        self.assertEqual([t["Name"] for t in seed["Things"] if {"nodeId", "pipelineId"} & set(t.get("Properties") or {})], [])
+
+
 class RoleBindingTests(unittest.TestCase):
     """What the editor and the orchestrator read: a role Thing binds what plays it, and a merge finds the
     target's archetype through that binding rather than by the name this generator happens to use."""
@@ -215,11 +291,14 @@ class RoleBindingTests(unittest.TestCase):
         seed = {"Name": "Target",
                 "Things": [{"Id": "target-binds", "Name": "binds", "Properties": {}},
                            {"Id": "target-has", "Name": "has", "Properties": {}},
+                           {"Id": G.role_id("holdsPort"), "Name": "HoldsPort", "Properties": {}},
                            {"Id": G.role_id("pipelineStop"), "Name": "PipelineStop", "Properties": {}},
                            {"Id": "target-stop", "Name": "Halt", "IsArchetype": True, "Properties": {}},
                            {"Id": "target-things", "Name": "Halt things", "Properties": {}}],
                 "Relationships": [{"Id": "target-binding", "Name": "", "Subject": G.role_id("pipelineStop"),
                                    "Predicate": "target-binds", "Target": "target-stop", "Properties": {}},
+                                  {"Id": "target-port-binding", "Name": "", "Subject": G.role_id("holdsPort"),
+                                   "Predicate": "target-binds", "Target": "target-has", "Properties": {}},
                                   {"Id": "target-holds", "Name": "", "Subject": "target-stop",
                                    "Predicate": "target-has", "Target": "target-things", "Properties": {}}]}
         G.merge_into(G.build(), seed)
@@ -262,8 +341,7 @@ class RoleBindingTests(unittest.TestCase):
         G.remove_from(G.build(), seed)
 
         [stop_kind] = bound_in_seed(seed, "pipelineStop")
-        [has] = [t["Id"] for t in seed["Things"] if t["Name"] == "has"]
-        self.assertEqual(len([r for r in seed["Relationships"] if r["Subject"] == stop_kind and r["Predicate"] == has]), 3)
+        self.assertEqual(len(related_along(seed, stop_kind, "holdsPort")), 3)
 
     def test_merge_binds_an_archetype_the_target_holds_by_name_but_never_bound(self):
         seed = {"Name": "Target",
@@ -355,11 +433,7 @@ class CatalystVocabularyTests(unittest.TestCase):
         for system, predicate in through.items():
             connection = self.notified_connection_of(predicate)
             self.assertEqual(self.triggers_of(connection), ["graph"], self.kit.things[system]["Name"])
-            self.assertEqual(len(self.held_by(connection)), 1, self.kit.things[system]["Name"])
-
-    def held_by(self, holder):
-        [has] = [tid for tid, t in self.kit.things.items() if t["Name"] == "has"]
-        return [r["Target"] for r in self.kit.rels.values() if r["Subject"] == holder and r["Predicate"] == has]
+            self.assertEqual(len(self.connected_along(connection, "runsOn")), 1, self.kit.things[system]["Name"])
 
     def test_stops_is_a_predicate_that_names_a_connection_and_is_no_connection(self):
         [connection_archetype] = self.bound("connection")
@@ -372,7 +446,7 @@ class CatalystVocabularyTests(unittest.TestCase):
         self.assertIn((stops, is_, predicate_root), self.kit.rels)
         self.assertNotIn((stops, is_, connection_archetype), self.kit.rels)
         self.assertEqual(self.triggers_of(stops), [])
-        self.assertEqual(self.held_by(stops), [])
+        self.assertEqual(self.connected_along(stops, "runsOn"), [])
 
     def test_each_told_through_predicate_is_a_predicate_that_names_its_connection_and_is_no_connection(self):
         [connection_archetype] = self.bound("connection")
@@ -384,7 +458,7 @@ class CatalystVocabularyTests(unittest.TestCase):
             self.assertIn((predicate, is_, predicate_root), self.kit.rels, name)
             self.assertNotIn((predicate, is_, connection_archetype), self.kit.rels, name)
             self.assertEqual(self.triggers_of(predicate), [], name)
-            self.assertEqual(self.held_by(predicate), [], name)
+            self.assertEqual(self.connected_along(predicate, "runsOn"), [], name)
 
     def test_merge_adds_no_connection_for_a_stopping_predicate_the_target_binds(self):
         seed = {"Name": "Target",
@@ -409,21 +483,14 @@ class CatalystVocabularyTests(unittest.TestCase):
         self.assertEqual([t for t in self.kit.things.values() if value(t.get("Properties"), "paramBindings")], [])
 
     def choices_held_by(self, holder):
-        [path_archetype] = self.bound("decisionPath")
-        has = next(tid for tid, t in self.kit.things.items() if t["Name"] == "has")
-        is_ = next(tid for tid, t in self.kit.things.items() if t["Name"] == "is")
-        return {r["Target"] for r in self.kit.rels.values() if r["Subject"] == holder and r["Predicate"] == has
-                and any(p["Subject"] == r["Target"] and p["Predicate"] == is_ and p["Target"] == path_archetype
-                        for p in self.kit.rels.values())}
+        return set(self.connected_along(holder, "holdsPath")) & set(self.bound_instances("decisionPath"))
 
     def test_the_decide_node_holds_its_choices_and_each_wire_from_it_is_taken_on_one(self):
         decide = G.stable_id(G._TAG, "node", "Branching Decision", "decide")
         choices = {self.kit.things[c]["Name"]: c for c in self.choices_held_by(decide)}
         self.assertEqual(set(choices), {"accept", "refuse"})
         self.assertEqual(self.choices_held_by(G.stable_id(G._TAG, "service", "decide")), set())
-        has = next(tid for tid, t in self.kit.things.items() if t["Name"] == "has")
-        from_decide = [r["Target"] for r in self.kit.rels.values() if r["Subject"] == decide and r["Predicate"] == has
-                       and r["Target"] in self.wires()]
+        from_decide = self.wires_from(decide)
         self.assertEqual(sorted(self.kit.things[taken]["Name"] for wire in from_decide for taken in self.connected_along(wire, "takenOn")),
                          ["accept", "refuse"])
 
@@ -447,12 +514,13 @@ class CatalystVocabularyTests(unittest.TestCase):
         self.assertTrue(chosen <= offered)
 
     def wires(self):
-        [wire_archetype] = self.bound("pipelineWire")
-        is_ = next(tid for tid, t in self.kit.things.items() if t["Name"] == "is")
-        has = next(tid for tid, t in self.kit.things.items() if t["Name"] == "has")
-        held = {r["Target"] for r in self.kit.rels.values() if r["Predicate"] == has}
-        return [r["Subject"] for r in self.kit.rels.values()
-                if r["Predicate"] == is_ and r["Target"] == wire_archetype and r["Subject"] in held]
+        [holds_wire] = self.bound("holdsWire")
+        held = {r["Target"] for r in self.kit.rels.values() if r["Predicate"] == holds_wire}
+        return [wire for wire in self.bound_instances("pipelineWire") if wire in held]
+
+    def wires_from(self, node):
+        wires = set(self.wires())
+        return [wire for wire in self.connected_along(node, "holdsWire") if wire in wires]
 
     def connected(self, wire, word):
         [connector] = self.bound(word)
@@ -482,18 +550,18 @@ class CatalystVocabularyTests(unittest.TestCase):
             self.assertLessEqual(set(taken), takeable)
 
     def test_every_pipeline_ends_at_one_output_node_that_each_of_its_nodes_reaches(self):
-        [has] = [t["Id"] for t in self.kit.things.values() if t["Name"] == "has"]
+        [holds_wire] = self.bound("holdsWire")
         [is_] = [t["Id"] for t in self.kit.things.values() if t["Name"] == "is"]
         [output_archetype] = self.bound("pipelineOutput")
         [carries] = [t["Id"] for t in self.kit.things.values() if t["Name"] == "carries"]
         for pipeline in self.bound_instances("pipeline"):
-            nodes = {r["Target"] for r in self.kit.rels.values() if r["Subject"] == pipeline and r["Predicate"] == has}
+            nodes = set(self.connected_along(pipeline, "holdsBox"))
             ends = {n for n in nodes if any(r["Subject"] == n and r["Predicate"] == is_ and r["Target"] == output_archetype for r in self.kit.rels.values())}
             name = self.kit.things[pipeline]["Name"]
             self.assertEqual(len(ends), 1, f"{name} has {len(ends)} Output nodes")
             feeds = {}
             for wire in self.wires():
-                source = next(r["Subject"] for r in self.kit.rels.values() if r["Target"] == wire and r["Predicate"] == has)
+                source = next(r["Subject"] for r in self.kit.rels.values() if r["Target"] == wire and r["Predicate"] == holds_wire)
                 target = next(r["Target"] for r in self.kit.rels.values() if r["Subject"] == wire and r["Predicate"] == carries)
                 feeds.setdefault(target, set()).add(source)
             reaching, frontier = set(ends), list(ends)
@@ -534,9 +602,7 @@ class CatalystVocabularyTests(unittest.TestCase):
 
     def test_the_text_studio_wire_from_uppercase_takes_its_value_from_the_out_port_named_like_its_in_port(self):
         upper = G.stable_id(G._TAG, "node", "Text Studio", "upper")
-        has = next(tid for tid, t in self.kit.things.items() if t["Name"] == "has")
-        [wire] = [r["Target"] for r in self.kit.rels.values() if r["Subject"] == upper and r["Predicate"] == has
-                  and r["Target"] in self.wires()]
+        [wire] = self.wires_from(upper)
         self.assertEqual(self.connected(wire, "inputConnector"), [G.stable_id(G._TAG, "port", "uppercase", "text", "out")])
         self.assertEqual(self.connected(wire, "outputConnector"), [G.stable_id(G._TAG, "port", "reverse", "text", "in")])
 
@@ -559,9 +625,7 @@ class CatalystVocabularyTests(unittest.TestCase):
         [connector] = self.bound("inputConnector")
         fragment = G.as_fragment(self.kit)
         upper = G.stable_id(G._TAG, "node", "Text Studio", "upper")
-        has = next(tid for tid, t in self.kit.things.items() if t["Name"] == "has")
-        [wire] = [r["Target"] for r in self.kit.rels.values() if r["Subject"] == upper and r["Predicate"] == has
-                  and r["Target"] in self.wires()]
+        [wire] = self.wires_from(upper)
         fragment["Relationships"].append({"Id": "second-input-connector", "Name": "", "Subject": wire, "Predicate": connector,
                                           "Target": G.stable_id(G._TAG, "port", "uppercase", "text", "in"), "Properties": {}})
 
@@ -641,6 +705,28 @@ class CatalystVocabularyTests(unittest.TestCase):
         self.assertEqual(run.returncode, 1, run.stdout + run.stderr)
         self.assertIn("no Thing is bound to the roles: pipeline", run.stdout)
 
+    def test_the_fragment_validator_names_each_role_a_pipelines_parts_are_joined_along_that_binds_nothing(self):
+        for word in ("holdsBox", "holdsPort", "callsThrough", "runsOn", "holdsWire", "holdsPath"):
+            fragment = G.as_fragment(self.kit)
+            fragment["Relationships"] = [r for r in fragment["Relationships"] if r["Subject"] != G.role_id(word)]
+
+            run = self.validate(fragment)
+
+            self.assertEqual(run.returncode, 1, run.stdout + run.stderr)
+            self.assertIn(f"no Thing is bound to the roles: {word}\n", run.stdout)
+
+    def test_the_fragment_validator_refuses_two_nodes_joined_along_a_predicate_named_has_that_no_role_binds(self):
+        fragment = G.as_fragment(self.kit)
+        fragment["Things"].append({"Id": "unbound-has", "Name": "has", "Properties": {}})
+        fragment["Relationships"].append({"Id": "node-has-node", "Name": "", "Predicate": "unbound-has", "Properties": {},
+                                          "Subject": G.stable_id(G._TAG, "node", "Text Studio", "upper"),
+                                          "Target": G.stable_id(G._TAG, "node", "Text Studio", "rev")})
+
+        run = self.validate(fragment)
+
+        self.assertEqual(run.returncode, 1, run.stdout + run.stderr)
+        self.assertIn("[Text Studio] the wire from 'Uppercase' to 'Reverse' is drawn as a relationship between the two nodes", run.stdout)
+
     @staticmethod
     def validate(fragment):
         import os, subprocess, sys, tempfile
@@ -673,12 +759,8 @@ class CatalystVocabularyTests(unittest.TestCase):
                                  ("The hour strikes", "EveryHour"), ("Boundary I/O Echo follows", "Boundary I/O Echo")})
 
     def ports_held_by(self, holder):
-        [has] = [t["Id"] for t in self.kit.things.values() if t["Name"] == "has"]
-        [port_archetype] = self.bound("port")
-        [is_] = [t["Id"] for t in self.kit.things.values() if t["Name"] == "is"]
-        ports = {r["Subject"] for r in self.kit.rels.values() if r["Predicate"] == is_ and r["Target"] == port_archetype}
-        held = [self.kit.things[r["Target"]]["Properties"] for r in self.kit.rels.values()
-                if r["Subject"] == holder and r["Predicate"] == has and r["Target"] in ports]
+        ports = set(self.bound_instances("port"))
+        held = [self.kit.things[port]["Properties"] for port in self.connected_along(holder, "holdsPort") if port in ports]
         return sorted((value(port, "portName"), value(port, "direction")) for port in held)
 
     def test_a_follow_on_node_starts_the_boundary_echo_with_the_seed_echo_answered_and_passes_it_on(self):
@@ -686,8 +768,7 @@ class CatalystVocabularyTests(unittest.TestCase):
         self.assertEqual(self.kit.things[follow_on]["Name"], "Boundary I/O Echo follows")
         self.assertEqual(self.ports_held_by(follow_on), [("seed", "in"), ("seed", "out")])
         [carries] = [t["Id"] for t in self.kit.things.values() if t["Name"] == "carries"]
-        [has] = [t["Id"] for t in self.kit.things.values() if t["Name"] == "has"]
-        wires_out = [r["Target"] for r in self.kit.rels.values() if r["Subject"] == follow_on and r["Predicate"] == has and r["Target"] in self.wires()]
+        wires_out = self.wires_from(follow_on)
         [reached] = [r["Target"] for r in self.kit.rels.values() if r["Subject"] in wires_out and r["Predicate"] == carries]
         self.assertIn(reached, self.bound_instances("pipelineOutput"))
 
@@ -725,7 +806,7 @@ class CatalystVocabularyTests(unittest.TestCase):
         [triggered_by] = self.bound("trigger")
         self.assertIn((stops_connection, is_, connection), self.kit.rels)
         self.assertIn((stops_connection, triggered_by, graph), self.kit.rels)
-        [orchestrator] = self.held_by(stops_connection)
+        [orchestrator] = self.connected_along(stops_connection, "runsOn")
         self.assertIn(service, is_ancestors(list(self.kit.things.values()), list(self.kit.rels.values()), orchestrator))
         self.assertNotIn("Subdomain", self.kit.things[stops_connection]["Properties"])
 
@@ -740,8 +821,7 @@ class CatalystVocabularyTests(unittest.TestCase):
         [tell] = self.bound_instances("pipelineTell")
         self.assertEqual(self.kit.things[tell]["Name"], "The office is told")
         [carries] = [t["Id"] for t in self.kit.things.values() if t["Name"] == "carries"]
-        [has] = [t["Id"] for t in self.kit.things.values() if t["Name"] == "has"]
-        wires_out = [r["Target"] for r in self.kit.rels.values() if r["Subject"] == tell and r["Predicate"] == has and r["Target"] in self.wires()]
+        wires_out = self.wires_from(tell)
         [reached] = [r["Target"] for r in self.kit.rels.values() if r["Subject"] in wires_out and r["Predicate"] == carries]
         self.assertIn(reached, self.bound_instances("pipelineOutput"))
         self.assertFalse([r for r in self.kit.rels.values() if r["Subject"] in self.bound_instances("pipelineOutput") and r["Predicate"] == stands_for])
@@ -845,10 +925,12 @@ class ModelRootsTests(unittest.TestCase):
                 "Things": [{"Id": "target-binds", "Name": "binds", "Properties": {}},
                            {"Id": "target-is", "Name": "is", "Properties": {}},
                            {"Id": "target-has", "Name": "has", "Properties": {}},
+                           {"Id": G.role_id("holdsBox"), "Name": "HoldsBox", "Properties": {}},
                            {"Id": G.role_id("predicate"), "Name": "predicate role", "Properties": {}},
                            {"Id": "target-joining", "Name": "Joining", "IsArchetype": True, "Properties": {}},
                            {"Id": "target-holding", "Name": "Holding", "IsArchetype": True, "Properties": {}}],
                 "Relationships": [{"Id": "b1", "Name": "", "Subject": G.role_id("predicate"), "Predicate": "target-binds", "Target": "target-joining", "Properties": {}},
+                                  {"Id": "b2", "Name": "", "Subject": G.role_id("holdsBox"), "Predicate": "target-binds", "Target": "target-has", "Properties": {}},
                                   {"Id": "i1", "Name": "", "Subject": "target-holding", "Predicate": "target-is", "Target": "target-joining", "Properties": {}},
                                   {"Id": "i2", "Name": "", "Subject": "target-has", "Predicate": "target-is", "Target": "target-holding", "Properties": {}}]}
         G.merge_into(G.build(), seed)
@@ -971,11 +1053,6 @@ def related_along(seed, subject, word):
     return [r["Target"] for r in seed["Relationships"] if r["Subject"] == subject and r["Predicate"] in predicates]
 
 
-def held_in_seed(seed, holder):
-    has = {t["Id"] for t in seed["Things"] if t["Name"] == "has"}
-    return [r["Target"] for r in seed["Relationships"] if r["Subject"] == holder and r["Predicate"] in has]
-
-
 def connections_at(seed, subdomain):
     return [t["Id"] for t in seed["Things"] if value(t.get("Properties"), "Subdomain") == subdomain]
 
@@ -995,7 +1072,7 @@ class TheStandaloneSeedStartsARunTests(unittest.TestCase):
     def orchestrator_service(self):
         connections = connections_at(self.seed, "phloem")
         self.assertEqual(len(connections), 1, "one connection is reached under phloem")
-        services = held_in_seed(self.seed, connections[0])
+        services = related_along(self.seed, connections[0], "runsOn")
         self.assertEqual(len(services), 1, "the phloem connection holds one service")
         return connections[0], services[0]
 
@@ -1026,7 +1103,7 @@ class TheStandaloneSeedStartsARunTests(unittest.TestCase):
         _, service = self.orchestrator_service()
         [stops] = bound_in_seed(self.seed, "runStopping")
         [stops_connection] = related_along(self.seed, stops, "notifiedConnection")
-        self.assertEqual(held_in_seed(self.seed, stops_connection), [service])
+        self.assertEqual(related_along(self.seed, stops_connection, "runsOn"), [service])
 
 
 def seed_binding_its_own_orchestrator():
@@ -1066,7 +1143,7 @@ class AMergeIntoAModelBindingItsOwnOrchestratorTests(unittest.TestCase):
     def test_the_stop_connection_holds_the_models_own_orchestrator_service(self):
         [stops] = bound_in_seed(self.seed, "runStopping")
         [stops_connection] = related_along(self.seed, stops, "notifiedConnection")
-        self.assertEqual(held_in_seed(self.seed, stops_connection), ["target-service"])
+        self.assertEqual(related_along(self.seed, stops_connection, "runsOn"), ["target-service"])
 
 
 class SeedWritingTests(unittest.TestCase):
@@ -1123,10 +1200,9 @@ class TheVocabularyIsNamedLikeTheTemplatesTests(unittest.TestCase):
         self.assertEqual(sorted(t["Name"] for t in self.vocabulary() if not re.match(NAMED_LIKE_THE_TEMPLATE, t["Name"])), [])
 
     def test_each_service_is_named_after_its_connection(self):
-        has = {t["Id"] for t in self.seed["Things"] if t["Name"] == "has"}
         names = {t["Id"]: t["Name"] for t in self.seed["Things"]}
         for connection in (t for t in self.vocabulary() if value(t.get("Properties"), "Subdomain") not in ("", "phloem")):
-            [service] = [r["Target"] for r in self.seed["Relationships"] if r["Subject"] == connection["Id"] and r["Predicate"] in has]
+            [service] = related_along(self.seed, connection["Id"], "runsOn")
             self.assertEqual(names[service], f"{connection['Name']} service")
 
     def test_each_vocabulary_thing_a_page_shows_carries_its_words_in_every_page_language(self):

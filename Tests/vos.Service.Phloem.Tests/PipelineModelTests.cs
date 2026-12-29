@@ -185,8 +185,8 @@ public class PipelineModelTests
         var portIn = fx.Thing("p.in", ("direction", "in"), ("type", "string"), ("portName", "consumed"));
         fx.Rel(portOut, vocabulary.Is, vocabulary.Port);
         fx.Rel(portIn, vocabulary.Is, vocabulary.Port);
-        fx.Rel(prototype, vocabulary.Has, portOut);
-        fx.Rel(prototype, vocabulary.Has, portIn);
+        fx.Rel(prototype, vocabulary.HoldsPort, portOut);
+        fx.Rel(prototype, vocabulary.HoldsPort, portIn);
 
         GraphThing Node(string name, string subdomain)
         {
@@ -194,10 +194,10 @@ public class PipelineModelTests
             fx.Rel(service, vocabulary.Is, prototype);
             var connection = fx.Thing($"{name}Connection", ("Subdomain", subdomain));
             fx.Rel(connection, vocabulary.Is, vocabulary.Connection);
-            fx.Rel(connection, vocabulary.Has, service);
+            fx.Rel(connection, vocabulary.RunsOn, service);
             var node = fx.Thing(name);
             fx.Rel(node, vocabulary.Is, vocabulary.PipelineNode);
-            fx.Rel(node, vocabulary.Has, connection);
+            fx.Rel(node, vocabulary.CallsThrough, connection);
             return node;
         }
 
@@ -206,8 +206,8 @@ public class PipelineModelTests
         var pipe = fx.Thing("Renamed pipeline");
         fx.Rel(pipe, vocabulary.Is, vocabulary.Pipeline);
         fx.Publish(pipe);
-        fx.Rel(pipe, vocabulary.Has, first);
-        fx.Rel(pipe, vocabulary.Has, second);
+        fx.Rel(pipe, vocabulary.HoldsBox, first);
+        fx.Rel(pipe, vocabulary.HoldsBox, second);
         fx.Wire(first, "produced", second, "consumed");
         fx.EndEveryPath(pipe);
 
@@ -258,19 +258,32 @@ public class PipelineModelTests
             .And.Message.Should().NotContain(PipelineRoles.Port.Word + ",");
     }
 
-    [Fact]
-    public void Build_WhenRunsOnIsUnbound_NamesThatRole()
+    private static readonly Role[] RolesAPipelinesPartsAreJoinedAlong =
+    [
+        PipelineRoles.HoldsBox, PipelineRoles.HoldsPort, PipelineRoles.CallsThrough, PipelineRoles.RunsOn,
+        PipelineRoles.HoldsWire, PipelineRoles.HoldsPath,
+    ];
+
+    [Theory]
+    [InlineData("holdsBox")]
+    [InlineData("holdsPort")]
+    [InlineData("callsThrough")]
+    [InlineData("runsOn")]
+    [InlineData("holdsWire")]
+    [InlineData("holdsPath")]
+    public void Build_WhenARoleAPipelinesPartsAreJoinedAlongIsUnbound_NamesThatRole(string word)
     {
+        var unbound = RolesAPipelinesPartsAreJoinedAlong.Single(role => role.Word == word);
         var fx = new GraphFixture();
         var isPredicate = fx.Thing("is");
-        foreach (var role in PipelineRoles.DagRoles.Where(role => role != PipelineRoles.RunsOn))
+        foreach (var role in PipelineRoles.DagRoles.Union(RolesAPipelinesPartsAreJoinedAlong).Where(role => role != unbound))
             fx.Playing(role.Word, role);
         var pipe = fx.Thing("P");
         fx.Rel(pipe, isPredicate, fx.Get(PipelineRoles.Pipeline.Word));
 
         var act = () => PipelineDagBuilder.Build(fx.Build(), pipe.Id);
 
-        act.Should().Throw<PipelineModelException>().WithMessage($"*role {PipelineRoles.RunsOn.Word}.*");
+        act.Should().Throw<PipelineModelException>().WithMessage($"*role {unbound.Word}.*");
     }
 
     [Fact]
@@ -362,11 +375,11 @@ public class PipelineModelTests
         fx.Rel(connection, vocabulary.Is, vocabulary.Connection);
         var node = fx.Thing("Echo");
         fx.Rel(node, vocabulary.Is, vocabulary.PipelineNode);
-        fx.Rel(node, vocabulary.Has, connection);
+        fx.Rel(node, vocabulary.CallsThrough, connection);
         var pipe = fx.Thing("P");
         fx.Rel(pipe, vocabulary.Is, vocabulary.Pipeline);
         fx.Publish(pipe);
-        fx.Rel(pipe, vocabulary.Has, node);
+        fx.Rel(pipe, vocabulary.HoldsBox, node);
 
         PipelineDagBuilder.Build(fx.Build(), pipe.Id).Problems
             .Should().ContainMatch("*'addressless' for node 'Echo' has no Subdomain*");
@@ -380,8 +393,8 @@ public class PipelineModelTests
         var (fx, pipelineId) = TestGraphs.DemoPipeline();
         var broken = fx.Thing("Broken", ("parameterBindings", "{not json"));
         fx.Rel(broken, fx.Get("is"), fx.Get("PipelineNode"));
-        fx.Rel(broken, fx.Get("has"), fx.Get("echConn"));
-        fx.Rel(fx.Get("Demo"), fx.Get("has"), broken);
+        fx.Rel(broken, fx.Vocabulary.CallsThrough, fx.Get("echConn"));
+        fx.Rel(fx.Get("Demo"), fx.Vocabulary.HoldsBox, broken);
 
         var dag = PipelineDagBuilder.Build(fx.Build(), pipelineId);
 
@@ -396,12 +409,12 @@ public class PipelineModelTests
         var (fx, pipelineId) = TestGraphs.DemoPipeline();
         var shortForm = fx.Thing("ShortForm", ("paramBindings", "{\"message\":\"greeting\"}"));
         fx.Rel(shortForm, fx.Get("is"), fx.Get("PipelineNode"));
-        fx.Rel(shortForm, fx.Get("has"), fx.Get("echConn"));
-        fx.Rel(fx.Get("Demo"), fx.Get("has"), shortForm);
+        fx.Rel(shortForm, fx.Vocabulary.CallsThrough, fx.Get("echConn"));
+        fx.Rel(fx.Get("Demo"), fx.Vocabulary.HoldsBox, shortForm);
         var full = fx.Thing("Full", ("parameterBindings", "{\"message\":\"greeting\"}"));
         fx.Rel(full, fx.Get("is"), fx.Get("PipelineNode"));
-        fx.Rel(full, fx.Get("has"), fx.Get("echConn"));
-        fx.Rel(fx.Get("Demo"), fx.Get("has"), full);
+        fx.Rel(full, fx.Vocabulary.CallsThrough, fx.Get("echConn"));
+        fx.Rel(fx.Get("Demo"), fx.Vocabulary.HoldsBox, full);
 
         var dag = PipelineDagBuilder.Build(fx.Build(), pipelineId);
 
@@ -423,7 +436,7 @@ public class PipelineModelTests
         var port = fx.Thing("p.marked", ("direction", "in"), ("type", "string"), ("portName", "marked"),
             ("required", declared), ("collection", declared), ("eachItemOnce", declared));
         fx.Rel(port, fx.Get("is"), fx.Get("Port"));
-        fx.Rel(fx.Get("EchoProto"), fx.Get("has"), port);
+        fx.Rel(fx.Get("EchoProto"), fx.Vocabulary.HoldsPort, port);
 
         var dag = PipelineDagBuilder.Build(fx.Build(), pipelineId);
 
@@ -439,7 +452,7 @@ public class PipelineModelTests
         var (fx, pipelineId) = TestGraphs.DecisionPipeline();
         var note = fx.Thing("decide.note", ("direction", "out"), ("type", "any"), ("portName", "note"));
         fx.Rel(note, fx.Get("is"), fx.Get("Port"));
-        fx.Rel(fx.Get("Decide"), fx.Get("has"), note);
+        fx.Rel(fx.Get("Decide"), fx.Vocabulary.HoldsPort, note);
 
         var dag = PipelineDagBuilder.Build(fx.Build(), pipelineId);
 
@@ -471,7 +484,7 @@ public class PipelineModelTests
         var (absent, absentId) = TestGraphs.DecisionPipeline();
         var (held, heldId) = TestGraphs.DecisionPipeline();
         GraphThing HolderIn(GraphFixture fixture) => holder == "wire"
-            ? fixture.Build().OutgoingTargets(fixture.Get("Start"), "has").Single(thing => thing.Name.Contains(" to "))
+            ? fixture.Build().OutgoingAlong(fixture.Get("Start"), PipelineRoles.HoldsWire).Single(thing => thing.Name.Contains(" to "))
             : fixture.Get(holder);
         foreach (var fixture in new[] { absent, held })
             ((Dictionary<string, JsonElement>)HolderIn(fixture).Properties).Remove(name);
@@ -499,7 +512,7 @@ public class PipelineModelTests
         fx.Hold(memo, "portName", null!);
         fx.Hold(memo, "direction", null!);
         fx.Rel(memo, fx.Get("is"), fx.Get("Port"));
-        fx.Rel(fx.Get("Decide"), fx.Get("has"), memo);
+        fx.Rel(fx.Get("Decide"), fx.Vocabulary.HoldsPort, memo);
 
         var dag = PipelineDagBuilder.Build(fx.Build(), pipelineId);
 
@@ -528,7 +541,7 @@ public class PipelineModelTests
         var (fx, pipelineId) = TestGraphs.DecisionPipeline();
         var held = fx.Thing("defer");
         fx.Rel(held, fx.Get("is"), fx.Get("DecisionPath"));
-        fx.Rel(fx.Get("DecideProto"), fx.Get("has"), held);
+        fx.Rel(fx.Get("DecideProto"), fx.Vocabulary.HoldsPath, held);
 
         var decide = PipelineDagBuilder.Build(fx.Build(), pipelineId).Node(fx.Get("Decide").Id)!;
 
@@ -741,17 +754,18 @@ public class PipelineModelTests
     }
 
     [Theory]
-    [InlineData(30.0, 1.0, 2.0)]
-    [InlineData(300.0, 1.0, 5.0)]
-    [InlineData(60.0, 10.0, 10.0)]
-    [InlineData(300.0, 0.0, 5.0)]
+    [InlineData(30.0, 1.0, 2.0, false)]
+    [InlineData(300.0, 1.0, 5.0, true)]
+    [InlineData(60.0, 10.0, 10.0, true)]
+    [InlineData(300.0, 0.0, 5.0, true)]
+    [InlineData(120.0, 6000.0, 12000.0, true)]
     public void A_wait_the_step_asks_for_is_taken_in_real_time_when_it_is_longer_than_the_pause(
-        double askedSeconds, double clockRate, double expectedModelMinutes)
+        double askedSeconds, double clockRate, double expectedModelMinutes, bool wasAskedFor)
     {
         var policy = new RetryPolicy(Attempts: 3, PauseMinutes: 2, PauseGrowth: 1, PauseSpread: 0, TryingMinutes: 60);
 
         policy.PauseBefore(2, spreadDraw: 0, askedSeconds, clockRate, timeLeft: TimeSpan.FromHours(1))
-            .Should().Be(TimeSpan.FromMinutes(expectedModelMinutes));
+            .Should().Be(new RetryPause(TimeSpan.FromMinutes(expectedModelMinutes), wasAskedFor));
     }
 
     [Fact]
@@ -759,12 +773,13 @@ public class PipelineModelTests
     {
         var policy = new RetryPolicy(Attempts: 3, PauseMinutes: 2, PauseGrowth: 3, PauseSpread: 0, TryingMinutes: 60);
 
-        policy.PauseBefore(3, spreadDraw: 0, askedSeconds: null, clockRate: 10, timeLeft: TimeSpan.FromHours(1)).Should().Be(TimeSpan.FromMinutes(6));
+        policy.PauseBefore(3, spreadDraw: 0, askedSeconds: null, clockRate: 10, timeLeft: TimeSpan.FromHours(1))
+            .Should().Be(new RetryPause(TimeSpan.FromMinutes(6), WasAskedFor: false));
     }
 
     [Theory]
     [InlineData(null, 1.0, 1.0)]
-    [InlineData(120.0, 6000.0, 60.0)]
+    [InlineData(3700.0, 6000.0, 60.0)]
     [InlineData(1e300, 6000.0, 60.0)]
     [InlineData(1e308, 6000.0, 60.0)]
     [InlineData(30.0, 1.0, -1.0)]
@@ -780,7 +795,8 @@ public class PipelineModelTests
     {
         var policy = new RetryPolicy(Attempts: 3, PauseMinutes: 2, PauseGrowth: 1, PauseSpread: 0, TryingMinutes: 60);
 
-        policy.PauseBefore(2, spreadDraw: 0, askedSeconds: 300, clockRate: 1, timeLeft: TimeSpan.FromMinutes(5)).Should().Be(TimeSpan.FromMinutes(5));
+        policy.PauseBefore(2, spreadDraw: 0, askedSeconds: 300, clockRate: 1, timeLeft: TimeSpan.FromMinutes(5))
+            .Should().Be(new RetryPause(TimeSpan.FromMinutes(5), WasAskedFor: true));
     }
 
     [Theory]
@@ -868,7 +884,7 @@ public class PipelineModelTests
         var fx = telling.Fixture;
         var unfilled = fx.Thing("Tell.context", ("direction", "in"), ("type", "string"), ("portName", "context"), ("required", "true"));
         fx.Rel(unfilled, fx.Get("is"), fx.Get("Port"));
-        fx.Rel(fx.Get(TestGraphs.TellNode), fx.Get("has"), unfilled);
+        fx.Rel(fx.Get(TestGraphs.TellNode), fx.Vocabulary.HoldsPort, unfilled);
 
         DagValidator.Validate(PipelineDagBuilder.Build(fx.Build(), telling.PipelineId)).Should()
             .ContainMatch("*'Reporting office'*is told through no predicate that names a connection*")
@@ -908,7 +924,7 @@ public class PipelineModelTests
         fx.Publish(pipe);
         var node = fx.Thing("Lonely");
         fx.Rel(node, vocabulary.Is, vocabulary.PipelineNode);
-        fx.Rel(pipe, vocabulary.Has, node); // node binds no connection
+        fx.Rel(pipe, vocabulary.HoldsBox, node); // node binds no connection
 
         var dag = PipelineDagBuilder.Build(fx.Build(), pipe.Id);
 
@@ -945,7 +961,7 @@ public class PipelineModelTests
         var chosen = TestGraphs.ChoicePipeline();
         var lane = chosen.Fixture.Thing("p.lane", ("direction", "in"), ("type", "any"), ("portName", "lane"), ("required", "true"));
         chosen.Fixture.Rel(lane, chosen.Fixture.Get("is"), chosen.Fixture.Get("Port"));
-        chosen.Fixture.Rel(chosen.Fixture.Get("ChooseProto"), chosen.Fixture.Get("has"), lane);
+        chosen.Fixture.Rel(chosen.Fixture.Get("ChooseProto"), chosen.Fixture.Vocabulary.HoldsPort, lane);
         var leftLane = chosen.Fixture.Thing("Left lane");
         chosen.Fixture.Rel(lane, chosen.Offers, leftLane);
         chosen.Fixture.Rel(chosen.Node, chosen.Offers, leftLane);
@@ -962,7 +978,7 @@ public class PipelineModelTests
         RequiredPortNothingFills(fx, "EchoProto");
         var own = fx.Thing("Echo.context", ("direction", "in"), ("type", "string"), ("portName", "context"));
         fx.Rel(own, fx.Get("is"), fx.Get("Port"));
-        fx.Rel(fx.Get("Echo"), fx.Get("has"), own);
+        fx.Rel(fx.Get("Echo"), fx.Vocabulary.HoldsPort, own);
 
         DagValidator.Validate(PipelineDagBuilder.Build(fx.Build(), pipelineId)).Should().BeEmpty();
     }
@@ -973,7 +989,7 @@ public class PipelineModelTests
         var (fx, pipelineId) = TestGraphs.FanOutPipeline();
         var own = fx.Thing("Scorer.item", ("direction", "in"), ("type", "string"), ("portName", "item"), ("collection", "true"));
         fx.Rel(own, fx.Get("is"), fx.Get("Port"));
-        fx.Rel(fx.Get("Scorer"), fx.Get("has"), own);
+        fx.Rel(fx.Get("Scorer"), fx.Vocabulary.HoldsPort, own);
 
         DagValidator.Validate(PipelineDagBuilder.Build(fx.Build(), pipelineId)).Should().BeEmpty();
     }
@@ -984,7 +1000,7 @@ public class PipelineModelTests
         var (fx, pipelineId) = TestGraphs.FanOutPipeline();
         var second = fx.Thing("p.batch", ("direction", "in"), ("type", "string"), ("portName", "batch"), ("collection", "true"));
         fx.Rel(second, fx.Get("is"), fx.Get("Port"));
-        fx.Rel(fx.Get("ScoreProto"), fx.Get("has"), second);
+        fx.Rel(fx.Get("ScoreProto"), fx.Vocabulary.HoldsPort, second);
 
         DagValidator.Validate(PipelineDagBuilder.Build(fx.Build(), pipelineId))
             .Should().ContainMatch("*'Scorer' has 2 collection inputs ('item', 'batch')*");
@@ -994,13 +1010,13 @@ public class PipelineModelTests
     public void Validate_AProblemOnEachOfTwoNodes_ListsBoth()
     {
         var (fx, pipelineId) = TestGraphs.DemoPipeline();
-        fx.Unrelate(fx.Get("genConn"), fx.Get("has"), fx.Get("genSvc"));
+        fx.Unrelate(fx.Get("genConn"), fx.Vocabulary.RunsOn, fx.Get("genSvc"));
         var addressless = fx.Thing("addressless");
         fx.Rel(addressless, fx.Get("is"), fx.Get("PlatformServiceConnection"));
         var broken = fx.Thing("Broken");
         fx.Rel(broken, fx.Get("is"), fx.Get("PipelineNode"));
-        fx.Rel(broken, fx.Get("has"), addressless);
-        fx.Rel(fx.Get("Demo"), fx.Get("has"), broken);
+        fx.Rel(broken, fx.Vocabulary.CallsThrough, addressless);
+        fx.Rel(fx.Get("Demo"), fx.Vocabulary.HoldsBox, broken);
 
         DagValidator.Validate(PipelineDagBuilder.Build(fx.Build(), pipelineId))
             .Should().ContainMatch("*'genConn' binds no service*")
@@ -1052,7 +1068,7 @@ public class PipelineModelTests
     {
         var port = fx.Thing($"{prototypeName}.context", ("direction", "in"), ("type", "string"), ("portName", "context"), ("required", "true"));
         fx.Rel(port, fx.Get("is"), fx.Get("Port"));
-        fx.Rel(fx.Get(prototypeName), fx.Get("has"), port);
+        fx.Rel(fx.Get(prototypeName), fx.Vocabulary.HoldsPort, port);
     }
 
     [Fact]
@@ -1168,6 +1184,29 @@ public class PipelineModelTests
 
         DagValidator.Validate(PipelineDagBuilder.Build(fx.Build(), pipelineId)).Should()
             .Contain("The wire from 'Echo' to 'Generate' is drawn as a relationship between the two nodes; a wire is a Thing the node it leaves has, related to the two ports it connects.");
+    }
+
+    [Fact]
+    public void Build_ANodeJoinedToAnotherAlongAPredicateNamedHas_IsRefusedAsAWireDrawnAsARelationship()
+    {
+        var (fx, pipelineId) = TestGraphs.DemoPipeline();
+        fx.Rel(fx.Get("Echo"), fx.Thing("has"), fx.Get("Generate"));
+
+        DagValidator.Validate(PipelineDagBuilder.Build(fx.Build(), pipelineId)).Should()
+            .Contain("The wire from 'Echo' to 'Generate' is drawn as a relationship between the two nodes; a wire is a Thing the node it leaves has, related to the two ports it connects.");
+    }
+
+    [Fact]
+    public void Build_ANodeJoinedToThePipelineAlongAPredicateNamedHasThatNoRoleBinds_IsNotOneOfItsNodes()
+    {
+        var (fx, pipelineId) = TestGraphs.DemoPipeline();
+        var stray = fx.Thing("Stray");
+        fx.Rel(stray, fx.Vocabulary.Is, fx.Vocabulary.PipelineNode);
+        fx.Rel(fx.Get("Demo"), fx.Thing("has"), stray);
+
+        var dag = PipelineDagBuilder.Build(fx.Build(), pipelineId);
+
+        dag.Nodes.Select(node => node.Name).Should().Contain(["Generate", "Echo"]).And.NotContain("Stray");
     }
 
     [Fact]

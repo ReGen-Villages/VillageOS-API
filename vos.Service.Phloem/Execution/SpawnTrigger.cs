@@ -1,4 +1,5 @@
 using System.Text.Json;
+using vos.Service.Phloem.Model;
 
 namespace vos.Service.Phloem.Execution;
 
@@ -20,14 +21,14 @@ public enum SpawnKind
 // properties}, whose properties are the run's parameters. The body alone cannot say what the target starts —
 // PipelineStart reads that from the model — so it travels as it came, with the subject.
 // Detected by shape — pipelineId ⇒ http, else targetId ⇒ relationship.
-// Async: for an http spawn, {"async":true} asks Phloem to return the run id immediately and run the pipeline
+// Async: for an http spawn, {"async":true} asks Phloem to return the run id once the run is recorded and run the pipeline
 // in the background (the editor animates it from the change stream) instead of blocking for the result. A relationship never
 // blocks for the result. {"rehearsal":true} on an http spawn asks for a rehearsal; the model never starts one.
 // {"startAgain": runId} and {"carryOn": runId} are a person's answer to a run a restart stopped; the broker's
 // endpoint route lets only a caller allowed to change data send them.
 public sealed record SpawnTrigger(
     SpawnKind Kind, Guid PipelineId, Guid TargetId, RunSubject? Subject, JsonElement Parameters, bool Async, string? Error,
-    Guid? RelationshipId = null, bool Rehearsal = false)
+    Guid? RelationshipId = null, bool Rehearsal = false, string? CallFailedWith = null)
 {
     public static SpawnTrigger Resolve(JsonElement root)
     {
@@ -49,7 +50,7 @@ public sealed record SpawnTrigger(
         if (root.TryGetProperty("targetId", out var tid))
             return tid.ValueKind == JsonValueKind.String && Guid.TryParse(tid.GetString(), out var targetId)
                 ? new SpawnTrigger(SpawnKind.Relationship, Guid.Empty, targetId, SubjectOf(root), CloneProp(root, "properties"), true, null,
-                    GuidOf(root, "relationshipId"))
+                    GuidOf(root, "relationshipId"), CallFailedWith: CallFailedWithIn(root))
                 : Invalid("'targetId' must be a guid.");
 
         return Invalid("Request must include 'pipelineId' (http spawn) or 'targetId' (a relationship the broker sends).");
@@ -70,6 +71,12 @@ public sealed record SpawnTrigger(
             : string.Empty;
         return new RunSubject(subjectId, name);
     }
+
+    private static string? CallFailedWithIn(JsonElement root) =>
+        root.TryGetProperty("properties", out var properties) && properties.ValueKind == JsonValueKind.Object
+        && properties.TryGetProperty(ModelNames.CallFailedWith, out var error) && error.ValueKind == JsonValueKind.String
+            ? error.GetString()
+            : null;
 
     private static bool IsAsync(JsonElement root) =>
         root.TryGetProperty("async", out var a) && a.ValueKind == JsonValueKind.True;

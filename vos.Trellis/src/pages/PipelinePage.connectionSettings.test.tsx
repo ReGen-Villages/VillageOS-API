@@ -7,6 +7,8 @@ vi.mock('../hooks/useSse', () => ({
   useSse: () => ({ connection: 'live', on: () => () => {} }),
   addToSubscription: vi.fn().mockResolvedValue(null),
   removeFromSubscription: vi.fn().mockResolvedValue(undefined),
+  inTurn: (change: () => Promise<void>) => change(),
+  receiveAgainFrom: vi.fn(),
 }));
 vi.mock('../api/thingApi', () => ({
   thingApi: { getEffectiveProperties: vi.fn(), setProperty: vi.fn(), deleteProperty: vi.fn() },
@@ -216,6 +218,19 @@ describe('the call settings of the connection behind a state', () => {
     act(() => useModelStore.getState().applyBatch({ thingPropertyRemovals: [{ id: id.connection, path: 'callsAgainForNoLongerThanSeconds' }] }));
     await waitFor(() => expect(line(panel, 'callsAgainForNoLongerThanSeconds')).toHaveTextContent('set on rainfall-estimator prototype, the archetype of its service'));
     expect(within(line(panel, 'callsAgainForNoLongerThanSeconds')).getByRole('spinbutton')).toHaveValue(900);
+  });
+
+  it('reads the settings again when the service the connection reaches along the role\'s predicate states a value of its own', async () => {
+    const { panel, id } = openTheSettings();
+    await waitFor(() => expect(line(panel, 'callsAgainForNoLongerThanSeconds')).toBeInTheDocument());
+    expect(callSettingsApi.get).toHaveBeenCalledTimes(1);
+
+    const { things } = useModelStore.getState();
+    act(() => useModelStore.setState({
+      things: things.map((thing) => thing.Id === id.service ? { ...thing, Properties: { ...thing.Properties, callsAgainAtMost: 2 } } : thing),
+    }));
+
+    await waitFor(() => expect(callSettingsApi.get).toHaveBeenCalledTimes(2));
   });
 
   it('says a removal the platform refuses', async () => {

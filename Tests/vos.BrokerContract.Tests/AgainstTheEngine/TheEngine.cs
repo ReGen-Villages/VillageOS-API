@@ -176,13 +176,24 @@ public sealed class TheEngine : IAsyncLifetime
         return played;
     }
 
-    // Every shipped template binds runsOn to has, and an engine that reads the role finds a connection's service only along it.
-    public async Task RelateToItsServiceAsync(Guid connection, Guid service)
+    // The predicate a pipeline's parts or a run's records are joined along, under the reserved name the site template gives it.
+    public Task<Guid> JoinedAlongAsync(Role role) => PlayingAsync(role, role.Word);
+
+    public async Task BindTheRunRecordRolesAsync()
     {
-        var has = await DeclareOnceAsync(ModelNames.Has);
-        await BindOnceAsync(RunsOn, has);
-        await RelateAsync(connection, has, service);
+        foreach (var role in new[]
+                 {
+                     PipelineRoles.HoldsRun, PipelineRoles.HoldsNodeRun, PipelineRoles.HoldsAttempt, PipelineRoles.HoldsMessage,
+                     PipelineRoles.RunOf, PipelineRoles.NodeRunOf,
+                 })
+            await JoinedAlongAsync(role);
     }
+
+    // The engine refuses a node run related to a node the model does not hold.
+    public Task<Guid> DeclareANodeAsync() => DeclareAsync($"Node {Guid.NewGuid():N}");
+
+    public async Task RelateToItsServiceAsync(Guid connection, Guid service) =>
+        await RelateAsync(connection, await JoinedAlongAsync(RunsOn), service);
 
     private async Task<bool> HoldsAsync(Guid identifier)
     {

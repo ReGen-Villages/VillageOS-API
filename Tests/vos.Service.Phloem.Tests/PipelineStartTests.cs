@@ -46,7 +46,7 @@ public class PipelineStartTests
         var drawnFromTheState = fx.Thing("Tell the submitter");
         fx.Rel(drawnFromTheState, fx.Get("is"), fx.Get("Pipeline"));
         fx.Publish(drawnFromTheState);
-        fx.Rel(drawnFromTheState, fx.Get("has"), start);
+        fx.Rel(drawnFromTheState, fx.Vocabulary.HoldsBox, start);
 
         var resolution = PipelineStart.Resolve(fx.Build(), fixture.LooseConnectionId, []);
 
@@ -63,7 +63,7 @@ public class PipelineStartTests
         fx.Rel(draftStart, fx.Get("standsFor"), fx.Get("watchingConn"));
         var draft = fx.Thing("Drawn from the state, draft");
         fx.Rel(draft, fx.Get("is"), fx.Get("Pipeline"));
-        fx.Rel(draft, fx.Get("has"), draftStart);
+        fx.Rel(draft, fx.Vocabulary.HoldsBox, draftStart);
 
         var withBoth = PipelineStart.Resolve(fx.Build(), fixture.WatchingConnectionId, []);
         fx.State(fx.Get("Drawn from the state"), ModelNames.Published, false);
@@ -185,7 +185,7 @@ public class PipelineStartTests
         var start = fx.Thing("Another start");
         fx.Rel(start, fx.Get("is"), fx.Get("PipelineInput"));
         fx.Rel(start, unmarked, fx.Get("looseConn"));
-        fx.Rel(fx.Get("Drawn from the state"), fx.Get("has"), start);
+        fx.Rel(fx.Get("Drawn from the state"), fx.Vocabulary.HoldsBox, start);
 
         var resolution = PipelineStart.Resolve(fx.Build(), fixture.LooseConnectionId, []);
 

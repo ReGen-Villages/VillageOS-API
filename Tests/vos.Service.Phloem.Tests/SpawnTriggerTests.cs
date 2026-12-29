@@ -1,6 +1,7 @@
 using System.Text.Json;
 using FluentAssertions;
 using vos.Service.Phloem.Execution;
+using vos.Service.Phloem.Model;
 using Xunit;
 
 namespace vos.Service.Phloem.Tests;
@@ -102,6 +103,32 @@ public class SpawnTriggerTests
         t.Subject.Should().Be(new RunSubject(Subject, "Submission 42"));
         t.Parameters.GetProperty("scenario").GetString().Should().Be("base");
         t.Async.Should().BeTrue("a relationship the broker sends is always answered before the run finishes");
+        t.CallFailedWith.Should().BeNull();
+    }
+
+    [Fact]
+    public void Resolve_AnAnswerCarryingTheErrorOfACallThatFailedForGood_CarriesThatError()
+    {
+        var body = JsonSerializer.Serialize(new
+        {
+            relationshipId = "a0000000-0000-0000-0000-000000000001",
+            subjectId = Subject.ToString(),
+            targetId = Pipe.ToString(),
+            properties = new Dictionary<string, string> { [ModelNames.CallFailedWith] = "the service answered HTTP 500" },
+        });
+
+        SpawnTrigger.Resolve(Json(body)).CallFailedWith.Should().Be("the service answered HTTP 500");
+    }
+
+    [Theory]
+    [InlineData("""{"targetId":"5628da90-0000-0000-0000-0000000000c1","properties":"base"}""")]
+    [InlineData("""{"targetId":"5628da90-0000-0000-0000-0000000000c1","properties":{"__CallFailedWith":500}}""")]
+    public void Resolve_ABodyWhosePropertiesHoldNoErrorAsText_IsARelationshipCarryingNoError(string body)
+    {
+        var t = SpawnTrigger.Resolve(Json(body));
+
+        t.Kind.Should().Be(SpawnKind.Relationship);
+        t.CallFailedWith.Should().BeNull();
     }
 
     // A body naming no subject, or one that is not an identifier, is still a relationship to act on: the

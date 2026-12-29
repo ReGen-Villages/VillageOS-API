@@ -22,7 +22,7 @@ public class HandleRequestProcessor
             return (null, "Missing required fields: subjectId and targetId are required");
 
         var config = ExtractConfig(request);
-        if (SimulationConfig.RefusalOfFrequency(config.FrequencySeconds) is { } refusal)
+        if (config.Refusal is { } refusal)
             return (null, refusal);
 
         var entry = _engine.Register(config, token);
@@ -71,7 +71,6 @@ public class HandleRequestProcessor
 
         return new SimulationConfig(
             request.RelationshipId!, request.SubjectId, request.TargetId,
-            request.SubjectName ?? "",
             quantity, unit, propertyPath, frequencySeconds, startUtc, endUtc, startDelaySeconds);
     }
 }

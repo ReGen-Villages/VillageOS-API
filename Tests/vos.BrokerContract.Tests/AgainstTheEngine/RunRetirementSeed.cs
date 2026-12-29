@@ -40,9 +40,12 @@ internal static class RunRetirementSeed
         }
 
         var @is = Thing(PlatformPredicates.Is);
-        Thing(ModelNames.Of);
-        var has = Thing(ModelNames.Has);
-        Bind(HoldingRole, has);
+        Bind(PipelineRoles.RunOf, Thing("of"));
+        Bind(PipelineRoles.NodeRunOf, Thing("nodeRunOf"));
+        // The broker's holding role binds one predicate, so every role a run's records are held along binds that one.
+        var has = Thing("has");
+        foreach (var role in new[] { HoldingRole, PipelineRoles.HoldsRun, PipelineRoles.HoldsNodeRun, PipelineRoles.HoldsAttempt, PipelineRoles.HoldsMessage })
+            Bind(role, has);
 
         var runKind = Thing("PipelineRun", isArchetype: true);
         Bind(PipelineRoles.PipelineRun, runKind);

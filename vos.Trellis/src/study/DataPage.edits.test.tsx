@@ -53,7 +53,15 @@ describe('an input of the study on the Data page', () => {
   afterEach(() => vi.useRealTimers());
 
   it('is sent after the pause the model states, and the page reads the study once more to show what follows from it', async () => {
-    render(<DataPage session={SESSION} submissionId="submission-1" page={LAND_INTAKE_ROLE.SubmitterProDataPage} ticket={{ current: 'ticket-4' }} />);
+    render(
+      <DataPage
+        session={SESSION}
+        submissionId="submission-1"
+        page={LAND_INTAKE_ROLE.SubmitterProDataPage}
+        ticket={{ current: 'ticket-4' }}
+        readForm={() => intakeApi.formOptions('ticket-4')}
+      />,
+    );
     await after(0);
     expect(document.querySelector('output')).toHaveTextContent('30');
 
