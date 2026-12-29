@@ -107,7 +107,8 @@ much larger pieces.
 The answer is `{"result": "success", "outputs": {"result": ...}, "error": null}`, the shape Phloem reads. A request
 Quadrat will not answer comes back as `{"result": "fail", "outputs": {}, "error": "<code>: <reason>"}` with the codes
 above, plus `missing_input`, `unknown_operation`, `ambiguous_zone`, `unstated_encoding`, `unknown_encoding`,
-`encoding_without_tile`, `ambiguous_sampling`, `invalid_sampling`, `too_many_samples`, `invalid_tile`, `not_a_terrain_tile`, `source_not_allowed`, `invalid_classes`, `too_many_values`, `redirected`, `invalid_ticket`, `ticket_not_found`, `ticket_unreadable`, `ticket_too_large`, `too_many_cells`, `read_failed` and `not_read_in_time`.
+`encoding_without_tile`, `invalid_tile`, `not_a_terrain_tile`, `source_not_allowed`, `redirected`, `invalid_ticket`,
+`ticket_not_found`, `ticket_unreadable`, `ticket_too_large`, `too_many_cells`, `read_failed` and `not_read_in_time`.
 
 #### Rasters held in the asset store
 
@@ -200,8 +201,8 @@ A class table is a list of classes, each one of two kinds, and a table may mix t
   measurement has no short list of values.
 
 - **Cells** are weighted by how much of each the zone covers, as in `zonal`, so an edge cell counts for its part.
-- **`fraction`** is the share of the zone's covered cells, including the nodata ones, so the fractions of the classes
-  and `nodata` add up to 1.
+- **`fraction`** is the share of the zone's covered cells, including the nodata ones, so the fractions of the classes,
+  `unclassified` (for `classify`) and `nodata` add up to 1.
 - **`area_m2`** is that share of the zone's ground area on the WGS84 ellipsoid. It takes the cells across the zone to
   be of one size, which is close for a zone the size of a site and loses accuracy for a very large one on a
   web-mercator raster (see the limits of raster data below).
@@ -278,7 +279,7 @@ its own, so Quadrat is told which tile it is and how the bytes are read, and gue
 | `mapbox` | `-10000 + (red * 65536 + green * 256 + blue) * 0.1` |
 
 `tile` is the web-mercator `{z}/{x}/{y}` the image was fetched as, with `y` counted down from the north. Quadrat
-places the decoded image on that tile and answers `metadata`, `point` and `zonal` as for any raster. An encoding that
+places the decoded image on that tile and answers every operation as for any raster. An encoding that
 is not stated or not one of these is refused (`unstated_encoding`, `unknown_encoding`), as is an `encoding` with no
 `tile`.
 
@@ -392,4 +393,5 @@ its text, so a graph reference to a Parcel's `boundary` works as it is. Anything
 - **Nodata is never a value.** A point on a nodata cell has `value: null`, and nodata cells inside a zone are left
   out of the statistics and reported as `nodata_cells`.
 - **Partial cells are weighted.** A cell the zone half covers counts as 0.5 in `count` and in the mean.
-- Band 1 only for `zonal`; grids rotated against their axes are refused.
+- **Values come from band 1**, in every operation. A terrain tile is read from its red, green and blue bands.
+- **A grid rotated against its axes is refused for a zone** (`rotated_raster`); `point` and `profile` read it.
