@@ -577,8 +577,8 @@ Normally Mycelium auto-starts handler daemons via the daemon lifecycle manager. 
 |----------|----------|-------------|
 | `--port=<port>` | Yes | Port for the service to listen on |
 | `--myceliumUrl=<url>` | Yes | URL of the VillageOS Mycelium (such as `https://localhost:7243`) |
-| `--issuer=<issuer>` | No | JWT issuer Mycelium signs with. Must match for `/handle` authentication |
-| `--audience=<audience>` | No | This service's own recipient name, which an inbound token must carry. Must match for `/handle` authentication |
+| `--issuer=<issuer>` | Yes | JWT issuer Mycelium signs with, which an inbound token must carry |
+| `--audience=<audience>` | Yes | This service's own recipient name, which an inbound token must carry |
 | `--logDirectory=<folder>` | No | The folder the service writes its log file to; four levels above the build output by default |
 | `--serviceCallLimitSeconds=<n>` | No | How long Mycelium waits for the service to answer a service call, in whole seconds; absent or unusable reads as no limit |
 | `--passedOnRequestLimitSeconds=<n>` | No | The same for a request Mycelium passes on to the service |
@@ -592,9 +592,9 @@ The credentials are **not** command-line arguments. An argument list is visible 
 |---------|----------------------|-------------|
 | `Token` | `Token` | Service JWT for authenticating outbound requests to Mycelium |
 | `ApiKey` | `ApiKey` | In place of `Token`: an API key the service exchanges for short-lived JWTs |
-| `VerificationKey` | `VerificationKey` | Base64 of Mycelium's **public** signing key. Lets the service check inbound `/handle` requests from Mycelium. It cannot produce a signature, only check one. If omitted, inbound requests are not checked |
+| `VerificationKey` | `VerificationKey` | Base64 of Mycelium's **public** signing key. Lets the service check inbound requests from Mycelium. It cannot produce a signature, only check one. A service without it refuses to start |
 
-Mycelium sets `Token` and `VerificationKey` on the environment of every daemon it launches. A service started by hand needs a `Token` or an `ApiKey` of its own to call Mycelium at all.
+Mycelium sets `Token` and `VerificationKey` on the environment of every daemon it launches. A service started by hand needs a `VerificationKey` to start, and a `Token` or an `ApiKey` of its own to call Mycelium at all.
 
 #### Obtaining `VerificationKey`
 
@@ -622,7 +622,7 @@ public half from that value instead.
 
 You also need `--audience` set to this service's own recipient name, and `--issuer` set to what
 Mycelium signs with. Mycelium passes both when it launches a service; starting one by hand means
-supplying them, and a service given a verification key without them refuses to start.
+supplying them, and a service without them refuses to start.
 
 #### Obtaining a credential
 
@@ -646,6 +646,8 @@ export Token=$(curl -s -X POST "https://localhost:7243/oauth/token" -u "<first 1
 dotnet run --project vos.Service.Metabolism -- \
   --port=7102 \
   --myceliumUrl=https://localhost:7243 \
+  --issuer=VillageOS \
+  --audience=<recipient-name> \
   --mode=consumes
 ```
 
@@ -655,6 +657,8 @@ dotnet run --project vos.Service.Metabolism -- \
 dotnet run --project vos.Service.Metabolism -- \
   --port=7103 \
   --myceliumUrl=https://localhost:7243 \
+  --issuer=VillageOS \
+  --audience=<recipient-name> \
   --mode=produces
 ```
 
@@ -663,10 +667,12 @@ dotnet run --project vos.Service.Metabolism -- \
 ```bash
 dotnet run --project vos.Service.CSharp.Echo -- \
   --port=7110 \
-  --myceliumUrl=https://localhost:7243
+  --myceliumUrl=https://localhost:7243 \
+  --issuer=VillageOS \
+  --audience=<recipient-name>
 ```
 
-Each example reads the `ApiKey` or `Token` exported above. Without a `VerificationKey` the service does not check its inbound requests, which suits local development only.
+Each example reads the `VerificationKey` and the `ApiKey` or `Token` exported above.
 
 ### Manual Testing
 
@@ -729,7 +735,7 @@ Mycelium tracks daemon state internally via its daemon state tracking. Key field
 1. **Authentication both ways**: Handler → Mycelium presents a JWT (see [Authentication](#authentication)); Mycelium → handler signs each `/handle` call with a short-lived, model-scoped service JWT carrying the request's `vos:model_id`, validated via `vos.Service.Auth`
 2. **Per-request model scope**: Mycelium signs each `/handle` call with a 5-minute service JWT carrying the requesting user's `vos:model_id`. The handler reuses this inbound token for its callbacks into Mycelium (via the shared `UseMyceliumModelToken` middleware), so a daemon shared by several models acts on the model of the current request — never the model that first launched it. The startup JWT from the `Token` setting is used for the daemon's own registration, and as the model of last resort for work that begins outside any request.
 3. **Localhost Only**: Handlers bind to `localhost:{port}` — over `https` when Mycelium runs with `Https:Only` — and are not exposed externally
-4. **Checked callers**: With a `VerificationKey` set, a handler's `/handle` and `/shutdown` refuse a call that Mycelium did not sign for that service
+4. **Checked callers**: A handler's `/handle` and `/shutdown` refuse a call that Mycelium did not sign for that service, and `/shutdown` takes only a stop token
 5. **One launch at a time**: a lock per handler stops two launches of the same handler running at once
 
 ---

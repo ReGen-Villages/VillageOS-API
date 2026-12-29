@@ -604,7 +604,7 @@ relationships (including the `is` type relationship), and their initial values �
 
 | Route | Body | Success |
 |---|---|---|
-| `POST /api/model/fragment` | `{ "Name", "Things": [ {Id, Name, Properties} ], "Relationships": [ {Name, Subject, Predicate, Target} ] }` | `200 { thingsCreated, thingsUpdated, relationshipsCreated, things, thingsNotRendered, thingsRetired }`; `400` naming a key no field reads and where it sits |
+| `POST /api/model/fragment` | `{ "Name", "Things": [ {Id, Name, Properties} ], "Relationships": [ {Name, Subject, Predicate, Target} ] }`, and where needed `Retractions` and `Adjustments` | `200 { thingsCreated, thingsUpdated, relationshipsCreated, things, thingsNotRendered, thingsRetired }`; `400` naming a key no field reads and where it sits |
 
 The reply counts what the batch changed and lists the Things it leaves the caller holding.
 `thingsNotRendered` names, by id with the reason, any Thing the batch wrote but could not send back.
@@ -614,16 +614,28 @@ never told it created a Thing the model no longer holds live.
 - **Creates or updates, and safe to send again.** Existing Things and relationships are left in place
   (values written again); sending the same fragment again neither duplicates nor fails. It needs the
   `ModifyData` permission, which an editor, an administrator and a **service** hold.
-- **Only adds.** A fragment only *creates or updates*. It never deletes or retracts Things,
-  relationships, or properties, and never renames an existing Thing (identity is by `Id`; the `Name`
-  sent for a known `Id` is ignored). Anything in the model but absent from the fragment is left untouched — removing
-  structure is a separate, explicit operation.
+- **Removes only the relationships it names.** A fragment never deletes a Thing or a property, and never
+  renames an existing Thing (identity is by `Id`; the `Name` sent for a known `Id` is ignored). Its
+  `Retractions` list names relationships to retract in the same commit, each by `Id` or by `Subject`,
+  `Predicate` and `Target`; one already retracted is passed over. Anything in the model but absent from
+  the fragment is left untouched.
 - **All of it or none of it.** References, typed envelopes and computed names are validated up front, so
   those faults fail `400` with **zero** mutation. Every other refusal is found while the batch is
   written to copies, before the model changes, so a refused fragment leaves the model a caller reads
   afterwards exactly as they posted against it. The model changes only once the commit log holds every
   record the fragment writes. Sending a fragment again is safe either way, so a corrected fragment
 sent again puts the model right.
+- **It may move amounts in the same commit.** `Adjustments` holds `RecordedBy`, `Entries` and, where needed,
+  `Expecting`. The entries are those of `POST /api/adjustments` (see
+  [RELATIONSHIP_SERVICES.md](RELATIONSHIP_SERVICES.md)). One refused entry refuses the whole fragment with
+  `400` and gives its place as `entry`.
+  - `RecordedBy` names one of the fragment's own Things, the record of the move. When the model already
+    holds it, nothing is written and the answer carries `alreadyApplied` true under `adjustments`, so a
+    fragment sent again does not move the amounts twice. Give each move a record of its own.
+  - `Expecting` is for a record that stands before the move: `{ "PropertyName", "Value" }` names the value
+    the record must still hold, and the fragment writes another value to that property. A record that
+    already holds the new value is answered `alreadyApplied`; one that holds neither is answered `409`
+    with its value as `held`.
 - **Every key is one the platform reads.** A key no field reads — on the fragment, a Thing, a
   relationship or an override level — refuses the whole fragment with `400`, naming the key and where
   it sits; a key beginning with `_` is a note and is accepted. Every client in this repository sends

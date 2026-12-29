@@ -9,13 +9,12 @@ It's the Rust analogue of the canonical C# [`vos.Service.CSharp.Echo`](../vos.Se
 ## Run
 
 ```bash
-ApiKey=<api-key> cargo run -- --port=5104 --myceliumUrl=https://localhost:7243
-
-# with inbound auth, as Mycelium launches it (Mycelium hands a launched service a Token):
-Token=<service-jwt> VerificationKey=<base64-public-key> \
+ApiKey=<api-key> VerificationKey=<base64-public-key> \
   cargo run -- --port=5104 --myceliumUrl=https://localhost:7243 \
     --issuer=VillageOS --audience=rust-echo-handler
 ```
+
+Mycelium hands a service it launches a `Token` in place of the `ApiKey`.
 
 The service checks the platform's certificate against what the machine trusts. A Mycelium on the
 same machine is reached once its development certificate is trusted (`dotnet dev-certs https
@@ -28,8 +27,8 @@ presenting a certificate the machine does not trust is refused before the key or
 |------|----------|---------|
 | `--port` | ✓ | Port to listen on (1–65535) |
 | `--myceliumUrl` | ✓ | Base URL of the Mycelium gateway |
-| `--issuer` | | JWT issuer to check against; required whenever `VerificationKey` is set |
-| `--audience` | | This service's own recipient name, which an inbound token must carry; required whenever `VerificationKey` is set. There is no default |
+| `--issuer` | ✓ | JWT issuer to check against |
+| `--audience` | ✓ | This service's own recipient name, which an inbound token must carry. There is no default |
 
 ## Credentials
 
@@ -39,7 +38,7 @@ All come from the environment and are never flags. A command line is readable by
 |----------|---------|
 | `ApiKey` | An API key, presented in the `Authorization: Basic` header of `POST /oauth/token` for a token. The token is held and exchanged again thirty seconds before it runs out. A key is used before a `Token` given beside it. A run by hand uses this |
 | `Token` | A service JWT, used when no `ApiKey` is set; Mycelium hands one to a service it launches. With neither set, the service makes no call to Mycelium, says so in one line, and still answers its own routes |
-| `VerificationKey` | Base64 of Mycelium's public signing key; when set, `/handle` and `/shutdown` require a valid Mycelium-signed JWT addressed to this service. It checks a signature and cannot make one |
+| `VerificationKey` | Base64 of Mycelium's public signing key, which checks each inbound token. The service refuses to start without it. It checks a signature and cannot make one |
 
 ## Endpoints
 
@@ -52,12 +51,12 @@ All come from the environment and are never flags. A command line is readable by
 | GET | `/stats` | — | Service metadata |
 | POST | `/shutdown` | JWT* | Graceful shutdown |
 
-\* Enforced only when a `VerificationKey` is supplied.
+\* A valid Mycelium-signed JWT addressed to this service. `/shutdown` takes only a stop token, and the other routes refuse one with `403`.
 
 ## How it maps to the contract
 
-- **Registration** — `register()` POSTs the registration envelope to `/api/mycelium/register` with a bearer token, spawned once the listener is bound.
-- **JWT validation** — `verify_jwt()` uses `jsonwebtoken` with `Validation::new(Algorithm::ES256)` — naming the one algorithm rather than honouring the token's own — against the public key read from `VerificationKey`, plus issuer, this service's own recipient name, and expiry, allowing 30 seconds of clock difference (matching `ServiceTokenValidator`).
+- **Registration** — `register()` POSTs the registration envelope to `/api/mycelium/register` with a bearer token, spawned once the listener is bound. While Mycelium is not listening yet or still starting, the service asks again: after the `Retry-After` Mycelium names, otherwise after one second, doubling up to five minutes.
+- **JWT validation** — `verified_token_type()` uses `jsonwebtoken` with `Validation::new(Algorithm::ES256)` — naming the one algorithm rather than honouring the token's own — against the public key read from `VerificationKey`, plus issuer, this service's own recipient name, and expiry, allowing 30 seconds of clock difference (matching `ServiceTokenValidator`).
 - **Shutdown** — `POST /shutdown` stops the service once it has answered, and so does Ctrl-C; Axum's graceful-shutdown hook makes no call to the broker. It does not deregister, which a service may do for the registration it made itself with `DELETE /api/mycelium/services/{handler_id}`; the broker's liveness monitor removes a registration after repeated failed health checks, unless the broker supervises the service.
 
 ## Verify

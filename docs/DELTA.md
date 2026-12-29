@@ -133,8 +133,9 @@ template added to a live model is used by the next registration.
 | `GET /health` | `{ "status": "Healthy", "service": "Delta" }`. |
 | `POST /shutdown` | Stops the service after a short delay. |
 
-When a `VerificationKey` is supplied, `/handle`, `/register`, and `/shutdown` require a valid
-Mycelium-signed JSON Web Token (JWT) addressed to Delta; `/health` stays open. Delta exposes no `/stats` endpoint.
+`/handle`, `/register` and `/shutdown` require a valid Mycelium-signed JSON Web Token (JWT) addressed
+to Delta, and `/shutdown` takes only a stop token. `/health` stays open. Delta refuses to start without
+a `VerificationKey`. It exposes no `/stats` endpoint.
 
 ## Command line and configuration
 
