@@ -11,7 +11,7 @@ using Xunit;
 
 namespace vos.Service.Phyllotaxis.Tests;
 
-public class FirstPlacesStepTests
+public class PlacesStepTests
 {
     private const double Close = 1e-6;
 
