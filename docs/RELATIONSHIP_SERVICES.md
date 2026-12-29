@@ -238,6 +238,9 @@ Both `consumes` and `produces` are handled by a single `Metabolism` program, dif
 | `startUtc` | string (ISO 8601) | now | When to begin simulation (evaluated after `startDelaySeconds`) |
 | `endUtc` | string (ISO 8601) | 2099-12-31 | When to stop simulation |
 
+A date with an offset is converted to UTC, and one without an offset is read as UTC. A date that cannot be
+read is refused: `/handle` answers `400` and names the property.
+
 > **Typed envelopes, everywhere**: every property value the platform reads — in a seed, a fragment or a write route — is a typed envelope, `{"typeInfo": "vos.Decimal", "value": 5.0}`; a bare value is refused. Use `vos.Decimal` for `quantity`, `frequencySeconds` and `startDelaySeconds`, since an integer type truncates a decimal increment to nothing.
 
 ### PlatformServiceConnection + Service Configuration
@@ -297,10 +300,10 @@ The `Metabolism` class manages all active simulation loops using a `ConcurrentDi
 2. **Wait for start time**: After the delay, if `startUtc` is still in the future, the loop delays until then (status: `waiting`)
 3. **Stagger initial tick**: If `startUtc` is already past, waits `(order * 200ms) + jitter` to prevent all simulations from firing simultaneously
 4. **Tick loop**: Calls `MyceliumClient.MoveQuantityAsync()` at the configured frequency (status: `active`)
-5. **Ending**: The loop exits when `endUtc` is reached, and the simulation reads `completed`. A simulation that is stopped, cancelled or registered again reads `cancelled`, wherever in its run the stop arrived
+5. **Ending**: The loop exits when `endUtc` is reached, and the simulation reads `completed`. A simulation that is stopped, cancelled or registered again reads `cancelled`, wherever in its run the stop arrived. One whose loop breaks reads `failed`, with the reason in `lastError` and in the log
 6. **Re-registration**: If a relationship is registered again, the previous simulation is cancelled and replaced
 
-Simulation states: `delayed` -> `waiting` -> `active` -> `completed`, or `cancelled` from any of them. The `delayed` state is skipped when `startDelaySeconds` is 0.
+Simulation states: `delayed` -> `waiting` -> `active` -> `completed`, or `cancelled` or `failed` from any of them. The `delayed` state is skipped when `startDelaySeconds` is 0.
 
 ### Live changes to a simulation's settings
 

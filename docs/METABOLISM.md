@@ -88,8 +88,12 @@ stateDiagram-v2
     delayed --> cancelled: re-registered / stopped
     waiting --> cancelled: re-registered / stopped
     active --> cancelled: re-registered / stopped
+    delayed --> failed: the loop breaks
+    waiting --> failed: the loop breaks
+    active --> failed: the loop breaks
     completed --> [*]
     cancelled --> [*]
+    failed --> [*]
     note right of delayed
       delayed is skipped when startDelaySeconds = 0;
       waiting is skipped when startUtc is not in the future.
@@ -110,6 +114,10 @@ A `quantity` of zero pauses the flow: it still ticks, but sends nothing. Under z
 **completed**: A simulation reads `completed` only when its end time is reached.
 
 **cancelled**: A simulation that is stopped, cancelled or registered again reads `cancelled`, wherever in its run the stop arrived.
+
+**failed**: A simulation whose loop breaks, such as on a wait longer than the platform can count, reads `failed`. The reason stands as `lastError` and in the log. A refused tick does not break the loop. A change to one of its settings, or registering the relationship again, starts it again.
+
+A wait of months or years is waited in steps of at most a day.
 
 If a relationship is registered again (such as on seed reload), the previous simulation is cancelled and replaced.
 
@@ -187,6 +195,9 @@ These are set on the relationship (not the things) and control the simulation:
 | `startDelaySeconds` | number | 0 | Delay before simulation begins |
 | `startUtc` | ISO 8601 | now | When to start ticking |
 | `endUtc` | ISO 8601 | 2099-12-31 | When to stop |
+
+A date with an offset is converted to UTC, and one without an offset is read as UTC. A date that cannot
+be read is refused: `/handle` answers `400` and names the property.
 
 > **Typed envelopes, everywhere**: every property value the platform reads — in a seed, a fragment or a write route, on a Thing or a relationship — is a typed envelope, `{"typeInfo": "vos.Decimal", "value": 5.0}`; a bare value is refused. Use `vos.Decimal` for `quantity`, `frequencySeconds` and `startDelaySeconds`, since an integer type truncates a decimal increment to nothing. The platform Field Guide's seed chapter has the envelope in full.
 
