@@ -26,11 +26,11 @@ public sealed class WatershedNode : DagNodeService
     private const string HectaresInside = "hectaresInside";
     private const string MetresInside = "metresInside";
 
-    private static readonly (string Grid, long ReturnPeriodYears, bool BuiltOver)[] RunoffGrids =
+    private static readonly (string ClassGrid, string? StandingWaterGrid, long ReturnPeriodYears, bool BuiltOver)[] RunoffGrids =
     [
-        ("runoffClassOneInFiveGrid", 5, false),
-        ("runoffClassOneInHundredGrid", 100, false),
-        ("runoffClassOneInHundredBuiltOverGrid", 100, true),
+        ("runoffClassOneInFiveGrid", null, 5, false),
+        ("runoffClassOneInHundredGrid", null, 100, false),
+        ("runoffClassOneInHundredBuiltOverGrid", "standingWaterOneInHundredBuiltOverGrid", 100, true),
     ];
 
     private const string NoSubject =
@@ -179,9 +179,13 @@ public sealed class WatershedNode : DagNodeService
         if (runoff is not null && ground.RunoffInputs is { } inputs)
         {
             var hollows = Hollows.Of(surface, analysed);
-            foreach (var (grid, returnPeriodYears, builtOver) in RunoffGrids)
+            foreach (var (classGrid, standingWaterGrid, returnPeriodYears, builtOver) in RunoffGrids)
                 if (runoff.StormsByReturnPeriodYears.TryGetValue(returnPeriodYears, out var storm))
-                    siteValues[grid] = Grid(StormRunoff.GridCodesOf(surface, analysed, hollows, inputs, storm, builtOver, runoff.Classes));
+                {
+                    var worked = StormRunoff.Of(surface, analysed, hollows, inputs, storm, builtOver, runoff.Classes);
+                    siteValues[classGrid] = Grid(worked.GridCodes);
+                    if (standingWaterGrid is not null) siteValues[standingWaterGrid] = Grid(worked.StandingWaterMetres);
+                }
         }
         await RecordAsync(ground.Site!.Id, siteValues, times, cancellationToken);
         List<(Guid Thing, string Property, double Value)> written = [(ground.Site!.Id, MeanHeight, figures.MeanMetres)];

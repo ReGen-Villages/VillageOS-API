@@ -86,7 +86,9 @@ the runoff leaving it, less what the hollows above it keep. Each pit inside it, 
 from the area draining into it, spills across its lowest ridge once full, and shares one level with the pit beside it
 only once both are full to that ridge. Water past the hollow's spill level runs on from its lowest edge cell. A cell's
 standing depth is how far that level stands above it. This is on purpose unlike a method that counts only the runoff
-along each cell's own route, which puts water on a shelf the hollow's whole flow crosses.
+along each cell's own route, which puts water on a shelf the hollow's whole flow crosses. The depths of the 1-in-100
+year storm with the ground built over are written as `standingWaterOneInHundredBuiltOverGrid`, in metres, 0 where no
+water stands and empty outside the border, so a reader can compare them with a limit of its own.
 
 **Writes.** The site's grids, profiles and figures go as one batch of observations, each share's values as one batch
 on that share, and each site layer feature's figures as one batch on that feature. Because a batch is accepted before

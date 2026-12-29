@@ -85,7 +85,7 @@ public class StormRunoffTests
         GridCodes(Bowl(), Rain(0.05), inputs: Inputs with { ShortestTimeOfConcentrationMinutes = 360 }).Should().NotContain(3);
     }
 
-    // The bowl and the rain of the test above: L ≈ 4.65 m over a middle at 0 m, sides at 3 m and corners at 4.24 m.
+    // 11,600 m³ over a middle at 0 m, sides at 3 m and corners at 4.24 m stand at ≈ 4.65 m.
     [Fact]
     public void The_water_standing_in_a_bowl_is_as_deep_as_its_level_is_above_the_ground_of_each_cell()
     {
