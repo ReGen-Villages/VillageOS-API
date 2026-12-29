@@ -94,8 +94,8 @@ public record ServiceLaunchSettings(
     private const string CommonFlagDescriptions =
         "  --port          Port number for the service to listen on\n" +
         "  --myceliumUrl   URL of the VOS Mycelium\n" +
-        "  --issuer        JWT issuer Mycelium signs with, which must match for /handle authentication\n" +
-        "  --audience      This service's own recipient name, which an inbound token must name\n" +
+        "  --issuer        JWT issuer Mycelium signs with; required by every service that asks its callers for a token\n" +
+        "  --audience      This service's own recipient name, which an inbound token must name; required likewise\n" +
         "  --logDirectory  Folder the service writes its log file to (default: logs, four folders above the build)\n" +
         "  --serviceCallLimitSeconds      How long Mycelium waits for this service to answer a service call\n" +
         "  --passedOnRequestLimitSeconds  How long Mycelium waits for an answer to a request it passes on\n" +

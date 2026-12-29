@@ -96,8 +96,8 @@ fn parse_args(args: &[String], environment: impl Fn(&str) -> Option<String>) -> 
     })
 }
 
-const USAGE: &str = "Usage: app --port=<port> --myceliumUrl=<url> [--issuer=<iss>] [--audience=<aud>]\n\
-    --issuer and --audience are required whenever a VerificationKey is set; --audience is this service's own name.\n\
+const USAGE: &str = "Usage: app --port=<port> --myceliumUrl=<url> --issuer=<iss> --audience=<aud>\n\
+    --audience is this service's own name.\n\
     Credentials come from the environment, never the command line: ApiKey, Token, VerificationKey.\n\
     The service refuses to start without VerificationKey.\n\
     An ApiKey is exchanged with Mycelium for a short-lived JWT and exchanged again before that runs out; a Token is used when no ApiKey is set.\n\
