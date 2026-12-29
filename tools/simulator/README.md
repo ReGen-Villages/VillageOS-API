@@ -81,11 +81,14 @@ python3 simulator.py --url https://localhost:7243 --timeline run.jsonl \
   `set_observation`, `increment`, `decrement`, `delete_thing`) is applied on its own straight after
   that batch, so it lands on a Thing that already exists. An action therefore means the same at setup
   as it does on the clock, and none is dropped for being part of the setup.
-- **Can be started again safely, with nothing changed on the platform.** Every created Thing is keyed
-  to `stable_id(...)` and sent with that `Id`; the `Checkpoint` records how far the run got. A second
-  run skips what the first did, and an action repeated after a crash is *refused* (not merged) — on
-  purpose, because an unexpected duplicate should fail rather than quietly update a Thing.
-  `--from-offset` resumes by simulated time.
+- **Can be started again without making a Thing twice.** Every created Thing is keyed
+  to `stable_id(...)` and sent with that `Id`; the `Checkpoint` records how far the run got, and a second
+  run skips what the first did. An action a crash left unrecorded is played again: a fragment then adds
+  nothing, and a single create the platform refuses as a duplicate is skipped and counted as
+  `skipped_duplicate`. With `--strict` that refusal stops the run. `--from-offset` resumes by simulated time.
+- **A resumed run starts its balances from `ledger_set` again.** It does not count the quantity changes
+  the first run made, so a resumed run that takes from a balance can stop with a 400, or record a
+  shortfall where the platform holds enough. Play a timeline that changes quantities in one run.
 - **Signs in the browser's event stream.** A browser's EventSource cannot set headers, so a **stream
   token** goes in `?access_token=` (and the point to resume from in `&lastEventId=`) —
   `client.stream_url(...)` fetches one and builds the address, the way Trellis does. It is the only

@@ -61,8 +61,8 @@ reconnects with replay if a stream is ever cut.
   `Tests/vos.ContinuousIntegration.Tests/ServicesBindLoopbackTests` pins it: no service in any
   language may name an address reaching past this machine, and every managed service must state a
   binding, all of which must be loopback.
-- **The broker stays unaware of hostnames.** Nothing in it reads the request's host name, and that
-  is deliberate — see the "On subdomain" note in [`../docs/LAND_INTAKE.md`](../docs/LAND_INTAKE.md).
+- **The broker routes nothing by hostname.** Which host a request came in on never decides what answers
+  it, and that is deliberate — see the "On subdomain" note in [`../docs/LAND_INTAKE.md`](../docs/LAND_INTAKE.md).
 - **The intake service names the form's origin.** The public form is served from a public site of its
   own — not from the main host and not by this service — so it posts across origins. Start the intake
   service with `--publicFormOrigin=https://submit.example.org,https://www.example.org`, naming every site
@@ -101,8 +101,8 @@ reconnects with replay if a stream is ever cut.
 
 ## The public pages
 
-**The public pages are a build of their own, served from a public site, and their only correspondent is
-the intake service.** The build serves the site study, from `public-study.html`: a person signs in with a
+**The public pages are a build of their own, served from a public site, and the only part of the
+platform they call is the intake service.** The build serves the site study, from `public-study.html`: a person signs in with a
 code the intake service sends to their mailbox, then works through the steps of the edition chosen in
 the footer. No page in it carries the platform's sign-in, a broker client or any part of the signed-in
 application;
@@ -115,7 +115,7 @@ VITE_INTAKE_URL=https://intake.example.org npm run build:public
 ```
 
 `dist-public/` is the whole deliverable, addressed relatively so the directory can be placed at any path
-on the site, with `index.html` as its first page. `VITE_INTAKE_URL` is read at build time, not at run
+on the site, with `index.html` as its page. `VITE_INTAKE_URL` is read at build time, not at run
 time, so a page built without it cannot post to the intake service.
 
 Two things have to agree for the pages to work:
@@ -126,10 +126,14 @@ Two things have to agree for the pages to work:
 | The origins the service answers | `--publicFormOrigin` when the service is started |
 
 **What the form is drawn with comes from the model, over `GET /submissions/form`.** The page holds no
-credential, so it cannot read the model; the service reads it under its own and answers with the
-programme categories a submission may name and the basemap sources a map may draw on, and nothing else.
+credential, so it cannot read the model; the service reads it under its own and answers with what
+the form is drawn from and nothing else: the terms a submission may name, with their wording, the
+basemap sources a map may draw on, the lookups that are registered with their licences, and the limits
+the page keeps to.
 
 **A basemap address the model holds is published by this.** The form is open to anybody, so a tile or
 style address carrying a key in it is readable by anybody who opens the page. The same holds for
 every browser signed in to the console; the form widens who can open it. A deployment whose imagery is
-behind a key should put a proxy in front of the provider rather than a key in the model.
+behind a key states the source's `tileUrl` as a path under `/basemaps/`. The intake service and the broker
+answer that path themselves, by fetching the tile through the registration it names, so a page holds
+neither the provider's address nor the key.

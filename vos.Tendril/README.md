@@ -44,7 +44,7 @@ copy of its own.**
 | Import | Carries | For |
 | --- | --- | --- |
 | `@tendril-ui/tendril` | Everything, the widgets and hooks included | An application that draws pages with React |
-| `@tendril-ui/tendril/reader` | The reader, the wording, the selector, the inputs, the press composition and the grid helpers | A program with no browser |
+| `@tendril-ui/tendril/reader` | The reader, the wording, the selector, the inputs, the check of a page, the press composition and the grid helpers | A program with no browser |
 
 Nothing reachable from the reader entry imports React or needs a browser's types. `src/reader.test.ts`
 fails if React becomes reachable, and `npm run typecheck` checks the entry with no browser types.
@@ -52,7 +52,7 @@ fails if React becomes reachable, and `npm run typecheck` checks the entry with 
 **A change to any file the reader entry reaches needs the page reader's bundle rebuilt.** `vos.Pages`
 runs this entry inside a C# process from one built file, `vos.Pages/reader.bundle.js`, which is
 committed. The files the entry reaches are the ones `src/reader.ts` lists and what they import: the
-`api`, `i18n`, `types`, `utils` and `wording` folders and `widgets/writeRequest.ts`. After changing
+`api`, `design`, `i18n`, `types`, `utils` and `wording` folders and `widgets/writeRequest.ts`. After changing
 one, from the repository root, with `npm ci` run once in `vos.Tendril` first:
 
 ```sh

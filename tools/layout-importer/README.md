@@ -81,16 +81,16 @@ in `VOS_TOKEN` is used instead where there is one. Both are read by the client t
 The predicate and type **names** in the file are resolved to model ids, either from an `--ids` file
 or from the model itself; where both answer, the file wins. The tool never guesses one: a wrong id
 would quietly build a second structure beside the real one, so a name it cannot resolve is reported
-instead. A dry run with `--ids` covering every name never contacts the model at all.
+instead. A dry run (`--out`) given an `--ids` file never contacts the model, so that file has to
+cover every name.
 
 A file that cannot be read fails before any of that, so a typo costs no call to the broker.
 
 ## Running it again
 
 Ids come from names through `stable_id`, and `POST /api/model/fragment` adds what is missing and
-updates what is there. So a
-second run **adds what is new and disturbs nothing else** — a node keeps its identity, and whatever
-was standing in it still points at it. Extending a structure is editing the file and running again.
+updates what is there. So a second run **adds what is new, writes the file's values again and removes
+nothing**: a node keeps its identity, and whatever was standing in it still points at it. Extending a structure is editing the file and running again.
 
 ## Tests
 

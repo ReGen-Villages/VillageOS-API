@@ -15,8 +15,8 @@ its own timeline of `Action`s, either in its own process (calling `Simulator.run
 
 A run can be started again safely: every created Thing is keyed to `stable_id(...)` and a `Checkpoint`
 records how far the run got, so a second run skips what the first did, and an action repeated after a
-crash fails with an error rather than adding a copy. Changes to Things and relationships need an editor
-or admin token (ModifyData, WritePropertyFact); a service's token is refused (403).
+crash adds no copy. Changes to Things and relationships need an editor, admin or service token
+(ModifyData, WritePropertyFact); a viewer's token is refused (403).
 
 Usage, playing a timeline from a file:
   export VOS_TOKEN=<editor or admin token>   # or VOS_API_KEY=<key>, and a token is fetched with it

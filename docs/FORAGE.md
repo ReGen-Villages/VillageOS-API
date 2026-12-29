@@ -75,7 +75,7 @@ unresolved list either, because nothing knew to look for it.
 
 | Predicate | Reads | Why |
 |---|---|---|
-| `isIn` | `Site isIn Place`, `Place isIn Place` | Where the site is, and what contains that. Walked to any depth, so nesting can be as deep as a model wants — upwards from a site, and downwards from the Places a source covers when a source is being offered. |
+| `isIn` | `Site isIn Place`, `Place isIn Place` | Where the site is, and what contains that. Walked upwards from a site, and downwards from the Places a source covers when a source is being offered, through at most `CoveringSourceResolver.PlaceNestingDepth` levels. |
 | `covers` | `OpenDataSource covers Place` | Where a source applies. Several `covers` relationships are fine; the source is still selected once. |
 | `resolvedBy` | `OpenDataSource resolvedBy Endpoint` | Which Tributary registration a call goes through. A relation, not a copied name, so renaming the registration cannot strand the source. |
 | `resolvesOnto` | `OpenDataSource resolvesOnto archetype` | What a source's readings are about, where that is not the site itself. A source naming an archetype is called once per Thing the site `has` of it, with that Thing as the call's subject — the hazard portal grades one assessment per call, and the soil source reads one soil horizon per call. |
@@ -92,7 +92,7 @@ and stays awaiting discovery, because which study its analyses read is not clear
 
 One scoped snapshot answers each question. **A site's read** answers everything about it: the site's
 Places, then every source whose coverage reaches one of them, then those sources' registrations — and,
-model-wide, the two division lookups, which no relationship reaches because neither covers a Place, and
+model-wide, the area-name and division lookups, which no relationship reaches because none covers a Place, and
 every Place, asked for through the `PlaceArchetype` role, so the run can relate the site to the one
 carrying the code the geocoder answers. Each traverse rule starts from the set the rules
 before it built, so the walk must ask for `isIn` **first** — asking for the incoming `covers` relationships before the
@@ -124,7 +124,7 @@ that the run ended.
 | A run starts | A site's coordinates are written and its coverage has never been matched |
 | A run does not start again | Record results records each call's answer on that call's own coverage and Mark discovered stamps `coverageMatchedAt` on the site; once no coverage is outstanding the site leaves the state on its own |
 | A run in which a source failed | Leaves that source's coverage outstanding, so the site stays in the state; the connection calls again within its call-again limits, and the next run plans only that source's calls |
-| A run whose model read failed | Fails the step, which its box may try again; a run that still fails writes nothing and stamps nothing, so the site stays in the state |
+| A run whose model read failed | Fails the step, which its box may try again; a step that still fails writes nothing, and Mark discovered does not stamp the site |
 | A source added to the catalogue later | Starts a run of the **Source offer** drawing, from its own state, which offers it to every site under the Places it covers: a coverage minted per call those sites would make, nothing fetched. One outstanding coverage puts each site back in the state, and that site's next run plans only this source — see [A source added to the catalogue](#a-source-added-to-the-catalogue) |
 | A surveyed site | Enters the same state and is discovered the same way; nothing here is particular to a submission |
 
@@ -135,8 +135,8 @@ anything. Offer a source stamps the source when it has reached every site, which
 
 The ranges are declared beside the `Site` and `OpenDataSource` archetypes in
 `land-intake.template.json` in the platform repository; the connections and the two drawings beside the
-sources in `open-data-sources.template.json`. A deployment that never fetches reads neither file and
-runs no discovery service.
+sources in `open-data-sources.template.json`. A deployment that never fetches leaves out the second file
+and runs no discovery service: its sites still enter the state, and nothing starts a run.
 
 ## The discovery drawing
 
@@ -234,7 +234,7 @@ never by name.
 
 ## A source added to the catalogue
 
-**Offering a source is a site's discovery in reverse, and it mints and fetches nothing.**
+**Offering a source is a site's discovery in reverse: it mints coverages and fetches nothing.**
 A site's read walks from the site up through its Places to the sources covering them; Offer a source
 walks from the source through the Places it `covers` and *down* their nesting to every site in them.
 Places and sites arrive by the same walk, and the `Site` role's binding is what tells them apart — the
@@ -260,7 +260,8 @@ source with no registration — offered to nothing, because nothing can call it 
 `SourceAwaitingSites` rather than starting an offer again on every load. A step whose read failed stamps
 nothing and mints nothing: stamped, the source would read as offered to every site it covers while
 having reached none, and nothing would offer it again. A model declaring no coverage vocabulary has
-nothing to mint, so the step fails, saying so, and writes nothing.
+nothing to mint, so the step fails, saying so, and writes nothing. Coverages the platform does not accept
+are logged as an error and do not stop the stamp, so a site already discovered is then not offered the source.
 
 ## Planning the calls
 
@@ -332,12 +333,12 @@ source is called about — so the reading lands on the Thing the call is for rat
 entity the shared registration's expression names — see
 [`TRIBUTARY.md`](TRIBUTARY.md#naming-the-subject-a-call-is-about).
 
-**Every source that resolved stays reachable from the site.** The fetch relates the registration to
-the site through `observed`, so a value on the site leads back to the registration and from there to
-the `OpenDataSource` along the `resolvedBy` relationship this service already reads. Nothing here
-writes that relationship; it is the ingest's, and it is written once per registration per site however
-often discovery runs — see [`TRIBUTARY.md`](TRIBUTARY.md#which-registration-wrote-a-value). A source
-that did not resolve never reaches the ingest, so it leaves no relationship suggesting it did.
+**Every source that wrote a value stays reachable from the Thing it wrote onto.** The registration is
+related to that Thing through `observed`, so a value leads back to the registration and from there to
+the `OpenDataSource` along the `resolvedBy` relationship this service already reads. For a fetched answer
+Tributary writes the relationship with the value; for a copied one Record results writes it. It stands once
+per registration and Thing however often discovery runs — see
+[`TRIBUTARY.md`](TRIBUTARY.md#which-registration-wrote-a-value).
 
 ## Resolving the hazard division
 
@@ -460,7 +461,9 @@ carry, are reported the same way rather than guessed at.
 - **Any other failure** fails the step so it may be tried again.
 
 **A failed declaration read fails the step so it may be tried again.** Mark discovered runs only on
-Resolve words' success, so the site stays awaiting discovery until a run resolves its words.
+Resolve words' success, so a run whose words were not resolved does not stamp the site. The calls that run
+got answers to are recorded as answered before their words are resolved, so the next run does not plan them
+again and does not resolve their words.
 
 ## Marking a site discovered
 
