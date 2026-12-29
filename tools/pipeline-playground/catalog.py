@@ -9,10 +9,10 @@ A port's `type` says which wires it accepts: an empty type or "any" accepts ever
 """
 
 # Each service becomes a palette entry: a PlatformServiceConnection (carrying the Subdomain a run calls
-# to) bound to a Service that declares the ports. Echo, Water Reserve, Energy Balance and Model Bridge can run: each
-# states the `port` the broker starts it on and the `program` it starts, so a pipeline of these alone, such as
-# Boundary I/O Echo, runs with real output. The other services are stand-ins for the editor, and a run that
-# reaches one fails there.
+# to) bound to a Service that declares the ports. Echo, Water Reserve, Energy Balance and Model Bridge can run from the
+# stand-alone seed, which states the `port` the broker starts each on and the `program` it starts, so a pipeline of
+# these alone, such as Boundary I/O Echo, runs with real output. The other services, and all of them in a model the
+# playground is merged into, are stand-ins for the editor, and a run that reaches one fails there.
 # Every service rehearses except the real ones nobody has yet checked to write nothing, marked "rehearses": False.
 # A `name` is what the model calls the Thing, formed as the site template forms its own names; a `label` is what a
 # page shows for it, in every language a page is read in.

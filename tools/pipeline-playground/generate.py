@@ -504,11 +504,8 @@ def build():
     offered_by_key = {}
     strategy_kind = k.thing(stable_id(_TAG, "kind", "Strategy"), "Strategy", archetype=True)
     for svc in SERVICES:
-        started_by_the_broker = {"ServicePort": typed(svc["port"], "vos.LongInteger"),
-                                 "ExecutablePath": typed(svc["program"], "vos.String")} if "program" in svc else {}
         svc_id = k.thing(stable_id(_TAG, "service", svc["key"]), f"{svc['name']} service",
-                         {"wording": wording(svc["label"]), "rehearses": typed(svc.get("rehearses", True), "vos.Boolean"),
-                          **started_by_the_broker})
+                         {"wording": wording(svc["label"]), "rehearses": typed(svc.get("rehearses", True), "vos.Boolean")})
         service_by_key[svc["key"]] = svc_id
         k.rel(svc_id, is_, Service)
         for (name, direction, type, required, collection) in svc["ports"]:
@@ -714,11 +711,24 @@ def dump_seed(seed, path):
         f.write("}\n")
 
 
+def _what_the_broker_starts():
+    """The port and program of each service that can run, by the service's identifier. Only the seed loaded on its own
+    states them: the broker addresses a token to the service's Thing, so two models holding the playground under
+    different identifiers would each want a program of its own on the one port."""
+    if _id_namespace != _ROOT_NAMESPACE:
+        return {}
+    return {stable_id(_TAG, "service", svc["key"]): {"ServicePort": typed(svc["port"], "vos.LongInteger"),
+                                                     "ExecutablePath": typed(svc["program"], "vos.String")}
+            for svc in SERVICES if "program" in svc}
+
+
 def as_fragment(kit):
+    started = _what_the_broker_starts()
     return {
         "Id": stable_id(_TAG, "seed"),
         "Name": "PipelinePlayground",
-        "Things": list(kit.things.values()),
+        "Things": [{**t, "Properties": {**t["Properties"], **started[tid]}} if tid in started else t
+                   for tid, t in kit.things.items()],
         "Relationships": list(kit.rels.values()),
     }
 
@@ -827,22 +837,6 @@ def merge_into(kit, seed, found=None):
     return added_things, len(kept)
 
 
-def _stated(thing, name):
-    entry = (thing.get("Properties") or {}).get(name)
-    return entry.get("value") if isinstance(entry, dict) else entry
-
-
-def refuse_a_port_held_by_another_program(kit, seed):
-    """Two programs cannot listen on one port, so a target that states a playground service's port for a program of its
-    own is refused. The playground under another namespace states the same program there, and the two share it."""
-    by_port = {str(_stated(t, "ServicePort")): t for t in kit.things.values() if _stated(t, "ExecutablePath") and _stated(t, "ServicePort")}
-    for held in seed.get("Things", []):
-        ours = by_port.get(str(_stated(held, "ServicePort")))
-        if ours and held["Id"] not in kit.things and _stated(held, "ExecutablePath") != _stated(ours, "ExecutablePath"):
-            raise MergeRefused(f"'{held['Name']}' and the playground's '{ours['Name']}' both state port "
-                               f"{_stated(ours, 'ServicePort')}: change the port in the seed or in catalog.py")
-
-
 def _without_an_is_another_is_reaches(things, held, added):
     """`added` less each `is` whose subject reaches the same kind through another of its kinds, held or added."""
     is_ids = {t["Id"] for t in things if t["Name"] == "is"}
@@ -916,7 +910,6 @@ def main():
             print(f"Removed {dt} things, {dr} relationships from {seed.get('Name', args.into)}.")
         else:
             try:
-                refuse_a_port_held_by_another_program(kit, seed)
                 dt, dr = merge_into(kit, seed)
             except MergeRefused as refused:
                 parser.error(str(refused))

@@ -144,8 +144,8 @@ a `Service` that declares typed ports): text and data transforms (Echo, Uppercas
 Format Report), sources (Generate Text, Timer Tick, Random Number, Site Parameters), arithmetic (Multiply,
 Sum), the site-analysis domains (Water Reserve, Energy Balance, Metabolism, Model Bridge), a fan-out Scorer
 and Batch Enrich, a Decide block whose `strategy` port offers Things to choose from, and a Publish
-sink. Echo, Water Reserve, Energy Balance and Model Bridge state a port and a program, so a run can call them; the
-others are stand-ins for the editor; [what runs and what does not](../../docs/PIPELINE_PLAYGROUND.md#what-actually-runs-vs-whats-editor-only)
+sink. In the stand-alone seed Echo, Water Reserve, Energy Balance and Model Bridge state a port and a program, so a
+run can call them; every other service, and all of them in a model the playground is merged into, are stand-ins for the editor; [what runs and what does not](../../docs/PIPELINE_PLAYGROUND.md#what-actually-runs-vs-whats-editor-only)
 says how to get a run with real output.
 
 **External systems and message kinds** (`EXTERNAL_SYSTEMS`, `MESSAGE_KINDS`) — what stands outside the
