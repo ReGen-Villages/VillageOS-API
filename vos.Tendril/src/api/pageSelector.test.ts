@@ -1230,6 +1230,19 @@ describe('a topic section carrying a card', () => {
     expect(selector.ids).toContain(identifierOf('RainfallAssumptions'));
   });
 
+  it('asks for each figure of the card\'s second detail line', () => {
+    const secondDetail = {
+      wordingKey: 'card.rain.gauges',
+      figures: [{ key: 'working', value: { kind: 'aggregate', archetype: identifierOf('WorkingGauge'), reduction: 'count' } as Binding }],
+    };
+    const selector = subscriptionForSpecification(
+      specificationWith({ sections: [{ theme: 'Rain', widgets: [widget], card: { reading, secondDetail } }] }),
+      SCOPE_ID,
+    );
+
+    expect(selector.typeIds).toContain(identifierOf('WorkingGauge'));
+  });
+
   it('asks for the verdict the card ticks on', () => {
     const selector = subscriptionForSpecification(
       specificationWith({ sections: [{ theme: 'Rain', widgets: [widget], card: { tick } }] }),
