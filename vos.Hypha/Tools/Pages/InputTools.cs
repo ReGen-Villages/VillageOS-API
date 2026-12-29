@@ -67,7 +67,7 @@ public sealed class InputTools(ModelClients clients, PageReader reader)
     [ReachesRoute(PageReadRoutes.ServiceEndpointRoute)]
     public Task<JsonElement> CompareAsync(
         [Description("Two to ten Things, each by its identifier or its name. With a page, each is one of the Things list_pages says the page compares.")] string[] things,
-        [Description("The page to compare them on, by its identifier or its name, as list_pages gives them. Leave out to compare from the model alone.")] string? page = null,
+        [Description("The page to compare them on, by its identifier, its name or its title, as list_pages gives them. Leave out to compare from the model alone.")] string? page = null,
         [Description(WhichLanguage)] string? language = null,
         [Description(ModelClients.ParameterDescription)] string? model = null,
         CancellationToken cancellation = default) =>

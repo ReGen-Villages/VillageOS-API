@@ -16,6 +16,7 @@ export * from './design/kindDeclarations';
 export * from './design/widgetTypes';
 export * from './design/kindHoldsProperty';
 export * from './design/publishedPageFindings';
+export * from './design/shownOnlyInTheConsole';
 export * from './design/rowKind';
 export * from './design/unboundSlots';
 export * from './hooks/useAskedOptions';

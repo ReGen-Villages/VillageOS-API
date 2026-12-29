@@ -1,7 +1,7 @@
-import { asNumber, asRows, nullableNumber, resolveBinding, type BindingResult, type ResolveContext } from '../api/dashboardApi';
+import { asNumber, asRows, nullableNumber, resolveBinding, scaledRows, type BindingResult, type ResolveContext } from '../api/dashboardApi';
 import { missingPartsOf, slotsOf } from '../api/pageSelector';
 import { BASE_LANGUAGE } from '../i18n/languages';
-import type { TableColumn, Widget } from '../types/dashboard';
+import type { Binding, NumberFormat, TableColumn, Widget } from '../types/dashboard';
 import { figureText, originLines, leverSentence, verdictReadings, workingRuns, type OriginLine, type WorkingRun } from './figureReadings';
 import { MOST_CELLS_A_MAP_DRAWS, cellsIn, gridOf } from '../utils/gridValue';
 import { formatNumberIn } from './formatNumber';
@@ -14,6 +14,8 @@ interface Titled {
 }
 
 type Slot = { kind: string; result: BindingResult };
+
+type PeriodColumn = { label: string; unit?: string; periods: { key: string; value: number | null; worded: string }[] };
 
 type WidgetReading =
   | (Titled & { type: 'kpi'; value: BindingResult; worded: string; unit?: string; origin: OriginLine[] })
@@ -31,10 +33,8 @@ type WidgetReading =
       figures: ProfileFigures | null;
       worded: Record<keyof ProfileFigures, string> | null;
     })
-  | (Titled & {
-      type: 'historyTable';
-      columns: { label: string; unit?: string; periods: { key: string; value: number | null; worded: string }[] }[];
-    })
+  | (Titled & { type: 'historyTable'; columns: PeriodColumn[] })
+  | (Titled & { type: 'monthStrip'; columns: PeriodColumn[]; slots: Slot[] })
   | (Titled & {
       type: 'gridMap';
       slots: Slot[];
@@ -54,15 +54,28 @@ type WidgetReading =
     })
   | (Titled & { type: Widget['type']; columns?: TableColumn[]; slots: Slot[]; missingParts?: string[] });
 
-async function slotsRead(widget: Widget, context: ResolveContext): Promise<Slot[]> {
+async function bindingsRead(bindings: Binding[], context: ResolveContext): Promise<Slot[]> {
   const slots = [];
-  for (const binding of slotsOf(widget)) slots.push({ kind: binding.kind, result: await resolveBinding(binding, context) });
+  for (const binding of bindings) slots.push({ kind: binding.kind, result: await resolveBinding(binding, context) });
   return slots;
+}
+
+const slotsRead = (widget: Widget, context: ResolveContext): Promise<Slot[]> => bindingsRead(slotsOf(widget), context);
+
+async function periodColumn(
+  { label, value, format, unit, scale }: { label: string; value: Binding; format?: NumberFormat; unit?: string; scale?: number }, context: ResolveContext,
+): Promise<PeriodColumn> {
+  const periods = asRows(scaledRows(await resolveBinding(value, context), scale)).map((row) => {
+    const figure = nullableNumber(row.value);
+    return { key: String(row.key), value: figure, worded: formatNumberIn(figure, format, context.language ?? BASE_LANGUAGE) };
+  });
+  return { label, ...(unit ? { unit } : {}), periods };
 }
 
 /**
  * One widget read out for a reader with no screen. A widget that shows a figure comes back worded as
- * the console words it, from the same functions, and so does each period of a table of history questions.
+ * the console words it, from the same functions, and so does each period of a table of history questions
+ * or of a month strip.
  * Any other widget draws a chart or a table, which no sentence stands for, so it comes back as what each of
  * its bindings resolved to, with the columns a table declares.
  */
@@ -112,14 +125,16 @@ export async function readWidget(widget: Widget, context: ResolveContext): Promi
     }
     case 'historyTable': {
       const columns = [];
-      for (const { label, value, format, unit } of widget.series) {
-        const periods = asRows(await resolveBinding(value, context)).map((row) => {
-          const figure = nullableNumber(row.value);
-          return { key: String(row.key), value: figure, worded: formatNumberIn(figure, format, language) };
-        });
-        columns.push({ label, ...(unit ? { unit } : {}), periods });
-      }
+      for (const series of widget.series) columns.push(await periodColumn(series, context));
       return { ...titled, type: 'historyTable', columns };
+    }
+    case 'monthStrip': {
+      const { value, low, note, format, unit, scale } = widget;
+      const columns = [await periodColumn({ label: 'value', value, format, unit, scale }, context)];
+      if (low) columns.push(await periodColumn({ label: 'low', value: low, format, unit, scale }, context));
+      if (note) columns.push(await periodColumn({ label: 'note', ...note }, context));
+      const worded = [value, low, note?.value];
+      return { ...titled, type: 'monthStrip', columns, slots: await bindingsRead(slotsOf(widget).filter((binding) => !worded.includes(binding)), context) };
     }
     case 'profileLine': {
       const points = profilePoints(await resolveBinding(widget.profile, context));

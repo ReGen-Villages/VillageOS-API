@@ -105,15 +105,60 @@ public class ThePageToolsReadAModelsPagesTests
         JsonSerializer.Serialize(answer).Should().Be(JsonSerializer.Serialize(figure.Value));
     }
 
+    private static Task<ServerUnderTest> ServingAsync(string selection) =>
+        StartAsync(MyceliumFor(() => "viewer", request =>
+            request.RequestUri!.AbsolutePath == "/api/snapshots"
+                ? Json($$"""{"watermark":1,"snapshot":{{selection}}}""")
+                : new HttpResponseMessage(System.Net.HttpStatusCode.NotFound)));
+
+    [Fact]
+    public async Task Each_page_is_listed_with_the_title_a_person_sees_and_one_that_cannot_be_read_with_its_name()
+    {
+        await using var server = await ServingAsync(HandMadePages.Selection(
+            (HandMadePages.FirstPageId, "LevelsPage", """{"title":"Water levels","sections":[]}"""), (HandMadePages.SecondPageId, "Unreadable", "{")));
+
+        var pages = Parsed(await server.Client.CallToolAsync("list_pages")).GetProperty("pages").EnumerateArray();
+
+        pages.Select(page => (page.GetProperty("name").GetString(), page.GetProperty("title").GetString()))
+            .Should().Equal(("LevelsPage", "Water levels"), ("Unreadable", "Unreadable"));
+    }
+
+    [Fact]
+    public async Task A_page_is_read_by_its_title_and_a_page_with_that_name_goes_first()
+    {
+        const string titled = """{"title":"Water levels","sections":[]}""";
+        await using var byTitle = await ServingAsync(HandMadePages.Selection((HandMadePages.FirstPageId, "LevelsPage", titled)));
+        await using var byName = await ServingAsync(HandMadePages.Selection(
+            (HandMadePages.FirstPageId, "LevelsPage", titled), (HandMadePages.SecondPageId, "Water levels", """{"title":"Springs","sections":[]}""")));
+
+        var asked = new Dictionary<string, object?> { ["page"] = "Water levels" };
+
+        PageRead(await byTitle.Client.CallToolAsync("read_page", asked)).Should().Be("LevelsPage");
+        PageRead(await byName.Client.CallToolAsync("read_page", asked)).Should().Be("Water levels");
+
+        static string? PageRead(ModelContextProtocol.Protocol.CallToolResult answer) =>
+            Parsed(answer).GetProperty("readings")[0].GetProperty("page").GetString();
+    }
+
+    [Fact]
+    public async Task A_title_two_pages_hold_is_refused_with_the_identifiers_to_choose_from()
+    {
+        const string titled = """{"title":"Water levels","sections":[]}""";
+        await using var server = await ServingAsync(HandMadePages.Selection(
+            (HandMadePages.FirstPageId, "LevelsPage", titled), (HandMadePages.SecondPageId, "OlderLevelsPage", titled)));
+
+        var answer = await server.Client.CallToolAsync("read_page", new Dictionary<string, object?> { ["page"] = "Water levels" });
+
+        answer.IsError.Should().BeTrue();
+        TextOf(answer).Should().Contain(HandMadePages.FirstPageId).And.Contain(HandMadePages.SecondPageId);
+    }
+
     [Fact]
     public async Task A_page_name_two_pages_hold_is_refused_with_the_identifiers_to_choose_from()
     {
         const string description = """{"title":"Levels","sections":[]}""";
         var selection = HandMadePages.Selection((HandMadePages.FirstPageId, "Levels", description), (HandMadePages.SecondPageId, "Levels", description));
-        await using var server = await StartAsync(MyceliumFor(() => "viewer", request =>
-            request.RequestUri!.AbsolutePath == "/api/snapshots"
-                ? Json($$"""{"watermark":1,"snapshot":{{selection}}}""")
-                : new HttpResponseMessage(System.Net.HttpStatusCode.NotFound)));
+        await using var server = await ServingAsync(selection);
 
         var byName = await server.Client.CallToolAsync("read_page", new Dictionary<string, object?> { ["page"] = "Levels" });
         var byIdentifier = await server.Client.CallToolAsync("read_page", new Dictionary<string, object?> { ["page"] = HandMadePages.SecondPageId });

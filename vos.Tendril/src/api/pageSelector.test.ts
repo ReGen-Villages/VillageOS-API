@@ -1,5 +1,7 @@
 import { describe, it, expect } from 'vitest';
-import { NAVIGATION_AND_SETTINGS, bindingsOf, missingPartsOf, subscriptionForSpecification, type TraverseRule } from './pageSelector';
+import {
+  NAVIGATION_AND_SETTINGS, bindingsOf, missingPartsOf, selectionReadOnce, slotsDrawnInAChat, slotsOf, subscriptionForSpecification, type TraverseRule,
+} from './pageSelector';
 import type { Binding, DashboardSpecification, Widget } from '../types/dashboard';
 import { NAMES_PROPERTY_OF_PREDICATE, PROPERTY_NAME_ROLE } from './propertyNames';
 import { BINDS_PREDICATE_NAME, DISPLAY_SETTINGS_ROLE_ID, PAGE_ROLE_ID, PREDICATE_ROLE_ID } from './platformRoles';
@@ -24,6 +26,66 @@ function specificationWith(over: Partial<DashboardSpecification>): DashboardSpec
 function specificationDrawing(value: DashboardSpecification['sections'][number]['widgets'][number]): DashboardSpecification {
   return specificationWith({ sections: [{ widgets: [value] }] });
 }
+
+describe('slotsDrawnInAChat', () => {
+  const outline: Binding = { kind: 'value', property: 'boundary' };
+  const places: Binding = { kind: 'thingList', archetype: identifierOf('spring') };
+  const flow: Binding = { kind: 'property', thing: SCOPE_ID, property: 'flow' };
+  const placesMap: Widget = {
+    type: 'placesMap', title: 'Springs', outline,
+    places: [{ label: 'Spring', colour: '#2563eb', rows: places, latitudeKey: 'latitude', longitudeKey: 'longitude' }],
+    figures: [{ key: 'flow', value: flow }],
+  };
+
+  it('keeps of a widget shown only in the console what its words are made from', () => {
+    expect(slotsOf(placesMap)).toEqual([outline, places, flow]);
+    expect(slotsDrawnInAChat(placesMap)).toEqual([flow]);
+  });
+
+  it('keeps every slot of a widget a chat draws', () => {
+    const card: Widget = { type: 'kpi', title: 'Flow', value: flow };
+
+    expect(slotsDrawnInAChat(card)).toEqual(slotsOf(card));
+  });
+});
+
+describe('selectionReadOnce', () => {
+  const site = identifierOf('Site');
+  const reservoir = identifierOf('Reservoir');
+  const comparingSites = (...values: Binding[]) => specificationWith({
+    compare: { label: 'site', archetype: site },
+    sections: [{ widgets: values.map((value): Widget => ({ type: 'kpi', title: 'Figure', value })) }],
+  });
+  const elevation: Binding = { kind: 'property', thing: '$scope', property: 'elevationMetres' };
+
+  it('names each Thing asked for and leaves out the other Things the page compares', () => {
+    const selector = selectionReadOnce(comparingSites(elevation), [SCOPE_ID]);
+
+    expect(selector.ids).toContain(SCOPE_ID);
+    expect(selector.typeIds).toEqual([]);
+  });
+
+  it('asks for every Thing the page compares where it is read for no one of them, alone or beside a named one', () => {
+    for (const scopes of [[], [null], [null, SCOPE_ID]]) expect(selectionReadOnce(comparingSites(elevation), scopes).typeIds).toEqual([site]);
+  });
+
+  it('keeps the Things compared where a widget lists them beside the one asked for', () => {
+    const listed: Binding = { kind: 'compareEntities', properties: ['elevationMetres'] };
+
+    expect(selectionReadOnce(comparingSites(listed), [SCOPE_ID]).typeIds).toEqual([site]);
+  });
+
+  it('keeps a type drawn whole and leaves out one narrowed to the Thing asked for', () => {
+    const every: Binding = { kind: 'aggregate', archetype: reservoir, reduction: 'count' };
+    const ofTheSite: Binding = { ...every, archetype: identifierOf('Spring'), scope: { viaPredicate: identifierOf('has') } };
+
+    expect(selectionReadOnce(comparingSites(every, ofTheSite), [SCOPE_ID]).typeIds).toEqual([reservoir]);
+  });
+
+  it('asks for nothing to be kept up to date', () => {
+    expect(selectionReadOnce(comparingSites(elevation), [SCOPE_ID])).toMatchObject({ includeLaterMatches: false, includeObservations: false });
+  });
+});
 
 describe('subscriptionForSpec', () => {
   it('keeps asking for what the navigation and the display settings are read from', () => {

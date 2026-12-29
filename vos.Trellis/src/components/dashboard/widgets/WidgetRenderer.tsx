@@ -3,6 +3,8 @@ import { useTranslation } from 'react-i18next';
 import {
   ActionList,
   RecordForm,
+  SHOWN_ONLY_IN_THE_CONSOLE,
+  isShownOnlyInTheConsole,
   missingPartsOf,
   useBindings,
   type ResolveContext,
@@ -93,15 +95,6 @@ function WordedWidget({ widget, context, openDetail }: { widget: Widget; context
     </div>
   );
 }
-
-const SHOWN_ONLY_IN_THE_CONSOLE = {
-  action: 'pageView.actionList',
-  form: 'pageView.form',
-  overlayMap: 'pageView.drawing',
-  placesMap: 'pageView.drawing',
-} as const;
-
-const isShownOnlyInTheConsole = (type: string): type is keyof typeof SHOWN_ONLY_IN_THE_CONSOLE => type in SHOWN_ONLY_IN_THE_CONSOLE;
 
 function DrawnWidget({ widget, context, openDetail }: { widget: Widget; context: ResolveContext; openDetail?: (thingId: string) => void }) {
   const { t } = useTranslation();

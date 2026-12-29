@@ -32,7 +32,7 @@ public sealed class MyceliumPageReads(MyceliumClient mycelium, PersonalDetails p
 
     // The reader selects the listed pages before it selects what the page itself is read from, so only its last selection is handed over.
     // A question that failed without an answer from the platform is left out, and the view says that it was not read.
-    public async Task<HandedPage> HandedToAViewAsync(string pageId, IReadOnlyList<string?> scopeIds, string language)
+    public async Task<HandedPage> HandedToAViewAsync(string pageId, IReadOnlyList<string?> scopeIds, string language, IReadOnlySet<string> thingsUsed)
     {
         var selected = await (_lastSelected ?? throw new InvalidOperationException("A page is handed over after it was read."));
         var answers = new List<HandedAnswer>();
@@ -45,8 +45,14 @@ public sealed class MyceliumPageReads(MyceliumClient mycelium, PersonalDetails p
                 refused.Add(new RefusedRead(method.Method, path, bodyJson));
         }
         return new HandedPage(
-            pageId, scopeIds, language, JsonElement.Parse(selected.ThingsJson), JsonElement.Parse(selected.RelationshipsJson), answers, refused);
+            pageId, scopeIds, language, NamingOnly(thingsUsed, selected.ThingsJson, "Id"),
+            NamingOnly(thingsUsed, selected.RelationshipsJson, "SubjectId", "PredicateId", "TargetId"), answers, refused);
     }
+
+    private static IReadOnlyList<JsonElement> NamingOnly(IReadOnlySet<string> things, string listedJson, params string[] fieldsNamingAThing) =>
+        JsonElement.Parse(listedJson).EnumerateArray()
+            .Where(each => fieldsNamingAThing.All(field => things.Contains(each.GetProperty(field).GetString()!)))
+            .ToList();
 
     private async Task<SelectedThings> SelectedAsync(string selectorJson)
     {

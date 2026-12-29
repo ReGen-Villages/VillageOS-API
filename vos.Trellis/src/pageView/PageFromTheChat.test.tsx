@@ -5,6 +5,8 @@ import { installResizeObserverDouble } from '../testResizeObserver';
 import { PageFromTheChat } from './PageFromTheChat';
 import { handedForTheRecordedPage, recordedPage } from './testRecordedPage';
 
+const NOT_DRAWN = 'This page is not drawn here. Ask the assistant, or open the page in the console.';
+
 interface Sent {
   jsonrpc: string;
   id?: number;
@@ -68,7 +70,18 @@ describe('the view a chat application opens', () => {
 
     await isGiven({ content: [{ type: 'text', text: '{"readings":[],"notDrawn":"This page is too large to draw in the chat."}' }] });
 
-    expect(screen.getByText('This page is not drawn here. Ask the assistant, or open the page in the console.')).toBeInTheDocument();
+    expect(screen.getByText(NOT_DRAWN)).toBeInTheDocument();
+  });
+
+  it.each([
+    ['the tool answered in words alone', undefined],
+    ['the Things handed over hold no such page', { ...handedForTheRecordedPage([null]), pageId: 'no-such-page' }],
+  ])('writes that sentence in the light and dark colours of a drawn page where %s', async (_where, structuredContent) => {
+    render(<PageFromTheChat />);
+
+    await isGiven({ content: [], structuredContent });
+
+    expect((await screen.findByText(NOT_DRAWN)).closest('.bg-zinc-50')).toHaveClass('text-zinc-900', 'dark:bg-zinc-950', 'dark:text-zinc-100');
   });
 
   it('follows the theme of the application when it changes', async () => {

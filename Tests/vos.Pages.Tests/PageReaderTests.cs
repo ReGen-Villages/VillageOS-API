@@ -19,10 +19,10 @@ public class PageReaderTests
 
         Assert.Equal(
             [
-                new PageListing(HandBuiltModel.UnreadablePageId, "Catchment inflow", "catchment-inflow", Readable: false),
-                new PageListing(HandBuiltModel.ReservoirCapacitiesPageId, "Reservoir capacities", "reservoir-capacities", Readable: true),
-                new PageListing(HandBuiltModel.ReservoirLevelsPageId, "Reservoir levels", "reservoir-levels", Readable: true),
-                new PageListing(HandBuiltModel.ReservoirsToDrainPageId, HandBuiltModel.DrainWidget, "reservoirs-to-drain", Readable: true),
+                new PageListing(HandBuiltModel.UnreadablePageId, "Catchment inflow", "Catchment inflow", "catchment-inflow", Readable: false),
+                new PageListing(HandBuiltModel.ReservoirCapacitiesPageId, "Reservoir capacities", "Reservoir capacities", "reservoir-capacities", Readable: true),
+                new PageListing(HandBuiltModel.ReservoirLevelsPageId, "Reservoir levels", "Reservoir levels", "reservoir-levels", Readable: true),
+                new PageListing(HandBuiltModel.ReservoirsToDrainPageId, HandBuiltModel.DrainWidget, HandBuiltModel.DrainWidget, "reservoirs-to-drain", Readable: true),
             ],
             pages);
     }

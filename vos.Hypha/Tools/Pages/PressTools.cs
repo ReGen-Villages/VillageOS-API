@@ -19,7 +19,7 @@ public sealed class PressTools(ModelClients clients, PageReader reader, ILogger<
     private const int DefaultRowLimit = 50;
 
     private const string DefaultLanguage = "en";
-    private const string WhichPage = "The page, by its identifier or its name, as list_pages gives them.";
+    private const string WhichPage = "The page, by its identifier, its name or its title, as list_pages gives them.";
     private const string WhichRow = "The row, by its identifier, or by a name only one row of the widget has.";
     private const string WhichScope = "The Thing the page is read for, by its identifier or its name, from those list_pages says the page compares. Leave out to read the page across everything it compares.";
     public const string DecidedLineByLineOnThePage =
