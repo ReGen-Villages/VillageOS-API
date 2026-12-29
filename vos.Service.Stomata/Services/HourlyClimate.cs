@@ -1,6 +1,6 @@
-namespace vos.Service.Stomata.Services;
+using vos.Service.Shared;
 
-public readonly record struct Reading(DateTime At, double Value);
+namespace vos.Service.Stomata.Services;
 
 public sealed record ClimateHour(
     DateTime At,
