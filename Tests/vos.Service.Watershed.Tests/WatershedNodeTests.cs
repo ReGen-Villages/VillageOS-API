@@ -495,6 +495,7 @@ public class WatershedNodeTests
         depths.GetProperty("rows").GetInt32().Should().Be(written["terrainHeightGrid"].GetProperty("rows").GetInt32());
         depths.GetProperty("columns").GetInt32().Should().Be(written["terrainHeightGrid"].GetProperty("columns").GetInt32());
         Values(depths).Where(value => value is not null).Should().OnlyContain(value => value >= 0).And.Contain(value => value > 0.05);
+        Values(depths).Should().NotEqual(Values(written["runoffClassOneInHundredBuiltOverGrid"]), "a depth is not the class of the runoff");
     }
 
     [Fact]

@@ -76,6 +76,8 @@ export function DataTable({
   const [bodyRowReference, measuredRowHeight] = useElementHeight();
   const [firstVisibleRow, setFirstVisibleRow] = useState(0);
   const [heldOrder, setHeldOrder] = useState<HeldOrder | null>(null);
+  // A capped table counts on rows of one line.
+  const breaksLines = columns.length === 1 && !visibleRows;
   const answered = rowsProperty ?? asRows(value);
   const inputs = useMemo(() => inputsBehindCells(answered, columns, context.index), [answered, columns, context.index]);
   const resolved = useMemo(() => withTheirInputs(answered, inputs), [answered, inputs]);
@@ -154,7 +156,7 @@ export function DataTable({
         style={visibleRows ? { maxHeight: `calc(${headerHeight}px + ${visibleRows} * ${BODY_ROW_HEIGHT})` } : undefined}
         onScroll={followScroll}
       >
-        <table className="w-full border-collapse" style={{ minWidth }}>
+        <table className="w-full border-collapse" style={{ minWidth: breaksLines ? undefined : minWidth }}>
           <thead>
             <tr ref={visibleRows ? headerReference : undefined}>
               {columns.map((c) => (
@@ -184,7 +186,7 @@ export function DataTable({
                 {columns.map((c) => (
                   <td
                     key={c.key}
-                    className={`px-2.5 py-2 border-b border-zinc-100 dark:border-zinc-700/60 whitespace-nowrap ${
+                    className={`px-2.5 py-2 border-b border-zinc-100 dark:border-zinc-700/60 ${breaksLines ? '' : 'whitespace-nowrap'} ${
                       c.numeric ? 'text-right tabular-nums' : 'text-left'
                     }`}
                   >

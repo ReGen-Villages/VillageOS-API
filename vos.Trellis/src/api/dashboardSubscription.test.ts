@@ -34,6 +34,15 @@ describe('the pause before a page sends an edit', () => {
   });
 });
 
+describe('the basemap sources a map on a dashboard draws on', () => {
+  it('are asked for by every dashboard, with the role that names their kind', () => {
+    const selector = subscriptionForSpecification({ title: 'Ops', sections: [] }, null);
+
+    expect(selector.boundTypes).toContain(LAND_INTAKE_ROLE.BasemapSource);
+    expect(selector.ids).toContain(LAND_INTAKE_ROLE.BasemapSource);
+  });
+});
+
 describe('the page that asks for the places of a study', () => {
   it('is known to every dashboard by its role', () => {
     const selector = subscriptionForSpecification({ title: 'Ops', sections: [] }, null);

@@ -272,6 +272,20 @@ public class PlacesStepTests
     }
 
     [Fact]
+    public async Task A_shared_shape_that_is_no_area_and_no_line_keeps_no_ground_clear_and_the_places_are_worked_out()
+    {
+        var (without, with) = (new ModelOfAStudy(), new ModelOfAStudy());
+        with.ShareALayer(with.ProtectedArea, new { type = "Point", coordinates = new[] { 0.0, 0.0 } });
+
+        await RunAsync(without);
+        var response = await RunAsync(with);
+
+        response.Result.Should().Be(NodeResponse.Succeeded, response.Error);
+        foreach (var kind in PhyllotaxisRoles.Places)
+            with.Places(kind).Select(place => (place.EastMetres, place.NorthMetres)).Should().Equal(without.Places(kind).Select(place => (place.EastMetres, place.NorthMetres)));
+    }
+
+    [Fact]
     public async Task Unstable_ground_was_never_looked_at_and_zones_and_brooks_only_where_a_layer_was_shared()
     {
         var model = new ModelOfAStudy();
