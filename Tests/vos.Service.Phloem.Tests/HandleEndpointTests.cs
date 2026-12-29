@@ -227,6 +227,61 @@ public class HandleEndpointTests
             .GetProperty(ModelNames.Rehearsal).GetProperty("value").GetString().Should().Be("true");
     }
 
+    [Fact]
+    public async Task Handle_ARunStartedByHandThatCannotBeRecorded_IsAnsweredWithTheReason_NotAccepted()
+    {
+        await using var factory = new PhloemWebApplicationFactory();
+        var client = factory.CreateClient();
+
+        var response = await client.PostAsync("/handle", new StringContent(
+            JsonSerializer.Serialize(new { pipelineId = Drawn, async = true, parameters = new { note = Unrecordable } }), Encoding.UTF8, "application/json"));
+
+        response.StatusCode.Should().Be(HttpStatusCode.ServiceUnavailable);
+        var body = await response.Content.ReadFromJsonAsync<JsonElement>();
+        body.TryGetProperty("accepted", out _).Should().BeFalse();
+        body.GetProperty("error").GetString().Should().Contain("The broker takes no writes now");
+    }
+
+    private static readonly Guid Unrecordable = Guid.Parse("50000000-0000-0000-0000-000000000097");
+
+    [Fact]
+    public async Task Handle_ARunStartedByHandWhoseDrawingIsRefused_IsAccepted_BecauseTheRunRecordsTheRefusal()
+    {
+        await using var factory = new PhloemWebApplicationFactory();
+        var client = factory.CreateClient();
+
+        var response = await client.PostAsync("/handle", new StringContent(
+            JsonSerializer.Serialize(new { pipelineId = Loose, async = true }), Encoding.UTF8, "application/json"));
+
+        response.StatusCode.Should().Be(HttpStatusCode.OK);
+        factory.RunsRecordedFor(Loose).Should().Be(1);
+        JsonDocument.Parse(factory.RunRecordFor(Loose)).RootElement.GetProperty("properties")
+            .GetProperty(ModelNames.Status).GetProperty("value").GetString().Should().Be(RunStatus.Refused);
+    }
+
+    [Fact]
+    public async Task Handle_ARunStartedByHand_IsAnsweredOnceItIsRecorded_WhileItStillRuns()
+    {
+        var theRunMayGoOn = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        await using var factory = new PhloemWebApplicationFactory { WritesAfterTheRunRecordWaitFor = theRunMayGoOn.Task };
+        var client = factory.CreateClient();
+        try
+        {
+            var posting = client.PostAsync("/handle", new StringContent(
+                JsonSerializer.Serialize(new { pipelineId = Drawn, async = true }), Encoding.UTF8, "application/json"));
+
+            await Settle.ForAsync(posting, "the start is answered while the run waits for its next write");
+
+            (await posting).StatusCode.Should().Be(HttpStatusCode.OK);
+            factory.RunsRecordedFor(Drawn).Should().Be(1);
+            await Settle.UntilAsync(() => factory.WritesHeld > 0, "the run reaches its next write");
+        }
+        finally
+        {
+            theRunMayGoOn.SetResult();
+        }
+    }
+
     [Theory]
     [InlineData(Start.ByHandAnsweredAtOnce)]
     [InlineData(Start.ByHandAwaited)]
@@ -383,7 +438,25 @@ public class HandleEndpointTests
         private readonly MockHttpMessageHandler _broker;
         private readonly TestHostSignIn _signIn = new();
 
-        public PhloemWebApplicationFactory() => _broker = new MockHttpMessageHandler(Respond);
+        private int _writesHeld;
+
+        public PhloemWebApplicationFactory() => _broker = MockHttpMessageHandler.AnsweringAsynchronously(async request =>
+        {
+            if (WritesAfterTheRunRecordWaitFor is { } released && IsAWriteAfterTheRunRecord(request))
+            {
+                Interlocked.Increment(ref _writesHeld);
+                await released;
+            }
+            return Respond(request);
+        });
+
+        public Task? WritesAfterTheRunRecordWaitFor { get; init; }
+
+        public int WritesHeld => Volatile.Read(ref _writesHeld);
+
+        private static bool IsAWriteAfterTheRunRecord(HttpRequestMessage request) =>
+            request.RequestUri!.AbsolutePath == "/api/model/fragment"
+            && !request.Content!.ReadAsStringAsync().Result.Contains(Drawn.ToString());
 
         public CapturingLogger<Program> Log { get; } = new();
 
@@ -463,6 +536,9 @@ public class HandleEndpointTests
                                 Properties = new Dictionary<string, object> { [ModelNames.AnsweredUtc] = "2026-12-11T08:00:00Z" },
                             }))
                             : new HttpResponseMessage(HttpStatusCode.NotFound);
+            if (uri.AbsolutePath == "/api/model/fragment" && request.Content!.ReadAsStringAsync().Result.Contains(Unrecordable.ToString()))
+                return new HttpResponseMessage(HttpStatusCode.ServiceUnavailable)
+                    { Content = new StringContent("""{"error":"The broker takes no writes now"}""", Encoding.UTF8, "application/json") };
             return new HttpResponseMessage(HttpStatusCode.OK);
         }
 
