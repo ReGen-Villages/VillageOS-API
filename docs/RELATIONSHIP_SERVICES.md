@@ -314,8 +314,6 @@ simulation's settings therefore takes effect **without restarting the handler**:
 3. **Metabolism integration**: the engine subscribes to the event and updates running simulation loops when `quantity`, `frequencySeconds`, `startDelaySeconds`, `unit`, or `propertyPath` changes
 4. **User workflow**: change a relationship property in the console (such as raising `frequencySeconds` from 30 to 60) → the handler picks up the change as it happens and adjusts the tick interval
 
-The subscription is independent of handler registration — if registration fails (such as while Mycelium is unreachable), the stream connection retries separately.
-
 ### Handler Endpoints
 
 | Endpoint | Method | Description |
@@ -370,7 +368,7 @@ POST https://localhost:7243/api/things
 }
 ```
 
-1. **Create a solar array**:
+2. **Create a solar array**:
 
 ```json
 POST https://localhost:7243/api/things
@@ -378,6 +376,11 @@ POST https://localhost:7243/api/things
   "Name": "SolarArray-South"
 }
 ```
+
+3. **Give each Thing its kind**, with an `is` relationship (`POST /api/relationships`): the pool
+   `is ResourcePool`, and the home and the array each `is` a kind of `PhysicalThing`. Mycelium refuses the
+   service's writes to a Thing of any kind its prototype does not declare, and the shipped seed's prototype
+   declares these.
 
 ### Workflow Execution
 
@@ -397,7 +400,7 @@ POST https://localhost:7243/api/relationships
 
 **Result**: `VillageElectricityPool.quantity` decrements by 0.5 every 60 seconds (default frequency)
 
-1. **The array produces into the pool**:
+2. **The array produces into the pool**:
 
 ```json
 POST https://localhost:7243/api/relationships
@@ -417,7 +420,7 @@ POST https://localhost:7243/api/relationships
 
 ```bash
 GET https://localhost:7243/api/things/{VillageElectricityPool-Id}
-# Returns: { "quantity": 1003.0, ... }
+# After one tick of each, the pool's quantity is 1003.0
 ```
 
 ---

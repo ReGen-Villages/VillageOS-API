@@ -252,6 +252,9 @@ POST /api/things
 }
 ```
 
+Then relate the pool along `is` to a kind the prototype declares its writes for, and the consumer to a kind
+the prototype's `consumes` write starts at. Mycelium refuses the service's writes to any other Thing.
+
 ### 3. Create a consumer
 
 ```json
