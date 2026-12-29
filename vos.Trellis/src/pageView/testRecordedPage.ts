@@ -20,6 +20,7 @@ interface Recording {
     name: string;
     scopes: { id: string; name: string }[];
     answers: Record<string, { sections: { widgets: RecordedWidget[] }[] }>;
+    thingsUsed: Record<string, string[]>;
   }[];
 }
 
@@ -49,5 +50,16 @@ export function handedForTheRecordedPage(scopeIds: (string | null)[], language =
     relationships: onceEach(selected.flatMap((one) => one.relationships)),
     answers: Object.entries(recording.reads).map(([asked, answer]) => ({ ...readOf(asked), answer })),
     refused: Object.keys(recording.refusedReads).map(readOf),
+  };
+}
+
+/** Narrowed as vos.Hypha/Tools/Pages/MyceliumPageReads.cs narrows it, which no compiler checks against this file. */
+export function handedWithOnlyWhatWasUsed(scopeId: string | null): HandedPage {
+  const whole = handedForTheRecordedPage([scopeId]);
+  const used = new Set(recordedPage.thingsUsed[scopeId ?? '']);
+  return {
+    ...whole,
+    things: whole.things.filter((thing) => used.has(thing.Id)),
+    relationships: whole.relationships.filter((one) => used.has(one.SubjectId) && used.has(one.PredicateId) && used.has(one.TargetId)),
   };
 }

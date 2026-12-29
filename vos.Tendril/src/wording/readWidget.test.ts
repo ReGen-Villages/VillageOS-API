@@ -196,6 +196,44 @@ describe('a widget read out for a reader with no screen', () => {
     });
   });
 
+  it('reads a month strip as the figures it draws, converted and with their units, and its other questions as they were answered', async () => {
+    const byMonth = (property: string) => ({
+      kind: 'history' as const, property, windowSeconds: 86400, steps: [{ fold: 'monthOfYear' as const, function: 'Average' as const }],
+    });
+    const widget: Widget = {
+      type: 'monthStrip', title: 'Wind', value: byMonth('strongest'), low: byMonth('weakest'), scale: 3.6, unit: 'km/h', format: 'integer',
+      note: { value: byMonth('hoursFull'), format: 'decimal1', unit: 'h' },
+      bearing: { rows: byMonth('bearing'), monthKey: 'key', bearingKey: 'value' },
+    };
+    const answers: Record<string, { Key: string; Value: number | null }[]> = {
+      strongest: [{ Key: '1', Value: 10 }, { Key: '2', Value: null }], weakest: [{ Key: '1', Value: 5 }],
+      hoursFull: [{ Key: '1', Value: 7.25 }], bearing: [{ Key: '1', Value: 315 }],
+    };
+    const reads = { reduce: async ({ property }: { property: string }) => ({ Groups: answers[property] }) } as unknown as ModelReads;
+
+    expect(await readWidget(widget, { ...context('de'), reads })).toEqual({
+      type: 'monthStrip',
+      title: 'Wind',
+      columns: [
+        { label: 'value', unit: 'km/h', periods: [{ key: '1', value: 36, worded: '36' }, { key: '2', value: null, worded: '—' }] },
+        { label: 'low', unit: 'km/h', periods: [{ key: '1', value: 18, worded: '18' }] },
+        { label: 'note', unit: 'h', periods: [{ key: '1', value: 7.25, worded: formatNumberIn(7.25, 'decimal1', 'de') }] },
+      ],
+      slots: [{ kind: 'history', result: [{ key: '1', value: 315 }] }],
+    });
+  });
+
+  it('reads a month strip that states no conversion, unit, low or note as its stored figures', async () => {
+    const widget: Widget = {
+      type: 'monthStrip', value: { kind: 'history', property: 'storedLitres', windowSeconds: 86400, steps: [{ fold: 'monthOfYear', function: 'Average' }] },
+    };
+    const reads = { reduce: async () => ({ Groups: [{ Key: '1', Value: 12 }] }) } as unknown as ModelReads;
+
+    expect(await readWidget(widget, { ...context('en'), reads })).toEqual({
+      type: 'monthStrip', columns: [{ label: 'value', periods: [{ key: '1', value: 12, worded: '12' }] }], slots: [],
+    });
+  });
+
   it('reads a profile line as its lowest, highest and difference within the span, in words', async () => {
     const levels = { originLatitude: 25, originLongitude: 55, cellSizeMetres: 30, latitudeStepDegrees: 0.0003, longitudeStepDegrees: 0.0003, rows: 1, columns: 4, values: [84, 112, 96, 70] };
     const alongTheLine: ResolveContext = {
