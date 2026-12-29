@@ -50,10 +50,11 @@ recording.pages = [];
 for (const page of recording.listed.filter((one) => one.readable)) {
   const unscoped = await hold(reader.selectorFor(navigation, page.id, '[]'));
   const scopes = JSON.parse(reader.scopesOf(unscoped, page.id, 'en'));
-  const read = { pageId: page.id, name: page.name, scopes, answers: {} };
+  const read = { pageId: page.id, name: page.name, scopes, answers: {}, thingsUsed: {} };
   for (const scopeId of [null, ...scopes.map((scope) => scope.id)]) {
     const alone = await hold(reader.selectorFor(navigation, page.id, JSON.stringify(scopeId ? [scopeId] : [])));
     read.answers[scopeId ?? ''] = JSON.parse(await reader.readPage(alone, page.id, scopeId, 'en', host));
+    read.thingsUsed[scopeId ?? ''] = JSON.parse(await reader.thingsUsed(alone, page.id, JSON.stringify([scopeId]), 'en', host));
   }
   await hold(reader.selectorFor(navigation, page.id, JSON.stringify(scopes.map((scope) => scope.id))));
   recording.pages.push(read);

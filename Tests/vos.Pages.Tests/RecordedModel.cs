@@ -23,6 +23,7 @@ internal sealed class RecordedModel : IPageReads
     public IEnumerable<PageListing> Listed => _recording.GetProperty("listed").EnumerateArray().Select(listed => new PageListing(
         listed.GetProperty("id").GetString()!,
         listed.GetProperty("name").GetString()!,
+        listed.GetProperty("title").GetString()!,
         listed.GetProperty("address").GetString()!,
         listed.GetProperty("readable").GetBoolean()));
 
@@ -73,6 +74,9 @@ internal sealed class RecordedPage(JsonElement page)
 
     // The page as Node resolved it for one scope, or for none.
     public JsonElement AnswerFor(string? scopeId) => page.GetProperty("answers").GetProperty(scopeId ?? "");
+
+    public IEnumerable<string> ThingsUsedFor(string? scopeId) =>
+        page.GetProperty("thingsUsed").GetProperty(scopeId ?? "").EnumerateArray().Select(id => id.GetString()!);
 }
 
 internal sealed class RecordedThing(JsonElement thing)

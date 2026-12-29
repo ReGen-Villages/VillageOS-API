@@ -26,7 +26,7 @@ export function PageFromTheChat() {
   }, []);
 
   return (
-    <div ref={drawn}>
+    <div ref={drawn} className="bg-zinc-50 text-zinc-900 dark:bg-zinc-950 dark:text-zinc-100">
       {answered && (answered.page ? <PageInTheChat handed={answered.page} /> : <p className="p-4 text-sm">{t('pageView.notDrawn')}</p>)}
     </div>
   );

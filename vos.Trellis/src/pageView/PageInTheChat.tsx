@@ -37,7 +37,7 @@ export function PageInTheChat({ handed }: { handed: HandedPage }) {
 
   return (
     <DrawnOutsideTheConsole.Provider value>
-      <main lang={language} dir={directionFor(language)} className="bg-zinc-50 p-4 text-zinc-900 dark:bg-zinc-950 dark:text-zinc-100">
+      <main lang={language} dir={directionFor(language)} className="p-4">
         <h1 className="text-xl font-bold leading-tight">{specification.title}</h1>
         {specification.subtitle && <p className="text-xs text-zinc-500 dark:text-zinc-400">{specification.subtitle}</p>}
         <ReadsWithoutAnAnswer label={t('pageView.refused')} paths={once(handed.refused.map((read) => read.path))} />

@@ -85,10 +85,14 @@ public sealed class PageReader : IDisposable
     // A null scope reads the page across every Thing it compares, and the page's Things are fetched once for all the scopes.
     public Task<IReadOnlyList<string>> ReadPageAsync(
         string pageId, IReadOnlyList<string?> scopeIds, string language, IPageReads reads, CancellationToken cancellation) =>
-        InTheReadersWordsAsync(() => ReadAsync(pageId, scopeIds, language, reads, cancellation));
+        InTheReadersWordsAsync(async () => (await ReadAsync(pageId, scopeIds, language, isDrawn: false, reads, cancellation)).Readings);
 
-    private async Task<IReadOnlyList<string>> ReadAsync(
-        string pageId, IReadOnlyList<string?> scopeIds, string language, IPageReads reads, CancellationToken cancellation)
+    public Task<PageToDraw> ReadPageToDrawAsync(
+        string pageId, IReadOnlyList<string?> scopeIds, string language, IPageReads reads, CancellationToken cancellation) =>
+        InTheReadersWordsAsync(() => ReadAsync(pageId, scopeIds, language, isDrawn: true, reads, cancellation));
+
+    private async Task<PageToDraw> ReadAsync(
+        string pageId, IReadOnlyList<string?> scopeIds, string language, bool isDrawn, IPageReads reads, CancellationToken cancellation)
     {
         var page = await HoldAsync(await PageSelectorAsync(pageId, scopeIds, reads, cancellation), reads, cancellation);
         try
@@ -101,7 +105,10 @@ public sealed class PageReader : IDisposable
                 var reading = (Task<object>)_engine.Script.pageReader.readPage(page, pageId, scopeId, language, host);
                 answers.Add((string)await reading);
             }
-            return answers;
+            if (!isDrawn) return new PageToDraw(answers, new HashSet<string>());
+
+            var used = (Task<object>)_engine.Script.pageReader.thingsUsed(page, pageId, JsonSerializer.Serialize(scopeIds), language, host);
+            return new PageToDraw(answers, JsonSerializer.Deserialize<HashSet<string>>((string)await used)!);
         }
         finally
         {
@@ -241,8 +248,7 @@ public sealed class PageReader : IDisposable
         var navigation = await HoldAsync(NavigationSelector(), reads, cancellation);
         try
         {
-            var scoped = JsonSerializer.Serialize(scopeIds.Where(scopeId => scopeId is not null).Distinct());
-            return (string)_engine.Script.pageReader.selectorFor(navigation, pageId, scoped);
+            return (string)_engine.Script.pageReader.selectorFor(navigation, pageId, JsonSerializer.Serialize(scopeIds));
         }
         finally
         {

@@ -404,17 +404,21 @@ const READS_ITS_TYPE_LOCALLY = new Set(['thingList', 'aggregate', 'stateList']);
  *  A binding that narrows to the selected entity reaches its rows by that entity's relationships, so its
  *  type is asked for only while no entity is selected — when "All" is showing, the binding does run
  *  over every member of the type. */
-function drawnTypes(specification: DashboardSpecification, scopeId: string | null): string[] {
+function listedTypes(specification: DashboardSpecification, scopeId: string | null): Set<string> {
   const types = new Set<string>();
-  if (specification.compare) types.add(specification.compare.archetype);
   for (const binding of specificationBindings(specification)) {
+    if (binding.kind === 'compareEntities' && specification.compare) types.add(specification.compare.archetype);
     if (!READS_ITS_TYPE_LOCALLY.has(binding.kind)) continue;
     const archetype = 'archetype' in binding ? binding.archetype : undefined;
     if (!archetype) continue;
     const narrowed = ('scope' in binding && !!binding.scope) || (binding.kind === 'thingList' && !!binding.via?.length);
     if (!narrowed || scopeId === null) types.add(archetype);
   }
-  return [...types];
+  return types;
+}
+
+function drawnTypes(specification: DashboardSpecification, scopeId: string | null): string[] {
+  return [...new Set([...(specification.compare ? [specification.compare.archetype] : []), ...listedTypes(specification, scopeId)])];
 }
 
 /** A reference without the shape of an identifier names nothing a page can read, and sent as one it would
@@ -481,6 +485,21 @@ export function subscriptionForSpecification(
     includeLaterMatches: true,
     includeObservations: true,
     traverse,
+  };
+}
+
+/** What a page needs sent to be read once, for each of the given Things or, for a null, across everything it
+ *  compares. No scope switcher is drawn, so the other Things it compares are left out unless a widget lists them. */
+export function selectionReadOnce(specification: DashboardSpecification, scopeIds: readonly (string | null)[]): SubscriptionSelector {
+  const named = scopeIds.filter((scopeId) => scopeId !== null);
+  const selector = subscriptionForSpecification(specification, null, named);
+  const isReadAcrossAll = named.length === 0 || named.length < scopeIds.length;
+  const listed = listedTypes(specification, isReadAcrossAll ? null : named[0]);
+  return {
+    ...selector,
+    typeIds: isReadAcrossAll ? selector.typeIds : selector.typeIds!.filter((type) => listed.has(type)),
+    includeLaterMatches: false,
+    includeObservations: false,
   };
 }
 

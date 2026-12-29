@@ -9,6 +9,7 @@ import {
   NAMES_PROPERTY_OF_PREDICATE,
   NAVIGATION_AND_SETTINGS,
   PAGE_ROLE_ID,
+  PREDICATE_ROLE_ID,
   PROPERTY_NAME_ROLE,
   TENDRIL_NAMESPACE,
   TENDRIL_WORDS,
@@ -22,6 +23,7 @@ import {
   checkAgainstPublishedPages,
   checkDesign,
   choiceLabelOf,
+  choiceOn,
   chooses,
   complete,
   designFindingSentence,
@@ -32,6 +34,8 @@ import {
   formRequest,
   formatNumberIn,
   hasTheShapeOfAnIdentifier,
+  inputBehind,
+  inputOn,
   inputsOf,
   isOfferedOn,
   kindHoldsProperty,
@@ -54,13 +58,13 @@ import {
   rostersForRow,
   routeFor,
   scopeEntities,
+  selectionReadOnce,
   sendPress,
   slotsOf,
   stampOf,
   statedProperties,
   statesOf,
   statesOfferedIn,
-  subscriptionForSpecification,
   thingIdBoundBy,
   thingsInStatePath,
   thingsOfArchetypeBoundBy,
@@ -647,6 +651,86 @@ async function sectionsRead(index: ModelIndex, page: DashboardDescriptor, scopeI
   return sections;
 }
 
+function tellOfLookups<Found>(map: Map<string, Found>, told: (key: string, found: Found) => void): void {
+  const get = map.get.bind(map);
+  map.get = (key) => {
+    const found = get(key);
+    if (found !== undefined) told(key, found);
+    return found;
+  };
+  map.has = (key) => map.get(key) !== undefined;
+}
+
+/** From here on, every Thing looked up in the index is added to the set given back. */
+function noteLookups(index: ModelIndex): Set<string> {
+  const noted = new Set<string>();
+  const note = (id: string) => { noted.add(id); };
+  const noteThing = (_name: string, thing: VosThing) => note(thing.Id);
+  // What the index remembers of an earlier reading would answer without a lookup.
+  index.archetypeMembers.clear();
+  index.adjacencyByPredicate.clear();
+  index.propertyNames = null;
+  tellOfLookups(index.byId, note);
+  tellOfLookups(index.byName, noteThing);
+  tellOfLookups(index.kindsByName, noteThing);
+  tellOfLookups(index.otherTypesByName, (_name, ids) => ids.forEach(note));
+  tellOfLookups(index.predicateNameToId, (_name, id) => note(id));
+  tellOfLookups(index.predicateIdToName, note);
+  const remember = index.adjacencyByPredicate.set.bind(index.adjacencyByPredicate);
+  index.adjacencyByPredicate.set = (key, reachedFrom) => {
+    tellOfLookups(reachedFrom, (from, reached) => [from, ...reached].forEach(note));
+    return remember(key, reachedFrom);
+  };
+  return noted;
+}
+
+function lookUpInputsOf(widget: Widget, thing: VosThing, index: ModelIndex): void {
+  switch (widget.type) {
+    case 'table':
+      for (const column of widget.columns ?? []) if (column.editable) inputBehind(thing, column.key, index);
+      break;
+    case 'shareBoxes':
+    case 'checkList':
+      inputOn(thing, widget.property, index);
+      break;
+    case 'inputs':
+      for (const field of widget.fields) {
+        if ('predicate' in field) choiceOn(thing, field.predicate, index);
+        else inputOn(thing, field.property, index);
+      }
+  }
+}
+
+async function lookUpWhatIsDrawn(widget: Widget, context: ResolveContext): Promise<void> {
+  for (const binding of slotsOf(widget)) {
+    const result = await resolveBinding(binding, context).catch(() => null);
+    const cells = typeof result === 'string' ? [result] : asRows(result).flatMap((row) => Object.values(row));
+    for (const cell of cells) {
+      const thing = typeof cell === 'string' ? context.index.byId.get(cell) : undefined;
+      if (thing) lookUpInputsOf(widget, thing, context.index);
+    }
+  }
+}
+
+/** The Things a view has to be handed to draw the page as it would from every Thing held. */
+async function thingsUsedBy(index: ModelIndex, page: DashboardDescriptor, scopeIds: (string | null)[], language: string, host: Host): Promise<string[]> {
+  const { sections, compare } = page.specification!;
+  const noted = noteLookups(index);
+  for (const scopeId of scopeIds) {
+    const context = contextFor(index, scopeId, language, host, compare?.archetype);
+    if (scopeId === null) scopeEntities(page.specification!, index);
+    else index.byId.get(scopeId);
+    for (const widget of sections.flatMap((section) => section.widgets)) await lookUpWhatIsDrawn(widget, context);
+  }
+  // The view finds the page and tells predicates from other Things through these two roles.
+  const roles = [PAGE_ROLE_ID, PREDICATE_ROLE_ID];
+  for (const role of roles) thingIdBoundBy(role, index);
+  index.predicateNameToId.get(IS_PREDICATE);
+  const used = new Set([page.id, ...roles, ...noted]);
+  for (const id of used) for (const kind of index.isParents.get(id) ?? []) used.add(kind);
+  return [...used];
+}
+
 type LabelledRow = { label: string; [part: string]: unknown };
 
 /** A chart or a table has no one value for each Thing to set in a row, so it is named and not compared. */
@@ -797,6 +881,7 @@ const pageReader = {
     return JSON.stringify(discoverDashboardsFromIndex(indexHeldAs(key), language).map((page) => ({
       id: page.id,
       name: page.name,
+      title: textOr(page.specification?.title, page.name),
       address: page.routeKey,
       readable: page.specification !== null,
     })));
@@ -815,14 +900,10 @@ const pageReader = {
     }));
   },
 
-  /** What one page needs sent, to be read for no scope and for each of the given ones. Nothing is
-   *  asked to be kept up to date: the Things are read once and let go. */
   selectorFor(key: string, pageId: string, scopeIdsJson: string): string {
     const page = pageOf(indexHeldAs(key), pageId);
     if (!page.specification) throw new Error(`The description of the page "${page.name}" could not be read.`);
-    const selector = subscriptionForSpecification(page.specification, null);
-    const scopeIds: string[] = JSON.parse(scopeIdsJson);
-    return JSON.stringify({ ...selector, ids: [...new Set([...(selector.ids ?? []), ...scopeIds])], includeLaterMatches: false, includeObservations: false });
+    return JSON.stringify(selectionReadOnce(page.specification, JSON.parse(scopeIdsJson) as (string | null)[]));
   },
 
   /** What one Thing needs sent for its figures to be explained: the Thing, the kinds it is, and the
@@ -859,6 +940,11 @@ const pageReader = {
     const index = indexHeldAs(key);
     const page = pageOf(index, pageId);
     return JSON.stringify({ page: page.name, scopeId, language, sections: await sectionsRead(index, page, scopeId, language, host) });
+  },
+
+  async thingsUsed(key: string, pageId: string, scopeIdsJson: string, language: string, host: Host): Promise<string> {
+    const index = indexHeldAs(key);
+    return JSON.stringify(await thingsUsedBy(index, pageOf(index, pageId), JSON.parse(scopeIdsJson) as (string | null)[], language, host));
   },
 
   async comparePage(key: string, pageId: string, scopeIdsJson: string, language: string, host: Host): Promise<string> {
