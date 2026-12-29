@@ -34,14 +34,14 @@ When someone changes a relationship property in the console (say, increasing `fr
 
 ### Staggered ticks
 
-When a seed loads with 20 `consumes` relationships, all 20 get registered within milliseconds. If they all fired their first tick simultaneously, Mycelium would receive 20 API calls at once. The handler staggers initial ticks: each simulation waits `(registration_order * 200ms) + random_jitter` before its first tick. After that, each runs on its own independent timer.
+When a seed loads with 20 `consumes` relationships, all 20 get registered within milliseconds. If they all fired their first tick simultaneously, Mycelium would receive 20 API calls at once. The handler staggers initial ticks: each simulation waits `(registration_order * 200ms) + random_jitter` before its first tick, except one whose `startUtc` is still to come, which starts at that time. After that, each runs on its own independent timer.
 
 ## How It Works
 
 ### Startup sequence
 
 ```text
-1. Parse the launch settings (--port, --myceliumUrl and --mode from the command line; Token or ApiKey, and VerificationKey, from configuration)
+1. Parse the launch settings (--port, --myceliumUrl, --issuer, --audience and --mode from the command line; Token or ApiKey, and VerificationKey, from configuration)
 2. Use the service JSON Web Token (JWT) from the Token setting, or the one exchanged for the ApiKey, for Mycelium authentication
 3. Start ASP.NET minimal API on the given port (with Mycelium token validation via vos.Service.Auth)
 4. Open a subscription to Mycelium for relationship property-change events
@@ -88,8 +88,12 @@ stateDiagram-v2
     delayed --> cancelled: re-registered / stopped
     waiting --> cancelled: re-registered / stopped
     active --> cancelled: re-registered / stopped
+    delayed --> failed: the loop breaks
+    waiting --> failed: the loop breaks
+    active --> failed: the loop breaks
     completed --> [*]
     cancelled --> [*]
+    failed --> [*]
     note right of delayed
       delayed is skipped when startDelaySeconds = 0;
       waiting is skipped when startUtc is not in the future.
@@ -111,6 +115,10 @@ A `quantity` of zero pauses the flow: it still ticks, but sends nothing. Under z
 
 **cancelled**: A simulation that is stopped, cancelled or registered again reads `cancelled`, wherever in its run the stop arrived.
 
+**failed**: A simulation whose loop breaks, such as on a wait longer than the platform can count, reads `failed`. The reason stands as `lastError` and in the log. A refused tick does not break the loop. A change to one of its settings, or registering the relationship again, starts it again.
+
+A wait of months or years is waited in steps of at most a day.
+
 If a relationship is registered again (such as on seed reload), the previous simulation is cancelled and replaced.
 
 ### Changes while a simulation runs
@@ -124,6 +132,8 @@ The handler receives `RelationshipPropertyChanged` events over its Mycelium subs
 | `unit` | Updates the unit label |
 | `propertyPath` | Changes which property on the target is modified |
 | `startDelaySeconds` | Changes the initial delay |
+
+A change to `startUtc` or `endUtc` does not reach a running simulation. It counts when the relationship is registered again.
 
 The `Metabolism.UpdateProperty` method takes a lock, so that properties changed in quick succession do not overwrite each other's change (such as a user updating both `quantity` and `frequencySeconds` in the console). Each change cancels the current loop and starts a fresh one with the updated settings.
 
@@ -186,6 +196,9 @@ These are set on the relationship (not the things) and control the simulation:
 | `startUtc` | ISO 8601 | now | When to start ticking |
 | `endUtc` | ISO 8601 | 2099-12-31 | When to stop |
 
+A date with an offset is converted to UTC, and one without an offset is read as UTC. A date that cannot
+be read is refused: `/handle` answers `400` and names the property.
+
 > **Typed envelopes, everywhere**: every property value the platform reads — in a seed, a fragment or a write route, on a Thing or a relationship — is a typed envelope, `{"typeInfo": "vos.Decimal", "value": 5.0}`; a bare value is refused. Use `vos.Decimal` for `quantity`, `frequencySeconds` and `startDelaySeconds`, since an integer type truncates a decimal increment to nothing. The platform Field Guide's seed chapter has the envelope in full.
 
 ## How to Use
@@ -194,7 +207,7 @@ These are set on the relationship (not the things) and control the simulation:
 
 Each predicate names a connection, and the connection `has` a Service. The platform calls a connection
 for a relationship only when the relationship's predicate names that connection along the predicate the
-`NotifiedConnection` role binds (`notifies` in the shared site template); a predicate that names no
+`NotifiedConnection` role binds (`notifies` in the platform template); a predicate that names no
 connection calls nothing, even when it is a connection itself. One shared prototype carries the program
 and each service holds only what differs between the two:
 
@@ -250,6 +263,9 @@ POST /api/things
 }
 ```
 
+Then relate the pool along `is` to a kind the prototype declares its writes for, and the consumer to a kind
+the prototype's `consumes` write starts at. Mycelium refuses the service's writes to any other Thing.
+
 ### 3. Create a consumer
 
 ```json
@@ -271,12 +287,15 @@ Mycelium will auto-start the Metabolism service (if not already running), call `
 ### 4. Run manually (for development/debugging)
 
 ```bash
-ApiKey=vos_sk_... dotnet run --project vos.Service.Metabolism -- \
-  --port=7102 --myceliumUrl=https://localhost:7243 --mode=consumes
+ApiKey=vos_sk_... VerificationKey=<base64-public-key> dotnet run --project vos.Service.Metabolism -- \
+  --port=7102 --myceliumUrl=https://localhost:7243 \
+  --issuer=VillageOS --audience=<recipient-name> --mode=consumes
 ```
 
 A handler started by hand needs a credential of its own to call Mycelium: an API key with the
-`service` role, as [`SERVICES.md` §12](SERVICES.md) creates one. Then check status:
+`service` role, as [`SERVICES.md` §12](SERVICES.md) creates one. It refuses to start without the
+`VerificationKey`, which [`RELATIONSHIP_SERVICES.md`](RELATIONSHIP_SERVICES.md#obtaining-verificationkey)
+says how to obtain. Then check status:
 
 ```bash
 curl http://localhost:7102/health
@@ -285,7 +304,7 @@ curl http://localhost:7102/simulations
 
 ### 5. Monitor and adjust live
 
-Change a relationship property in the console or through the API — the handler picks it up over its subscription and adjusts immediately. No restart needed.
+Change one of the properties listed under [Changes while a simulation runs](#changes-while-a-simulation-runs) in the console or through the API — the handler picks it up over its subscription and adjusts immediately. No restart needed.
 
 ## Shutdown
 

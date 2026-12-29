@@ -7,6 +7,7 @@ own.
 import unittest
 from unittest import mock
 
+import catalog
 import generate as G
 
 
@@ -1219,3 +1220,53 @@ class TheVocabularyIsNamedLikeTheTemplatesTests(unittest.TestCase):
             if sorted(language for language, text in words.items() if text.strip()) != languages:
                 unworded.append(thing["Name"])
         self.assertEqual(sorted(unworded), [])
+
+
+class TheProgramsTheBrokerStartsTests(unittest.TestCase):
+    """Read from the files the tool writes."""
+
+    RUNNABLE = {"echo": "vos.Service.CSharp.Echo", "waterReserve": "vos.Service.WaterReserve",
+                "energyBalance": "vos.Service.EnergyBalance", "modelBridge": "vos.Service.ModelBridge"}
+
+    def written(self, way, *arguments):
+        import os, subprocess, sys, tempfile
+        with tempfile.TemporaryDirectory() as scratch:
+            path = os.path.join(scratch, "Written.seed.json")
+            if way == "--into":
+                G.dump_seed({"Name": "Target", "Things": [], "Relationships": []}, path)
+            here = os.path.dirname(os.path.abspath(__file__))
+            run = subprocess.run([sys.executable, "-I", os.path.join(here, "generate.py"), way, path, "--no-backup", *arguments],
+                                 capture_output=True, text=True)
+            self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
+            return G.load_seed(path)
+
+    @staticmethod
+    def started_in(seed):
+        """The port and program stated by each service of the catalog, by the name of its connection."""
+        named = {f"{service['name']} service": service["name"] for service in catalog.SERVICES}
+        return {named[t["Name"]]: (t["Properties"].get("ServicePort"), value(t["Properties"], "ExecutablePath"))
+                for t in seed["Things"]
+                if t["Name"] in named and {"ServicePort", "ExecutablePath"} & set(t["Properties"])}
+
+    def test_in_the_stand_alone_seed_each_service_with_a_program_states_it_and_a_port_of_its_own(self):
+        started = self.started_in(self.written("--out"))
+
+        self.assertEqual({name: program.rsplit("/", 1)[-1] for name, (_, program) in started.items()},
+                         {name: f"{project}.dll" for name, project in self.RUNNABLE.items()})
+        ports = [port["value"] for port, _ in started.values()]
+        self.assertEqual(len({*ports, G.ORCHESTRATOR_PORT}), len(ports) + 1, "each program listens on a port of its own")
+        self.assertEqual({port["typeInfo"] for port, _ in started.values()}, {"vos.LongInteger"})
+
+    def test_each_program_is_built_by_a_project_of_this_repository(self):
+        import pathlib
+        repository = pathlib.Path(__file__).resolve().parents[2]
+        for _, program in self.started_in(self.written("--out")).values():
+            project = program.rsplit("/", 1)[-1].removesuffix(".dll")
+            self.assertTrue((repository / project / f"{project}.csproj").is_file(), program)
+
+    def test_a_model_the_playground_is_merged_into_starts_none_of_them(self):
+        self.assertEqual(self.started_in(self.written("--into")), {})
+        self.assertEqual(self.started_in(self.written("--into", "--namespace", "Alpha")), {})
+
+    def test_a_fragment_under_a_models_own_identifiers_starts_none_of_them(self):
+        self.assertEqual(self.started_in(self.written("--out", "--namespace", "Alpha")), {})

@@ -75,10 +75,9 @@ def parse_args(argv: list[str], environment: Mapping[str, str] = os.environ) -> 
 def usage(program: str) -> str:
     return (
         f"Usage: .venv/bin/python {program} --port=<port> --myceliumUrl=<url> "
-        "[--issuer=<iss>] [--audience=<aud>] [--serviceCallLimitSeconds=<n>] [--passedOnRequestLimitSeconds=<n>] "
+        "--issuer=<iss> --audience=<aud> [--serviceCallLimitSeconds=<n>] [--passedOnRequestLimitSeconds=<n>] "
         "[--registrationCheckSeconds=<n>]\n"
-        "--issuer and --audience are required whenever a VerificationKey is set; --audience is this "
-        "service's own name.\n"
+        "--audience is this service's own name.\n"
         "Credentials come from the environment, never the command line: ApiKey, Token, VerificationKey. "
         "The service refuses to start without VerificationKey."
     )
