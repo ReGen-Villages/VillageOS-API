@@ -12,6 +12,8 @@ const edge = (SubjectId: string, PredicateId: string, TargetId: string): VosRela
   ({ Id: `${SubjectId}-${PredicateId}-${TargetId}`, SubjectId, PredicateId, TargetId, Properties: {} }) as VosRelationship;
 const thing = (Id: string, Name: string, Properties: Record<string, unknown> = {}, IsArchetype = false): VosThing =>
   ({ Id, Name, IsArchetype, Properties }) as unknown as VosThing;
+const gate = (Id: string, Name: string, isOpen: boolean | null): VosThing =>
+  ({ ...thing(Id, Name, { isOpen }), PropertyTypes: { isOpen: 'vos.Boolean' } });
 
 const members = {
   crop: [
@@ -24,6 +26,7 @@ const members = {
   ],
   criterion: [thing('enough-water', 'Enough water', { order: 1 }), thing('good-access', 'Good access', { order: 2 })],
   answer: [thing('covered-state', 'Covered', { result: 'OK' })],
+  gate: [gate('north-gate', 'North gate', true), gate('south-gate', 'South gate', false), gate('west-gate', 'West gate', null)],
   reservoir: [
     thing('upper', 'Upper reservoir', { group: 'site', chosen: 1, filled: 0.62, leaking: 0.1, clayPercent: 18.26, order: 1 }),
     thing('lower', 'Lower reservoir', { group: 'site', chosen: 0, filled: 0.31, leaking: null, clayPercent: null, order: 2 }),
@@ -193,6 +196,31 @@ describe('the figures of a chart, read out for a reader with no screen as the pa
     });
   });
 
+  it('reads an input answered by yes or no in the words of the page language', async () => {
+    const widget: Widget = { type: 'inputs', fields: ['north-gate', 'south-gate', 'west-gate'].map((id) => ({ thing: id, property: 'isOpen' })) };
+
+    expect(await readWidget(widget, contextWith({}, [], 'de'))).toMatchObject({
+      series: [
+        { label: 'isOpen', figures: [{ key: 'north-gate', value: true, worded: 'Ja' }] },
+        { label: 'isOpen', figures: [{ key: 'south-gate', value: false, worded: 'Nein' }] },
+        { label: 'isOpen', figures: [{ key: 'west-gate', value: null, worded: '—' }] },
+      ],
+    });
+  });
+
+  it('reads an input that chooses a Thing by the name of the one chosen, and as missing where none is', async () => {
+    const widget: Widget = {
+      type: 'inputs', fields: ['enough-water', 'good-access'].map((criterion) => ({ thing: criterion, predicate: 'answeredBy', label: 'Answer', choicesFrom: listOf('answer') })),
+    };
+
+    expect(await readWidget(widget, contextWith())).toMatchObject({
+      series: [
+        { label: 'Answer', figures: [{ key: 'enough-water', value: 'covered-state', worded: 'Covered' }] },
+        { label: 'Answer', figures: [{ key: 'good-access', value: null, worded: '—' }] },
+      ],
+    });
+  });
+
   it('reads a range bar by the names in its legend, the whole window beside the months, with the unit', async () => {
     const statistics = ['recordedHigh', 'designHigh', 'averageHigh', 'mean', 'averageLow', 'designLow', 'recordedLow'] as const;
     const parts = (suffix: string) => Object.fromEntries(statistics.map((name) => [name, byMonth(`${name}${suffix}`)])) as never;
@@ -279,6 +307,17 @@ describe('the figures of a chart, read out for a reader with no screen as the pa
 
     expect(await readWidget(widget, contextWith())).toMatchObject({
       series: [{ label: 'Clay', unit: '%', figures: [{ key: 'upper', label: 'Upper reservoir', value: 18.26, worded: '18.3' }] }],
+    });
+  });
+
+  it('reads the layers of a depth profile in the order the widget names', async () => {
+    const widget: Widget = {
+      type: 'depthProfile', rows: listOf('reservoir'), labelKey: 'name', orderKey: 'filled', parts: [{ label: 'Filled', key: 'filled', colour: '#00a' }],
+      format: 'percent', unit: '',
+    };
+
+    expect(await readWidget(widget, contextWith())).toMatchObject({
+      series: [{ label: 'Filled', figures: [{ key: 'lower', worded: '31%' }, { key: 'upper', worded: '62%' }] }],
     });
   });
 

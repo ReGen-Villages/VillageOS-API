@@ -37,6 +37,22 @@ describe('SeedLibrary', () => {
     expect(seedsInOrder()).toEqual(['catchments1 MB', 'springs12.5 MB', 'reservoirs40 MB']);
   });
 
+  it('turns the order round when the same column is asked for again', () => {
+    renderLibrary();
+    fireEvent.click(screen.getByRole('button', { name: /^Name/ }));
+    expect(seedsInOrder()).toEqual(['springs12.5 MB', 'reservoirs40 MB', 'catchments1 MB']);
+  });
+
+  it('lists the seeds whose name holds what was typed, and says so when none does', () => {
+    renderLibrary();
+    const search = screen.getByPlaceholderText('Search seeds…');
+    fireEvent.change(search, { target: { value: 'SPRING' } });
+    expect(seedsInOrder()).toEqual(['springs12.5 MB']);
+    fireEvent.change(search, { target: { value: 'orchard' } });
+    expect(screen.queryByRole('button', { name: /springs|catchments|reservoirs/ })).toBeNull();
+    expect(screen.getByText('No seeds match your search')).toBeInTheDocument();
+  });
+
   it('saves the present model under the name typed', () => {
     renderLibrary();
     fireEvent.change(screen.getByPlaceholderText('Seed name'), { target: { value: ' uplands ' } });

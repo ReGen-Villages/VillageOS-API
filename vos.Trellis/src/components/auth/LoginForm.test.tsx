@@ -22,6 +22,15 @@ describe('LoginForm', () => {
     expect(screen.getByTestId('theme-toggle')).not.toBeNull();
   });
 
+  it('signs in with the name and the password typed', () => {
+    const onLogin = vi.fn(async () => {});
+    render(<LoginForm {...signIn} onLogin={onLogin} availableModels={null} />);
+    fireEvent.change(screen.getByLabelText('Username'), { target: { value: 'gardener' } });
+    fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'a password' } });
+    fireEvent.submit(screen.getByLabelText('Password'));
+    expect(onLogin).toHaveBeenCalledWith('gardener', 'a password');
+  });
+
   it('offers the theme switch on the model list', () => {
     render(
       <LoginForm
