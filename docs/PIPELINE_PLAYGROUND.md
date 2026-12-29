@@ -186,22 +186,20 @@ but their answer.
 
 ### What actually runs vs. what's editor-only
 
-A node calls the **Subdomain** on its connection. Where a real Managed Microservice is running at
-that subdomain — **echo**, **water-reserve**, **energy-balance**, **metabolism**, **model-bridge** — the run
-produces real output. The other services (Generate Text, Uppercase, Merge, Scorer, Publish, …) are
-stand-ins with no service behind them: they exercise the whole editor — drop, wire, validate, save, load, inspect — but a
-live Run needs the service listening at that subdomain.
+Everything on the **canvas** (building, wiring, validation, save/load, field mapping, transforms, boundary
+ports) works from seed data alone, and the seeded run history (Hello Echo, Fan-out Scoring) shows how a run
+is displayed.
 
-> **water-reserve has to be started by hand.** The site analysis works every figure that service computes
-> out for itself, so no site model declares a connection that starts it. The service answers over its
-> ports as a pipeline node — run it yourself before a live Run of Water Self-Sufficiency or Site Analysis
-> (Combined).
+A node calls the **Subdomain** on its connection. The broker passes a call on only to a service whose Thing
+states a port and a program, and the playground's services state neither. In the stand-alone seed the broker
+therefore answers such a call with `404`, and the node fails, whether or not a program is running.
 
-So everything on the **canvas** (building, wiring, validation, save/load, field mapping, transforms, boundary
-ports) works from seed data alone. A live **Run** with real results needs the target service up; the seeded
-run history (Hello Echo, Fan-out Scoring) shows how a run is displayed without one.
+For a run with real output, declare the service in a seed that does not hold its subdomain yet, with
+[`declare_service.py`](../tools/pipeline-playground/README.md#declare-one-service-from-its-manifest). It writes
+the port and the program, and a published pipeline that runs the service. **Echo**, **Water Reserve**,
+**Energy Balance** and **Model Bridge** have a program in this repository that answers as a pipeline node.
 
-> **The stand-alone seed runs on its own.** A seed made with `generate.py --out` declares the
+> **The stand-alone seed brings its own orchestrator.** A seed made with `generate.py --out` declares the
 > orchestrator, which the broker starts with itself under the subdomain `phloem` on port 7410 and runs as
 > a daemon, and binds the `Orchestrator` role, so **Run** on the Pipelines page, and **Start again** and
 > **Carry on** on the Dashboard, reach it with no site model. Its program path assumes the VillageOS-API

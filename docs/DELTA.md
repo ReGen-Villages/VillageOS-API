@@ -38,8 +38,8 @@ predicates are `authenticatesBy`, `pagesBy`, `readsBodyAs`, `cachesBy` and `keep
 (see [`TRIBUTARY.md`](TRIBUTARY.md) for the last two); one reaching no kind means the
 plain behaviour, and the nearest declaration up the `is` chain wins.
 
-The templates and the kinds ship in the platform's seed templates: the shared site template declares
-`Endpoint` and `EsriEndpoint` with its kinds, the open-data template adds `PositionLookupEndpoint` and
+The templates and the kinds ship in the platform's seed templates: the platform template declares
+`Endpoint` and the `DiskCache` kind, the shared site template `EsriEndpoint` with its kinds, the open-data template adds `PositionLookupEndpoint` and
 `DivisionLookupEndpoint`, and the basemap template adds `TileEndpoint`, `CachedTileEndpoint` and
 `EsriTileEndpoint`.
 The platform's seed validation checks the tree when a model is loaded, and holds every seeded

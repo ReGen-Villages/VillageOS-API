@@ -26,7 +26,7 @@ Passive predicates are created as regular predicate things without `ExecutablePa
 
 ### PlatformServiceConnection / Service model
 
-A predicate that calls a service names a **connection** along the predicate the `NotifiedConnection` role binds (`notifies` in the shared site template). The connection is a **PlatformServiceConnection** that **has** a **Service**; the Service carries the launch settings. All three are ordinary model Things related by the generic `is`/`has` predicates — Mycelium resolves them by walking the `is`-chain and never hardcodes type names: the connection archetype is the Thing the `Connection` role binds, the service archetype the Thing the `Service` role binds, so a model may call them what it likes. A predicate that names no connection calls nothing, even when it is a connection itself.
+A predicate that calls a service names a **connection** along the predicate the `NotifiedConnection` role binds (`notifies` in the platform template). The connection is a **PlatformServiceConnection** that **has** a **Service**; the Service carries the launch settings. All three are ordinary model Things related by the generic `is`/`has` predicates — Mycelium resolves them by walking the `is`-chain and never hardcodes type names: the connection archetype is the Thing the `Connection` role binds, the service archetype the Thing the `Service` role binds, so a model may call them what it likes. A predicate that names no connection calls nothing, even when it is a connection itself.
 
 ```text
 notifiedConnection role ─binds→ notifies
