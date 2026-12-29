@@ -143,6 +143,8 @@ try
         var recorded = new TaskCompletionSource<string?>(TaskCreationOptions.RunContinuationsAsynchronously);
         var running = Task.Run(() => LoggingAFailureAsync(runId, pipelineId, () => runAsync(recorded)));
         await timings.TimeAsync("recording the run", () => Task.WhenAny(recorded.Task, running).WaitAsync(httpContext.RequestAborted));
+        if (recorded.Task.Exception?.InnerException is RefusedByTheModelException refused)
+            return Results.BadRequest(new { error = refused.Message });
         return recorded.Task.IsCompleted
             ? Results.Ok(new { success = true, accepted = true, runId, pipelineId })
             : Results.Json(new { error = (await running).Error }, statusCode: StatusCodes.Status503ServiceUnavailable);
@@ -205,9 +207,9 @@ try
             case SpawnKind.Relationship:
                 // A relationship the broker sends — a `X runs Pipeline` write or a Thing entering a watched state —
                 // fires while Mycelium waits ~15s, so it is answered once the run is recorded and the pipeline runs in the
-                // background. A run that cannot be recorded is answered 503, which the broker sends again. A start that fits
-                // no pipeline, or fits two equally, is refused with 400: the broker records that as refused rather than
-                // failed, and nothing retries it.
+                // background. A run that cannot be recorded now is answered 503, which the broker sends again. A start that
+                // fits no pipeline, or fits two equally, or whose run the model refuses, is refused with 400: the broker
+                // records that as refused rather than failed, and nothing retries it.
                 var relationship = trigger.RelationshipId;
                 if (relationship is { } sentBefore
                     && await timings.TimeAsync("checking for the run it already started",

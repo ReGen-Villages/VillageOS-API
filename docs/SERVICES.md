@@ -1472,7 +1472,8 @@ POST /api/endpoints/phloem   { "pipelineId": "<guid>", "parameters": { }, "async
 // → { "success": true, "accepted": true, "runId": "<guid>", "pipelineId": "<guid>" }
 ```
 
-A run that cannot be recorded does not start, and is answered `503` with the reason as `error`. A pipeline
+A run that cannot be recorded does not start, and is answered with the reason as `error`: `400` when the model
+refuses the run, so that asking again cannot help, and `503` otherwise. A pipeline
 Phloem refuses is still accepted, because its run is recorded as refused, with the reason.
 
 **A subject in `parameters`.** Either spawn may name the run's subject as `parameters.subject`, an
@@ -1496,8 +1497,9 @@ forward the relationship envelope (`{relationshipId, subjectId, targetId, proper
 So **any service can start a pipeline** by creating that relationship. Because Mycelium gives a
 graph-triggered call only its service call limit (fifteen seconds by default),
 Phloem answers once the run is recorded and runs the pipeline in the background, writing the
-result to the `PipelineRun`. A run that cannot be recorded is answered `503` with the reason, and
-Mycelium sends the relationship again.
+result to the `PipelineRun`. A run that cannot be recorded now is answered `503` with the reason, and
+Mycelium sends the relationship again. A run the model refuses, such as one about a Thing deleted since,
+is answered `400` with the reason and is not sent again.
 
 **Spawn — graph (any other predicate naming a Phloem connection).** A relationship written along any
 other predicate that names a Phloem connection along `notifies` starts a pipeline: one whose start node

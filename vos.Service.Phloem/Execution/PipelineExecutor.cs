@@ -115,6 +115,7 @@ public sealed class PipelineExecutor
                 _logger.LogError(error, "Run {RunId} of pipeline {PipelineId} could not be recorded, so it does not start", rid, pipelineId);
                 LeavePlace(pipelineId, rid);
                 Report(rid, callRecordId, RunStatus.Failed, refusal ?? error.Message);
+                if (error is RefusedByTheModelException) recorded?.TrySetException(error);
                 return PipelineRunResult.Failed(rid, pipelineId, refusal ?? error.Message);
             }
             recorded?.TrySetResult(refusal);
