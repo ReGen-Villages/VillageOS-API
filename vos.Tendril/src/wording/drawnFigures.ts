@@ -17,7 +17,7 @@ import {
   answersTo, checkListGroupName, checkListItems, criteriaInOrder, inputName, inputText, statesAnswering,
 } from './listedItems';
 
-/** `value` is the number the words are written from, so a percentage's is a fraction of one. */
+/** `value` is the number `worded` is written from, so 25% has the value 0.25. */
 export interface DrawnFigure {
   key: string;
   label?: string;
