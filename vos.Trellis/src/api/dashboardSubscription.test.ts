@@ -34,6 +34,14 @@ describe('the pause before a page sends an edit', () => {
   });
 });
 
+describe('the page that asks for the places of a study', () => {
+  it('is known to every dashboard by its role', () => {
+    const selector = subscriptionForSpecification({ title: 'Ops', sections: [] }, null);
+
+    expect(selector.ids).toContain(LAND_INTAKE_ROLE.SubmitterProLayoutPage);
+  });
+});
+
 describe('the pages that edit a kind outside the console', () => {
   it('are asked for by every dashboard, with the predicate a kind relates to one along', () => {
     const selector = subscriptionForSpecification({ title: 'Ops', sections: [] }, null);

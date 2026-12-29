@@ -65,6 +65,7 @@ public class LandIntakeRolesTests
     [InlineData("inState", "d82aa2a0-f30e-5a15-be17-c7ad66d0deea")]
     [InlineData("licenceHeld", "278df66e-19b5-5a68-b010-60f115411017")]
     [InlineData("submitterProVillagePage","efa2310e-df63-5454-bd80-1f3a975b5e63")]
+    [InlineData("submitterProLayoutPage", "381caf4a-3745-5607-85cf-acf9bb147118")]
     [InlineData("publicPagePostPause", "15b8523d-2def-59f4-90bc-9ddd66f6dda5")]
     [InlineData("yearsComparedBy", "7be0ee8f-50c8-562d-8abb-6f5bd4807125")]
     [InlineData("sharedWhereEqual", "2db17f63-dc25-550c-840a-50e68c49ea19")]
