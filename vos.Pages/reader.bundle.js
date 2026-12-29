@@ -5789,10 +5789,15 @@
   }
   function noteLookups(index) {
     const noted = /* @__PURE__ */ new Set();
+    const reachedAndNotHeld = /* @__PURE__ */ new Set();
+    const isHeld = index.byId.has.bind(index.byId);
     const note = (id) => {
       noted.add(id);
     };
     const noteThing = (_name, thing) => note(thing.Id);
+    const noteReached = (id) => {
+      (isHeld(id) ? noted : reachedAndNotHeld).add(id);
+    };
     index.archetypeMembers.clear();
     index.adjacencyByPredicate.clear();
     index.propertyNames = null;
@@ -5804,10 +5809,28 @@
     tellOfLookups(index.predicateIdToName, note);
     const remember = index.adjacencyByPredicate.set.bind(index.adjacencyByPredicate);
     index.adjacencyByPredicate.set = (key, reachedFrom) => {
-      tellOfLookups(reachedFrom, (from, reached) => [from, ...reached].forEach(note));
+      tellOfLookups(reachedFrom, (from, reached) => {
+        note(from);
+        reached.forEach(noteReached);
+      });
       return remember(key, reachedFrom);
     };
-    return noted;
+    return { noted, reachedAndNotHeld };
+  }
+  var AN_IDENTIFIER = /[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}/gi;
+  function noteIdentifiersAnswered(host) {
+    const answered = /* @__PURE__ */ new Set();
+    const noteIn = (answer) => {
+      for (const [identifier] of answer.matchAll(AN_IDENTIFIER)) answered.add(identifier);
+      return answer;
+    };
+    return {
+      listening: {
+        get: async (path) => noteIn(await host.get(path)),
+        post: async (path, bodyJson) => noteIn(await host.post(path, bodyJson))
+      },
+      answered
+    };
   }
   function lookUpInputsOf(widget, thing, index) {
     switch (widget.type) {
@@ -5837,9 +5860,10 @@
   }
   async function thingsUsedBy(index, page, scopeIds, language, host) {
     const { sections, compare } = page.specification;
-    const noted = noteLookups(index);
+    const { noted, reachedAndNotHeld } = noteLookups(index);
+    const { listening, answered } = noteIdentifiersAnswered(host);
     for (const scopeId of scopeIds) {
-      const context = contextFor(index, scopeId, language, host, compare?.archetype);
+      const context = contextFor(index, scopeId, language, listening, compare?.archetype);
       if (scopeId === null) scopeEntities(page.specification, index);
       else index.byId.get(scopeId);
       for (const widget of sections.flatMap((section) => section.widgets)) await lookUpWhatIsDrawn(widget, context);
@@ -5847,7 +5871,8 @@
     const roles = [PAGE_ROLE_ID, PREDICATE_ROLE_ID];
     for (const role of roles) thingIdBoundBy(role, index);
     index.predicateNameToId.get(IS_PREDICATE);
-    const used = /* @__PURE__ */ new Set([page.id, ...roles, ...noted]);
+    const listedAndNotHeld = [...reachedAndNotHeld].filter((id) => answered.has(id));
+    const used = /* @__PURE__ */ new Set([page.id, ...roles, ...noted, ...listedAndNotHeld]);
     for (const id of used) for (const kind of index.isParents.get(id) ?? []) used.add(kind);
     return [...used];
   }
