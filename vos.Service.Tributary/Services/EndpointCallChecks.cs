@@ -53,6 +53,8 @@ public static class EndpointCallChecks
     public const string ModelAssetMechanism = "ModelAsset";
 
     private const string EnabledProperty = "enabled";
+    private const string TokenProperty = "token";
+    private static readonly string[] TokenExchangeSettings = ["tokenUrl", "tokenRequest", "tokenPath"];
 
     private const string BinaryTransformClash =
         "A binary body cannot be combined with a response transform: there is no text to transform.";
@@ -78,12 +80,22 @@ public static class EndpointCallChecks
         foreach (var kind in new[] { kinds.Body, kinds.Authentication, kinds.Paging, kinds.Caching, kinds.Keeping })
         {
             var missing = EndpointKindResolver.MissingRequirements(kind, effective);
+            var aTokenServes = kind?.Name == TokenExchangeMechanism && missing.Intersect(TokenExchangeSettings).Any();
+            if (aTokenServes && StatesAToken(effective))
+            {
+                missing = missing.Except(TokenExchangeSettings).ToList();
+                aTokenServes = false;
+            }
             if (missing.Count > 0)
                 return Refusal.BadRequest(
-                    $"Endpoint reaches kind '{kind!.Name}' but does not supply: {string.Join(", ", missing)}.");
+                    $"Endpoint reaches kind '{kind!.Name}' but does not supply: {string.Join(", ", missing)}."
+                    + (aTokenServes ? " Supply the settings for asking for a token, or state a token issued beforehand." : ""));
         }
         return null;
     }
+
+    private static bool StatesAToken(IReadOnlyDictionary<string, JsonElement> effective) =>
+        TryOptionalText(effective, TokenProperty, out var token, out _) && !string.IsNullOrWhiteSpace(token);
 
     // A byte-level read wrapped in a base64 envelope. What presupposes a decodable string body —
     // a transform, offset paging — is refused by the check that knows about it.
@@ -340,7 +352,7 @@ public static class EndpointCallChecks
         if (!TryOptionalText(effective, "tokenScheme", out var scheme, out refusal))
             return false;
 
-        if (!TryOptionalText(effective, "token", out var preMinted, out refusal))
+        if (!TryOptionalText(effective, TokenProperty, out var preMinted, out refusal))
             return false;
         if (!string.IsNullOrWhiteSpace(preMinted))
         {

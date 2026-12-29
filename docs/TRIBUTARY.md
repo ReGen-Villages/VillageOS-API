@@ -102,7 +102,7 @@ value and whether a registration is expected to change it.
 
 | Kind | Meaning | Examples |
 |------|---------|----------|
-| **Required; a registration fills it** | Declared blank on a template, so a registration may state it and must. A call that needs it and finds none is refused. | `url`; `tokenUrl`, `tokenRequest` (when asking for a token); `assetProperty`, `assetSubject` (when keeping retrievals) |
+| **Required; a registration fills it** | Declared blank on a template, so a registration may state it and must. A call that needs it and finds none is refused. | `url`; `tokenUrl`, `tokenRequest` (unless it states a `token` issued beforehand); `assetProperty`, `assetSubject` (when keeping retrievals) |
 | **Set by the source type** | A value a *child* template fixes because it makes the source type what it is; a registration does not normally change it. | `tokenPath`, `expiryPath`, `expiryUnit`; `offsetParameter`, `pageSizeParameter`, `hasMorePath`, `itemsPath` |
 | **Defaults to the standard value** | Has a fallback, in code or on a general template; an endpoint often changes it. | `enabled` (true; a Boolean on the root `Endpoint` template that a registration inherits, read on every call), `httpMethod` (GET), `requestContentType` (application/json), `timeout` (seconds, a number above zero, own or inherited: the root `Endpoint` template gives 10, and nothing in code does, so an endpoint whose model gives none, or one that is not a number, is refused with `400` naming the endpoint and nothing is fetched; one not shorter than `--passedOnRequestLimitSeconds` is warned about once, the first time it is used, naming both numbers and the property to change), `tokenParameter` (token), `unavailableAnswer` and `unavailableRetryAfter` (the words and the wait a proxy's 404 is read with — see *404 is the exception* below) |
 | **Optional** | May be absent entirely; the feature is then off. | `responseTransform` (absent → the body is returned unchanged, nothing is ingested), `headers`, `queryParams`, `acceptHeader`, `token` (one issued beforehand), `tokenHeader` / `tokenScheme`, `pageSize`, `observedAtParameter` |
@@ -116,7 +116,7 @@ The `EsriEndpoint` template is the worked example: it restates only the keys it 
 `OffsetPaging`, and fixes the ArcGIS field names, which a registration does not change
 (`tokenPath=token`, `expiryUnit=epochMillis`, `hasMorePath=exceededTransferLimit`,
 `itemsPath=features`, …). A registration then supplies only the required
-blanks (`url`, `tokenUrl`, `tokenRequest`). The full template JSON is below.
+blanks (`url`, and `tokenUrl` with `tokenRequest`, or a `token` issued beforehand). The full template JSON is below.
 
 ## An endpoint switched off
 
@@ -238,8 +238,8 @@ plain REST call (a *static* key needs no authentication kind — configure it di
 `queryParams` entry or header). Reaching **`TokenExchangeAuthentication`** selects the
 token-exchange mechanism:
 
-- a `token` issued beforehand is used directly, and the registration still fills `tokenUrl` and
-  `tokenRequest`, because the kind requires them; otherwise a token is asked for
+- a `token` issued beforehand is used directly and stands in for `tokenUrl`, `tokenRequest` and
+  `tokenPath`, which may then stay blank; otherwise a token is asked for
   by POSTing the configured `tokenRequest` form fields to `tokenUrl`, reading the token
   out at the simple dotted `tokenPath` (and optional `expiryPath` + `expiryUnit` of
   `epochMillis`/`epochSeconds`/`seconds`). Tokens live in a per-process
@@ -292,7 +292,8 @@ template that extends `Endpoint` and restates only the keys it narrows. In outli
 ```
 
 A registration under `EsriEndpoint` supplies the blanks (`url`, `tokenUrl`,
-`tokenRequest` = `{username, password, referer, f, client}`, optional `pageSize`). An
+`tokenRequest` = `{username, password, referer, f, client}`, optional `pageSize`), or a `token`
+in place of `tokenUrl` and `tokenRequest`. An
 OAuth2 source reuses the same code with `tokenPath=access_token`,
 `expiryPath=expires_in`, `expiryUnit=seconds`, `tokenHeader=Authorization`,
 `tokenScheme=Bearer`. A key declared blank may be stated by a registration, but
