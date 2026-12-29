@@ -48,8 +48,10 @@ export function middleOfExtent(border: readonly BoundaryPoint[]): BoundaryPoint 
 const CIRCLE_CORNERS = 64;
 
 export function circleOfAreaAround(centre: BoundaryPoint, areaHectares: number): BoundaryPoint[] {
-  if (areaHectares <= 0) return [];
-  const radiusMetres = Math.sqrt((areaHectares * SQUARE_METRES_PER_HECTARE) / Math.PI);
+  return areaHectares <= 0 ? [] : circleOfRadiusAround(centre, Math.sqrt((areaHectares * SQUARE_METRES_PER_HECTARE) / Math.PI));
+}
+
+export function circleOfRadiusAround(centre: BoundaryPoint, radiusMetres: number): BoundaryPoint[] {
   const latitudeRadius = radiusMetres / METRES_PER_DEGREE;
   const longitudeRadius = radiusMetres / (METRES_PER_DEGREE * Math.cos(toRadians(centre.latitude)));
   return Array.from({ length: CIRCLE_CORNERS }, (_, corner) => {

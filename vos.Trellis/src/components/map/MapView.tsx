@@ -127,6 +127,13 @@ interface MapViewProps {
    *  recentre control and the coordinate readout would all present the stand-in as an answer. */
   showMarker?: boolean;
   layerFeatures?: readonly DrawnLayerFeature[];
+  markers?: readonly DrawnMarker[];
+}
+
+export interface DrawnMarker extends BoundaryPoint {
+  readonly element: HTMLElement;
+  /** Clockwise from north on the ground, so the element keeps its direction when a reader turns the map. */
+  readonly turnedDegrees?: number;
 }
 
 export interface DrawnLayerFeature {
@@ -156,6 +163,7 @@ export function MapView({
   onPositionPick,
   showMarker = true,
   layerFeatures,
+  markers,
 }: MapViewProps) {
   const { t } = useTranslation();
   const ownServerHeaders = useContext(OwnServerRequestHeaders);
@@ -278,6 +286,16 @@ export function MapView({
 
   const drawnLayerFeatures = useMemo(() => layerFeatureCollection(layerFeatures), [layerFeatures]);
   useOverlay(map, mapGeneration, LAYER_FEATURES_SOURCE_ID, drawnLayerFeatures, LAYER_FEATURES_LAYERS);
+
+  useEffect(() => {
+    const current = map.current;
+    if (!current || !markers) return;
+    const drawn = markers.map(({ element, turnedDegrees, latitude, longitude }) =>
+      new Marker(turnedDegrees === undefined ? { element } : { element, rotation: turnedDegrees, rotationAlignment: 'map' })
+        .setLngLat([longitude, latitude])
+        .addTo(current));
+    return () => drawn.forEach((each) => each.remove());
+  }, [markers, mapGeneration]);
 
   const plotsShown = plotOutlines !== null;
   useEffect(() => {

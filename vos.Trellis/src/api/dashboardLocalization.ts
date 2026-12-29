@@ -15,6 +15,7 @@ import type {
   PolarSharesWidget,
   DensityGridWidget,
   GridMapWidget,
+  PlacesMapWidget,
   ProfileLineWidget,
   RaisedSurfaceWidget,
   DashboardSection,
@@ -260,6 +261,17 @@ function localizeWidget(widget: Widget, tr: SpecificationTranslator): Widget {
         over: widget.over && { ...widget.over, label: tr(widget.over.label) },
         point: widget.point && { ...widget.point, label: tr(widget.point.label) },
         classes: widget.classes?.map((entry) => ({ ...entry, label: tr(entry.label) })),
+      };
+      return w;
+    }
+    case 'placesMap': {
+      const w: PlacesMapWidget = {
+        ...widget,
+        title: tr(widget.title),
+        hint: tr(widget.hint),
+        circles: widget.circles?.map((circle) => ({ ...circle, label: tr(circle.label) })),
+        places: widget.places?.map((place) => ({ ...place, label: tr(place.label) })),
+        arrow: widget.arrow && { ...widget.arrow, label: tr(widget.arrow.label) },
       };
       return w;
     }
