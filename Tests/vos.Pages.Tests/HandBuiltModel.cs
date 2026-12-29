@@ -194,7 +194,7 @@ internal static class HandBuiltModel
 
     private const string NamesPropertyOfId = "00000000-0000-4000-8000-000000000003";
     private const string PropertyNameKindId = "00000000-0000-4000-8000-000000000015";
-    private const string LossFractionNameId = "00000000-0000-4000-8000-000000000301";
+    public const string LossFractionNameId = "00000000-0000-4000-8000-000000000301";
 
     public static SelectedThings SelectedWithDeclaredInputs()
     {
