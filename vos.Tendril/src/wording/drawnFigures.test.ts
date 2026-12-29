@@ -333,6 +333,37 @@ describe('the figures of a chart, read out for a reader with no screen as the pa
     });
   });
 
+  it('gives no score to a row of a leaderboard without one of the figures the score is made of', async () => {
+    const widget: Widget = {
+      type: 'leaderboard', entities: listOf('reservoir'),
+      metrics: [{ key: 'leaking', label: 'Leaking', format: 'percent', weight: 1, direction: 'down-good', best: 0, worst: 1 }],
+    };
+
+    expect(await readWidget(widget, contextWith())).toMatchObject({
+      series: [{ label: 'Leaking' }, { label: 'Score', figures: [{ key: 'upper', value: 90 }, { key: 'lower', value: null, worded: '—' }] }],
+    });
+  });
+
+  it('gives no share kept from a funnel\'s stage that has no count, or holds none', async () => {
+    const stages = [100, null, 40, 0, 5].map((value, at) => ({
+      label: `Stage ${at + 1}`,
+      count: (value === null ? { kind: 'property', thing: '$scope', property: 'checked' } : { kind: 'const', value }) as Binding,
+    }));
+
+    const missing = { value: null, worded: '—' };
+    expect(await readWidget({ type: 'funnel', stages }, contextWith())).toMatchObject({
+      series: [
+        { label: 'count' },
+        {
+          label: 'kept',
+          figures: [
+            { key: 'Stage 2', ...missing }, { key: 'Stage 3', ...missing }, { key: 'Stage 4', value: 0, worded: '0% kept' }, { key: 'Stage 5', ...missing },
+          ],
+        },
+      ],
+    });
+  });
+
   it('reads the number fields of a list and its details in their format, and a sentence of figures as written', async () => {
     const widget: Widget = {
       type: 'listDetail', rows: listOf('reservoir'), label: { key: 'name' },
