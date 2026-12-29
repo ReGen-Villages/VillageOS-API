@@ -400,6 +400,12 @@ describe('the figures of a chart, read out for a reader with no screen as the pa
   });
 });
 
+it('reads a kind of widget this build does not know by its title, with no figure', async () => {
+  const widget = { type: 'kindOfALaterBuild', title: 'Rain', value: { kind: 'const', value: 30 } } as unknown as Widget;
+
+  expect(await readWidget(widget, contextWith())).toEqual({ type: 'kindOfALaterBuild', title: 'Rain', slots: [] });
+});
+
 describe('the words around a widget, read out with their figures', () => {
   const worded = {
     type: 'exceptionBar', buckets: [], title: 'Wind up to {speed}', hint: 'Measured near {place}',

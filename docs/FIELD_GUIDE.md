@@ -2720,7 +2720,8 @@ vos.Tendril/
     ├── hooks/                     resolving a binding again when what its answer reads moves
     ├── widgets/                   the action list, the form and the fields they ask for
     ├── wording/                   a figure in words: numbers in a format, a verdict's
-    │                              sentence, where a value came from, a widget read out
+    │                              sentence, where a value came from, what each chart
+    │                              draws, a widget read out
     ├── design/                    the page check and what it rests on: the binding kinds,
     │                              the kind of a row, the slots a widget still waits for,
     │                              whether a kind holds a property

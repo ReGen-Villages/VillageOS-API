@@ -58,7 +58,8 @@ public sealed class PageTools(ModelClients clients, PageReader reader, DeclaredI
     [Description(
         "Reads one page the model publishes, in words. Each widget comes back in order: a figure with its value, its value as "
         + "the page writes it, its unit and where it came from; a verdict as the model's own sentences and the inputs it offers "
-        + "to change; a worked figure with its formula and inputs. A chart or a table comes back as its rows, with no sentence. "
+        + "to change; a worked figure with its formula and inputs. A chart comes back as its series, each with its name, its unit "
+        + "and its figures, each figure with its value and its value as the page writes it. A table comes back as its rows. "
         + "The sentences are the model's own wording, which only a page holds. Where the page reads a property by a name that two "
         + "kinds of the Thing declare, the value is absent, and the widget's propertiesTwoKindsDeclare names each kind's full "
         + "path, which the page should write instead.")]
