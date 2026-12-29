@@ -174,6 +174,8 @@ vos.Service.Metabolism/
 | `/stats` | GET | Service metadata (handler ID, Mycelium URL, version) |
 | `/shutdown` | POST | Stop all simulations, exit |
 
+`/handle` and both `/simulations` routes need a token addressed to the service.
+
 ## Relationship Properties
 
 These are set on the relationship (not the things) and control the simulation:
@@ -288,7 +290,7 @@ says how to obtain. Then check status:
 
 ```bash
 curl http://localhost:7102/health
-curl http://localhost:7102/simulations
+curl -H "Authorization: Bearer <token>" http://localhost:7102/simulations
 ```
 
 ### 5. Monitor and adjust live
