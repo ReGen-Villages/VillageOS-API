@@ -1287,10 +1287,14 @@ A node may carry a **retry policy**: while a call never reaches its service — 
 timeout, an error from the server — it is called again after a pause in model minutes. It is
 also called again when the service answers *fail* and says the failure can be tried again, optionally
 naming how many seconds to wait; a wait longer than the policy's pause is taken in real time, and
-counts against the trying time. A wait that would end past the trying time ends trying, and the node
+counts against the trying time as it passes in real time, as does a call the service held back and never sent.
+A wait that would end past the trying time ends trying, and the node
 takes the service's answer. Any other answer from the service is final, a refusal among them. Each attempt is recorded as an attempt Thing
 the node run holds, and the node run stands at *trying* between attempts. A node that gives up fails
 like any other.
+
+When a call fails and the Thing the run is about has been deleted, the run ends: nothing further is called,
+and the run is recorded *cancelled*, saying the Thing was deleted.
 
 **After a restart of the orchestrator** a run carries on from its record. A node or item caught in
 the middle of a call is called again only when its service says it may be called again; otherwise the

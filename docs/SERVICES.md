@@ -1485,7 +1485,7 @@ Either body may also carry `"rehearsal": true`. **A pipeline without `published:
 model never starts it — a state, a relationship, a cadence or a follow-on node naming it is refused —
 and a draft runs only as a rehearsal.
 
-**Spawn — graph (`X runs Pipeline`, answered at once).** A pipeline can also be spawned **from the model**,
+**Spawn — graph (`X runs Pipeline`, answered once the run is recorded).** A pipeline can also be spawned **from the model**,
 like `consumes`/`produces` drive Metabolism: the `seed-migrate` tool declares a `runs` predicate that
 names, along `notifies`, a **graph Connection** bound to the Phloem Service. Creating a `<X> runs <Pipeline>` relationship makes Mycelium
 forward the relationship envelope (`{relationshipId, subjectId, targetId, properties}`) to the same
@@ -1495,8 +1495,9 @@ forward the relationship envelope (`{relationshipId, subjectId, targetId, proper
 `PipelineStart` role binds, and anything else is refused with `400`; `properties` are the parameters.
 So **any service can start a pipeline** by creating that relationship. Because Mycelium gives a
 graph-triggered call only its service call limit (fifteen seconds by default),
-Phloem answers at once and runs the pipeline in the background, writing the
-result to the `PipelineRun`.
+Phloem answers once the run is recorded and runs the pipeline in the background, writing the
+result to the `PipelineRun`. A run that cannot be recorded is answered `503` with the reason, and
+Mycelium sends the relationship again.
 
 **Spawn — graph (any other predicate naming a Phloem connection).** A relationship written along any
 other predicate that names a Phloem connection along `notifies` starts a pipeline: one whose start node
@@ -1642,6 +1643,11 @@ relationship; a delivery of a stop carrying it is answered `alreadyAnswered` and
 stop sent again never stops a run started after it. A stop that did not finish carries no mark and is
 carried out again on its next delivery.
 
+**When the Thing a run is about is deleted.** After a call fails, Phloem reads the run's subject. When the
+model no longer holds it, the run ends: no further item, attempt or node is called, and the run is recorded
+`cancelled` with the deletion as its `error`, without a `stoppedBy`. A subject that cannot be read ends
+nothing. A run whose calls succeed does not read its subject again.
+
 **A stop node.** A pipeline can stop runs itself. A node of the kind the `PipelineStop` role binds takes
 `things` (one Thing or a list) and `reason`, and writes one stop request per Thing carrying the reason,
 related along `requestedBy` to its own run and along the `runStopping` predicate to the Thing. It
@@ -1652,16 +1658,18 @@ and carries on. The run a request is `requestedBy` is never stopped by it.
 `pauseGrowth`, `pauseSpread` and `tryingMinutes`) calls again while a call never reaches its service —
 a transport failure, a timeout, a server error from the broker — and when the service answers `fail`
 with `"retry": {}`, optionally `{ "afterSeconds": n }`; the wait asked for is taken in real time when
-it is longer than the policy's pause, and counts against the trying time. A wait, asked for or the
+it is longer than the policy's pause, and counts against the trying time as it passes in real time. A wait, asked for or the
 policy's own, that would end past the trying time ends trying, and the node takes the service's answer. Any other answer from the
 service is final, a refusal among them. Each attempt is an `Attempt` Thing the node run holds, written with its
 relationship as one fragment, its count on the node run's `attempts`, and the node run stands at
 `trying` between them. The pause is in model minutes. A node that gives up fails like any other. An answer
 whose `retry` says `"nothingSent": true` is no attempt: the step only waited, for its turn at an outside
 provider or for a call already under way, so it is neither counted nor written. The node stands at `trying` and calls again after the wait
-asked for, or after the policy's first pause when none was asked for, until the trying time ends. The trying
+asked for, or after the policy's first pause when none was asked for, until the trying time ends. Such a call
+counts against the trying time as it passes in real time too; calls that were sent and the policy's own pauses
+count on the model clock. The trying
 time is counted from the first start and is not written, so an orchestrator restarted before any attempt was
-written starts it again. A
+written starts it again, and one restarted later counts all the time since the first attempt on the model clock. A
 written `attempts` that is not a whole number, or a written `pauseMinutes`, `pauseGrowth`,
 `pauseSpread` or `tryingMinutes` that is not a number, refuses the drawing, naming the box, the setting
 and the value; one left out or blank means no retries, or that setting's default.
@@ -1786,7 +1794,7 @@ and a model may call its archetypes anything.
    `interrupted` when a restart caught it in the middle of a call); **Cancel**
    writes a stop request for the run, and is
    offered on a run that is queued, running, waiting or trying. Or create an `X runs Pipeline` relationship to
-   start it from the model (answered at once).
+   start it from the model (answered once the run is recorded).
 
 > **Scope.** Spawns that wait and spawns answered at once, nodes that run at the same time once their
 > inputs are ready, **live run status and Cancel**, past runs shown again from the run history,

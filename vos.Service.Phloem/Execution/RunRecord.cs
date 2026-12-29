@@ -29,7 +29,8 @@ public sealed record DeletedNodesRun(Guid NodeRunId, NodeRecord Record);
 
 public sealed record OwedReport(Guid RunId, Guid CallRecordId, string Status, string? Error);
 
-public sealed record StopRequested(Guid RequestId, string Reason, IReadOnlyList<Guid> Runs);
+// RequestId is null when Phloem itself ends a run, whose subject was deleted.
+public sealed record StopRequested(Guid? RequestId, string Reason, IReadOnlyList<Guid> Runs);
 
 public enum StopDelivery { NotAStop, NotYetAnswered, Answered }
 

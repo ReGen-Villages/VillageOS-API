@@ -754,17 +754,18 @@ public class PipelineModelTests
     }
 
     [Theory]
-    [InlineData(30.0, 1.0, 2.0)]
-    [InlineData(300.0, 1.0, 5.0)]
-    [InlineData(60.0, 10.0, 10.0)]
-    [InlineData(300.0, 0.0, 5.0)]
+    [InlineData(30.0, 1.0, 2.0, false)]
+    [InlineData(300.0, 1.0, 5.0, true)]
+    [InlineData(60.0, 10.0, 10.0, true)]
+    [InlineData(300.0, 0.0, 5.0, true)]
+    [InlineData(120.0, 6000.0, 12000.0, true)]
     public void A_wait_the_step_asks_for_is_taken_in_real_time_when_it_is_longer_than_the_pause(
-        double askedSeconds, double clockRate, double expectedModelMinutes)
+        double askedSeconds, double clockRate, double expectedModelMinutes, bool wasAskedFor)
     {
         var policy = new RetryPolicy(Attempts: 3, PauseMinutes: 2, PauseGrowth: 1, PauseSpread: 0, TryingMinutes: 60);
 
         policy.PauseBefore(2, spreadDraw: 0, askedSeconds, clockRate, timeLeft: TimeSpan.FromHours(1))
-            .Should().Be(TimeSpan.FromMinutes(expectedModelMinutes));
+            .Should().Be(new RetryPause(TimeSpan.FromMinutes(expectedModelMinutes), wasAskedFor));
     }
 
     [Fact]
@@ -772,12 +773,13 @@ public class PipelineModelTests
     {
         var policy = new RetryPolicy(Attempts: 3, PauseMinutes: 2, PauseGrowth: 3, PauseSpread: 0, TryingMinutes: 60);
 
-        policy.PauseBefore(3, spreadDraw: 0, askedSeconds: null, clockRate: 10, timeLeft: TimeSpan.FromHours(1)).Should().Be(TimeSpan.FromMinutes(6));
+        policy.PauseBefore(3, spreadDraw: 0, askedSeconds: null, clockRate: 10, timeLeft: TimeSpan.FromHours(1))
+            .Should().Be(new RetryPause(TimeSpan.FromMinutes(6), WasAskedFor: false));
     }
 
     [Theory]
     [InlineData(null, 1.0, 1.0)]
-    [InlineData(120.0, 6000.0, 60.0)]
+    [InlineData(3700.0, 6000.0, 60.0)]
     [InlineData(1e300, 6000.0, 60.0)]
     [InlineData(1e308, 6000.0, 60.0)]
     [InlineData(30.0, 1.0, -1.0)]
@@ -793,7 +795,8 @@ public class PipelineModelTests
     {
         var policy = new RetryPolicy(Attempts: 3, PauseMinutes: 2, PauseGrowth: 1, PauseSpread: 0, TryingMinutes: 60);
 
-        policy.PauseBefore(2, spreadDraw: 0, askedSeconds: 300, clockRate: 1, timeLeft: TimeSpan.FromMinutes(5)).Should().Be(TimeSpan.FromMinutes(5));
+        policy.PauseBefore(2, spreadDraw: 0, askedSeconds: 300, clockRate: 1, timeLeft: TimeSpan.FromMinutes(5))
+            .Should().Be(new RetryPause(TimeSpan.FromMinutes(5), WasAskedFor: true));
     }
 
     [Theory]
