@@ -1647,9 +1647,12 @@ stop sent again never stops a run started after it. A stop that did not finish c
 carried out again on its next delivery.
 
 **When the Thing a run is about is deleted.** After a call fails, Phloem reads the run's subject. When the
-model no longer holds it, the run ends: no further item, attempt or node is called, and the run is recorded
-`cancelled` with the deletion as its `error`, without a `stoppedBy`. A subject that cannot be read ends
-nothing. A run whose calls succeed does not read its subject again.
+broker answers `404`, Phloem reads the subject's state history, `GET /api/things/{id}/state-transitions`: the
+broker answers it for a deleted Thing, and answers `404` again for a Thing Phloem may not read. When the history is
+answered, the run ends: no further item, attempt or node is called, and the run is recorded
+`cancelled` with the deletion as its `error`, without a `stoppedBy`. A subject that cannot be read, or that
+Phloem may no longer read, ends nothing. Nor does the deletion of a Thing Phloem may not read. A run whose
+calls succeed does not read its subject again.
 
 **A stop node.** A pipeline can stop runs itself. A node of the kind the `PipelineStop` role binds takes
 `things` (one Thing or a list) and `reason`, and writes one stop request per Thing carrying the reason,
