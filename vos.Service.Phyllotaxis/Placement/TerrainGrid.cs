@@ -59,6 +59,8 @@ public sealed class TerrainGrid
 
     public int CellCount => Columns * Rows;
 
+    public Point Middle => new((Columns - 1) / 2.0 * CellMetres, (Rows - 1) / 2.0 * CellMetres);
+
     public int IndexOf(Cell cell) => cell.Row * Columns + cell.Column;
 
     public Cell CellAt(int index) => new(index % Columns, index / Columns);

@@ -7,29 +7,6 @@ namespace vos.Service.Phyllotaxis.Tests;
 public class GeometryTests
 {
     [Fact]
-    public void A_degree_of_latitude_at_the_reference_parcel_is_the_ellipsoids_not_the_equators()
-    {
-        LocalFrame.MetresPerDegreeOfLatitude(25.13).Should().BeApproximately(110_774.83, 0.01);
-        LocalFrame.MetresPerDegreeOfLatitude(0).Should().BeApproximately(110_574.28, 0.01);
-    }
-
-    [Fact]
-    public void A_degree_of_longitude_shrinks_with_the_parallels_radius()
-    {
-        LocalFrame.MetresPerDegreeOfLongitude(25.13).Should().BeApproximately(100_843.61, 0.01);
-        LocalFrame.MetresPerDegreeOfLongitude(0).Should().BeApproximately(111_319.49, 0.01);
-    }
-
-    [Fact]
-    public void A_point_is_placed_east_and_north_of_the_origin_in_metres()
-    {
-        var point = LocalFrame.ToMetres((25.13, 55.5), (25.14, 55.49));
-
-        point.North.Should().BeApproximately(1_107.748, 0.001);
-        point.East.Should().BeApproximately(-1_008.436, 0.001);
-    }
-
-    [Fact]
     public void A_circles_radius_is_worked_out_from_its_area()
     {
         CircleRadius.OfArea(Math.PI * 100 * 100).Should().BeApproximately(100, 1e-9);

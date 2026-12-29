@@ -10,7 +10,7 @@ public sealed class MonthlyPrevailingWinds
     private readonly Guid _prevailsFrom;
     private readonly MonthsOfTheYear _months;
     private readonly HashSet<Guid> _thingsHeld;
-    private readonly HashSet<Edge> _edgesHeld;
+    private readonly HashSet<RelationshipEnds> _edgesHeld;
 
     private MonthlyPrevailingWinds(Guid study, Guid kind, Guid prevailsFrom, MonthsOfTheYear months, SnapshotDocument snapshot)
     {
@@ -19,7 +19,7 @@ public sealed class MonthlyPrevailingWinds
         _prevailsFrom = prevailsFrom;
         _months = months;
         _thingsHeld = [.. snapshot.Things.Select(thing => thing.Id)];
-        _edgesHeld = Edge.HeldIn(snapshot);
+        _edgesHeld = RelationshipEnds.HeldIn(snapshot);
     }
 
     // Derived from the study and the month, so two runs that both find no Thing for a month make the same one.
@@ -41,11 +41,11 @@ public sealed class MonthlyPrevailingWinds
     public object? Write(string studyName, IReadOnlyDictionary<int, Guid> sectorByMonth)
     {
         var things = new List<object>();
-        var relationships = new List<Edge>();
-        var retractions = new List<Edge>();
+        var relationships = new List<RelationshipEnds>();
+        var retractions = new List<RelationshipEnds>();
         void Relate(Guid subject, Guid predicate, Guid target)
         {
-            var edge = new Edge(subject, predicate, target);
+            var edge = new RelationshipEnds(subject, predicate, target);
             if (!_edgesHeld.Contains(edge)) relationships.Add(edge);
         }
 

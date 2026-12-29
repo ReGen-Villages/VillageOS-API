@@ -36,6 +36,7 @@ The .NET services:
 | `Transect` | Measures the Parcel on its `subject` input with the area method the model configures, using `BorderArea` from `vos.Service.Shared` as the intake does, and writes `measuredAreaHectares` and `areaMeasuredWith` in one fragment that also removes the parcel's relationship to every other method. A pipeline node only. |
 | `Stomata` | Works out the climate of the SiteStudy on its `subject` input from its site's hourly history: each hour's wind rose cell, humidity ratio, design-strategy group, snow as water, and windows open on the hour's air and on the day's, written through the bulk route, then the study's comfort and evaporative cooling outlines, each month's prevailing wind sector and the site's sun of each month, with `climateWorkedOutAt` at the model's time. A pipeline node only. |
 | `Watershed` | Works out the ground of the site a SiteStudy on its `subject` input studies: heights over its border, slope, aspect, drainage, hollows, land cover and where the rain of a design storm runs (see its README). A pipeline node only. |
+| `Phyllotaxis` | Works out the first places on the ground of the SiteStudy on its `subject` input: the village core, the reservoirs, the wind turbines and the waste plant, from the site's height, slope, drainage and storm water grids, its shared layers, the wind and the study's placement assumptions. It writes each place with its position, height and slope, the place each reservoir stands on, why something has no place, which ground it did not look at, and `placesWorkedOutAt` at the model's time, all in one fragment. A run that finds the same places writes only the time, and a place no longer used loses its `has`. A pipeline node only. |
 | `ModelBridge` | A generic **bridge between the model and a pipeline**, as a node. With node param `mode:"read"` it outputs a Thing's property value; with `mode:"write"` it writes its `value` input onto a Thing's property as a Fact. The Thing and the property are named in the node params (`thingId`, `property`). With `mode:"copy"` it has the platform copy an answer another Thing already holds. See [`MODELBRIDGE.md`](MODELBRIDGE.md). |
 | `Phloem` | The pipeline orchestrator (§16). |
 | `Xylem` | Takes a building-model upload, runs the building-model import tool and applies the result to the model. |
@@ -43,8 +44,8 @@ The .NET services:
 | `Feedback` | Files a report from a signed-in person's report panel as a work item (below). |
 
 **What the site analysis asks of a service.** Only what a formula cannot work out: the climate (`Stomata`),
-the ground (`Watershed`) and the years rain needs to fill the reservoirs (`WaterReserve`). Every other
-figure is a formula or a total the shared study archetype declares, and every verdict is a
+the ground (`Watershed`), the years rain needs to fill the reservoirs (`WaterReserve`) and the first
+places on the ground (`Phyllotaxis`). Every other figure is a formula or a total the shared study archetype declares, and every verdict is a
 range on the study, so the model answers it for itself: the energy balance and its verdict, the water reserve figures, the food
 balance, each allocation's area, a site's footprints, the rain a site captures in a year, and what
 each water demand takes of that rain. The captured rain is one body of water, so each demand takes
