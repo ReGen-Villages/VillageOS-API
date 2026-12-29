@@ -955,7 +955,7 @@ property; a derived property refuses every write.
 | **Tributary** | http, and a pipeline node | Fetches a registered source with its resolved settings, reshapes the reply, and writes the readings onto the Thing the call was about: as Observations, except that a history source's timed readings go to bulk history until the Thing's history is judged. As a pipeline step it fetches, or asks for a Thing's history to be judged (chapter 38) |
 | **Forage** | a pipeline node | Discovery's steps: finds every source covering a site, plans each source's calls, records what they came to, resolves each fetched word to the Thing it names, and marks the site discovered (chapter 39) |
 | **EnergyBalance** | a pipeline node | Works out solar and total generation, the share of consumption and whether the site is net positive from the inputs wired into it, the soiling loss among them, and answers them to the run |
-| **WaterReserve** | a pipeline node | Reserve figures for a pipeline run |
+| **WaterReserve** | a pipeline node | Two steps: reserve figures for a pipeline run, and the years rain needs to fill a site study's reservoirs, with and without imported water, from the site's daily rain record |
 | **Transect** | a pipeline node | Measures a parcel's border again with the area method the model configures, and records the method |
 | **ModelBridge** | a pipeline node | Reads a Thing's property into a pipeline, or writes a pipeline value onto one (chapter 44) |
 | **Phloem** | http | The pipeline orchestrator (Part VI) |

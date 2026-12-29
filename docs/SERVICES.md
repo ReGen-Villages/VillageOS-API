@@ -32,7 +32,7 @@ The .NET services:
 | `Forage` | Answers the steps of the discovery drawing: it plans each covering source's calls, records what they came to, relates each fetched vocabulary word to the Thing it names, and marks the site discovered (see [`FORAGE.md`](FORAGE.md)). |
 | `Metabolism` | The consume/produce simulation behind the `consumes` and `produces` predicates (see [`METABOLISM.md`](METABOLISM.md)). |
 | `EnergyBalance` | Computes solar and other generation against consumption: the share of consumption covered, and whether the site is net-positive. It runs as a pipeline node only, with its inputs supplied on wired ports. |
-| `WaterReserve` | Computes the emergency reserve, days of supply and share of annual consumption. It runs as a pipeline node only, with its inputs supplied on wired ports. |
+| `WaterReserve` | A pipeline node only, with two steps chosen by `step` in `callParameters`. `reserve`, also the step of a box that names none, computes the emergency reserve, days of supply and share of annual consumption from its wired ports. `fill` works out for the SiteStudy on its `subject` input how many years rain needs to fill the reservoirs, with and without imported water: it reads the site's daily rain over the latest complete years, runs the curve-number method on each day, starts empty on the first day of each year of the record, and writes the figures and `reservoirFillWorkedOutAt` at the model's time in one fragment. A start that never fills ranks last, and a figure whose inputs are not all known is written as no value. |
 | `Transect` | Measures the Parcel on its `subject` input with the area method the model configures, using `BorderArea` from `vos.Service.Shared` as the intake does, and writes `measuredAreaHectares` and `areaMeasuredWith` in one fragment that also removes the parcel's relationship to every other method. A pipeline node only. |
 | `Stomata` | Works out the climate of the SiteStudy on its `subject` input from its site's hourly history: each hour's wind rose cell, humidity ratio, design-strategy group, snow as water, and windows open on the hour's air and on the day's, written through the bulk route, then the study's comfort and evaporative cooling outlines, each month's prevailing wind sector and the site's sun of each month, with `climateWorkedOutAt` at the model's time. A pipeline node only. |
 | `Watershed` | Works out the ground of the site a SiteStudy on its `subject` input studies: heights over its border, slope, aspect, drainage, hollows, land cover and where the rain of a design storm runs (see its README). A pipeline node only. |
@@ -42,8 +42,9 @@ The .NET services:
 | `Intake` | Takes a land-intake submission from the public (below). |
 | `Feedback` | Files a report from a signed-in person's report panel as a work item (below). |
 
-**What the site analysis asks of a service.** Nothing: the site analysis calls no service. Every
-figure it works out is a formula or a total the shared study archetype declares, and every verdict is a
+**What the site analysis asks of a service.** Only what a formula cannot work out: the climate (`Stomata`),
+the ground (`Watershed`) and the years rain needs to fill the reservoirs (`WaterReserve`). Every other
+figure is a formula or a total the shared study archetype declares, and every verdict is a
 range on the study, so the model answers it for itself: the energy balance and its verdict, the water reserve figures, the food
 balance, each allocation's area, a site's footprints, the rain a site captures in a year, and what
 each water demand takes of that rain. The captured rain is one body of water, so each demand takes
@@ -1334,7 +1335,7 @@ its first answer, so a restart that caught the call may make it again (§16.3).
   administrator writes `callParameters`.
 - **Ports & `/manifest`.** A node advertises typed ports — `{ portName, direction: in|out, type, required }`,
   and `collection: true` on a collection port, left out when false (`PortDescriptor.Input(..., collection: true)`
-  in C#), and `eachItemOnce: true` on a collection input that takes equal items once, left out likewise — so the editor can check that each wire joins ports of the same type; expose them at `GET /manifest`. The manifest may also say
+  in C#), and `eachItemOnce: true` on a collection input that takes equal items once, left out likewise — so the editor can check that each wire joins ports of the same type; expose them at `GET /manifest`. A service whose `callParameters` choose its step answers one step's ports at `GET /manifest/{step}`; a node on the shared C# host overrides `PortsOfStep`. The manifest may also say
   `rehearses` (the service writes nothing but its answer, so a rehearsal may call it) and list `settings`,
   each `{ name, required, values, default }`: the values a node carries as properties and the service
   reads from `params`. `tools/pipeline-playground/declare_service.py` reads the manifest to declare the
