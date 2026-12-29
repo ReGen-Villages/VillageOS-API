@@ -1,12 +1,11 @@
 import { useId, type ReactNode } from 'react';
-import type { TFunction } from 'i18next';
 import { useTranslation } from 'react-i18next';
-import type { InputField, InputsWidget, NumberFormat, ResolveContext, Row, StudyInput, VosThing } from '@tendril-ui/tendril';
-import { asRows, choiceOn, inputOn, nullableNumber, thingOfField, useBindings, wordsInLanguage } from '@tendril-ui/tendril';
+import type { InputField, InputsWidget, ResolveContext, Row, StudyInput, VosThing } from '@tendril-ui/tendril';
+import {
+  asRows, choiceOn, inputName, inputOn, inputText, nullableNumber, rowLabel, thingOfField, useBindings, wordsInLanguage,
+} from '@tendril-ui/tendril';
 import { useStudyEditing } from '../../../study/studyEditing';
-import { formatNumber, writtenToItsStep } from './format';
 import { CONTROL_CLASSES, InputControl, Refusal, UnsourcedMark } from './InputControl';
-import { rowLabel } from './rowLabel';
 import { WidgetCard } from './WidgetCard';
 
 type ValueField = Extract<InputField, { property: string }>;
@@ -31,10 +30,10 @@ export function Inputs({ widget, context }: { widget: InputsWidget; context: Res
 }
 
 function Value({ field, input }: { field: ValueField; input: StudyInput }) {
-  const { t, i18n } = useTranslation();
+  const { i18n } = useTranslation();
   const editing = useStudyEditing();
   const hintId = useId();
-  const name = wordsInLanguage(input.words, i18n.language) ?? field.property;
+  const name = inputName(input, field.property, i18n.language);
   const hint = wordsInLanguage(input.explanation, i18n.language);
   const inputId = input.isEditable && !field.readOnly ? input.inputId : undefined;
   const isTakenBack = inputId !== undefined && editing?.unsaved(input.thingId, inputId)?.withdraw === true;
@@ -43,7 +42,7 @@ function Value({ field, input }: { field: ValueField; input: StudyInput }) {
       <div className="flex flex-wrap items-center gap-2">
         {inputId !== undefined
           ? <InputControl input={input} inputId={inputId} name={name} describedBy={hint && hintId} editing={editing} />
-          : <span className="tabular-nums">{shown(input, field.format, t)}</span>}
+          : <span className="tabular-nums">{inputText(input, field.format, i18n.language)}</span>}
         {input.unit && <span className="text-xs text-zinc-500 dark:text-zinc-400">{wordsInLanguage(input.unit, i18n.language)}</span>}
         {editing && inputId !== undefined && field.estimateLabel && input.isStated && !isTakenBack && (
           <button
@@ -110,13 +109,6 @@ function Labelled({ name, mark, children }: { name: string; mark?: ReactNode; ch
       {children}
     </div>
   );
-}
-
-function shown(input: StudyInput, format: NumberFormat | undefined, t: TFunction): string {
-  if (input.isYesOrNo) return input.value === null ? '—' : t(input.value === true ? 'widgets.inputs.yes' : 'widgets.inputs.no');
-  const value = nullableNumber(input.value);
-  if (value === null || format !== undefined) return formatNumber(value, format);
-  return writtenToItsStep(value, input.step);
 }
 
 function inOrderOf(key: string, rows: Row[]): Row[] {

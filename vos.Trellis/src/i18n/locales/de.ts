@@ -1,3 +1,4 @@
+import { CHART_WORDS } from '@tendril-ui/tendril';
 import type { PartialResources } from './types';
 
 /**
@@ -362,7 +363,7 @@ export const de: PartialResources = {
   widgets: {
     chooseOneEntity: "Wird für jeweils eine Auswahl unter „{{label}}“ gezeigt: oben eine wählen.",
     historyTable: { notRead: 'Einige dieser Werte konnten nicht gelesen werden.' },
-    monthStrip: { span:"{{first}} bis {{last}}", low: 'Tiefstwert', note: 'Hinweis' },
+    monthStrip: { span: CHART_WORDS.de.monthSpan, low: 'Tiefstwert', note: 'Hinweis' },
     bulletin: { page: 'Seite {{page}} von {{total}}', previous: 'Vorherige Seite', next: 'Nächste Seite', play: 'Abspielen', pause: 'Anhalten' },
     funnel: {
       rows: "Zeilen",
@@ -370,7 +371,7 @@ export const de: PartialResources = {
       thing: "Ding",
       searchStage: "{{stage}} durchsuchen…",
       searchAll: "Alle {{noun}} durchsuchen…",
-      kept: "{{percent}} % verbleiben",
+      kept: CHART_WORDS.de.kept,
       entry: "Eingang",
       allMatching: "Alle {{noun}} zu „{{query}}“",
     },
@@ -388,8 +389,8 @@ export const de: PartialResources = {
       annual: 'Jahr',
     },
     divergingBar: {
-      above: 'über {{threshold}}',
-      below: 'unter {{threshold}}',
+      above: CHART_WORDS.de.above,
+      below: CHART_WORDS.de.below,
     },
     heatmap: {
       sunrise: 'Sonnenaufgang',
@@ -425,14 +426,12 @@ export const de: PartialResources = {
     },
     inputs: {
       outside: 'Wählen Sie einen Wert von {{lowest}} bis {{highest}}.',
-      yes: 'Ja',
-      no: 'Nein',
       modelsChoice: 'Damit rechnet das Modell, bis jemand etwas auswählt.',
     },
     pie: {
-      share: 'Anteil',
-      notUsed: 'Nicht genutzt',
-      laidOver: '{{part}}, liegt über den anderen',
+      share: CHART_WORDS.de.share,
+      notUsed: CHART_WORDS.de.notUsed,
+      laidOver: CHART_WORDS.de.laidOver,
       amountOfWhole: '{{amount}} von {{whole}} ({{share}})',
     },
     shareBoxes: {
@@ -441,31 +440,16 @@ export const de: PartialResources = {
       most: 'Mehr als {{share}} ist nicht möglich.',
     },
     polarShares: {
-      share: 'Anteil',
+      share: CHART_WORDS.de.share,
     },
-    rangeBar: {
-      recordedHigh: 'Höchstwert',
-      designHigh: 'Auslegungshoch',
-      averageHigh: 'Mittleres Hoch',
-      mean: 'Mittel',
-      averageLow: 'Mittleres Tief',
-      designLow: 'Auslegungstief',
-      recordedLow: 'Tiefstwert',
-    },
-    boxPlot: {
-      whiskerLow: 'Linie unten',
-      boxLow: 'Box unten',
-      median: 'Median',
-      boxHigh: 'Box oben',
-      whiskerHigh: 'Linie oben',
-      percentile: 'Perzentil {{value}}',
-    },
+    rangeBar: CHART_WORDS.de.rangeBar,
+    boxPlot: CHART_WORDS.de.boxPlot,
     bullet: { target: 'Ziel', healthyBand: 'gesunder Bereich', warning: 'Warnung', critical: 'kritisch' },
     kpi: { onTarget: 'im Ziel', watch: 'beobachten', peak: 'Spitze', trough: 'Tief' },
     working: { notDerived: 'dieser Wert wird dem Modell vorgegeben und nicht von ihm errechnet' },
     leaderboard: {
       entity: "Entität",
-      score: "Punktzahl",
+      score: CHART_WORDS.de.score,
       none: "Keine Entitäten zum Vergleichen.",
     },
     table: {

@@ -1,12 +1,11 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { ResolveContext, Row, SharePart, ShareBoxesWidget } from '@tendril-ui/tendril';
-import { asRows, inputOn, movedShare, nullableNumber, useBindings } from '@tendril-ui/tendril';
+import { asRows, inputOn, movedShare, nullableNumber, rowLabel, shareOfHundred, useBindings } from '@tendril-ui/tendril';
 import { useStudyEditing, type StudyEditing } from '../../../study/studyEditing';
 import { usePopUps } from '../popUps';
 import { formatNumber } from './format';
 import { Refusal } from './InputControl';
-import { rowLabel } from './rowLabel';
 import { WidgetCard } from './WidgetCard';
 
 interface Box extends SharePart {
@@ -32,7 +31,7 @@ export function ShareBoxes({ widget, context }: { widget: ShareBoxesWidget; cont
     .sort((one, other) => (one.order === other.order ? 0 : one.order - other.order));
   const unsaved = new Map(boxes.flatMap((box) => (box.unsaved === null ? [] : [[box.id, box.unsaved] as const])));
 
-  const percent = (share: number | null) => formatNumber(share === null ? null : share / 100, 'percent1');
+  const percent = (share: number | null) => formatNumber(shareOfHundred(share), 'percent1');
   const shareShown = (box: Box) => box.unsaved ?? box.share;
 
   function move(box: Box, inputId: string, by: number) {

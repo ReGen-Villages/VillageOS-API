@@ -167,7 +167,7 @@ function RosesOfCounts({ widget, context }: { widget: PolarSharesWidget; context
                     className="outline-none"
                   >
                     {classes.map((speed) => {
-                      const share = shareOf(rose, bearing, speed.order);
+                      const share = shareInRose(rose, bearing, speed.order);
                       if (share === 0) return null;
                       const inner = scale(reached);
                       reached += share;
@@ -200,7 +200,7 @@ function RosesOfCounts({ widget, context }: { widget: PolarSharesWidget; context
             {[...classes].reverse().map((speed) => (
               <div key={speed.order} className="flex items-baseline gap-2">
                 <ClassSwatch colour={speed.colour} />
-                <span className="font-semibold tabular-nums">{figure(shareOf(shown, active.bearing, speed.order))}</span>
+                <span className="font-semibold tabular-nums">{figure(shareInRose(shown, active.bearing, speed.order))}</span>
                 <span className="text-zinc-500 dark:text-zinc-400">{speed.label}</span>
               </div>
             ))}
@@ -220,7 +220,7 @@ function RosesOfCounts({ widget, context }: { widget: PolarSharesWidget; context
         columns={classes.map((speed) => speed.label)}
         rows={roses.flatMap((rose) => bearings.map((bearing) => ({
           name: byMonth ? `${rose.name} ${bearing}°` : `${bearing}°`,
-          cells: classes.map((speed) => figure(shareOf(rose, bearing, speed.order))),
+          cells: classes.map((speed) => figure(shareInRose(rose, bearing, speed.order))),
         })))}
       />
     </WidgetCard>

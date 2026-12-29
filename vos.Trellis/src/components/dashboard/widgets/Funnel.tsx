@@ -3,7 +3,7 @@ import { Search, X } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import type { FunnelWidget, TableColumn } from '@tendril-ui/tendril';
 import type { ResolveContext, Row } from '@tendril-ui/tendril';
-import { asNumber, asRows } from '@tendril-ui/tendril';
+import { asNumber, asRows, percentKept } from '@tendril-ui/tendril';
 import { useBindings } from '@tendril-ui/tendril';
 import { WidgetCard } from './WidgetCard';
 import { DataTable } from './DataTable';
@@ -82,7 +82,7 @@ export function Funnel({
           const count = values[i];
           const color = stage.color ?? DEFAULT_COLORS[i % DEFAULT_COLORS.length];
           const w = Math.max(6, (count / max) * 100);
-          const conv = i === 0 ? null : Math.round((values[i] / (values[i - 1] || 1)) * 100);
+          const conv = i === 0 ? null : percentKept(values[i], values[i - 1]);
           const isActive = drill === i;
           const clickable = !!stage.drill;
           return (

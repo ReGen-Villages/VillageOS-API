@@ -1,3 +1,4 @@
+import { CHART_WORDS } from '@tendril-ui/tendril';
 import type { PartialResources } from './types';
 
 /**
@@ -362,7 +363,7 @@ export const it: PartialResources = {
   widgets: {
     chooseOneEntity: "Mostrato per una sola opzione di «{{label}}» alla volta: sceglietene una qui sopra.",
     historyTable: { notRead: 'Non è stato possibile leggere alcuni di questi valori.' },
-    monthStrip: { span:"da {{first}} a {{last}}", low: 'Minimo', note: 'Nota' },
+    monthStrip: { span: CHART_WORDS.it.monthSpan, low: 'Minimo', note: 'Nota' },
     bulletin: { page: 'Pagina {{page}} di {{total}}', previous: 'Pagina precedente', next: 'Pagina successiva', play: 'Riproduci', pause: 'Pausa' },
     funnel: {
       rows: "righe",
@@ -370,7 +371,7 @@ export const it: PartialResources = {
       thing: "Cosa",
       searchStage: "Cerca in {{stage}}…",
       searchAll: "Cerca in tutti: {{noun}}…",
-      kept: "{{percent}}% mantenuto",
+      kept: CHART_WORDS.it.kept,
       entry: "ingresso",
       allMatching: "Tutti: {{noun}} corrispondenti a «{{query}}»",
     },
@@ -388,8 +389,8 @@ export const it: PartialResources = {
       annual: 'Annuale',
     },
     divergingBar: {
-      above: 'sopra {{threshold}}',
-      below: 'sotto {{threshold}}',
+      above: CHART_WORDS.it.above,
+      below: CHART_WORDS.it.below,
     },
     heatmap: {
       sunrise: 'Alba',
@@ -425,14 +426,12 @@ export const it: PartialResources = {
     },
     inputs: {
       outside: 'Scegliere un valore da {{lowest}} a {{highest}}.',
-      yes: 'Sì',
-      no: 'No',
       modelsChoice: 'Il modello usa questa opzione finché qualcuno non ne sceglie una.',
     },
     pie: {
-      share: 'Quota',
-      notUsed: 'Non utilizzato',
-      laidOver: '{{part}}, sovrapposto agli altri',
+      share: CHART_WORDS.it.share,
+      notUsed: CHART_WORDS.it.notUsed,
+      laidOver: CHART_WORDS.it.laidOver,
       amountOfWhole: '{{amount}} su {{whole}} ({{share}})',
     },
     shareBoxes: {
@@ -441,31 +440,16 @@ export const it: PartialResources = {
       most: 'Il massimo possibile è {{share}}.',
     },
     polarShares: {
-      share: 'Quota',
+      share: CHART_WORDS.it.share,
     },
-    rangeBar: {
-      recordedHigh: 'Massima registrata',
-      designHigh: 'Massima di progetto',
-      averageHigh: 'Massima media',
-      mean: 'Media',
-      averageLow: 'Minima media',
-      designLow: 'Minima di progetto',
-      recordedLow: 'Minima registrata',
-    },
-    boxPlot: {
-      whiskerLow: 'Linea in basso',
-      boxLow: 'Scatola in basso',
-      median: 'Mediana',
-      boxHigh: 'Scatola in alto',
-      whiskerHigh: 'Linea in alto',
-      percentile: 'Percentile {{value}}',
-    },
+    rangeBar: CHART_WORDS.it.rangeBar,
+    boxPlot: CHART_WORDS.it.boxPlot,
     bullet: { target: 'obiettivo', healthyBand: 'fascia sana', warning: 'avviso', critical: 'critico' },
     kpi: { onTarget: 'in linea', watch: 'attenzione', peak: 'picco', trough: 'minimo' },
     working: { notDerived: 'questa cifra viene fornita al modello anziché calcolata da esso' },
     leaderboard: {
       entity: "Entità",
-      score: "Punteggio",
+      score: CHART_WORDS.it.score,
       none: "Nessuna entità da confrontare.",
     },
     table: {

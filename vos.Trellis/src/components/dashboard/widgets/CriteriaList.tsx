@@ -1,18 +1,15 @@
 import { useTranslation } from 'react-i18next';
-import type { BindingResult, CriteriaListWidget, ResolveContext, Row } from '@tendril-ui/tendril';
-import { asRows, nullableNumber, reasonsOn, useBindings, verdictReadings } from '@tendril-ui/tendril';
-import { rowLabel } from './rowLabel';
+import type { CriteriaListWidget, ResolveContext } from '@tendril-ui/tendril';
+import {
+  answersTo, asRows, criteriaInOrder, reasonsOn, rowLabel, statesAnswering, useBindings, verdictReadings,
+} from '@tendril-ui/tendril';
 import { WidgetCard } from './WidgetCard';
 
 export function CriteriaList({ widget, context }: { widget: CriteriaListWidget; context: ResolveContext }) {
   const { i18n } = useTranslation();
   const [rows, judged] = useBindings([widget.rows, widget.judged], context);
-  const placeOf = (row: Row) => (widget.orderKey === undefined ? null : nullableNumber(row[widget.orderKey])) ?? Infinity;
-  const criteria = [...asRows(rows.value)].sort((one, other) => (placeOf(one) === placeOf(other) ? 0 : placeOf(one) - placeOf(other)));
-  const answersTo = (criterion: Row) => asRows((criterion[widget.answersKey] ?? null) as BindingResult);
-
-  const states = [...new Set(criteria.flatMap(answersTo).map(({ name }) => String(name)))];
-  const verdicts = reasonsOn(String(judged.value), states);
+  const criteria = criteriaInOrder(asRows(rows.value), widget);
+  const verdicts = reasonsOn(String(judged.value), statesAnswering(criteria, widget));
   const [held] = useBindings([judged.value === null ? undefined : verdicts], context);
   const reasons = new Map(
     verdictReadings({ label: '', verdicts, format: widget.format }, asRows(held.value), i18n.language)
@@ -23,7 +20,7 @@ export function CriteriaList({ widget, context }: { widget: CriteriaListWidget; 
     <WidgetCard title={widget.title} hint={widget.hint}>
       <ul className="mt-2 flex flex-col gap-3">
         {criteria.map((criterion) => {
-          const given = answersTo(criterion).filter(({ name }) => reasons.has(String(name)));
+          const given = answersTo(criterion, widget).filter(({ name }) => reasons.has(String(name)));
           return (
             <li key={String(criterion.id)}>
               <h4 className="text-[13px] font-semibold">{rowLabel(criterion, widget.labelKey, widget.wordingKey, i18n.language)}</h4>

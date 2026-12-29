@@ -1,3 +1,4 @@
+import { CHART_WORDS } from '@tendril-ui/tendril';
 import type { PartialResources } from './types';
 
 /**
@@ -362,7 +363,7 @@ export const nl: PartialResources = {
   widgets: {
     chooseOneEntity: "Wordt per keuze uit ‘{{label}}’ getoond: kies er hierboven een.",
     historyTable: { notRead: 'Sommige van deze cijfers konden niet worden gelezen.' },
-    monthStrip: { span:"{{first}} tot en met {{last}}", low: 'Laagste', note: 'Notitie' },
+    monthStrip: { span: CHART_WORDS.nl.monthSpan, low: 'Laagste', note: 'Notitie' },
     bulletin: { page: 'Pagina {{page}} van {{total}}', previous: 'Vorige pagina', next: 'Volgende pagina', play: 'Afspelen', pause: 'Pauzeren' },
     funnel: {
       rows: "rijen",
@@ -370,7 +371,7 @@ export const nl: PartialResources = {
       thing: "Ding",
       searchStage: "Zoeken in {{stage}}…",
       searchAll: "Zoeken in alle {{noun}}…",
-      kept: "{{percent}}% behouden",
+      kept: CHART_WORDS.nl.kept,
       entry: "instroom",
       allMatching: "Alle {{noun}} die overeenkomen met ‘{{query}}’",
     },
@@ -388,8 +389,8 @@ export const nl: PartialResources = {
       annual: 'Jaar',
     },
     divergingBar: {
-      above: 'boven {{threshold}}',
-      below: 'onder {{threshold}}',
+      above: CHART_WORDS.nl.above,
+      below: CHART_WORDS.nl.below,
     },
     heatmap: {
       sunrise: 'Zonsopkomst',
@@ -425,14 +426,12 @@ export const nl: PartialResources = {
     },
     inputs: {
       outside: 'Kies een waarde van {{lowest}} tot en met {{highest}}.',
-      yes: 'Ja',
-      no: 'Nee',
       modelsChoice: 'Het model gebruikt dit totdat iemand iets kiest.',
     },
     pie: {
-      share: 'Aandeel',
-      notUsed: 'Niet gebruikt',
-      laidOver: '{{part}}, ligt over de andere heen',
+      share: CHART_WORDS.nl.share,
+      notUsed: CHART_WORDS.nl.notUsed,
+      laidOver: CHART_WORDS.nl.laidOver,
       amountOfWhole: '{{amount}} van {{whole}} ({{share}})',
     },
     shareBoxes: {
@@ -441,31 +440,16 @@ export const nl: PartialResources = {
       most: 'Meer dan {{share}} is niet mogelijk.',
     },
     polarShares: {
-      share: 'Aandeel',
+      share: CHART_WORDS.nl.share,
     },
-    rangeBar: {
-      recordedHigh: 'Hoogste meting',
-      designHigh: 'Ontwerpmaximum',
-      averageHigh: 'Gemiddeld maximum',
-      mean: 'Gemiddelde',
-      averageLow: 'Gemiddeld minimum',
-      designLow: 'Ontwerpminimum',
-      recordedLow: 'Laagste meting',
-    },
-    boxPlot: {
-      whiskerLow: 'Lijn onder',
-      boxLow: 'Doos onder',
-      median: 'Mediaan',
-      boxHigh: 'Doos boven',
-      whiskerHigh: 'Lijn boven',
-      percentile: 'Percentiel {{value}}',
-    },
+    rangeBar: CHART_WORDS.nl.rangeBar,
+    boxPlot: CHART_WORDS.nl.boxPlot,
     bullet: { target: 'doel', healthyBand: 'gezonde band', warning: 'waarschuwing', critical: 'kritiek' },
     kpi: { onTarget: 'op doel', watch: 'let op', peak: 'piek', trough: 'dal' },
     working: { notDerived: 'dit cijfer wordt aan het model gegeven, niet door het model berekend' },
     leaderboard: {
       entity: "Entiteit",
-      score: "Score",
+      score: CHART_WORDS.nl.score,
       none: "Geen entiteiten om te vergelijken.",
     },
     table: {

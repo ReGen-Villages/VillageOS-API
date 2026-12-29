@@ -1,3 +1,4 @@
+import { CHART_WORDS } from '@tendril-ui/tendril';
 import type { Resources } from './en';
 
 /**
@@ -396,7 +397,7 @@ export const ar: WithArabicPluralForms<Resources> = {
   widgets: {
     chooseOneEntity: "يُعرض لخيار واحد من «{{label}}» في كل مرة: اختر واحدًا في الأعلى.",
     historyTable: { notRead: 'تعذرت قراءة بعض هذه الأرقام.' },
-    monthStrip: { span:"من {{first}} إلى {{last}}", low: 'الأدنى', note: 'ملاحظة' },
+    monthStrip: { span: CHART_WORDS.ar.monthSpan, low: 'الأدنى', note: 'ملاحظة' },
     bulletin: { page: 'الصفحة {{page}} من {{total}}', previous: 'الصفحة السابقة', next: 'الصفحة التالية', play: 'تشغيل', pause: 'إيقاف مؤقت' },
     funnel: {
       rows: "الصفوف",
@@ -404,7 +405,7 @@ export const ar: WithArabicPluralForms<Resources> = {
       thing: "الشيء",
       searchStage: "البحث في {{stage}}…",
       searchAll: "البحث في كل {{noun}}…",
-      kept: "يبقى {{percent}}٪",
+      kept: CHART_WORDS.ar.kept,
       entry: "الدخول",
       allMatching: "كل {{noun}} المطابقة لـ «{{query}}»",
     },
@@ -434,8 +435,8 @@ export const ar: WithArabicPluralForms<Resources> = {
       annual: "سنوي",
     },
     divergingBar: {
-      above: "فوق {{threshold}}",
-      below: "تحت {{threshold}}",
+      above: CHART_WORDS.ar.above,
+      below: CHART_WORDS.ar.below,
     },
     heatmap: {
       sunrise: "شروق الشمس",
@@ -471,14 +472,12 @@ export const ar: WithArabicPluralForms<Resources> = {
     },
     inputs: {
       outside: 'اختر قيمة من {{lowest}} إلى {{highest}}.',
-      yes: 'نعم',
-      no: 'لا',
       modelsChoice: 'يستخدم النموذج هذا الخيار إلى أن يختار أحد غيره.',
     },
     pie: {
-      share: "الحصة",
-      notUsed: "غير مستخدم",
-      laidOver: "{{part}}، فوق الاستخدامات الأخرى",
+      share: CHART_WORDS.ar.share,
+      notUsed: CHART_WORDS.ar.notUsed,
+      laidOver: CHART_WORDS.ar.laidOver,
       amountOfWhole: "{{amount}} من {{whole}} ({{share}})",
     },
     shareBoxes: {
@@ -487,31 +486,16 @@ export const ar: WithArabicPluralForms<Resources> = {
       most: "الحد الأقصى الممكن هو {{share}}.",
     },
     polarShares: {
-      share: "الحصة",
+      share: CHART_WORDS.ar.share,
     },
-    rangeBar: {
-      recordedHigh: "أعلى قيمة مسجّلة",
-      designHigh: "الحد الأعلى التصميمي",
-      averageHigh: "متوسط الحد الأعلى",
-      mean: "المتوسط",
-      averageLow: "متوسط الحد الأدنى",
-      designLow: "الحد الأدنى التصميمي",
-      recordedLow: "أدنى قيمة مسجّلة",
-    },
-    boxPlot: {
-      whiskerLow: "أسفل الخط",
-      boxLow: "أسفل الصندوق",
-      median: "الوسيط",
-      boxHigh: "أعلى الصندوق",
-      whiskerHigh: "أعلى الخط",
-      percentile: "المئين {{value}}",
-    },
+    rangeBar: CHART_WORDS.ar.rangeBar,
+    boxPlot: CHART_WORDS.ar.boxPlot,
     bullet: { target: 'الهدف', healthyBand: 'النطاق الصحي', warning: 'تحذير', critical: 'حرج' },
     kpi: { onTarget: 'ضمن الهدف', watch: 'مراقبة', peak: 'الذروة', trough: 'القاع' },
     working: { notDerived: 'هذا الرقم يُعطى للنموذج ولا يحسبه بنفسه' },
     leaderboard: {
       entity: "الكيان",
-      score: "النتيجة",
+      score: CHART_WORDS.ar.score,
       none: "لا توجد كيانات للمقارنة.",
     },
     table: {
