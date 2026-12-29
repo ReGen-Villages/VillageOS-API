@@ -1424,6 +1424,12 @@ study, the submitter's included, so the template and this service are deployed t
 The console reaches the route on its own host, under `/intake/sites/`. A proxy that cannot remove the `/intake`
 needs the service started with `--pathPrefix=/intake`; it answers with and without the prefix.
 
+**The Layout page asks for a study's places with a request of its own.** `POST /submissions/layout-request`, under
+the ticket, takes the `submissionId` and the `emailAddress`. `POST /sites/{site}/layout-request` takes the console
+sign-in and no body. Both write the model's time as `layoutAskedForAt` on the study and answer `204`; the model then
+starts the pipeline that works the places out. A request is not a change: it returns no decided submission to the
+waiting list, and it does not count as the last change. The refusals are those of the two routes for changes.
+
 **A submitter can read every change made to their study's inputs.** `POST /submissions/changes/history`, under
 the ticket, takes the `submissionId` and the `emailAddress`, and answers `steps`, oldest first. A step is what
 was written together: `at`, `changedBy`, and `changes`, each with the `thingId`, the `thingName`, the `inputId`, the
