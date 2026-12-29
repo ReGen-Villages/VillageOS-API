@@ -223,12 +223,35 @@ public class FirstPlacesStepTests
         model.Places(PhyllotaxisRoles.ReservoirPlace).Should().HaveCount(3).And.OnlyContain(place => place.EastMetres >= 150 + 40 - Close);
     }
 
-    // 50 m from the line and half of a 50 m cell, so the column 50 m away is kept clear and the one 100 m away is not.
+    // 0.75 ha is three grid points of 0.25 ha; read as hectares, the largest catchment would count as less than one point and score nothing.
+    [Fact]
+    public async Task The_first_reservoir_goes_where_most_ground_drains_to_with_the_drainage_counted_in_grid_points()
+    {
+        var model = new ModelOfAStudy();
+        model.SetGrid("drainageAreaGrid", (column, row) => column == 2 && row == 10 ? 0.75 : 0.25);
+
+        await RunAsync(model);
+
+        model.Places(PhyllotaxisRoles.ReservoirPlace)[0].ToTheMillimetre.Should().Be((100.0, 500.0, 1.2, 1.0));
+    }
+
+    [Fact]
+    public async Task More_ground_steeper_than_a_ramp_than_the_studys_percentage_is_not_gentle_even_where_the_mean_slope_is()
+    {
+        var model = new ModelOfAStudy();
+        model.SetGrid("terrainSlopeGrid", (column, row) => (column + row) % 2 == 0 ? 0 : 9);
+
+        await RunAsync(model);
+
+        model.Words(PhyllotaxisRoles.FoundNoPlaceBecause).Should().Equal("noGentleGroundForTheCore");
+    }
+
+    // The ground kept clear reaches 50 m and half of a 50 m cell from the line, so it holds the column 55 m away and not the one 105 m away.
     [Fact]
     public async Task A_line_the_study_keeps_off_keeps_the_ground_beside_it_clear()
     {
         var model = new ModelOfAStudy();
-        model.ShareALayer(model.ProtectedArea, ModelOfAStudy.Line(1000, -25, 1000, 1025));
+        model.ShareALayer(model.ProtectedArea, ModelOfAStudy.Line(1005, -25, 1005, 1025));
 
         await RunAsync(model);
 
