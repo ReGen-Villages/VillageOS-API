@@ -343,7 +343,6 @@ export const en = {
     chooseModel: 'Choose a model',
     searchModels: 'Search models…',
     noModelMatches: 'No models match your search',
-    noModelAvailable: 'No models available',
     modelCount: '{{shown}} of {{total}} models',
     loadSeed: 'Load a seed',
     loadSeedReplaces: 'Loading a seed replaces the model you are in, for everyone who uses it. To keep that model, save it below first.',

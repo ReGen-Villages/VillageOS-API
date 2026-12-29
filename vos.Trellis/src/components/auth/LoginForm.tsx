@@ -51,7 +51,6 @@ export function LoginForm({ onLogin, onSelectModel, onCancel, error, loading, av
         title={t('authentication.chooseModel')}
         searchLabel={t('authentication.searchModels')}
         noMatch={t('authentication.noModelMatches')}
-        noneAvailable={t('authentication.noModelAvailable')}
         countOf={(shown, total) => t('authentication.modelCount', { shown, total })}
         choices={choices}
         onChoose={handleModelSelect}

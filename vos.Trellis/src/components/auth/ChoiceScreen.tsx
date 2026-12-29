@@ -14,7 +14,7 @@ interface ChoiceScreenProperties {
   warning?: string;
   searchLabel: string;
   noMatch: string;
-  noneAvailable: string;
+  noneAvailable?: string;
   countOf: (shown: number, total: number) => string;
   choices: Choice[];
   onChoose: (key: string) => Promise<void>;

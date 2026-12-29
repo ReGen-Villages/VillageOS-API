@@ -343,7 +343,6 @@ export const nl: PartialResources = {
     chooseModel: 'Kies een model',
     searchModels: 'Modellen zoeken…',
     noModelMatches: 'Geen modellen komen overeen met uw zoekopdracht',
-    noModelAvailable: 'Geen modellen beschikbaar',
     modelCount: '{{shown}} van {{total}} modellen',
     loadSeed: 'Een seed laden',
     loadSeedReplaces: 'Een seed laden vervangt het model waarin u bent, voor iedereen die het gebruikt. Sla dat model eerst hieronder op als u het wilt behouden.',

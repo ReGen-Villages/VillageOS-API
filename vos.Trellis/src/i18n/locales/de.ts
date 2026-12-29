@@ -343,7 +343,6 @@ export const de: PartialResources = {
     chooseModel: 'Ein Modell wählen',
     searchModels: 'Modelle suchen…',
     noModelMatches: 'Keine Modelle entsprechen Ihrer Suche',
-    noModelAvailable: 'Keine Modelle verfügbar',
     modelCount: '{{shown}} von {{total}} Modellen',
     loadSeed: 'Einen Seed laden',
     loadSeedReplaces: 'Das Laden eines Seeds ersetzt das Modell, in dem Sie sind, für alle, die es nutzen. Um dieses Modell zu behalten, speichern Sie es zuerst unten.',

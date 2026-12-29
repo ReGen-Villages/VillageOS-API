@@ -377,7 +377,6 @@ export const ar: WithArabicPluralForms<Resources> = {
     chooseModel: 'اختر نموذجًا',
     searchModels: 'البحث عن نماذج…',
     noModelMatches: 'لا توجد نماذج تطابق بحثك',
-    noModelAvailable: 'لا توجد نماذج متاحة',
     modelCount: '{{shown}} من {{total}} نماذج',
     loadSeed: 'تحميل seed',
     loadSeedReplaces: 'تحميل seed يستبدل النموذج الذي تعمل فيه لدى جميع مستخدميه. للاحتفاظ بهذا النموذج، احفظه أولًا في الأسفل.',
