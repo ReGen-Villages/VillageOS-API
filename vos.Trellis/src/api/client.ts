@@ -112,7 +112,7 @@ class ApiClient {
   async rescopeToModel(modelId: string): Promise<void> {
     if (API_KEY) {
       this.forgetToken();
-      this.currentModelId = null;
+      this.currentModelId = modelId;
       this.currentModelName = null;
       await this.ensureToken();
     } else {

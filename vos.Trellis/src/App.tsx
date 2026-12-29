@@ -6,6 +6,7 @@ import { AppLayout } from './components/layout/AppLayout';
 import { AuthenticationContext, useAuthenticationState, useAuthentication } from './hooks/useAuthentication';
 import { useFeedbackPanel } from './hooks/useFeedbackPanel';
 import { LoginForm } from './components/auth/LoginForm';
+import { SeedLibrary } from './components/auth/SeedLibrary';
 import { ChangePasswordForm } from './components/auth/ChangePasswordForm';
 import { useModelData } from './hooks/useModelData';
 import { useUiStore } from './stores/uiStore';
@@ -106,11 +107,24 @@ export default function App() {
       <LoginForm
         onLogin={authentication.login}
         onSelectModel={authentication.selectModel}
-        onSaveSeed={authentication.saveSeed}
+        onCancel={authentication.closeChoice}
         error={authentication.error}
         loading={authentication.loading}
         availableModels={authentication.availableModels}
         startupProgress={authentication.startupProgress}
+      />
+    );
+  }
+
+  if (authentication.librarySeeds) {
+    return (
+      <SeedLibrary
+        seeds={authentication.librarySeeds}
+        onLoadSeed={authentication.loadSeed}
+        onSaveSeed={authentication.saveSeed}
+        onCancel={authentication.closeChoice}
+        error={authentication.error}
+        loading={authentication.loading}
       />
     );
   }

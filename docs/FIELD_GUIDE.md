@@ -1477,7 +1477,7 @@ beside it, and closes again once a page is chosen.
 ![The same page with the sidebar collapsed to its icon strip](assets/trellis-sidebar-collapsed.png)
 
 The rail's footer holds what is the same on every page: the light or dark **theme**, **Switch
-Model**, **Log Out**, and the **language**. Where the console was built with a feedback relay's
+Model**, for administrators **Load a Seed**, **Log Out**, and the **language**. Where the console was built with a feedback relay's
 address, a speech-bubble button in the corner of every page opens the **report panel**: pick a problem
 or an idea, write a title and details, add a screenshot you can mark up, and it is filed as a work
 item (chapter 78). The console also reports each sign-in, sign-out and change a person makes to the
@@ -1500,12 +1500,15 @@ is taken in day mode; here is the Dashboard in both.
 
 ![The Dashboard in night mode, after the theme toggle](assets/trellis-dashboard-night.png)
 
-**Switching and saving models.** Switch Model opens the seed library: every seed file in the
-server's seeds directory, searchable and sortable by name and size. Choosing one replaces the model
-the session is on — the server clears what it holds, loads the seed, and the console moves your
-session to the new model; the graph resets and draws it. To move to a model that is already loaded,
-sign out and choose it after signing in again. At the bottom of the same picker, type a name and
-click **Save** to write the current model to the library; it appears in the list at once.
+**Switching models.** Switch Model lists the running models you may enter. Choosing one moves your
+session to it, and the graph resets and draws it. No model changes, and nobody else's session moves.
+
+**Loading and saving seeds.** An administrator also has **Load a Seed** beside it, which opens the seed
+library: every seed file in the server's seeds directory, searchable and sortable by name and size.
+Choosing one replaces the model the session is on, for everyone who uses it: the server clears what it
+holds, loads the seed, and the console moves your session to the new model. At the bottom of the
+library, type a name and click **Save** to write the current model to it; it appears in the list at
+once. **Cancel** goes back and changes nothing.
 
 **A first model.** The console starts with an empty model. Put a seed file in the server's seeds
 directory before starting it, or load one from the command line (`deserialize` in Taproot,
@@ -2508,7 +2511,7 @@ Four ways, all reaching the same loader:
 | Way | When |
 | --- | --- |
 | Put a seed file in the seeds directory and start the server | The usual way; every seed there loads at start, each as a model of its own |
-| Load a seed from the library while running: Switch Model in the console | To replace the model without restarting |
+| Load a seed from the library while running: Load a Seed in the console | To replace the model without restarting |
 | `deserialize` in Taproot | From a terminal or a script |
 | Create a model from a template | To add a model beside the ones loaded, built from a template in the `templates` folder under the seeds directory |
 
