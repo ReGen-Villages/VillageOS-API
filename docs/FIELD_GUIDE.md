@@ -230,11 +230,12 @@ an assumption, in the open, on the study, where a reader can see it and a planne
 | Input | Where it comes from | Value |
 | --- | --- | --- |
 | Solar array area | Summed live from the building model's panels | 9,400 m² |
-| Solar resource | Assumption: sunlight on a tilted surface at this latitude | 1,600 kWh per m² a year |
+| Sunlight on the panels | Worked out for each hour from the site's radiation, the height of the sun and the tilt of the panels, over the latest complete years | 1,600 kWh per m² a year |
 | Panel efficiency × system losses | Two assumptions: what the panel delivers, and what is lost between panel and meter other than to dust | 0.17 × 0.77 |
 | Soiling loss | Worked out from the dust that settles on the panels each day, the days between cleanings and the site's dust-event days | 0.04 |
 | Wind generation | Summed from the model's turbines at an assumed yield per turbine | 10 turbines × 8 MWh = 80 MWh a year |
-| Annual consumption | Assumption: an all-electric settlement at 3.5 MWh per resident | 3,150 MWh a year |
+| Annual consumption | Stated on the study: an all-electric settlement at 3.5 MWh per resident | 3,150 MWh a year |
+| Loss in the electricity network | Assumption | 3% |
 | Population | Assumption | 900 |
 | Water per person | Assumption: 150 litres a day | 55 m³ a year |
 | Emergency water storage | Assumption, sized for the residents | 3,000 m³ |
@@ -247,10 +248,14 @@ What the model works out from those, and how it judges the result:
 | --- | --- | --- |
 | Solar generation | 9,400 × 1,600 × (0.17 × 0.77) × (1 − 0.04) ÷ 1,000 | 1,890.0 MWh a year |
 | Total generation | solar + wind | 1,970.0 MWh a year |
-| Share of consumption | 1,970.0 ÷ 3,150 | 63%, so **short of the energy target** |
+| Electricity demand | 3,150 × (1 + 0.03) | 3,244.5 MWh a year |
+| Share of consumption | 1,970.0 ÷ 3,244.5 | 61%, so **short of the energy target** |
 | Daily drinking water | 900 × 55 ÷ 365 | 135.6 m³ a day |
 | Days of supply | 3,000 ÷ 135.6 | 22.1 days, so **water resilient** (the target is 14) |
 | Rain captured | built area × rainfall | served to each water demand in turn: drinking water first, irrigation from what is left |
+
+The solar and total generation are sums over the hours of a year, which EnergyBalance works out; the
+table shows that sum in one line.
 
 What the example shows: **Solar output takes three factors, not one.** Panel
 efficiency is measured at the panel under test conditions; the second factor is what is lost
@@ -598,8 +603,8 @@ criteria and in a reduction's condition, since neither is judged again when the 
 `firstKnown(a, b, …)` is the first figure, in the order written, that has a number to give:
 one that is unknown, a text, or a path reaching several Things is passed over, and zero is an answer.
 It is how a figure with more than one source is written —
-`firstKnown(measuredArrayAreaM2, estimatedArrayAreaM2)` reads the measured area once the model holds
-arrays, and the estimate until then.
+`firstKnown(measuredPopulation, plannedPopulation)` counts the people the building model's spaces are
+for once it states them, and reads the planned population until then.
 
 **Logic.** `AND`, `OR`, `NOT`, and parentheses.
 
@@ -3902,7 +3907,7 @@ How to run Hypha, and every tool Hypha offers, are in [vos.Hypha/README.md](../v
 | The square root of a figure | `squareRoot(x)`; unknown when the figure is negative or unknown; good to about fifteen significant figures | `squareRoot(plotSquareMetres / plotDepthToWidthRatio)` |
 | A figure only if a condition holds | `onlyIf(condition, figure)`; unknown when the condition fails or any figure in it is unknown; the condition is comparisons joined by `AND`, `OR` and `NOT` | `onlyIf(energyCover >= 1 AND foodCover >= 1, monthsToSelfSufficiency)` |
 | The distance between two points | `DISTANCE(latitude, longitude, latitude, longitude)` in kilometres, by the model's area method; unknown when a coordinate is, or when the method cannot be read; in a formula, not in a range's criteria or a reduction's condition | `DISTANCE(latitude, longitude, climateDataLatitude, climateDataLongitude)` |
-| The first figure with a number | `firstKnown(a, b, …)`, in the order written; an unknown, a text or a path reaching several Things is passed over, and zero is an answer | `firstKnown(measuredArrayAreaM2, estimatedArrayAreaM2)` |
+| The first figure with a number | `firstKnown(a, b, …)`, in the order written; an unknown, a text or a path reaching several Things is passed over, and zero is an answer | `firstKnown(measuredPopulation, plannedPopulation)` |
 
 A criterion over a property nothing can supply answers false; the validator refuses it before it
 ships. A total in a criterion answers zero over an empty set; a derived total that requires members
@@ -3957,8 +3962,10 @@ on its own study. Where no source for the value is recorded, the table says so.
 | `panelCleaningIntervalDays` | 15 days | The days between two cleanings of the panels | A desert field study found 15 days the most practical interval |
 | `estimatedDustEventDaysPerYear` | 0 days | The dust-event days a year read until the site's air quality record counts its own | No source yet |
 | `solarSoilingLossCeilingPercent` | 50 % | The most of the solar output the soiling loss may take | No source recorded |
-| `arrayCoverageFraction` | 0.06 | The share of the land set aside for solar arrays that panels cover, read until a building model holds arrays | No source recorded |
-| `energyPerPersonKwhPerYear` | 2,500 kWh | The electricity one resident uses in a year | No source recorded |
+| `rooftopSolarSharePercent` | 100 % | The part of the solar that stands on roofs; the rest stands over crops | Panels over crops are a person's choice and never assumed |
+| `agrivoltaicGroundCoverShare` | 0.35 | The share of the ground that panels over crops cover, by which the harvest under them falls | No source recorded |
+| `networkLossPercent` | 3 % | The electricity lost in the village's own network, added to the demand | A power-flow calculation of one village gave 2.6 to 3.9 % |
+| `hourlyBalanceYearsRequested` | 3 years | The latest complete years of climate the hourly balance reads | No source recorded |
 | `domesticWaterLitresPerResidentPerDay` | 163 litres | The household water one resident uses a day | A study of residential water demand in a desert city measured 155 to 171 litres a day |
 | `irrigationDemandM3PerHectarePerYear` | 5,000 m³ | The water a hectare of growing land takes in a year | No source recorded |
 | `roofRainCollectedPercent` | 80 % | The share of the rain falling on roofs that can be collected | A runoff coefficient of 0.9 is published for waterproofed roofs, and tiled roofs measure much lower; a rainwater harvesting standard is still to be found |
@@ -4009,7 +4016,6 @@ model.
 | `productiveFootprintHectares` | The `landHectares` of the food land | The form's share for food is that of the categories that are a `ProductiveFootprintCategory`. That is a kind each category is, through `is`, not a list of names in code, so a project whose land divides differently changes those relationships and no code |
 | `urbanLandHectares` | The `landHectares` of the urban land | |
 | `allocatedBuiltFootprintHectares` | `urbanLandHectares ×` the part of the form's urban shares whose category is a `BuiltFootprintCategory`; without urban shares on the form, the part of the urban land needed that is not services land; the whole urban land where neither is known | It moves with the urban share a person sets |
-| `arrayHostHectares` | `urbanLandHectares ×` the part of the form's urban shares whose category is an `ArrayHostCategory`; without them, the plots of the homes; never more than the urban land | As above |
 | `measuredRoofAreaM2` | The area of every roof in the building model, added up | |
 | `builtFootprintHectares` | first known of `measuredRoofAreaM2 ÷ 10,000`, `allocatedBuiltFootprintHectares` | The order every input follows: the roofs once the building model holds any, the land set aside for building until then. 10,000 square metres make a hectare |
 | `builtFootprintDivergencePercent` | `(measuredRoofAreaM2 ÷ 10,000 − allocatedBuiltFootprintHectares) ÷ allocatedBuiltFootprintHectares × 100` | Shows how far the building model's roofs are from the land the programme set aside for building |
@@ -4028,22 +4034,29 @@ model.
 
 | Figure | How it is worked out | Why |
 | --- | --- | --- |
-| `estimatedArrayAreaM2` | `arrayHostHectares × arrayCoverageFraction × 10,000` | Gives a first energy answer before any building model exists |
-| `measuredArrayAreaM2` | The area of every solar array in the building model, added up | |
-| `solarPvAreaM2` | first known of `measuredArrayAreaM2`, `estimatedArrayAreaM2` | Measured before estimated |
-| `arrayAreaDivergencePercent` | `(measuredArrayAreaM2 − estimatedArrayAreaM2) ÷ estimatedArrayAreaM2 × 100` | Shows how far the design has moved from the estimate |
+| `measuredArrayAreaM2` | The area of every solar array in the building model, added up | Where the model holds any, that area is balanced as it stands and nothing is sized |
 | `solarResourceKwhPerM2PerYear` | The site's value, fetched by discovery | Sunlight belongs to the site, not to the study |
 | `moduleEfficiency` | `panelRatedPowerWatts ÷ (panelAreaSquareMetres × 1,000)` | A panel is rated under a test light of 1,000 watts a square metre, so its rated power over that light on its area is the share of sunlight it turns into electricity |
 | `dustEventDaysPerYear` | The site's `dustMicrogramsPerCubicMetre` readings over the latest ten complete calendar years in the site's own time, averaged for each day with at least 20 readings; the days at or above `dustEventLevelMicrogramsPerCubicMetre` counted for each year; the yearly counts averaged | |
 | `solarSoilingLoss` | The smaller of `solarSoilingLossCeilingPercent` and `panelSoilingPercentPerDay × panelCleaningIntervalDays ÷ 2 +` first known of `dustEventDaysPerYear`, `estimatedDustEventDaysPerYear` `× dustEventSoilingPercent × panelCleaningIntervalDays ÷ 2 ÷ 365`, divided by 100 | Dust builds up from one cleaning to the next, so the panels carry half the interval's dust on an average day. A dust-event day's loss lasts until the next cleaning, half an interval on average |
-| `solarGenerationMwhPerYear` | `solarPvAreaM2 × solarResourceKwhPerM2PerYear × moduleEfficiency × performanceRatio × (1 − solarSoilingLoss) ÷ 1,000` | Three factors, not one: the panel's efficiency, what is lost between panel and meter, and what dust takes. Kept apart, leaving a loss out is a visible omission. Efficiency alone would overstate output by more than a third. Dividing by 1,000 turns kilowatt-hours into megawatt-hours |
-| `otherGenerationMwhPerYear` | `annualGenerationMwhPerUnit` of every generator in the building model, added up | |
-| `totalGenerationMwhPerYear` | `solarGenerationMwhPerYear +` first known of `otherGenerationMwhPerYear`, 0 | The one place a missing value counts as zero: a model with no other generators has no other generation to add |
-| `estimatedConsumptionMwhPerYear` | `statedPopulation × energyPerPersonKwhPerYear ÷ 1,000` | |
-| `measuredConsumptionMwhPerYear` | `measuredPopulation × energyPerPersonKwhPerYear ÷ 1,000` | |
-| `annualConsumptionMwhPerYear` | first known of `measuredConsumptionMwhPerYear`, `statedConsumptionMwhPerYear`, `estimatedConsumptionMwhPerYear` | Measured, then stated, then estimated |
-| `percentOfConsumption` | `totalGenerationMwhPerYear ÷ annualConsumptionMwhPerYear × 100` | |
-| `peoplePowered` | `totalGenerationMwhPerYear × 1,000 ÷ energyPerPersonKwhPerYear` | Reads no population, so a submission carrying only a boundary still gets an answer |
+| `otherGenerationMwhPerYear` | `annualGenerationMwhPerUnit` of every generator in the building model, added up | Only a yearly figure is known, so it is spread evenly over the hours |
+| `countryElectricityPerPersonKilowattHoursPerYear` | The largest `nationalElectricityPerPersonKilowattHoursPerYear` that a Place the site is in has | A country without a figure leaves this unknown, never nought |
+| `electricityPerPersonKilowattHoursPerYear` | The larger of the country's figure and what the buildings use for each person | The country's figure counts all of its electricity, so it also holds some of what the parts below add |
+| `electricityDemandKilowattHoursPerYear` | `(` first known of `statedConsumptionMwhPerYear × 1,000`, `population × electricityPerPersonKilowattHoursPerYear +` the cars, the shuttle, the desalination, the wells, the fish, the farming under cover and the sensors, less what the cisterns save by cooling `) × (1 + networkLossPercent ÷ 100)` | A stated consumption takes the place of the sum |
+| `solarGeneratedMeanKilowattHoursPerYear`, `windGeneratedMeanKilowattHoursPerYear`, `electricityGeneratedMeanKilowattHoursPerYear` | EnergyBalance adds up the hours of the latest complete years and writes what a mean year gives | See below |
+| `demandMetShare`, `surplusShare` | The part of the demand met from the generation or the battery, and the part of the generation left over, both from the same hours | A village can generate enough over a year and still go short on winter evenings |
+| `percentOfConsumption` | `electricityGeneratedMeanKilowattHoursPerYear ÷ electricityDemandKilowattHoursPerYear × 100` | |
+| `peoplePowered` | `electricityGeneratedMeanKilowattHoursPerYear ÷ electricityPerPersonKilowattHoursPerYear` | |
+
+**What an hour of sunlight gives.** The step works out the radiation on the tilted panels from the site's
+radiation and the height of the sun. It multiplies that by the panels' rated power, `performanceRatio` and
+`1 − solarSoilingLoss`. The rated power, what is lost between panel and meter, and what dust takes stay
+separate inputs, so leaving a loss out is a visible omission.
+
+**What is built.** Where the building model holds no arrays and no generators, the step sizes the panels,
+the turbines and the battery until no more than `unservedDemandPercent` of the demand goes unserved, or
+until `largestGenerationOverbuild` is reached. What the roofs cannot carry is not built elsewhere and shows
+as a shortfall. Panels stand over crops only where `rooftopSolarSharePercent` is set below 100.
 
 **Verdict.** Net positive at 100% or more, short of target below it, not assessed while unknown. A
 site that generates at least what it uses is net positive by definition. Three ranges on the study
