@@ -161,27 +161,22 @@ public sealed class MyceliumGateway : MyceliumClientBase, IMyceliumGateway, IAsy
     // The relationships out of a Thing are what it was written with, so they stay few however much is later related to it.
     public async Task<IReadOnlyList<Guid>> RelatedFromAsync(Guid thingId, CancellationToken cancellationToken)
     {
-        var selector = new
-        {
-            ids = new[] { thingId },
-            includeIsAncestors = false,
-            includeRelationships = true,
-            relationships = new object[] { new { direction = "outgoing" } },
-        };
-
-        var graph = await LoadSnapshotAsync(selector, TimeSpan.FromSeconds(15), cancellationToken);
+        var graph = await ReadWithOutgoingRelationshipsAsync(thingId, cancellationToken);
         return graph.Thing(thingId) is { } thing ? graph.TargetIdsFrom(thing).ToList() : [];
     }
 
-    public async Task<IReadOnlyList<RunSubject>> ReachedAlongAsync(Guid thingId, Guid predicateId, CancellationToken cancellationToken)
-    {
-        var from = await LoadSnapshotAsync(new
+    private Task<PipelineGraph> ReadWithOutgoingRelationshipsAsync(Guid thingId, CancellationToken cancellationToken) =>
+        LoadSnapshotAsync(new
         {
             ids = new[] { thingId },
             includeIsAncestors = false,
             includeRelationships = true,
             relationships = new object[] { new { direction = "outgoing" } },
         }, TimeSpan.FromSeconds(15), cancellationToken);
+
+    public async Task<IReadOnlyList<RunSubject>> ReachedAlongAsync(Guid thingId, Guid predicateId, CancellationToken cancellationToken)
+    {
+        var from = await ReadWithOutgoingRelationshipsAsync(thingId, cancellationToken);
         if (from.Thing(thingId) is not { } thing)
             throw new InvalidOperationException($"the model holds no Thing {thingId}");
 
@@ -246,7 +241,7 @@ public sealed class MyceliumGateway : MyceliumClientBase, IMyceliumGateway, IAsy
     public async Task SetNodeRunStatusAsync(Guid runId, Guid nodeId, string nodeName, string status, string? error, CancellationToken cancellationToken, int? index = null, int total = 0,
         IReadOnlyDictionary<string, JsonElement>? outputs = null, Guid? decision = null, Watch? watch = null, bool ranOverNoItems = false)
     {
-        var nodeRunId = index is int i ? DeterministicGuid(runId, nodeId, i) : DeterministicGuid(runId, nodeId);
+        var nodeRunId = NodeRunIdOf(runId, nodeId, index);
         var (watched, retracted) = await WatchEdgesAsync(nodeRunId, status, watch, cancellationToken);
         var now = Now();
         var nodeRuns = _nodeRunsOfRunsGoingOn.GetValueOrDefault(runId);
@@ -517,7 +512,7 @@ public sealed class MyceliumGateway : MyceliumClientBase, IMyceliumGateway, IAsy
 
     public async Task RecordAttemptAsync(Guid runId, Guid nodeId, int? index, AttemptRecord attempt, CancellationToken cancellationToken)
     {
-        var nodeRunId = index is int i ? DeterministicGuid(runId, nodeId, i) : DeterministicGuid(runId, nodeId);
+        var nodeRunId = NodeRunIdOf(runId, nodeId, index);
         var attemptId = DeterministicGuid(nodeRunId, AttemptsOfANodeRun, attempt.Number);
         var properties = new Dictionary<string, string?>
         {
@@ -697,7 +692,7 @@ public sealed class MyceliumGateway : MyceliumClientBase, IMyceliumGateway, IAsy
                 PipelineRoles.ProducedThing.Word, runId, nodeId);
             return;
         }
-        var nodeRunId = index is int i ? DeterministicGuid(runId, nodeId, i) : DeterministicGuid(runId, nodeId);
+        var nodeRunId = NodeRunIdOf(runId, nodeId, index);
         await WriteFragmentAsync($"What NodeRun {nodeRunId:N} produced", [],
             producedThingIds.Distinct().Select(producedId => (nodeRunId, predicateId.Value, producedId)).ToList(), [], cancellationToken);
     }
@@ -1070,6 +1065,9 @@ public sealed class MyceliumGateway : MyceliumClientBase, IMyceliumGateway, IAsy
             JsonContent.Create(new { name, type, value }), cancellationToken);
         await EnsureAcceptedAsync(response, $"the write of {name}", cancellationToken);
     }
+
+    private static Guid NodeRunIdOf(Guid runId, Guid nodeId, int? index) =>
+        index is int item ? DeterministicGuid(runId, nodeId, item) : DeterministicGuid(runId, nodeId);
 
     // A stable id per (run, node) so a node's NodeRun is one Thing across its running→terminal
     // transitions — required for the live animation to see property changes, not duplicate creates.
