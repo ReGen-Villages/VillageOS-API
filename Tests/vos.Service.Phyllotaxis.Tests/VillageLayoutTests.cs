@@ -30,13 +30,19 @@ public class VillageLayoutTests
         village.HomesMissing.Should().BeEmpty();
     }
 
-    [Fact]
-    public void A_service_larger_than_the_smallest_block_makes_the_blocks_as_large_as_it_needs()
+    // Alone the hotel fills one block of 110 m. With homes 20 m deep beside it, one block of 130 m takes less land than two of 110 m,
+    // and one of 120 m leaves them only 19 m.
+    [Theory]
+    [InlineData(0, 110)]
+    [InlineData(4, 130)]
+    public void A_service_larger_than_the_smallest_block_makes_the_blocks_as_large_as_the_village_needs(int homes, double sideMetres)
     {
-        var village = Draw(Wanted(4, Hotel with { SquareMetres = 12_100 }));
+        var village = Draw(Wanted(homes, Hotel with { SquareMetres = 12_100 }));
 
-        village.BlockSideMetres.Should().Be(110);
+        village.BlockSideMetres.Should().Be(sideMetres);
+        village.Blocks.Should().ContainSingle();
         village.ServicesNotPlaced.Should().BeEmpty();
+        village.HomesMissing.Should().BeEmpty();
     }
 
     // The hotel fills the middle block, and a block of its own holds at most 40 of these homes.
