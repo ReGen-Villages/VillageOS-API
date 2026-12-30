@@ -101,6 +101,42 @@ public class VillageLayoutTests
         with.EntrancesNotJoined.Should().BeEmpty();
     }
 
+    // The entrance lies on a strip of land joined to the rest of the site by a neck narrower than one cell of the terrain.
+    [Fact]
+    public void An_entrance_without_a_way_to_the_village_is_told_and_gets_no_street()
+    {
+        var border = new Border([new(10, 10), new(1010, 10), new(1010, 140), new(920, 140), new(920, 200), new(1010, 200), new(1010, 1010), new(10, 1010), new(10, 200), new(910, 200), new(910, 140), new(10, 140)]);
+        var site = new VillageGround(
+            StreetFrame.Straight(Middle, 0), border, Grids.Build(35, 35, 30, (_, _) => 0, inside: (column, row) => border.Holds(new Point(column * 30, row * 30))));
+        var entrance = new Point(455, 20);
+
+        var village = Draw(Wanted(4) with { Entrances = [entrance] }, site: site);
+
+        village.EntrancesNotJoined.Should().Equal(entrance);
+        village.Streets.Should().HaveCount(Draw(Wanted(4), site: site).Streets.Count);
+        village.HomesMissing.Should().BeEmpty();
+    }
+
+    // The site is one block wide, and the ground beside the middle block floods on both sides.
+    [Fact]
+    public void A_block_apart_holds_its_homes_and_is_joined_by_a_street()
+    {
+        var border = Grids.Rectangle(10, 446, 1010, 574);
+        var site = new VillageGround(
+            StreetFrame.Straight(Middle, 0), border,
+            Grids.Build(35, 35, 30, (_, _) => 0,
+                ground: (column, _) => column is >= 12 and <= 14 or >= 20 and <= 22 ? Ground.Floods : Ground.Buildable,
+                inside: (column, row) => border.Holds(new Point(column * 30, row * 30))));
+
+        var village = Draw(Wanted(20, Hotel), longestSideMetres: 100, site);
+
+        village.Blocks.Select(block => block.Slot).Should().Equal(BlockSlot.Middle, new BlockSlot(0, -2));
+        village.HomesMissing.Should().BeEmpty();
+        village.Homes.Should().OnlyContain(home => home.Block == new BlockSlot(0, -2));
+        village.Streets.Should().ContainSingle(street => street.Line[0] == new Point(460, 510)).Which.Line[^1].Should().Be(new Point(340, 510));
+        PlotOverlaps.Count(PlotsOf(village)).Should().Be(0);
+    }
+
     [Fact]
     public void Sport_lies_in_the_free_block_nearest_to_the_school()
     {
