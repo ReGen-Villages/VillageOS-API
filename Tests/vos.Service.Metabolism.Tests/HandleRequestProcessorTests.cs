@@ -125,6 +125,22 @@ public class HandleRequestProcessorTests
         config.FrequencySeconds.Should().Be(60); // default, string ignored
     }
 
+    [Theory]
+    [InlineData("2027-03-01T10:00:00+02:00", 8)]
+    [InlineData("2027-03-01T10:00:00-05:00", 15)]
+    [InlineData("2027-03-01T10:00:00Z", 10)]
+    [InlineData("2027-03-01T10:00:00", 10)]
+    public void ExtractConfig_ADate_IsReadAsUtc(string asWritten, int hourInUtc)
+    {
+        var json = JsonDocument.Parse($$"""{"startUtc": "{{asWritten}}", "endUtc": "{{asWritten}}"}""").RootElement;
+        var request = new HandleRequest("rel-1", "sub-1", "tgt-1", null, null, json);
+        var config = HandleRequestProcessor.ExtractConfig(request);
+
+        var expected = new DateTime(2027, 3, 1, hourInUtc, 0, 0, DateTimeKind.Utc);
+        new[] { config.StartUtc, config.EndUtc }.Should()
+            .OnlyContain(date => date == expected && date.Kind == DateTimeKind.Utc);
+    }
+
     [Fact]
     public void ExtractConfig_JsonArray_NotObject_ReturnsDefaults()
     {

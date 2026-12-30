@@ -84,3 +84,7 @@ export function isTicketRefusal(error: unknown): boolean {
 export function hasNoPlaceForFiles(error: unknown): boolean {
   return error instanceof ServiceRefusal && error.code === 'filesNotTaken';
 }
+
+export function saysNoSubmissionProposesTheSite(error: unknown): boolean {
+  return error instanceof ServiceRefusal && error.code === 'siteNotSubmitted';
+}

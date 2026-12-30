@@ -213,6 +213,17 @@ public static class StudyChangeReader
         Relationships = [.. DecisionRules(inputs)],
     };
 
+    public static SubscriptionSelector StudyAloneSelector(string submissionId) => new()
+    {
+        Ids =
+        [
+            Of(submissionId, SubmissionFragmentComposer.SiteRole), Of(submissionId, SubmissionFragmentComposer.StudyRole),
+            Of(submissionId, SubmissionFragmentComposer.ContactRole),
+        ],
+        IncludeIsAncestors = false,
+        IncludeRelationships = false,
+    };
+
     // Null where the model holds no site for the reference, which is also how a cleared submission reads.
     public static HeldStudy? ReadStudy(SnapshotDocument snapshot, string submissionId)
     {

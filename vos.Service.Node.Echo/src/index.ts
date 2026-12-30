@@ -28,11 +28,11 @@ export interface Config {
   audience: string;
 }
 
-export const USAGE = `Usage: node index.js --port=<port> --myceliumUrl=<url> [--issuer=<iss>] [--audience=<aud>]
+export const USAGE = `Usage: node index.js --port=<port> --myceliumUrl=<url> --issuer=<iss> --audience=<aud>
   --port        Port to listen on (1-65535)
   --myceliumUrl Base URL of the VillageOS Mycelium gateway
-  --issuer      JWT issuer Mycelium signs with; required with a VerificationKey
-  --audience    This service's own name, which an inbound token must carry; required with a VerificationKey
+  --issuer      JWT issuer Mycelium signs with
+  --audience    This service's own name, which an inbound token must carry
 
 Credentials come from the environment, never the command line:
   ApiKey           API key, exchanged with Mycelium for a short-lived JWT and exchanged again before that runs out

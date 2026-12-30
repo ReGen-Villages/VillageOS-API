@@ -67,18 +67,20 @@ public static class ReservoirPlaces
 
         bool ApartFromThePicked(Point centre) => picked.All(other => other.DistanceTo(centre) >= separation);
 
+        bool OnGroundItMayTake(Point centre) => grid.IsBuildableInside(centre) && !ReachesAProtectedZone(grid, centre, reservoirRadiusMetres);
+
         foreach (var candidate in bestCells)
         {
             if (picked.Count >= assumptions.PlacesShown) break;
             var moved = PulledInUntilItFits(grid.CentreOf(candidate.Cell), siteCentre, border, reservoirRadiusMetres, assumptions);
-            if (moved is { } centre && ClearOfVillage(centre) && ApartFromThePicked(centre))
+            if (moved is { } centre && ClearOfVillage(centre) && ApartFromThePicked(centre) && OnGroundItMayTake(centre))
                 picked.Add(centre);
         }
 
         if (picked.Count < assumptions.PlacesShown)
         {
             var lowestFirst = LatticeOverTheGrid(grid, siteCentre, Math.Max(assumptions.ScanLeastStepMetres, reservoirRadiusMetres / 2))
-                .Where(centre => ClearOfVillage(centre) && border.HoldsCircle(centre, reservoirRadiusMetres) && IsBuildableInside(grid, centre))
+                .Where(centre => ClearOfVillage(centre) && border.HoldsCircle(centre, reservoirRadiusMetres) && OnGroundItMayTake(centre))
                 .OrderBy(centre => grid.HeightMetres[grid.IndexOf(grid.NearestCell(centre))]);
 
             foreach (var centre in lowestFirst)
@@ -126,11 +128,9 @@ public static class ReservoirPlaces
                 yield return new Point(siteCentre.East + column * stepMetres, siteCentre.North + row * stepMetres);
     }
 
-    private static bool IsBuildableInside(TerrainGrid grid, Point centre)
-    {
-        var index = grid.IndexOf(grid.NearestCell(centre));
-        return grid.Inside[index] && grid.Ground[index] == Ground.Buildable;
-    }
+    private static bool ReachesAProtectedZone(TerrainGrid grid, Point centre, double radiusMetres) =>
+        Enumerable.Range(0, grid.CellCount).Any(index =>
+            grid.Ground[index] == Ground.ProtectedZone && grid.CentreOf(grid.CellAt(index)).DistanceTo(centre) < radiusMetres);
 
     private static ReservoirPlace PlaceAt(TerrainGrid grid, Point centre, double radiusMetres)
     {

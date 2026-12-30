@@ -26,7 +26,7 @@ Passive predicates are created as regular predicate things without `ExecutablePa
 
 ### PlatformServiceConnection / Service model
 
-A predicate that calls a service names a **connection** along the predicate the `NotifiedConnection` role binds (`notifies` in the shared site template). The connection is a **PlatformServiceConnection** that **has** a **Service**; the Service carries the launch settings. All three are ordinary model Things related by the generic `is`/`has` predicates — Mycelium resolves them by walking the `is`-chain and never hardcodes type names: the connection archetype is the Thing the `Connection` role binds, the service archetype the Thing the `Service` role binds, so a model may call them what it likes. A predicate that names no connection calls nothing, even when it is a connection itself.
+A predicate that calls a service names a **connection** along the predicate the `NotifiedConnection` role binds (`notifies` in the platform template). The connection is a **PlatformServiceConnection** that **has** a **Service**; the Service carries the launch settings. All three are ordinary model Things related by the generic `is`/`has` predicates — Mycelium resolves them by walking the `is`-chain and never hardcodes type names: the connection archetype is the Thing the `Connection` role binds, the service archetype the Thing the `Service` role binds, so a model may call them what it likes. A predicate that names no connection calls nothing, even when it is a connection itself.
 
 ```text
 notifiedConnection role ─binds→ notifies
@@ -238,6 +238,9 @@ Both `consumes` and `produces` are handled by a single `Metabolism` program, dif
 | `startUtc` | string (ISO 8601) | now | When to begin simulation (evaluated after `startDelaySeconds`) |
 | `endUtc` | string (ISO 8601) | 2099-12-31 | When to stop simulation |
 
+A date with an offset is converted to UTC, and one without an offset is read as UTC. A date that cannot be
+read is refused: `/handle` answers `400` and names the property.
+
 > **Typed envelopes, everywhere**: every property value the platform reads — in a seed, a fragment or a write route — is a typed envelope, `{"typeInfo": "vos.Decimal", "value": 5.0}`; a bare value is refused. Use `vos.Decimal` for `quantity`, `frequencySeconds` and `startDelaySeconds`, since an integer type truncates a decimal increment to nothing.
 
 ### PlatformServiceConnection + Service Configuration
@@ -297,10 +300,10 @@ The `Metabolism` class manages all active simulation loops using a `ConcurrentDi
 2. **Wait for start time**: After the delay, if `startUtc` is still in the future, the loop delays until then (status: `waiting`)
 3. **Stagger initial tick**: If `startUtc` is already past, waits `(order * 200ms) + jitter` to prevent all simulations from firing simultaneously
 4. **Tick loop**: Calls `MyceliumClient.MoveQuantityAsync()` at the configured frequency (status: `active`)
-5. **Ending**: The loop exits when `endUtc` is reached, and the simulation reads `completed`. A simulation that is stopped, cancelled or registered again reads `cancelled`, wherever in its run the stop arrived
+5. **Ending**: The loop exits when `endUtc` is reached, and the simulation reads `completed`. A simulation that is stopped, cancelled or registered again reads `cancelled`, wherever in its run the stop arrived. One whose loop breaks reads `failed`, with the reason in `lastError` and in the log
 6. **Re-registration**: If a relationship is registered again, the previous simulation is cancelled and replaced
 
-Simulation states: `delayed` -> `waiting` -> `active` -> `completed`, or `cancelled` from any of them. The `delayed` state is skipped when `startDelaySeconds` is 0.
+Simulation states: `delayed` -> `waiting` -> `active` -> `completed`, or `cancelled` or `failed` from any of them. The `delayed` state is skipped when `startDelaySeconds` is 0.
 
 ### Live changes to a simulation's settings
 
@@ -313,8 +316,6 @@ simulation's settings therefore takes effect **without restarting the handler**:
 2. **Event subscription**: listens for `RelationshipPropertyChanged(relId, propertyName, newValue)` and raises a C# event
 3. **Metabolism integration**: the engine subscribes to the event and updates running simulation loops when `quantity`, `frequencySeconds`, `startDelaySeconds`, `unit`, or `propertyPath` changes
 4. **User workflow**: change a relationship property in the console (such as raising `frequencySeconds` from 30 to 60) → the handler picks up the change as it happens and adjusts the tick interval
-
-The subscription is independent of handler registration — if registration fails (such as while Mycelium is unreachable), the stream connection retries separately.
 
 ### Handler Endpoints
 
@@ -370,7 +371,7 @@ POST https://localhost:7243/api/things
 }
 ```
 
-1. **Create a solar array**:
+2. **Create a solar array**:
 
 ```json
 POST https://localhost:7243/api/things
@@ -378,6 +379,11 @@ POST https://localhost:7243/api/things
   "Name": "SolarArray-South"
 }
 ```
+
+3. **Give each Thing its kind**, with an `is` relationship (`POST /api/relationships`): the pool
+   `is ResourcePool`, and the home and the array each `is` a kind of `PhysicalThing`. Mycelium refuses the
+   service's writes to a Thing of any kind its prototype does not declare, and the shipped seed's prototype
+   declares these.
 
 ### Workflow Execution
 
@@ -397,7 +403,7 @@ POST https://localhost:7243/api/relationships
 
 **Result**: `VillageElectricityPool.quantity` decrements by 0.5 every 60 seconds (default frequency)
 
-1. **The array produces into the pool**:
+2. **The array produces into the pool**:
 
 ```json
 POST https://localhost:7243/api/relationships
@@ -417,7 +423,7 @@ POST https://localhost:7243/api/relationships
 
 ```bash
 GET https://localhost:7243/api/things/{VillageElectricityPool-Id}
-# Returns: { "quantity": 1003.0, ... }
+# After one tick of each, the pool's quantity is 1003.0
 ```
 
 ---
@@ -577,8 +583,8 @@ Normally Mycelium auto-starts handler daemons via the daemon lifecycle manager. 
 |----------|----------|-------------|
 | `--port=<port>` | Yes | Port for the service to listen on |
 | `--myceliumUrl=<url>` | Yes | URL of the VillageOS Mycelium (such as `https://localhost:7243`) |
-| `--issuer=<issuer>` | No | JWT issuer Mycelium signs with. Must match for `/handle` authentication |
-| `--audience=<audience>` | No | This service's own recipient name, which an inbound token must carry. Must match for `/handle` authentication |
+| `--issuer=<issuer>` | Yes | JWT issuer Mycelium signs with, which an inbound token must carry |
+| `--audience=<audience>` | Yes | This service's own recipient name, which an inbound token must carry |
 | `--logDirectory=<folder>` | No | The folder the service writes its log file to; four levels above the build output by default |
 | `--serviceCallLimitSeconds=<n>` | No | How long Mycelium waits for the service to answer a service call, in whole seconds; absent or unusable reads as no limit |
 | `--passedOnRequestLimitSeconds=<n>` | No | The same for a request Mycelium passes on to the service |
@@ -592,9 +598,9 @@ The credentials are **not** command-line arguments. An argument list is visible 
 |---------|----------------------|-------------|
 | `Token` | `Token` | Service JWT for authenticating outbound requests to Mycelium |
 | `ApiKey` | `ApiKey` | In place of `Token`: an API key the service exchanges for short-lived JWTs |
-| `VerificationKey` | `VerificationKey` | Base64 of Mycelium's **public** signing key. Lets the service check inbound `/handle` requests from Mycelium. It cannot produce a signature, only check one. If omitted, inbound requests are not checked |
+| `VerificationKey` | `VerificationKey` | Base64 of Mycelium's **public** signing key. Lets the service check inbound requests from Mycelium. It cannot produce a signature, only check one. A service without it refuses to start |
 
-Mycelium sets `Token` and `VerificationKey` on the environment of every daemon it launches. A service started by hand needs a `Token` or an `ApiKey` of its own to call Mycelium at all.
+Mycelium sets `Token` and `VerificationKey` on the environment of every daemon it launches. A service started by hand needs a `VerificationKey` to start, and a `Token` or an `ApiKey` of its own to call Mycelium at all.
 
 #### Obtaining `VerificationKey`
 
@@ -622,7 +628,7 @@ public half from that value instead.
 
 You also need `--audience` set to this service's own recipient name, and `--issuer` set to what
 Mycelium signs with. Mycelium passes both when it launches a service; starting one by hand means
-supplying them, and a service given a verification key without them refuses to start.
+supplying them, and a service without them refuses to start.
 
 #### Obtaining a credential
 
@@ -646,6 +652,8 @@ export Token=$(curl -s -X POST "https://localhost:7243/oauth/token" -u "<first 1
 dotnet run --project vos.Service.Metabolism -- \
   --port=7102 \
   --myceliumUrl=https://localhost:7243 \
+  --issuer=VillageOS \
+  --audience=<recipient-name> \
   --mode=consumes
 ```
 
@@ -655,6 +663,8 @@ dotnet run --project vos.Service.Metabolism -- \
 dotnet run --project vos.Service.Metabolism -- \
   --port=7103 \
   --myceliumUrl=https://localhost:7243 \
+  --issuer=VillageOS \
+  --audience=<recipient-name> \
   --mode=produces
 ```
 
@@ -663,10 +673,12 @@ dotnet run --project vos.Service.Metabolism -- \
 ```bash
 dotnet run --project vos.Service.CSharp.Echo -- \
   --port=7110 \
-  --myceliumUrl=https://localhost:7243
+  --myceliumUrl=https://localhost:7243 \
+  --issuer=VillageOS \
+  --audience=<recipient-name>
 ```
 
-Each example reads the `ApiKey` or `Token` exported above. Without a `VerificationKey` the service does not check its inbound requests, which suits local development only.
+Each example reads the `VerificationKey` and the `ApiKey` or `Token` exported above.
 
 ### Manual Testing
 
@@ -680,14 +692,18 @@ Each example reads the `ApiKey` or `Token` exported above. Without a `Verificati
 2. **List active simulations** (Metabolism):
 
    ```bash
-   curl http://localhost:7102/simulations
+   curl -H "Authorization: Bearer <token>" http://localhost:7102/simulations
    ```
 
 3. **Cancel a simulation** (Metabolism):
 
    ```bash
-   curl -X DELETE http://localhost:7102/simulations/{relationshipId}
+   curl -X DELETE -H "Authorization: Bearer <token>" http://localhost:7102/simulations/{relationshipId}
    ```
+
+Both simulation calls need a token addressed to the name the service was given as `--audience`, as
+`/handle` does. A person's sign-in token and the token an API key is exchanged for are addressed to
+Mycelium, so the service refuses them.
 
 ### Common Issues
 
@@ -729,7 +745,7 @@ Mycelium tracks daemon state internally via its daemon state tracking. Key field
 1. **Authentication both ways**: Handler → Mycelium presents a JWT (see [Authentication](#authentication)); Mycelium → handler signs each `/handle` call with a short-lived, model-scoped service JWT carrying the request's `vos:model_id`, validated via `vos.Service.Auth`
 2. **Per-request model scope**: Mycelium signs each `/handle` call with a 5-minute service JWT carrying the requesting user's `vos:model_id`. The handler reuses this inbound token for its callbacks into Mycelium (via the shared `UseMyceliumModelToken` middleware), so a daemon shared by several models acts on the model of the current request — never the model that first launched it. The startup JWT from the `Token` setting is used for the daemon's own registration, and as the model of last resort for work that begins outside any request.
 3. **Localhost Only**: Handlers bind to `localhost:{port}` — over `https` when Mycelium runs with `Https:Only` — and are not exposed externally
-4. **Checked callers**: With a `VerificationKey` set, a handler's `/handle` and `/shutdown` refuse a call that Mycelium did not sign for that service
+4. **Checked callers**: A handler's `/handle` and `/shutdown` refuse a call that Mycelium did not sign for that service, and `/shutdown` takes only a stop token
 5. **One launch at a time**: a lock per handler stops two launches of the same handler running at once
 
 ---

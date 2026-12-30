@@ -45,13 +45,17 @@ subdomain the platform forwards calls to it under, the port it is started on and
 from.
 
 ```bash
-# from a saved manifest, or from a running service (--manifest http://localhost:5110/manifest)
+# from a saved manifest; --manifest also takes the address of a running service
 python3 declare_service.py --manifest quadrat.manifest.json --subdomain quadrat --port 5110 \
     --program /srv/quadrat/app.py --into /path/to/Some.seed.json
 
 # take it out again, with the same --manifest, --subdomain and --namespace it went in with
 python3 declare_service.py --manifest quadrat.manifest.json --subdomain quadrat --into /path/to/Some.seed.json --remove
 ```
+
+**A running service asks for a token.** Put one addressed to that service in the environment variable
+`VOS_SERVICE_TOKEN`; the tool takes none on the command line, which other programs on the machine can read. Without
+one, or with one the service refuses, it says so and changes nothing.
 
 **What the manifest carries.** Either the bare list of ports an older service answers, or an object:
 
@@ -140,9 +144,9 @@ a `Service` that declares typed ports): text and data transforms (Echo, Uppercas
 Format Report), sources (Generate Text, Timer Tick, Random Number, Site Parameters), arithmetic (Multiply,
 Sum), the site-analysis domains (Water Reserve, Energy Balance, Metabolism, Model Bridge), a fan-out Scorer
 and Batch Enrich, a Decide block whose `strategy` port offers Things to choose from, and a Publish
-sink. Subdomains match a shipped service where one exists
-(`echo`, `water-reserve`, `energy-balance`, `metabolism`, `model-bridge`), so a saved pipeline can also be
-Run against a live platform; the rest are stand-ins with no service behind them that still drive the editor end to end.
+sink. In the stand-alone seed Echo, Water Reserve, Energy Balance and Model Bridge state a port and a program, so a
+run can call them; every other service, and all of them in a model the playground is merged into, are stand-ins for the editor; [what runs and what does not](../../docs/PIPELINE_PLAYGROUND.md#what-actually-runs-vs-whats-editor-only)
+says how to get a run with real output.
 
 **External systems and message kinds** (`EXTERNAL_SYSTEMS`, `MESSAGE_KINDS`) — what stands outside the
 platform and what crosses its boundary: a `Sensor gateway` that sends a batch of readings, a `Reporting

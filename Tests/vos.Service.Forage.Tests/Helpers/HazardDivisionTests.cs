@@ -195,6 +195,17 @@ public class HazardDivisionTests
         HazardDivision.DivisionsIn(reply).Should().BeEmpty();
     }
 
+    [Theory]
+    [InlineData(NoDivisionOfThatName, true)]
+    [InlineData(DivisionsNamedSantarem, true)]
+    [InlineData("""{"detail": "Not found"}""", false)]
+    [InlineData("[]", false)]
+    [InlineData("not json at all", false)]
+    public void AnAnswerListsDivisionsOnlyWhereItHoldsAListEvenAnEmptyOne(string reply, bool lists)
+    {
+        HazardDivision.ListsDivisions(reply).Should().Be(lists);
+    }
+
     // The region and the district inside it are graded differently, so the district — the land the site is
     // actually in — is the one taken.
     [Fact]

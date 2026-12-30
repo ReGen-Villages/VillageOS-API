@@ -29,6 +29,14 @@ public class DagNodeServiceTests
     }
 
     [Fact]
+    public void A_service_of_one_step_has_no_step_to_name()
+    {
+        var (node, _) = BuildNode(_ => throw new InvalidOperationException("no HTTP expected"));
+
+        node.PortsOfStep("fill").Should().BeNull();
+    }
+
+    [Fact]
     public async Task HandleNodeAsync_LiteralInput_RunsNodeAndReturnsOutputs()
     {
         var (node, _) = BuildNode(_ => throw new InvalidOperationException("no HTTP expected for literal inputs"));

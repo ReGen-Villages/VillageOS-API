@@ -38,6 +38,7 @@ export const DEFAULT_SIZE: Record<Widget['type'], { width: number; height: numbe
   criteriaList: { width: 6, height: 8 },
   densityGrid: { width: 6, height: 8 },
   gridMap: { width: 6, height: 8 },
+  placesMap: { width: 6, height: 11 },
   profileLine: { width: 6, height: 6 },
   raisedSurface: { width: 6, height: 9 },
   lineSeries: { width: 6, height: 7 },

@@ -137,6 +137,18 @@ describe('changing a study', () => {
     expect(answer).toEqual({ returnedToReview: true, ticket: 'ticket-2' });
   });
 
+  it('asks for the places of the person’s own submission and answers with the renewed ticket', async () => {
+    fetchMock.mockResolvedValue({ ok: true, status: 204, headers: new Headers({ 'X-Submission-Ticket': 'ticket-2' }) });
+
+    const ticket = await intakeApi.askForPlaces('sub-1', 'ana.ferreira@example.pt', 'ticket-1');
+
+    const [url, request] = fetchMock.mock.calls[0];
+    expect(url).toBe('http://localhost:6200/submissions/layout-request');
+    expect(request.headers['X-Submission-Ticket']).toBe('ticket-1');
+    expect(JSON.parse(request.body)).toEqual({ submissionId: 'sub-1', emailAddress: 'ana.ferreira@example.pt' });
+    expect(ticket).toBe('ticket-2');
+  });
+
   it('reads the changes made so far, and whether older ones were left out', async () => {
     const steps = [{ at: '2026-03-02T12:00:00Z', changes: [] }];
     fetchMock.mockResolvedValue(answered({ more: true, steps }));

@@ -80,6 +80,10 @@ public static class DagNodeHost
             var manifest = app.MapGet("/manifest", (TNode node) => Results.Ok(node.Ports));
             manifest.RequireAuthorization();
 
+            var stepManifest = app.MapGet("/manifest/{step}", (string step, TNode node) =>
+                node.PortsOfStep(step) is { } ports ? Results.Ok(new { service = $"{serviceName} {step}", ports }) : Results.NotFound());
+            stepManifest.RequireAuthorization();
+
             app.MapHealthAndStats(serviceName, myceliumUrl);
 
             var shutdown = app.MapShutdown(serviceName);

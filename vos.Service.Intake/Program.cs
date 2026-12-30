@@ -165,6 +165,7 @@ try
     builder.Services.AddSingleton<SubmissionIntakeService>();
     builder.Services.AddSingleton<SubmissionFindingsService>();
     builder.Services.AddSingleton<StudyChangeService>();
+    builder.Services.AddSingleton<LayoutRequestService>();
     builder.Services.AddSingleton(provider => new PlatformCallers(provider.GetRequiredService<IHttpClientFactory>(), myceliumUrl));
     builder.Services.AddSingleton<SignedInEditors>();
     builder.Services.AddSingleton<StudyStepsService>();

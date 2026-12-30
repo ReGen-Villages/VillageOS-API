@@ -410,6 +410,9 @@ export const fr: PartialResources = {
       along: '{{distance}} le long de la ligne',
       value: 'Valeur',
     },
+    placesMap: {
+      noBorder: 'La limite du site n’est pas connue, il n’y a donc pas de carte.',
+    },
     gridMap: {
       tooManyCells: 'Cette grille compte {{cells}} cellules ; une carte en grille en dessine au plus {{most}}.',
       cellAt: 'Ligne {{row}}, colonne {{column}}',
@@ -729,6 +732,7 @@ export const fr: PartialResources = {
         criteriaList: 'Critères avec résultat',
         densityGrid: 'Grille de densité',
         gridMap: 'Carte en grille',
+        placesMap: 'Carte des emplacements',
         profileLine: 'Ligne de profil',
         raisedSurface: 'Surface en relief',
         lineSeries: 'Série de lignes',
@@ -1032,6 +1036,15 @@ export const fr: PartialResources = {
       over: 'Seconde grille par-dessus la première',
       atLeast: 'Dessinée à partir de',
       point: 'Point marqué',
+      circles: 'Cercles',
+      places: 'Emplacements',
+      arrow: 'Flèche de direction',
+      latitudeKey: 'Latitude depuis',
+      longitudeKey: 'Longitude depuis',
+      radiusKey: 'Rayon en mètres depuis',
+      numberKey: 'Numéro depuis',
+      filledKey: 'Rempli là où ceci contient quelque chose',
+      fromDegrees: 'Direction d’où elle vient',
       latitude: 'Latitude',
       longitude: 'Longitude',
       classes: 'Classes',
@@ -1885,6 +1898,10 @@ export const fr: PartialResources = {
       discoveryRunning: 'La découverte est toujours en cours. Les valeurs apparaissent ici à mesure qu’elles arrivent.',
       discoveryStopped:
         'La découverte s’est arrêtée parce que certaines sources n’ont pas répondu. Les valeurs manquantes apparaîtront quand quelqu’un relancera la découverte.',
+    },
+    layout: {
+      workingOut: 'Les emplacements sont en cours de calcul. Ils apparaissent ici à mesure qu’ils arrivent.',
+      notWorkedOut: 'Les emplacements n’ont pas pu être recalculés ; ils ne sont peut-être plus à jour.',
     },
     edits: {
       workingOut: 'Les chiffres sont en cours de recalcul. Ils changent ici à mesure qu’ils arrivent.',

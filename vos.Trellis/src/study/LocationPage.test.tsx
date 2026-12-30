@@ -8,7 +8,7 @@ import { LAND_INTAKE_ROLE } from '../api/landIntakeRoles';
 import { refusalIn } from '../api/refusals';
 import type { FindingsAnswer } from '../publicPages/answeredFindings';
 import type { BorderEdit } from '../components/map/borderEdit';
-import type { BoundaryPoint } from '../utils/parcelGeometry';
+import type { BoundaryPoint } from '../utils/borderGeometry';
 
 interface ShownMap {
   latitude: number;

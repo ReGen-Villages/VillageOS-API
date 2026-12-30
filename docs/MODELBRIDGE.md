@@ -3,7 +3,8 @@
 ModelBridge is a generic **bridge between a pipeline and the model**.
 It is a pipeline *node* like Echo, but instead of computing anything it moves a single value
 across the boundary between the graph and the model: in one direction it **reads** a Thing's
-property into the pipeline, in the other it **writes** a pipeline value back onto a Thing.
+property into the pipeline, in the other it **writes** a pipeline value back onto a Thing. A third
+mode **copies** the history one Thing already holds onto another, so the same data is not fetched twice.
 
 It is deliberately generic — there is no per-domain code. The Thing and property it touches
 are supplied as node params when the seed is built, so the same program serves any read or write the
@@ -165,4 +166,4 @@ It registers with Mycelium as service name `ModelBridge`, start command `endpoin
   node envelope and the base class).
 - Launch settings: `vos.Service.Shared/Configuration/ServiceLaunchSettings.cs` (shared).
 - Mycelium client: `vos.Service.Shared/EndpointServiceMyceliumClient.cs` (shared).
-- Tests: `Tests/vos.Service.ModelBridge.Tests/ModelBridgeNodeTests.cs`.
+- Tests: `Tests/vos.Service.ModelBridge.Tests/`.

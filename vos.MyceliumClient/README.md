@@ -8,14 +8,16 @@ both use it, so a call to the Mycelium is written once. Its types are in the nam
 
 - `MyceliumClient` — one method per Mycelium route it covers. It exchanges an API key for a token,
   takes a new one before the old one expires, and names the program it runs in to the Mycelium in the
-  `X-Vos-Client` header. A refusal is thrown as an `HttpRequestException` whose message carries the
-  Mycelium's own reason. A missing or refused key is thrown as `KeyRefusedException`. When the
+  `X-Vos-Client` header. `ForPerson` answers a client that exchanges a person's access token instead,
+  so its calls are that person's. A refusal is thrown as a `RequestRefusedException`, an
+  `HttpRequestException` whose message carries the Mycelium's own reason and whose `Body` holds the
+  answer as it came. A missing or refused key is thrown as `KeyRefusedException`. When the
   Mycelium refuses a key because it names no model while several are open, the exception is a
   `ModelNotNamedException`, whose `Models` lists each model the key may enter as
   `ReachableModel(Id, Name)`; its message is the same.
   `ForModel` answers a client for another model, with the same key and connection and a token of its
   own. `RequestAsync` asks a route by its path, for a route that has no method of its own. The path
-  must begin `/api/`, hold no backslash, and take no step up the path, written plainly or encoded; it
+  must begin `/api/`, hold no backslash and no empty step, and take no step up the path, written plainly or encoded; it
   is checked again after the address is built, so the token never goes to a route outside `/api/`
   (`PlatformRoute`). `ReadSelectionAsync` reads a selection once (`POST api/snapshots`). It takes the
   selector as a JSON tree and never as text, so a name the selector holds cannot change what is
@@ -47,12 +49,13 @@ both use it, so a call to the Mycelium is written once. Its types are in the nam
 A token is attached to each request as it leaves, and each model's client holds its own, so calls made
 at the same time, for one model or several, write nothing they share.
 
-**A call takes no cancellation, except a stream.** Every request ends after its time limit, so a read
-nobody is waiting for costs little. A write that was cut off would leave the person not knowing
-whether it happened, so a write that has started completes.
+**A call takes no cancellation, except a stream.** Every other request ends after thirty seconds, so a
+read nobody is waiting for costs little. A write that was cut off would leave the person not knowing
+whether it happened, so a caller cannot cancel one.
 
-A promotion and an IFC upload have no time limit, because the platform answers them only when the work is
-done and stops the work when the caller leaves. A promotion that was stopped is finished by promoting again.
+A promotion, an IFC upload and a route asked through `RequestWithNoTimeLimitAsync` have no time limit,
+because the platform answers a promotion or an upload only when the work is done and stops the work when
+the caller leaves. A promotion that was stopped is finished by promoting again.
 
 ## Adding a route
 

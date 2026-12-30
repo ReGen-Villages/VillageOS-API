@@ -21822,12 +21822,14 @@
   {
    "id": "ad9d2665-b93d-5447-9d9e-39ea6cb1e085",
    "name": "Catchments",
+   "title": "Catchments",
    "address": "catchments",
    "readable": true
   },
   {
    "id": "beac01ce-9d42-5255-8a4b-891e21139081",
    "name": "Reservoir levels",
+   "title": "Reservoir levels",
    "address": "reservoir-levels",
    "readable": false
   }

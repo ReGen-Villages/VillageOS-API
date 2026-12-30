@@ -6,6 +6,8 @@ public sealed record StudyChangesAsked(string? SubmissionId, string? EmailAddres
 
 public sealed record SiteChangesAsked(IReadOnlyList<StudyChange?>? Changes);
 
+public sealed record LayoutAsked(string? SubmissionId, string? EmailAddress);
+
 // Input is the Thing the model marks as adjustable: a property name, given a value or having its stated value
 // withdrawn, or a predicate, given the Thing chosen along it.
 public sealed record StudyChange(Guid? ThingId, Guid? InputId, JsonElement? Value, Guid? ChosenId, bool Withdraw = false);

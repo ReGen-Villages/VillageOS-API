@@ -18,6 +18,7 @@ export function unboundSlots(widget: Widget): string[] {
     case 'leaderboard': return widget.entities ? [] : ['entities'];
     case 'densityGrid': return widget.cells ? [] : ['cells'];
     case 'gridMap': return widget.grid ? [] : ['grid'];
+    case 'placesMap': return widget.outline ? [] : ['outline'];
     case 'profileLine': return widget.profile ? [] : ['profile'];
     case 'raisedSurface': return widget.surface ? [] : ['surface'];
     case 'columns':

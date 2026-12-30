@@ -787,6 +787,18 @@ public sealed class MyceliumGateway : MyceliumClientBase, IMyceliumGateway, IAsy
             TryGetPropertyCaseInsensitive(thing, "Name", out var name) && name.ValueKind == JsonValueKind.String ? name.GetString()! : string.Empty);
     }
 
+    // The broker answers 404 for a deleted Thing and for one the caller may not read, but answers the state history of the deleted one only.
+    public async Task<bool> IsDeletedAsync(Guid thingId, CancellationToken cancellationToken)
+    {
+        if (await SubjectAsync(thingId, cancellationToken) is not null) return false;
+
+        var client = await CreateAuthenticatedClientAsync(TimeSpan.FromSeconds(10));
+        using var stateHistory = await client.GetAsync($"{MyceliumUrl}/api/things/{thingId}/state-transitions", HttpCompletionOption.ResponseHeadersRead, cancellationToken);
+        if (stateHistory.StatusCode == HttpStatusCode.NotFound) return false;
+        await EnsureAcceptedAsync(stateHistory, $"the read of the state history of the Thing {thingId}", cancellationToken);
+        return true;
+    }
+
     public async Task<Guid?> PredicateOfAsync(Guid relationshipId, CancellationToken cancellationToken) =>
         await ReadRelationshipAsync(relationshipId, cancellationToken) is { } relationship ? PredicateOf(relationship) : null;
 

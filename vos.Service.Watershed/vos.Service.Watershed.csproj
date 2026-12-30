@@ -15,4 +15,8 @@
     <ProjectReference Include="..\vos.Service.Shared\vos.Service.Shared.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <Using Include="vos.Service.Shared.Geometry" />
+  </ItemGroup>
+
 </Project>

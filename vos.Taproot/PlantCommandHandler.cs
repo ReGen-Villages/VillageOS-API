@@ -98,7 +98,7 @@ public class PlantCommandHandler
 
     private (string? filePath, string? mode, int? ringBufferSize, int? sampleRate, int? sampleSeconds) ParseArguments()
     {
-        var tokens = _arg.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        var tokens = CommandWords.Split(_arg);
 
         string? filePath = null;
         string? mode = null;

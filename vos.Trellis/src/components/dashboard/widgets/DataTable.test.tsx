@@ -87,6 +87,34 @@ function scrollTo(scroller: HTMLElement, scrollTop: number) {
   fireEvent.scroll(scroller);
 }
 
+describe('the lines of a table', () => {
+  const sentences: Row[] = [{ id: 'reason', name: 'No places yet: it is not known where storm water stands or flows.' }];
+
+  function firstCell(drawnColumns: TableColumn[], visibleRows?: number) {
+    const { container } = render(
+      <DataTable columns={drawnColumns} rows={sentences} context={{} as ResolveContext} visibleRows={visibleRows} />,
+    );
+    return { cell: container.querySelector('td')!, table: container.querySelector('table')! };
+  }
+
+  it('break where one column has the whole card, so a sentence is read without scrolling sideways', () => {
+    const { cell, table } = firstCell(columns.slice(0, 1));
+
+    expect(cell.className).not.toContain('whitespace-nowrap');
+    expect(table.style.minWidth).toBe('');
+  });
+
+  it.each([
+    ['several columns', columns, undefined],
+    ['a cap on its rows', columns.slice(0, 1), 3],
+  ])('stay whole in a table with %s', (_, drawnColumns, visibleRows) => {
+    const { cell, table } = firstCell(drawnColumns, visibleRows);
+
+    expect(cell.className).toContain('whitespace-nowrap');
+    expect(table.style.minWidth).toBe('520px');
+  });
+});
+
 describe('DataTable visibleRows cap (Test Case 6123)', () => {
   let observer: ReturnType<typeof installResizeObserverDouble>;
 

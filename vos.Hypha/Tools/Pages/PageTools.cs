@@ -17,8 +17,8 @@ public sealed class PageTools(ModelClients clients, PageReader reader, DeclaredI
 
     [McpServerTool(Name = "list_pages", Title = "List pages", ReadOnly = true, Idempotent = true, OpenWorld = false)]
     [Description(
-        "Lists the pages the model publishes: each page's identifier and name, whether its description could be read, "
-        + "and the Things it compares, any of which read_page can be asked to read it for.")]
+        "Lists the pages the model publishes: each page's identifier, its name in the model and the title a person sees, "
+        + "whether its description could be read, and the Things it compares, any of which read_page can be asked to read it for.")]
     [RequiresPolicy(MyceliumPolicy.ReadModel)]
     [ReachesRoute("GET /api/models")]
     [ReachesRoute("GET /api/things")]
@@ -46,6 +46,7 @@ public sealed class PageTools(ModelClients clients, PageReader reader, DeclaredI
                 {
                     ["id"] = page.Id,
                     ["name"] = page.Name,
+                    ["title"] = page.Title,
                     ["readable"] = page.Readable,
                     ["compares"] = new JsonArray(scopes.Select(scope => (JsonNode)new JsonObject { ["id"] = scope.Id, ["name"] = scope.Name }).ToArray()),
                 });
@@ -76,7 +77,7 @@ public sealed class PageTools(ModelClients clients, PageReader reader, DeclaredI
 #endif
     public Task<CallToolResult> ReadPageAsync(
         McpServer connected,
-        [Description("The page, by its identifier or its name, as list_pages gives them.")]
+        [Description("The page, by its identifier, its name or its title, as list_pages gives them.")]
         string page,
         [Description(
             "The Things to read the page for, each by its identifier or its name, from those list_pages says the page compares. "
@@ -93,16 +94,19 @@ public sealed class PageTools(ModelClients clients, PageReader reader, DeclaredI
             var reads = await MyceliumPageReads.WithholdingPersonalDetailsAsync(mycelium);
             var asked = language ?? DefaultLanguage;
             var (pageId, scopeIds) = await PageAndScopesAsync(reader, page, scopes ?? [], asked, reads, cancellation);
-            var readings = await reader.ReadPageAsync(pageId, scopeIds, asked, reads, cancellation);
-            var answer = new JsonObject { ["readings"] = new JsonArray(readings.Select(reading => JsonNode.Parse(reading)).ToArray()) };
-            if (!PageView.IsDrawnBy(connected, earlier)) return InText(Answered(answer, reads));
+            if (!PageView.IsDrawnBy(connected, earlier))
+                return InText(Answered(Worded(await reader.ReadPageAsync(pageId, scopeIds, asked, reads, cancellation)), reads));
 
+            var (readings, thingsUsed) = await reader.ReadPageToDrawAsync(pageId, scopeIds, asked, reads, cancellation);
+            var answer = Worded(readings);
             var handed = JsonSerializer.SerializeToUtf8Bytes(
-                await reads.HandedToAViewAsync(pageId, scopeIds, asked), ServerProgram.AnswersAsDescribed);
+                await reads.HandedToAViewAsync(pageId, scopeIds, asked, thingsUsed), ServerProgram.AnswersAsDescribed);
             var most = await AssistantSettings.MostBytesHandedToAViewAsync(mycelium);
             if (handed.Length > most)
             {
-                answer["notDrawn"] = $"This page is too large to draw in the chat: it takes {handed.Length} bytes, and the model lets at most {most} be handed over.";
+                var couldNameOne = scopeIds is [null] && (await reader.ScopesOfAsync(pageId, asked, reads, cancellation)).Count > 1;
+                answer["notDrawn"] = $"This page is too large to draw in the chat: it takes {handed.Length} bytes, and the model lets at most {most} be handed over."
+                    + (couldNameOne ? " Ask for one of the Things the page compares, by its name, to have less handed over." : "");
                 return InText(Answered(answer, reads));
             }
 
@@ -110,6 +114,9 @@ public sealed class PageTools(ModelClients clients, PageReader reader, DeclaredI
             drawn.StructuredContent = JsonElement.Parse(handed);
             return drawn;
         });
+
+    private static JsonObject Worded(IReadOnlyList<string> readings) =>
+        new() { ["readings"] = new JsonArray(readings.Select(reading => JsonNode.Parse(reading)).ToArray()) };
 
     private static CallToolResult InText(JsonElement answer) =>
         new() { Content = [new TextContentBlock { Text = JsonSerializer.Serialize(answer, ServerProgram.AnswersAsDescribed) }] };
@@ -163,7 +170,9 @@ public sealed class PageTools(ModelClients clients, PageReader reader, DeclaredI
         PageReader reader, string page, IReadOnlyList<string> scopes, string language, MyceliumPageReads reads, CancellationToken cancellation,
         string? saidWhereNoPageIsFound = null)
     {
-        var found = OneNamed(page, await reader.ListPagesAsync(language, reads, cancellation), one => one.Id, one => one.Name, "page", saidWhereNoPageIsFound);
+        var pages = await reader.ListPagesAsync(language, reads, cancellation);
+        var isHeldAsAName = pages.Any(one => one.Name == page);
+        var found = OneNamed(page, pages, one => one.Id, one => isHeldAsAName ? one.Name : one.Title, "page", saidWhereNoPageIsFound, heldAs: "the identifier, the name or the title");
         if (!found.Readable) throw new McpException($"The description of the page \"{found.Name}\" could not be read, so the page cannot be.");
         if (scopes.Count == 0) return (found.Id, [null]);
 
@@ -171,7 +180,9 @@ public sealed class PageTools(ModelClients clients, PageReader reader, DeclaredI
         return (found.Id, scopes.Select(scope => (string?)OneNamed(scope, compared, one => one.Id, one => one.Name, "Thing the page compares").Id).ToList());
     }
 
-    internal static T OneNamed<T>(string asked, IReadOnlyList<T> among, Func<T, string> idOf, Func<T, string> nameOf, string what, string? saidWhereNone = null)
+    internal static T OneNamed<T>(
+        string asked, IReadOnlyList<T> among, Func<T, string> idOf, Func<T, string> nameOf, string what, string? saidWhereNone = null,
+        string heldAs = "the identifier or the name")
     {
         var byId = among.Where(one => string.Equals(idOf(one), asked, StringComparison.OrdinalIgnoreCase)).ToList();
         if (byId.Count == 1) return byId[0];
@@ -180,7 +191,7 @@ public sealed class PageTools(ModelClients clients, PageReader reader, DeclaredI
         return byName.Count switch
         {
             1 => byName[0],
-            0 => throw new McpException($"No {what} has the identifier or the name \"{asked}\".{(saidWhereNone is null ? "" : " " + saidWhereNone)}"),
+            0 => throw new McpException($"No {what} has {heldAs} \"{asked}\".{(saidWhereNone is null ? "" : " " + saidWhereNone)}"),
             _ => throw new McpException(
                 $"More than one {what} is named \"{asked}\". Ask by identifier: {string.Join(", ", byName.Select(idOf))}."),
         };

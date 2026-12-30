@@ -9,11 +9,11 @@ npm install                      # once
 node build.mjs ../../docs/FIELD_GUIDE.md --version 0.1.0
 ```
 
-That writes `docs/FIELD_GUIDE.pdf`. A guide in the other repository is rendered the same way, by naming
+That writes `docs/FIELD_GUIDE.pdf`. A guide anywhere else on the machine is rendered the same way, by naming
 it:
 
 ```bash
-node build.mjs ../../../VillageOS/docs/VILLAGEOS_FIELD_GUIDE.md --version 0.1.0
+node build.mjs /path/to/another/GUIDE.md --version 0.1.0
 ```
 
 **The PDF is the versioned document; the Markdown is not.** A guide changes on every merge, so a
@@ -45,7 +45,7 @@ empty box.
 - **A divider page per part**, with the part's number set large, who the part is written for, and
   the chapters it holds.
 - **A chapter badge** on every numbered heading, so a cross-reference to "chapter 42" is findable.
-- **A running footer** with the guide's name and version, the page number and the owner.
+- **A running footer** with the guide's name and version, the page number and the name ReGen Villages.
 - **A bookmark outline** in the PDF, so a reader can navigate from the sidebar, and tagged content
   for anything that reads a PDF aloud.
 
@@ -54,9 +54,8 @@ empty box.
 **The fonts travel with the file.** Its fonts are embedded in the PDF, so a guide renders the same on a
 machine that has none of them.
 
-**A figure drawn dark is turned light.** The `vos-*.svg` figures were drawn for a screen, on a
-near-black background, and no published page attaches them; printing one costs a page of ink a
-reader did not ask for. A figure whose backdrop is dark has every colour's lightness inverted — the
+**A figure drawn dark is turned light.** Printing a figure drawn for a screen, on a near-black
+background, costs a page of ink a reader did not ask for. A figure whose backdrop is dark has every colour's lightness inverted — the
 background becomes white, light text becomes dark, and an accent keeps its hue — and its backdrop is
 set to white. A figure that was already light is left exactly as it is: inverting one would be the
 fault this exists to prevent. The Field Guide's diagrams are drawn light, paint no background of their own, and

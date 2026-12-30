@@ -23,7 +23,7 @@ public class RetypeCommandHandler
 
     public async Task ExecuteAsync()
     {
-        var tok = _arg.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        var tok = CommandWords.Split(_arg);
         if (tok.Length < 2) throw new CommandRefusedException(Usage);
 
         var thing = await _resolver.ResolveThingAsync(tok[0]);

@@ -20,7 +20,7 @@ public sealed class CoverageLedger
 {
     // Fields a run writes onto a coverage. They are the run's report, per call and durable, rather than
     // a response body the broker discards and a log line.
-    private const string LastAttemptAtProperty = "lastAttemptAt";
+    public const string LastAttemptAtProperty = "lastAttemptAt";
     private const string AttemptsProperty = "attempts";
 
     // On the Site and on the catalogue source alike: when the coverage between it and its counterparts
@@ -84,14 +84,12 @@ public sealed class CoverageLedger
         await WriteOntoCoverageAsync(outstanding, coverageId, LastAttemptAtProperty, now, cancellationToken);
         await WriteOntoCoverageAsync(outstanding, coverageId, AttemptsProperty, outstanding.Attempts + 1, cancellationToken);
 
+        // Before the stamp, so whoever sees the call answered finds why it found nothing.
+        if (!outcome.Resolved || outcome.Reason is not null)
+            await WriteOntoCoverageAsync(
+                outstanding, coverageId, CoveringSourceResolver.FailureReasonProperty, outcome.Reason ?? string.Empty, cancellationToken);
         if (outcome.Resolved)
-        {
             await WriteOntoCoverageAsync(outstanding, coverageId, CoveringSourceResolver.ResolvedAtProperty, outcome.AnsweredAt ?? now, cancellationToken);
-            return;
-        }
-
-        await WriteOntoCoverageAsync(
-            outstanding, coverageId, CoveringSourceResolver.FailureReasonProperty, outcome.Reason ?? string.Empty, cancellationToken);
     }
 
     // Sent once more when refused, because a coverage missing a stamp reads as a source never asked until

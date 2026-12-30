@@ -10,7 +10,7 @@ vi.mock('../hooks/useSse', () => ({
   useSse: () => ({ connection: 'live', on: () => () => {} }),
   useSubscription: () => {},
 }));
-vi.mock('../api/siteChangesApi', () => ({ siteChangesApi: { send: vi.fn() } }));
+vi.mock('../api/siteChangesApi', () => ({ siteChangesApi: { send: vi.fn(), askForPlaces: vi.fn() } }));
 vi.mock('../components/dashboard/DashboardSections', () => ({ DashboardSections: HeatLimit }));
 
 import { LAND_INTAKE_ROLE } from '../api/landIntakeRoles';
@@ -40,6 +40,7 @@ function modelHolds(
   hotFromCelsius: number,
   sites: string[] = ['site-1'],
   pause: Record<string, unknown> | null = { pauseMilliseconds: 1000 },
+  layoutPage: string | null = null,
 ) {
   const thing = (Id: string, Name: string, Properties: Record<string, unknown> = {}): VosThing => ({ Id, Name, Properties });
   const relationship = (SubjectId: string, PredicateId: string, TargetId: string): VosRelationship =>
@@ -51,6 +52,7 @@ function modelHolds(
       thing(PAGE_ROLE_ID, 'Page'),
       thing(LAND_INTAKE_ROLE.PublicPagePostPause, 'Pause role'),
       ...(pause ? [thing('pause', 'Pause', pause)] : []),
+      thing(LAND_INTAKE_ROLE.SubmitterProLayoutPage, 'Layout page role'),
       thing('dashboard', 'Dashboard'),
       thing('kind', 'Site'),
       thing('page', 'Site data', { specification: SPECIFICATION }),
@@ -59,6 +61,7 @@ function modelHolds(
     relationships: [
       relationship(PAGE_ROLE_ID, 'binds', 'dashboard'),
       relationship(LAND_INTAKE_ROLE.PublicPagePostPause, 'binds', 'pause'),
+      ...(layoutPage ? [relationship(LAND_INTAKE_ROLE.SubmitterProLayoutPage, 'binds', layoutPage)] : []),
       relationship('page', 'is', 'dashboard'),
       ...sites.map((site) => relationship(site, 'is', 'kind')),
     ],
@@ -184,5 +187,82 @@ describe('an input of a study on a console page', () => {
 
     expect(siteChangesApi.send).toHaveBeenCalledExactlyOnceWith('site-1', [{ thingId: 'site-1', inputId: 'heat-limit', value: 35 }]);
     expect(figure()).toHaveTextContent('30');
+  });
+});
+
+describe('the places of a study on a console page', () => {
+  const ask = vi.mocked(siteChangesApi.askForPlaces);
+  const layoutPageHolds = (hotFromCelsius: number, sites?: string[]) => modelHolds(hotFromCelsius, sites, undefined, 'page');
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.clearAllMocks();
+    localStorage.clear();
+    signedIn.role = 'editor';
+    vi.mocked(siteChangesApi.send).mockResolvedValue();
+    ask.mockResolvedValue();
+    layoutPageHolds(30);
+  });
+  afterEach(() => {
+    cleanup();
+    vi.useRealTimers();
+  });
+
+  it('are asked for once as the Layout page opens, and not again when the model brings an answer', async () => {
+    await openThePage();
+    act(() => layoutPageHolds(31));
+    await after(0);
+
+    expect(ask).toHaveBeenCalledExactlyOnceWith('site-1');
+  });
+
+  it('are asked for again after a written edit', async () => {
+    await openThePage();
+
+    press('35');
+    await after(1000);
+
+    expect(ask).toHaveBeenCalledTimes(2);
+  });
+
+  it('are asked for on no other page', async () => {
+    modelHolds(30);
+
+    await openThePage();
+
+    expect(ask).not.toHaveBeenCalled();
+  });
+
+  it('are not asked for by a viewer', async () => {
+    signedIn.role = 'viewer';
+
+    await openThePage();
+
+    expect(ask).not.toHaveBeenCalled();
+  });
+
+  it('are asked for the site chosen, and for none while no site is', async () => {
+    layoutPageHolds(30, ['site-1', 'site-2']);
+    await openThePage();
+    expect(ask).not.toHaveBeenCalled();
+
+    press('site-2');
+    await after(0);
+
+    expect(ask).toHaveBeenCalledExactlyOnceWith('site-2');
+  });
+
+  it('are said to be out of date when they could not be asked for', async () => {
+    ask.mockRejectedValue(refusalIn({ code: 'mayNotChange' }, 403));
+    await openThePage();
+
+    expect(screen.getByRole('alert')).toHaveTextContent('The places could not be worked out again, so they may be out of date.');
+  });
+
+  it('are shown as they were for a site no submission proposes, with nothing said', async () => {
+    ask.mockRejectedValue(refusalIn({ code: 'siteNotSubmitted' }, 404));
+    await openThePage();
+
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   });
 });

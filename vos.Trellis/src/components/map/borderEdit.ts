@@ -1,4 +1,4 @@
-import { enclosesLand, type BoundaryPoint } from '../../utils/parcelGeometry';
+import { enclosesLand, type BoundaryPoint } from '../../utils/borderGeometry';
 
 export type BorderEdit =
   | { readonly kind: 'place'; readonly corner: BoundaryPoint }

@@ -17,7 +17,7 @@ public class ModelCommandHandler
 
     public async Task ExecuteAsync()
     {
-        var tok = _arg.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        var tok = CommandWords.Split(_arg);
         if (tok.Length == 0) throw new CommandRefusedException(Usage);
 
         switch (tok[0])

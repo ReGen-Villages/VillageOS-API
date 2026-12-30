@@ -107,7 +107,8 @@ much larger pieces.
 The answer is `{"result": "success", "outputs": {"result": ...}, "error": null}`, the shape Phloem reads. A request
 Quadrat will not answer comes back as `{"result": "fail", "outputs": {}, "error": "<code>: <reason>"}` with the codes
 above, plus `missing_input`, `unknown_operation`, `ambiguous_zone`, `unstated_encoding`, `unknown_encoding`,
-`encoding_without_tile`, `ambiguous_sampling`, `invalid_sampling`, `too_many_samples`, `invalid_tile`, `not_a_terrain_tile`, `source_not_allowed`, `invalid_classes`, `too_many_values`, `redirected`, `invalid_ticket`, `ticket_not_found`, `ticket_unreadable`, `ticket_too_large`, `too_many_cells`, `read_failed` and `not_read_in_time`.
+`encoding_without_tile`, `invalid_tile`, `not_a_terrain_tile`, `source_not_allowed`, `redirected`, `invalid_ticket`,
+`ticket_not_found`, `ticket_unreadable`, `ticket_too_large`, `too_many_cells`, `read_failed` and `not_read_in_time`.
 
 #### Rasters held in the asset store
 
@@ -200,8 +201,8 @@ A class table is a list of classes, each one of two kinds, and a table may mix t
   measurement has no short list of values.
 
 - **Cells** are weighted by how much of each the zone covers, as in `zonal`, so an edge cell counts for its part.
-- **`fraction`** is the share of the zone's covered cells, including the nodata ones, so the fractions of the classes
-  and `nodata` add up to 1.
+- **`fraction`** is the share of the zone's covered cells, including the nodata ones, so the fractions of the classes,
+  `unclassified` (for `classify`) and `nodata` add up to 1.
 - **`area_m2`** is that share of the zone's ground area on the WGS84 ellipsoid. It takes the cells across the zone to
   be of one size, which is close for a zone the size of a site and loses accuracy for a very large one on a
   web-mercator raster (see the limits of raster data below).
@@ -278,7 +279,7 @@ its own, so Quadrat is told which tile it is and how the bytes are read, and gue
 | `mapbox` | `-10000 + (red * 65536 + green * 256 + blue) * 0.1` |
 
 `tile` is the web-mercator `{z}/{x}/{y}` the image was fetched as, with `y` counted down from the north. Quadrat
-places the decoded image on that tile and answers `metadata`, `point` and `zonal` as for any raster. An encoding that
+places the decoded image on that tile and answers every operation as for any raster. An encoding that
 is not stated or not one of these is refused (`unstated_encoding`, `unknown_encoding`), as is an `encoding` with no
 `tile`.
 
@@ -319,27 +320,36 @@ tile, so a change in how Quadrat reads fails them, and the published height is t
 Quadrat's own reading. `tests/test_smoke.py` runs the script against a real Quadrat process on a grid whose values are
 known, so a script that always said pass would fail the tests.
 
-Run it against a service you started, from this folder:
+Run it against a service you started, from this folder. The service refuses to start without a key and refuses a call
+without a token, so first make a key and a token that fits it. This prints the key, then a token that lasts five
+minutes:
+
+```
+.venv/bin/python -c "import sys; sys.path.insert(0, '../vos.Service.Python.Shared/tests'); from host_sign_in import HostSignIn; s = HostSignIn(); print(s.verification_key()); print(s.token())"
+```
+
+On Windows the interpreter is `.venv\Scripts\python.exe`.
 
 ```powershell
 # Windows. Start-Process keeps the service running after the shell that started it ends; a background shell job may not.
 $svc = "<path to your checkout>\vos.Service.Quadrat"
+$env:VerificationKey = "<key>"
 $p = Start-Process -FilePath "$svc\.venv\Scripts\python.exe" -WorkingDirectory $svc -WindowStyle Hidden -PassThru `
-  -ArgumentList @("app.py", "--port=5611", "--myceliumUrl=http://127.0.0.1:9", "--rasterDirectory=$svc\samples") `
+  -ArgumentList @("app.py", "--port=5611", "--myceliumUrl=http://127.0.0.1:9", "--issuer=VillageOS", "--audience=service-under-test", "--rasterDirectory=$svc\samples") `
   -RedirectStandardOutput "$env:TEMP\quadrat.out.log" -RedirectStandardError "$env:TEMP\quadrat.err.log"
-.venv\Scripts\python.exe smoke.py --url http://127.0.0.1:5611 --checks smoke_tatra.json --rasters samples
+.venv\Scripts\python.exe smoke.py --url http://127.0.0.1:5611 --checks smoke_tatra.json --rasters samples --token "<token>"
 Stop-Process -Id $p.Id -Force      # the worker processes end with it
 ```
 
 ```bash
 # Linux and macOS
-.venv/bin/python app.py --port=5611 --myceliumUrl=http://127.0.0.1:9 --rasterDirectory=samples &
-.venv/bin/python smoke.py --url http://127.0.0.1:5611 --checks smoke_tatra.json --rasters samples; kill %1
+VerificationKey="<key>" .venv/bin/python app.py --port=5611 --myceliumUrl=http://127.0.0.1:9 \
+  --issuer=VillageOS --audience=service-under-test --rasterDirectory=samples &
+.venv/bin/python smoke.py --url http://127.0.0.1:5611 --checks smoke_tatra.json --rasters samples --token "<token>"; kill %1
 ```
 
 - `--myceliumUrl` is required even for a service that never registers. Without an `ApiKey` or `Token` in the
-  environment it does not try to, and without a `VerificationKey` it does not check tokens, so a local run needs no
-  platform. Pass `--token <jwt>` to `smoke.py` for a service that does verify them.
+  environment it does not try to, so a local run needs no platform.
 - A raster named without a folder in the checks is looked for in `--rasters`, so the run does not depend on the folder
   the service was started from. The service itself reads only what `--rasterDirectory` allows.
 - `smoke.py` uses the standard library only. It prints `PASS` or `FAIL` for each check with the value it got, and exits
@@ -383,4 +393,5 @@ its text, so a graph reference to a Parcel's `boundary` works as it is. Anything
 - **Nodata is never a value.** A point on a nodata cell has `value: null`, and nodata cells inside a zone are left
   out of the statistics and reported as `nodata_cells`.
 - **Partial cells are weighted.** A cell the zone half covers counts as 0.5 in `count` and in the mean.
-- Band 1 only for `zonal`; grids rotated against their axes are refused.
+- **Values come from band 1**, in every operation. A terrain tile is read from its red, green and blue bands.
+- **A grid rotated against its axes is refused for a zone** (`rotated_raster`); `point` and `profile` read it.

@@ -32,7 +32,7 @@ Change the model by editing `build_seed.py`, run it, and commit the script and b
 | One property of each origin on `Ålvik north slope` | Stated, measured, assumed and unknown |
 | `surveysCatchment` | A connection a state starts, so a catchment awaiting a survey gets a call record |
 | `echo` | The same echo service at a subdomain, which the page's form and one choice post to |
-| The `Catchments` page | Every kind of binding the reader resolves, a form, and an action list whose choices come from the model plus three of its own: one states a value, one posts to `echo`, and one posts to `/api/operator-activity`, a platform route that refuses the body a page sends, so a press tool must refuse that choice before sending |
+| The `Catchments` page | Every kind of binding the reader resolves, a form, and an action list whose choices come from the model plus three of its own: one gives a choice of the model's the page's own words, one posts to `echo`, and one posts to `/api/operator-activity`, a platform route that refuses the body a page sends, so a press tool must refuse that choice before sending |
 | The `Service` kind | What the platform starts a service from, described below |
 
 The `Service` kind declares what the platform starts a service from: `ExecutablePathTemplate`, a port,

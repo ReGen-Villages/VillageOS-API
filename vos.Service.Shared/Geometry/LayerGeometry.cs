@@ -1,25 +1,27 @@
 using System.Text.Json;
-using vos.Service.Watershed.Terrain;
 
-namespace vos.Service.Watershed.SiteLayers;
+namespace vos.Service.Shared.Geometry;
 
-public sealed class LocalFrame
+public sealed record LocalFrame(Position Origin, double MetresPerDegreeOfLatitude, double MetresPerDegreeOfLongitude)
 {
-    private readonly Position _middle;
-    private readonly double _metresPerDegreeOfLongitude;
-
-    private LocalFrame(Position middle)
+    public static LocalFrame Around(IReadOnlyList<Position> border)
     {
-        _middle = middle;
-        _metresPerDegreeOfLongitude = EarthDistances.MetresPerDegreeOfLongitudeAt(middle.Latitude);
+        var middle = new Position(border.Average(corner => corner.Latitude), border.Average(corner => corner.Longitude));
+        return new(middle, EarthDistances.MetresPerDegreeOfLatitude, EarthDistances.MetresPerDegreeOfLongitudeAt(middle.Latitude));
     }
 
-    public static LocalFrame Around(IReadOnlyList<Position> border) =>
-        new(new Position(border.Average(corner => corner.Latitude), border.Average(corner => corner.Longitude)));
+    // At the grid's own scale, because its steps were laid out at the middle latitude and not at its origin.
+    public static LocalFrame Of(StoredGrid grid) => new(
+        new Position(grid.OriginLatitude, grid.OriginLongitude),
+        grid.CellSizeMetres / grid.LatitudeStepDegrees, grid.CellSizeMetres / grid.LongitudeStepDegrees);
 
     public PlanePoint At(Position position) => new(
-        (position.Longitude - _middle.Longitude) * _metresPerDegreeOfLongitude,
-        (position.Latitude - _middle.Latitude) * EarthDistances.MetresPerDegreeOfLatitude);
+        (position.Longitude - Origin.Longitude) * MetresPerDegreeOfLongitude,
+        (position.Latitude - Origin.Latitude) * MetresPerDegreeOfLatitude);
+
+    public Position PositionOf(PlanePoint point) => new(
+        Origin.Latitude + point.Y / MetresPerDegreeOfLatitude,
+        Origin.Longitude + point.X / MetresPerDegreeOfLongitude);
 }
 
 public abstract record LayerGeometry

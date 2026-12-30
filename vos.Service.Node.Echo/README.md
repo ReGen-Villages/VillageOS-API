@@ -11,14 +11,12 @@ It's the Node analogue of the canonical C# [`vos.Service.CSharp.Echo`](../vos.Se
 ```bash
 npm install            # dev-only deps: typescript + @types/node
 npm run build          # compile src → dist
-ApiKey=<api-key> NODE_EXTRA_CA_CERTS=<certificate.pem> \
-  node dist/index.js --port=5102 --myceliumUrl=https://localhost:7243
-
-# with inbound auth, as Mycelium launches it (Mycelium hands a launched service a Token):
-Token=<service-jwt> VerificationKey=<base64-public-key> \
+ApiKey=<api-key> VerificationKey=<base64-public-key> NODE_EXTRA_CA_CERTS=<certificate.pem> \
   node dist/index.js --port=5102 --myceliumUrl=https://localhost:7243 \
     --issuer=VillageOS --audience=node-echo-handler
 ```
+
+Mycelium hands a service it launches a `Token` in place of the `ApiKey`.
 
 **Trusting a local Mycelium.** Node does not trust the development certificate a local Mycelium
 presents, and `--use-system-ca` does not change that on macOS. Start the service with
@@ -32,8 +30,8 @@ file beside it that is not needed and should be deleted.
 |------|----------|---------|
 | `--port` | ✓ | Port to listen on (1–65535) |
 | `--myceliumUrl` | ✓ | Base URL of the Mycelium gateway |
-| `--issuer` | | JWT issuer to check against; required whenever `VerificationKey` is set |
-| `--audience` | | This service's own recipient name, which an inbound token must carry; required whenever `VerificationKey` is set. There is no default |
+| `--issuer` | ✓ | JWT issuer to check against |
+| `--audience` | ✓ | This service's own recipient name, which an inbound token must carry. There is no default |
 
 ## Credentials
 
@@ -43,7 +41,7 @@ All come from the environment and are never flags. A command line is readable by
 |----------|---------|
 | `ApiKey` | An API key, presented in the `Authorization: Basic` header of `POST /oauth/token` for a token. The token is held and exchanged again thirty seconds before it runs out. A key is used before a `Token` given beside it. A run by hand uses this |
 | `Token` | A service JWT, used when no `ApiKey` is set; Mycelium hands one to a service it launches. With neither set, the service makes no call to Mycelium, says so in one line, and still answers its own routes |
-| `VerificationKey` | Base64 of Mycelium's public signing key; when set, `/handle` and `/shutdown` require a valid Mycelium-signed JWT addressed to this service. It checks a signature and cannot make one |
+| `VerificationKey` | Base64 of Mycelium's public signing key, which checks each inbound token. The service refuses to start without it. It checks a signature and cannot make one |
 
 ## Endpoints
 
@@ -56,11 +54,11 @@ All come from the environment and are never flags. A command line is readable by
 | GET | `/stats` | — | Service metadata |
 | POST | `/shutdown` | JWT* | Graceful shutdown |
 
-\* Enforced only when a `VerificationKey` is supplied.
+\* A valid Mycelium-signed JWT addressed to this service. `/shutdown` takes only a stop token, and the other routes refuse one with `403`.
 
 ## How it maps to the contract
 
-- **Registration** — `register()` POSTs `{handlerId, serviceName, endpointUrl, startCommand, stopEndpoint, healthEndpoint}` to `/api/mycelium/register` with a bearer token.
+- **Registration** — `register()` POSTs `{handlerId, serviceName, endpointUrl, startCommand, stopEndpoint, healthEndpoint}` to `/api/mycelium/register` with a bearer token. While Mycelium is not listening yet or still starting, `registration()` asks again: after the `Retry-After` Mycelium names, otherwise after one second, doubling up to five minutes.
 - **JWT validation** — `verifyJwt()` refuses any header naming an algorithm other than ES256, checks the elliptic-curve signature against the public key read from `VerificationKey`, then checks issuer, this service's own recipient name, and expiry, allowing 30 seconds of clock difference (matching `ServiceTokenValidator`).
 - **Shutdown** — `shutdown()` stops the listener on SIGINT/SIGTERM and `/shutdown`. It does not deregister, which a service may do for the registration it made itself with `DELETE /api/mycelium/services/{handlerId}`; the broker's liveness monitor removes a registration after repeated failed health checks, unless the broker supervises the service.
 

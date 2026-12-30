@@ -54,21 +54,21 @@ public class EndpointBodyReaderTests
 
         var answered = await Reader(handler).ReadAsync("HazardDivisionSearch", Coordinates, null, default);
 
-        answered.Should().Be("""{"data": []}""");
+        answered.Should().Be(new EndpointReply.Answered("""{"data": []}"""));
         body.Should().Contain("HazardDivisionSearch").And.NotContain("subjectId");
     }
 
     // A provider that could not be reached must never read as one that answered nothing: the first is
     // asked again, and the second would settle the question for good.
     [Fact]
-    public async Task ReadAsync_ARefusedCallAnswersNothing()
+    public async Task ReadAsync_ARefusedCallAnswersItsStatusAndNothingOfTheAnswer()
     {
         var handler = new MockHttpMessageHandler(_ =>
             Text(HttpStatusCode.ServiceUnavailable, "portal is down for maintenance"));
 
         var answered = await Reader(handler).ReadAsync("HazardDivisionSearch", Coordinates, null, default);
 
-        answered.Should().BeNull();
+        answered.Should().Be(new EndpointReply.Refused("HazardDivisionSearch was answered 503."));
     }
 
     [Fact]
@@ -78,7 +78,7 @@ public class EndpointBodyReaderTests
 
         var answered = await Reader(handler).ReadAsync("HazardDivisionSearch", Coordinates, null, default);
 
-        answered.Should().BeEmpty();
+        answered.Should().Be(new EndpointReply.Answered(""));
     }
 
     [Theory]
@@ -96,17 +96,17 @@ public class EndpointBodyReaderTests
     }
 
     [Fact]
-    public async Task ReadAsync_AnUnreachableFetchingServiceAnswersNothing()
+    public async Task ReadAsync_AnUnreachableFetchingServiceIsARefusal()
     {
         var handler = new MockHttpMessageHandler(_ => throw new HttpRequestException("connection refused"));
 
         var answered = await Reader(handler).ReadAsync("AreaNameAtPosition", Coordinates, null, default);
 
-        answered.Should().BeNull();
+        answered.Should().Be(new EndpointReply.Refused("AreaNameAtPosition could not be reached."));
     }
 
     [Fact]
-    public async Task ReadAsync_AProviderThatGoesQuietAnswersNothing()
+    public async Task ReadAsync_AProviderThatGoesQuietIsARefusal()
     {
         var handler = MockHttpMessageHandler.ObservingCancellation(async (_, token) =>
         {
@@ -117,11 +117,11 @@ public class EndpointBodyReaderTests
         var answered = await Reader(handler, TimeSpan.FromMilliseconds(50))
             .ReadAsync("AreaNameAtPosition", Coordinates, null, default);
 
-        answered.Should().BeNull();
+        answered.Should().Be(new EndpointReply.Refused("AreaNameAtPosition gave no answer in the time it had."));
     }
 
     [Fact]
-    public async Task ReadAsync_AProviderStillQuietWhenTheCallersTimeIsUpAnswersNothing_AndLogsTheTimeItWasGiven()
+    public async Task ReadAsync_AProviderStillQuietWhenTheCallersTimeIsUpIsARefusal_AndLogsTheTimeItWasGiven()
     {
         var log = new CapturingLogger<EndpointBodyReader>();
         var handler = MockHttpMessageHandler.ObservingCancellation(async (_, token) =>
@@ -134,7 +134,7 @@ public class EndpointBodyReaderTests
             .ReadAsync("HazardDivisionSearch", Coordinates, TimeSpan.FromMilliseconds(50), default);
         await Settle.ForAsync(reading, "the read ends when the caller's time is up, not at the reader's own five minutes");
 
-        (await reading).Should().BeNull();
+        (await reading).Should().BeOfType<EndpointReply.Refused>();
         log.Lines.Should().ContainSingle().Which.Should().StartWith("Reading HazardDivisionSearch through tributary was not answered within");
     }
 }

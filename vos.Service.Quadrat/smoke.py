@@ -1,6 +1,6 @@
 """A live smoke test for a running Quadrat: does it read a real raster correctly, over HTTP, as the platform would call it?
 
-    python smoke.py --url http://127.0.0.1:5110 --checks smoke_tatra.json [--token <jwt>]
+    python smoke.py --url http://127.0.0.1:5110 --checks smoke_tatra.json --token <jwt>
 
 The checks file is a list. Each check names one node call and what its answer must be:
 
@@ -119,7 +119,7 @@ def main(argv=None):
     parser.add_argument("--url", required=True, help="where Quadrat is listening, e.g. http://127.0.0.1:5110")
     parser.add_argument("--checks", required=True, metavar="FILE", help="the JSON list of checks to run")
     parser.add_argument("--rasters", metavar="FOLDER", help="where to find a raster the checks name without a folder; the folder the service is told to read")
-    parser.add_argument("--token", help="a service JWT, when the service verifies tokens")
+    parser.add_argument("--token", help="a service JWT; without one the service refuses every check")
     arguments = parser.parse_args(argv)
     with open(arguments.checks, encoding="utf-8") as file:
         checks = json.load(file)

@@ -1,4 +1,4 @@
-import type { BoundaryPoint } from '../utils/parcelGeometry';
+import type { BoundaryPoint } from '../utils/borderGeometry';
 import type { LocationSite } from './locationSite';
 
 export interface Elevation {

@@ -925,6 +925,30 @@ export interface GridMapWidget {
   unit?: string;
 }
 
+/** Places on the page's basemap, inside the border `outline` reads through a `value` binding. Each of `circles` and
+ *  `places` is a row binding, one row for each circle or place, whose latitude and longitude are in the columns it
+ *  names; a row without them is left out. A circle's `radiusKey` column is in metres, so it keeps its size on the
+ *  ground at every zoom. A place is drawn as its `numberKey` number, filled where its `filledKey` column holds
+ *  something and as an outline where it does not; without a `filledKey` every place is filled. `arrow` points away
+ *  from the direction `fromDegrees` answers, nought north, clockwise, as a wind blows. */
+export interface PlacesMapWidget {
+  type: 'placesMap';
+  title?: string;
+  hint?: string;
+  outline: Binding;
+  circles?: { label: string; colour: string; rows: Binding; latitudeKey: string; longitudeKey: string; radiusKey: string }[];
+  places?: {
+    label: string;
+    colour: string;
+    rows: Binding;
+    latitudeKey: string;
+    longitudeKey: string;
+    numberKey?: string;
+    filledKey?: string;
+  }[];
+  arrow?: { label: string; fromDegrees: Binding };
+}
+
 /** Values along a line, from a one-row (west to east) or one-column (south to north) `vos.Grid` the
  *  page's own Thing holds, read through a `value` binding, each point a cell's size further along. The
  *  stretch from `span.from` to `span.to` metres along the line is shaded, and its lowest and highest
@@ -1460,6 +1484,7 @@ export type Widget = Placed & Worded & Overlaid & (
   | CriteriaListWidget
   | DensityGridWidget
   | GridMapWidget
+  | PlacesMapWidget
   | ProfileLineWidget
   | RaisedSurfaceWidget
   | LineSeriesWidget

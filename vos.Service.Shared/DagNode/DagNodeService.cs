@@ -18,6 +18,9 @@ public abstract class DagNodeService : MyceliumClientBase
 
     public abstract IReadOnlyList<PortDescriptor> Ports { get; }
 
+    // The ports of one step of a service whose callParameters choose the step, or null for a step it does not have.
+    public virtual IReadOnlyList<PortDescriptor>? PortsOfStep(string step) => null;
+
     // Map resolved inputs + params to outputs. Throw to fail the node — the failure is reported as
     // {result:"fail",error}, never as an unhandled 500. Throw NodeFailedException for a failure answer carrying outputs,
     // and FailureCanBeTriedAgainException for one the orchestrator may try again.

@@ -1,4 +1,3 @@
-using System.Text.Json;
 using vos.Service.Shared;
 using vos.Service.Shared.DagNode;
 using vos.Service.Shared.Roles;
@@ -14,7 +13,6 @@ public sealed record GroundReading(
     IReadOnlyList<SnapshotThing> LayerFeatures, string? LandCoverTileAddress, IReadOnlyList<LandCoverClassCode> LandCoverClasses,
     RunoffInputs? RunoffInputs, double? HollowLeastDepthMetres)
 {
-    public const string BoundaryProperty = "boundary";
     private const string TileAddressProperty = "tileAddress";
     private const string WorldCoverCodeProperty = "worldCoverCode";
 
@@ -64,7 +62,7 @@ public sealed record GroundReading(
 
         var held = Along(site.Id, Only(PlatformRoles.Holding)).ToArray();
         var parcel = held.FirstOrDefault(thing => IsA(thing, Only(LandIntakeRoles.Parcel)));
-        var border = things.GetValueOrDefault(parcel) is { } parcelThing ? BorderOf(parcelThing) : null;
+        var border = things.GetValueOrDefault(parcel) is { } parcelThing ? ParcelBorder.Read(parcelThing) : null;
         var source = snapshot.Bound(LandIntakeRoles.BorderElevation).OrderBy(thing => thing.Name, StringComparer.Ordinal).FirstOrDefault();
         var tileAddress = snapshot.Bound(LandIntakeRoles.LandCoverRaster).OrderBy(thing => thing.Name, StringComparer.Ordinal)
             .Select(thing => thing.StatedText(TileAddressProperty)).FirstOrDefault(address => address is not null);
@@ -113,23 +111,4 @@ public sealed record GroundReading(
         && input("smallestChannelSlope") is { } channelSlope
             ? new RunoffInputs(open, roofAndPaving, planted, impervious, sheetRoughness, channelRoughness, shortest, sheetLength, overlandSlope, channelSlope)
             : null;
-
-    private static IReadOnlyList<Position>? BorderOf(SnapshotThing parcel)
-    {
-        if (parcel.StatedValue(BoundaryProperty) is not { } stated) return null;
-        try
-        {
-            var polygon = stated.Value.ValueKind == JsonValueKind.String ? JsonDocument.Parse(stated.Value.GetString()!).RootElement : stated.Value;
-            if (!polygon.TryGetProperty("type", out var type) || type.GetString() != "Polygon"
-                || !polygon.TryGetProperty("coordinates", out var rings) || rings.ValueKind != JsonValueKind.Array || rings.GetArrayLength() == 0)
-                return null;
-            var corners = rings[0].EnumerateArray().Select(position => new Position(position[1].GetDouble(), position[0].GetDouble())).ToList();
-            if (corners.Count > 1 && corners[0] == corners[^1]) corners.RemoveAt(corners.Count - 1);
-            return corners.Count >= 3 ? corners : null;
-        }
-        catch (Exception unreadable) when (unreadable is JsonException or InvalidOperationException or IndexOutOfRangeException)
-        {
-            return null;
-        }
-    }
 }

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { freehandBoundary, sideMidpoints } from './borderEdit';
-import type { BoundaryPoint } from '../../utils/parcelGeometry';
+import type { BoundaryPoint } from '../../utils/borderGeometry';
 
 const at = (latitude: number, longitude: number): BoundaryPoint => ({ latitude, longitude });
 

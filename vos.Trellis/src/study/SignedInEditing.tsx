@@ -1,14 +1,18 @@
 import { useEffect, useReducer, useState, type ReactNode } from 'react';
+import { useTranslation } from 'react-i18next';
 import { effectiveProperties, nullableNumber, thingIdBoundBy, type ModelIndex } from '@tendril-ui/tendril';
 import { LAND_INTAKE_ROLE } from '../api/landIntakeRoles';
+import { saysNoSubmissionProposesTheSite } from '../api/refusals';
 import { siteChangesApi } from '../api/siteChangesApi';
 import { holdingEdits } from './heldEdits';
 import { StudyEditingProvider } from './studyEditing';
+import { usePlacesAskedFor } from './usePlacesAskedFor';
 
 interface Editing {
   siteId: string;
   pauseMilliseconds: number;
   index: ModelIndex;
+  asksForPlaces: boolean;
   onWritten: () => void;
   children: ReactNode;
 }
@@ -23,13 +27,17 @@ export function SignedInEditing({
   return <EditingOneSite key={scopeId} siteId={scopeId} pauseMilliseconds={pauseMilliseconds} {...rest} />;
 }
 
-function EditingOneSite({ siteId, pauseMilliseconds, index, onWritten, children }: Editing) {
+function EditingOneSite({ siteId, pauseMilliseconds, index, asksForPlaces, onWritten, children }: Editing) {
   const [, drawAgain] = useReducer((times: number) => times + 1, 0);
+  const [writes, countAWrite] = useReducer((times: number) => times + 1, 0);
   const [held] = useState(() =>
     holdingEdits({
       pauseMilliseconds,
       send: (edits) => siteChangesApi.send(siteId, edits),
-      onWritten,
+      onWritten: () => {
+        onWritten();
+        countAWrite();
+      },
       onChanged: drawAgain,
     }),
   );
@@ -40,9 +48,26 @@ function EditingOneSite({ siteId, pauseMilliseconds, index, onWritten, children 
 
   return (
     <StudyEditingProvider value={{ edit: held.edit, dropUnsent: held.dropUnsent, unsaved: held.unsaved, refusal: held.refusal }}>
+      {asksForPlaces && <PlacesAskedFor siteId={siteId} writes={writes} />}
       {children}
     </StudyEditingProvider>
   );
+}
+
+function PlacesAskedFor({ siteId, writes }: { siteId: string; writes: number }) {
+  const { t } = useTranslation();
+  const asking = usePlacesAskedFor(
+    () =>
+      siteChangesApi.askForPlaces(siteId).catch((error: unknown) => {
+        if (!saysNoSubmissionProposesTheSite(error)) throw error;
+      }),
+    writes,
+  );
+  return asking === 'refused' ? (
+    <p role="alert" className="mt-1 text-sm text-red-700 dark:text-red-400">
+      {t('study.layout.notWorkedOut')}
+    </p>
+  ) : null;
 }
 
 function pauseStatedIn(index: ModelIndex): number | null {

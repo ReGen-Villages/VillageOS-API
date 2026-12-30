@@ -10,11 +10,11 @@
 
 - the Things each selector reached,
 - the answer of every read a page made, and the reads that were refused,
-- each page as the reader resolved it in Node, for no scope and for each Thing the page compares.
+- each page as the reader resolved it in Node, for no scope and for each Thing the page compares. Trellis draws these pages from every Thing and from only those the reader says a drawing uses, and expects the same drawing.
 
 `APageReadFromTheRecordedModelTests` reads every page through the library and expects exactly what Node resolved.
 
-**What answered the recording now in the repository.** The seed as it stands with its service path left empty, read by Tendril's reader as built into `vos.Pages/reader.bundle.js`, and answered on 2026-12-19 by a Mycelium built from the platform's branch that reads a section's theme by identifier, at `f934988d`. No service is started, so the echo endpoint answers `404` and the figure the service answers reads as nothing.
+**What answered the recording now in the repository.** The seed as it stands with its service path left empty, read by Tendril's reader as built into `vos.Pages/reader.bundle.js`, and answered by a Mycelium of 2026-12-19. No service is started, so the echo endpoint answers `404` and the figure the service answers reads as nothing.
 
 To write the recording, with `Recorded/record.mjs`:
 

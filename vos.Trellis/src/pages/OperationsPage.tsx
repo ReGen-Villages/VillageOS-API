@@ -8,11 +8,12 @@ import { useModelStore } from '../stores/modelStore';
 import { useSse, useSubscription } from '../hooks/useSse';
 import { useDashboards, useModelIndex, useResolveContext } from '../hooks/useDashboard';
 import { DESKTOP_WIDTH, useIsWide } from '../hooks/useIsWide';
-import { scopeEntities as computeScopeEntities } from '@tendril-ui/tendril';
+import { scopeEntities as computeScopeEntities, thingIdBoundBy } from '@tendril-ui/tendril';
 import { brokerModelReads } from '../api/brokerModelReads';
 import { NAVIGATION_AND_SETTINGS, subscriptionForSpecification } from '../api/dashboardSubscription';
 import { localizeSpecification } from '../api/dashboardLocalization';
 import { discoverBasemapSources } from '../api/basemapApi';
+import { LAND_INTAKE_ROLE } from '../api/landIntakeRoles';
 import { openingEntity, rememberEntity, rememberedEntity, widgetNeedsOneEntity } from '../api/selectedEntity';
 import { DashboardSections } from '../components/dashboard/DashboardSections';
 import { MapSources } from '../components/dashboard/widgets/mapSources';
@@ -187,7 +188,13 @@ export function OperationsPage() {
 
       <div className="flex-1 overflow-auto px-6 pb-10">
         <MapSources.Provider value={basemapSources}>
-          <SignedInEditing mayEdit={mayChangeData(role)} scopeId={scopeId} index={index} onWritten={wrote}>
+          <SignedInEditing
+            mayEdit={mayChangeData(role)}
+            scopeId={scopeId}
+            index={index}
+            asksForPlaces={dashboard?.id === thingIdBoundBy(LAND_INTAKE_ROLE.SubmitterProLayoutPage, index)}
+            onWritten={wrote}
+          >
             <DashboardSections
               sections={specification.sections}
               context={context}
