@@ -113,8 +113,7 @@ public class VillageLayoutTests
         village.Services.Single(plot => plot.Wanted == sport).Block.StepsSquaredTo(schoolBlock).Should().Be(1);
     }
 
-    [Fact]
-    public void On_bent_streets_no_plot_overlaps_another_and_no_home_stands_in_a_street()
+    private static DrawnVillage OnBentStreets()
     {
         var middle = new Point(1500, 1500);
         var grid = Grids.Build(101, 101, 30, (column, row) => 0.1 * column * 30 + 0.02 * row * 30 + 5 * Math.Sin(row / 4.0));
@@ -124,14 +123,41 @@ public class VillageLayoutTests
             [new("apartments", 127, 1200, 30), new("tiny", 18, 100, 1), new("townhomes", 73, 200, 1), new("single", 55, 450, 1), new("villas", 36, 700, 1)],
             [new("square", 1800, VillageZone.InTheCore, null), new("community", 4500, VillageZone.InTheCore, null),
              .. ParksAndPlaygrounds.InsideTheVillage(8000, 2000, 1, DemoAssumptions.Park)],
-            [], Neighbourhoods: 1, Entrances: []);
+            [new(ParksAndPlaygrounds.BesideTheVillage(8000, DemoAssumptions.Park), null), new(new("sport", 10_000, VillageZone.OutsideTheCore, null), null)],
+            Neighbourhoods: 1, Entrances: []);
+        return Draw(wanted, longestSideMetres: 100, site);
+    }
 
-        var village = Draw(wanted, longestSideMetres: 100, site);
+    private static List<GroundRectangle> PlotsOf(DrawnVillage village) =>
+        [.. village.Homes.Select(home => home.OnTheGround), .. village.Services.Select(plot => plot.OnTheGround)];
+
+    [Fact]
+    public void On_bent_streets_everything_is_placed_and_no_plot_overlaps_another()
+    {
+        var village = OnBentStreets();
 
         village.HomesMissing.Should().BeEmpty();
-        PlotOverlaps.Count([.. village.Homes.Select(home => home.OnTheGround), .. village.Services.Select(plot => plot.OnTheGround)]).Should().Be(0);
+        village.ServicesNotPlaced.Should().BeEmpty();
+        PlotOverlaps.Count(PlotsOf(village)).Should().Be(0);
+    }
+
+    [Fact]
+    public void On_bent_streets_no_plot_stands_in_a_street()
+    {
+        var village = OnBentStreets();
+
         var streets = village.Streets.SelectMany(street => street.Pieces).Select(piece => piece with { DepthMetres = piece.DepthMetres - 1 }).ToList();
-        village.Homes.Count(home => streets.Any(street => PlotOverlaps.SharedSquareMetres(home.OnTheGround, street) > 1)).Should().Be(0);
+        PlotsOf(village).Count(plot => streets.Any(street => PlotOverlaps.SharedSquareMetres(plot, street) > 1)).Should().Be(0);
+    }
+
+    [Fact]
+    public void On_bent_streets_every_service_lies_within_a_few_metres_of_a_street()
+    {
+        var village = OnBentStreets();
+
+        var streets = village.Streets.SelectMany(street => street.Pieces).ToList();
+        village.Services.Select(plot => plot.OnTheGround with { WidthMetres = plot.OnTheGround.WidthMetres + 10, DepthMetres = plot.OnTheGround.DepthMetres + 10 })
+            .Should().OnlyContain(plot => streets.Any(plot.Overlaps));
     }
 
     [Fact]
