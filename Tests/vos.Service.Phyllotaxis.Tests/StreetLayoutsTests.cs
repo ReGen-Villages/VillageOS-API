@@ -26,9 +26,9 @@ public class StreetLayoutsTests
     [Fact]
     public void The_contours_are_found_from_the_ground_under_the_village_alone()
     {
-        var elsewhereLevel = Grid((east, north) => Middle.DistanceTo(new(east, north)) <= VillageRadiusMetres ? Height(east, north) : 0);
+        var elsewhereRisingNorth = Grid((east, north) => Middle.DistanceTo(new(east, north)) <= VillageRadiusMetres ? Height(east, north) : 0.3 * north);
 
-        StreetDirection.AlongTheContours(elsewhereLevel, Middle, VillageRadiusMetres).Should().BeApproximately(30, 1e-6);
+        StreetDirection.AlongTheContours(elsewhereRisingNorth,Middle, VillageRadiusMetres).Should().BeApproximately(30, 1e-6);
     }
 
     [Fact]
