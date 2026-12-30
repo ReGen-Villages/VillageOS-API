@@ -47,6 +47,8 @@ const PLOT_OUTLINE_COLOUR = '#f5f5f4';
 const LAYER_FEATURES_SOURCE_ID = 'layer-features';
 const LAYER_FEATURES_FILL_LAYER_ID = `${LAYER_FEATURES_SOURCE_ID}-fill`;
 const LAYER_FEATURE_COLOUR = '#0e7490';
+const SOLID_EDGE_COLOUR = '#ffffff';
+const MARKED_EDGE_COLOUR = '#0f172a';
 
 export interface BorderColours {
   readonly outline: string;
@@ -144,6 +146,8 @@ export interface DrawnLayerFeature {
   readonly highlighted: boolean;
   /** Shown where the reader points at the feature's area or presses it. */
   readonly name?: string;
+  /** Filled at full strength, because colours that tell kinds apart look alike once the ground shows through. */
+  readonly solid?: boolean;
 }
 
 /** Knows nothing about the page showing it: each caller supplies its own position and passes the model's
@@ -708,14 +712,17 @@ const LAYER_FEATURES_LAYERS: readonly AddLayerObject[] = [
     type: 'fill',
     source: LAYER_FEATURES_SOURCE_ID,
     filter: ['match', ['geometry-type'], ['Polygon', 'MultiPolygon'], true, false],
-    paint: { 'fill-color': ['get', 'colour'], 'fill-opacity': ['case', ['get', 'highlighted'], 0.55, 0.25] },
+    paint: { 'fill-color': ['get', 'colour'], 'fill-opacity': ['case', ['get', 'solid'], 1, ['get', 'highlighted'], 0.55, 0.25] },
   },
   {
     id: `${LAYER_FEATURES_SOURCE_ID}-line`,
     type: 'line',
     source: LAYER_FEATURES_SOURCE_ID,
     filter: ['match', ['geometry-type'], ['Point', 'MultiPoint'], false, true],
-    paint: { 'line-color': ['get', 'colour'], 'line-width': ['case', ['get', 'highlighted'], 4, 2] },
+    paint: {
+      'line-color': ['case', ['!', ['get', 'solid']], ['get', 'colour'], ['get', 'highlighted'], MARKED_EDGE_COLOUR, SOLID_EDGE_COLOUR],
+      'line-width': ['case', ['get', 'highlighted'], 4, ['get', 'solid'], 1, 2],
+    },
   },
   {
     id: `${LAYER_FEATURES_SOURCE_ID}-point`,
@@ -733,7 +740,9 @@ function layerFeatureCollection(features: readonly DrawnLayerFeature[] | undefin
         features: features.map((feature) => ({
           type: 'Feature' as const,
           geometry: feature.geometry,
-          properties: { colour: feature.colour ?? LAYER_FEATURE_COLOUR, highlighted: feature.highlighted, name: feature.name },
+          properties: {
+            colour: feature.colour ?? LAYER_FEATURE_COLOUR, highlighted: feature.highlighted, name: feature.name, solid: feature.solid ?? false,
+          },
         })),
       }
     : null;

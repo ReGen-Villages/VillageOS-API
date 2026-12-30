@@ -142,7 +142,7 @@ describe('a map of places', () => {
     expect(screen.getAllByRole('listitem').map((entry) => entry.textContent)).toEqual(['Built land', 'Reservoir']);
   });
 
-  it('draws outlines, then lines as wide as they are on the ground, then plots, all under the circles, and names each once', async () => {
+  it('draws circles, then outlines, then lines as wide as they are on the ground, then plots at full strength, and names each once', async () => {
     const panel = { id: 'panel', name: 'Panel', latitude: 25, longitude: 55, width: 20, depth: 10, bearing: 0 };
     const line = (...points: number[][]) => ({ type: 'LineString', coordinates: points });
     const { layerFeatures } = await drawnMap({
@@ -165,15 +165,19 @@ describe('a map of places', () => {
       }],
     });
 
-    expect(layerFeatures.map(({ colour }) => colour)).toEqual(['#94a3b8', '#64748b', '#a16207', '#a16207', '#78716c']);
-    const metresFromSouthToNorth = layerFeatures.slice(1, 3).map(({ geometry }) => {
+    expect(layerFeatures.map(({ colour }) => colour)).toEqual(['#78716c', '#94a3b8', '#64748b', '#a16207', '#a16207']);
+    expect(layerFeatures.map(({ solid }) => solid)).toEqual([false, false, false, true, true]);
+    const metresFromSouthToNorth = layerFeatures.slice(2, 4).map(({ geometry }) => {
       const latitudes = (geometry as Polygon).coordinates[0].map(([, latitude]) => latitude);
       return (Math.max(...latitudes) - Math.min(...latitudes)) * METRES_PER_DEGREE_OF_LATITUDE;
     });
     expect(metresFromSouthToNorth[0]).toBeCloseTo(30, 1);
     expect(metresFromSouthToNorth[1]).toBeCloseTo(20, 1);
     expect(screen.getAllByRole('listitem').map((entry) => entry.textContent)).toEqual(['Built land', 'Field', 'Channel', 'Panel']);
-    expect(layerFeatures.map(({ name }) => name)).toEqual(['Field', 'Channel', 'Panel', 'Panel', undefined]);
+    expect(layerFeatures.map(({ name }) => name)).toEqual(['Built land', 'Field', 'Channel', 'Panel', 'Panel']);
+    const swatches = screen.getAllByRole('listitem').map((entry) => entry.querySelector('i')!);
+    expect(swatches.map((swatch) => swatch.classList.contains('border-white'))).toEqual([false, false, false, true]);
+    expect(swatches[3].style.background).toBe('rgb(161, 98, 7)');
   });
 
   it.each([

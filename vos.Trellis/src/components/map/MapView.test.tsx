@@ -877,6 +877,41 @@ describe("the site's layer features", () => {
     expect(drawnFeatures().features[1].properties.colour).toMatch(/^#[0-9a-f]{6}$/i);
   });
 
+  it('fills a solid feature fully with a thin white edge, and gives a marked one a thick dark edge', () => {
+    render(
+      <MapView
+        {...POSITION}
+        sources={[STREETS]}
+        layerFeatures={[
+          { geometry: AREA, colour: '#2F80ED', highlighted: false, solid: true },
+          { geometry: AREA, colour: '#2F80ED', highlighted: true, solid: true },
+          { geometry: AREA, colour: '#2F80ED', highlighted: false },
+        ]}
+      />,
+    );
+    theStyleArrives();
+    const painted = (layer: string, property: string) => {
+      const paint = maps[0].addedLayers.find(({ id }) => id === `layer-features-${layer}`)!.paint as Record<string, unknown>;
+      return drawnFeatures().features.map(({ properties }) => valueOf(paint[property], properties));
+    };
+
+    expect(painted('fill', 'fill-opacity')).toEqual([1, 1, 0.25]);
+    expect(painted('line', 'line-color')).toEqual(['#ffffff', '#0f172a', '#2F80ED']);
+    expect(painted('line', 'line-width')).toEqual([1, 4, 2]);
+  });
+
+  function valueOf(expression: unknown, properties: Record<string, unknown>): unknown {
+    if (!Array.isArray(expression)) return expression;
+    const [operator, ...parts] = expression as [string, ...unknown[]];
+    if (operator === 'get') return properties[parts[0] as string];
+    if (operator === '!') return !valueOf(parts[0], properties);
+    if (operator !== 'case') throw new Error(`no reading of '${operator}'`);
+    for (let at = 0; at + 1 < parts.length; at += 2) {
+      if (valueOf(parts[at], properties)) return valueOf(parts[at + 1], properties);
+    }
+    return valueOf(parts[parts.length - 1], properties);
+  }
+
   it('takes the features off when the page shows none', () => {
     const { rerender } = render(
       <MapView {...POSITION} sources={[STREETS]} layerFeatures={[{ geometry: LINE, colour: null, highlighted: false }]} />,

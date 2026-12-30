@@ -22,6 +22,8 @@ const PIXELS_ROUND_THE_WORLD_AT_ZOOM_NOUGHT = 512;
 const CLOSEST_OPENING_ZOOM = 17;
 const MARKER_CLASSES = 'grid h-6 w-6 place-items-center rounded-full border-2 text-xs font-semibold shadow';
 const ARROW_COLOUR = '#0f172a';
+// The ring outside the white edge makes that edge visible on a white page.
+const PLOT_SWATCH_CLASSES = 'h-3 w-3 border border-white ring-1 ring-zinc-400';
 
 function zoomHolding(border: readonly BoundaryPoint[], width: number): number {
   const points = border.map((point) => mercator(point.latitude, point.longitude));
@@ -75,21 +77,21 @@ export function PlacesMap({ widget, context }: { widget: PlacesMapWidget; contex
     [outline]);
   const areas = useMemo(
     () => [
-      ...reading.outlines.map((area) => ({ ...area, name: area.label, corners: area.corners.map(pointHeld) })),
+      // First, because whatever is drawn under a circle takes on its colour.
+      ...reading.circles.map((circle) => ({ ...circle, solid: false, corners: circleOfRadiusAround(circle, circle.radiusMetres) })),
+      ...reading.outlines.map((area) => ({ ...area, solid: false, corners: area.corners.map(pointHeld) })),
       ...reading.lines.flatMap((area) => {
         const corners = groundAlong(area.line.map(pointHeld), area.widthMetres);
-        return enclosesLand(corners) ? [{ ...area, name: area.label, corners }] : [];
+        return enclosesLand(corners) ? [{ ...area, solid: false, corners }] : [];
       }),
       ...reading.plots.map((plot) => ({
-        ...plot, name: plot.label, corners: rectangleAround(plot, plot.widthMetres, plot.depthMetres, plot.bearingDegrees),
+        ...plot, solid: true, corners: rectangleAround(plot, plot.widthMetres, plot.depthMetres, plot.bearingDegrees),
       })),
-      // A circle lies over everything else, so its name would show wherever the reader points.
-      ...reading.circles.map((circle) => ({ ...circle, name: undefined, corners: circleOfRadiusAround(circle, circle.radiusMetres) })),
     ],
     [reading]);
   const [markedLabel, setMarkedLabel] = useState<string | null>(null);
   const layerFeatures = useMemo<DrawnLayerFeature[]>(
-    () => areas.map(({ label, name, colour, corners }) => ({ geometry: polygonAround(corners), colour, name, highlighted: label === markedLabel })),
+    () => areas.map(({ label, colour, solid, corners }) => ({ geometry: polygonAround(corners), colour, name: label, solid, highlighted: label === markedLabel })),
     [areas, markedLabel]);
   const markers = useMemo(() => {
     const { places, arrow } = reading;
@@ -110,6 +112,7 @@ export function PlacesMap({ widget, context }: { widget: PlacesMapWidget; contex
   const middle = middleOfExtent(border);
   const named = new Map([...reading.circles, ...reading.places, ...reading.outlines, ...reading.lines, ...reading.plots].map(({ label, colour }) => [label, colour]));
   const labelsWithAreas = new Set(areas.map(({ label }) => label));
+  const labelsOfPlots = new Set(reading.plots.map(({ label }) => label));
   return (
     <WidgetCard title={widget.title} hint={widget.hint}>
       <div
@@ -135,7 +138,7 @@ export function PlacesMap({ widget, context }: { widget: PlacesMapWidget; contex
       <ul className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-[11px] text-zinc-500 dark:text-zinc-400">
         {[...named].map(([label, colour]) => (
           <li key={label} className="inline-flex items-center gap-1.5">
-            <i className="inline-block h-2.5 w-2.5 rounded-full" style={{ background: colour }} aria-hidden="true" />
+            <i className={`inline-block ${labelsOfPlots.has(label) ? PLOT_SWATCH_CLASSES : 'h-2.5 w-2.5 rounded-full'}`} style={{ background: colour }} aria-hidden="true" />
             {labelsWithAreas.has(label) ? (
               <button
                 type="button"
