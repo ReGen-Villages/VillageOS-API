@@ -4,6 +4,7 @@ using System.Text.Json;
 using vos.Service.Shared;
 using vos.Service.Shared.Roles;
 using vos.Service.Shared.Subscriptions;
+using vos.Service.Watershed.Services;
 using vos.Service.Watershed.Terrain;
 
 namespace vos.Service.Watershed.Tests;
@@ -297,6 +298,30 @@ public sealed class WatershedModel
         return held;
     }
 
+    // 6 hectares of roofs and paving and 4 hectares of planted ground drain to the basin, and the study's storm is that of 1 in 5 years.
+    public void HoldsADrawnVillage()
+    {
+        var usesRainfallTable = Guid.NewGuid();
+        Thing(usesRainfallTable, "usesRainfallTable");
+        Bind(StormBasinReading.UsesRainfallTable, usesRainfallTable);
+        _things[Study].Properties["layoutWorkedOutAt"] = new SnapshotProperty(JsonSerializer.SerializeToElement(ModelNow.AddMinutes(-5)), "vos.DateTime", "Fact");
+        foreach (var (property, value) in new[]
+                 {
+                     ("landDrainingToTheStormBasinSquareMetres", 100_000d), ("roofAndPavingDrainingToTheStormBasinSquareMetres", 60_000),
+                     ("stormReturnPeriodYears", 5), ("groundSlopeAboveTheVillagePercent", 1), ("openGroundFlowPathPerSideOfTheLand", 1.4),
+                     ("stormStorageOversizeFactor", 1.05),
+                 })
+            States(Study, property, value);
+    }
+
+    public IReadOnlyList<Guid> RainTablesUsed =>
+    [
+        .. _edges.Where(edge => edge.SubjectId == Study && _things.GetValueOrDefault(edge.PredicateId)?.Name == "usesRainfallTable").Select(edge => edge.TargetId),
+    ];
+
+    public JsonElement? OnTheStudy(string property) =>
+        _things[Study].StatedValue(property) is { Value.ValueKind: not JsonValueKind.Null } stated ? stated.Value : null;
+
     private Guid RunoffClass(string name, long order, long gridCode, Dictionary<string, double> conditions)
     {
         var id = Guid.NewGuid();
@@ -393,9 +418,24 @@ public sealed class WatershedModel
             Asked.Add("fragment");
             if (FragmentStatus != HttpStatusCode.OK) return new HttpResponseMessage(FragmentStatus) { Content = new StringContent("refused") };
             Fragments.Add(JsonDocument.Parse(body!).RootElement.Clone());
+            Apply(Fragments[^1]);
             return Json(new { });
         }
+        if (path == $"/api/things/{Study}/properties")
+            return Json(_things[Study].Properties.ToDictionary(property => property.Key, property => new { property.Value.Value }));
         throw new InvalidOperationException($"unexpected request to {path}");
+    }
+
+    private void Apply(JsonElement fragment)
+    {
+        foreach (var thing in fragment.GetProperty("Things").EnumerateArray())
+        foreach (var property in thing.GetProperty("Properties").EnumerateObject())
+            _things[thing.GetProperty("Id").GetGuid()].Properties[property.Name] = new SnapshotProperty(property.Value.GetProperty("value"), null, "Fact");
+
+        if (!fragment.TryGetProperty("Retractions", out var retractions)) return;
+        foreach (var edge in retractions.Deserialize<List<RelationshipEnds>>()!)
+            _edges.RemoveAll(held => held.SubjectId == edge.Subject && held.PredicateId == edge.Predicate && held.TargetId == edge.Target);
+        foreach (var edge in fragment.GetProperty("Relationships").Deserialize<List<RelationshipEnds>>()!) Relate(edge.Subject, edge.Predicate, edge.Target);
     }
 
     private HttpResponseMessage LandCoverAnswer(string tile, System.Net.Http.Headers.RangeItemHeaderValue range)

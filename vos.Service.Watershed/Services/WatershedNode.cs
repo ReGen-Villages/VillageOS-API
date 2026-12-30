@@ -1,5 +1,4 @@
 using System.Net;
-using System.Text;
 using System.Text.Json;
 using vos.Service.Shared;
 using vos.Service.Shared.DagNode;
@@ -9,9 +8,11 @@ using vos.Service.Watershed.Terrain;
 
 namespace vos.Service.Watershed.Services;
 
-public sealed class WatershedNode : DagNodeService
+public sealed class WatershedNode : StudyStepService
 {
-    public const string SubjectPort = "subject";
+    public const string StepSetting = "step";
+    public const string Ground = "ground";
+    public const string Basin = "basin";
     public const string StampProperty = "groundWorkedOutAt";
 
     public static readonly TimeSpan ReadBackEvery = TimeSpan.FromMilliseconds(250);
@@ -33,10 +34,9 @@ public sealed class WatershedNode : DagNodeService
         ("runoffClassOneInHundredBuiltOverGrid", "standingWaterOneInHundredBuiltOverGrid", 100, true),
     ];
 
+    private const string ServiceName = "Watershed";
     private const string NoSubject =
-        "Watershed works out the ground of the SiteStudy on its 'subject' input: its identifier, or an object naming it by \"id\".";
-
-    private static readonly TimeSpan BrokerWait = TimeSpan.FromSeconds(30);
+        "Watershed works out the ground or the storm water basin of the SiteStudy on its 'subject' input: its identifier, or an object naming it by \"id\".";
 
     private const string ModelClockReadPart = "the model clock read";
     private const string ModelReadPart = "the model read";
@@ -50,7 +50,6 @@ public sealed class WatershedNode : DagNodeService
     private readonly TimeProvider _clock;
     private readonly GroundHeightReader _heights;
     private readonly LandCoverReader _landCover;
-    private readonly SubscriptionClient _snapshots;
 
     public WatershedNode(
         IHttpClientFactory httpClientFactory, ILogger<WatershedNode> logger, string myceliumUrl, GroundHeightReader heights,
@@ -60,7 +59,6 @@ public sealed class WatershedNode : DagNodeService
         _heights = heights;
         _landCover = landCover;
         _clock = clock;
-        _snapshots = new SubscriptionClient(httpClientFactory, logger, myceliumUrl, launchToken, apiKey: apiKey);
     }
 
     public override IReadOnlyList<PortDescriptor> Ports { get; } =
@@ -69,11 +67,35 @@ public sealed class WatershedNode : DagNodeService
         PortDescriptor.Output(SubjectPort, "object"),
     ];
 
+    public override IReadOnlyList<PortDescriptor>? PortsOfStep(string step) => step is Ground or Basin ? Ports : null;
+
+    // A box naming no step is a ground box.
     protected override async Task<NodeResult> ExecuteNodeAsync(NodeContext context, CancellationToken cancellationToken)
     {
         var subject = context.Input(SubjectPort);
         var studyId = StudyOf(subject) ?? throw new NodeFailedException(NoSubject);
+        await ((context.Param(StepSetting) is { ValueKind: JsonValueKind.String } step ? step.GetString() : null) switch
+        {
+            null or Ground => WorkOutTheGroundAsync(context, studyId, cancellationToken),
+            Basin => WorkOutTheStormBasinAsync(studyId, cancellationToken),
+            var named => throw new NodeFailedException(
+                $"A Watershed box names its step in the '{StepSetting}' setting, one of: {Ground}, {Basin}; '{named}' is not one."),
+        });
+        return NodeResult.Ok(new Dictionary<string, object?> { [SubjectPort] = subject });
+    }
 
+    private async Task WorkOutTheStormBasinAsync(Guid studyId, CancellationToken cancellationToken)
+    {
+        // Read before the study, so a village drawn during the run is later than the stamp and starts the step again.
+        var modelNow = await ReadModelTimeAsync(cancellationToken)
+            ?? throw new FailureCanBeTriedAgainException("The model's clock could not be read, so the storm water basin is worked out later.");
+        var snapshot = await ReadAsync(StormBasinReading.Selector(studyId), cancellationToken);
+        var study = await InputsOfAsync(studyId, ServiceName, cancellationToken);
+        await ApplyAsync(StormBasinReading.Of(snapshot, studyId, study).Written(modelNow), "the storm water basin", cancellationToken);
+    }
+
+    private async Task WorkOutTheGroundAsync(NodeContext context, Guid studyId, CancellationToken cancellationToken)
+    {
         var times = new GroundStepTimes(_clock);
         try
         {
@@ -94,7 +116,6 @@ public sealed class WatershedNode : DagNodeService
             }
 
             await StampAsync(ground.Study, now, times, cancellationToken);
-            return NodeResult.Ok(new Dictionary<string, object?> { [SubjectPort] = subject });
         }
         finally
         {
@@ -322,12 +343,7 @@ public sealed class WatershedNode : DagNodeService
             },
             Relationships = Array.Empty<object>(),
         };
-        var answer = await times.TimeAsync(StampPart, () => AskToApplyFragmentAsync(
-            new StringContent(JsonSerializer.Serialize(fragment), Encoding.UTF8, "application/json"), BrokerWait, cancellationToken));
-        if (!answer.IsDone)
-            throw (int)answer.Status >= 500
-                ? new FailureCanBeTriedAgainException($"The model could not take the stamp: {answer.Body}")
-                : new NodeFailedException($"The model refused the stamp: {answer.Body}");
+        await times.TimeAsync(StampPart, () => ApplyAsync(fragment, "the stamp", cancellationToken));
     }
 
     // A budget the model cannot read is a model error, which trying again would not mend.
@@ -339,27 +355,5 @@ public sealed class WatershedNode : DagNodeService
             ? throw new NodeFailedException(
                 $"The request budget {unreadable} that {source.Name} is used under does not state a whole number of requests and of seconds above nothing.")
             : read.Budgets;
-    }
-
-    private async Task<SnapshotDocument> ReadAsync(SubscriptionSelector selector, CancellationToken cancellationToken)
-    {
-        try
-        {
-            return (await _snapshots.ReadSnapshotAsync(selector, cancellationToken)).Snapshot;
-        }
-        catch (HttpRequestException unreachable) when (unreachable.StatusCode is null or >= HttpStatusCode.InternalServerError)
-        {
-            throw new FailureCanBeTriedAgainException($"The model could not be read: {unreachable.Message}");
-        }
-        catch (HttpRequestException refused)
-        {
-            throw new NodeFailedException($"The model refused the read: {refused.Message}");
-        }
-    }
-
-    private static Guid? StudyOf(JsonElement? subject)
-    {
-        var named = subject is { ValueKind: JsonValueKind.Object } thing && thing.TryGetProperty("id", out var id) ? id : subject;
-        return named is { ValueKind: JsonValueKind.String } text && Guid.TryParse(text.GetString(), out var parsed) ? parsed : null;
     }
 }

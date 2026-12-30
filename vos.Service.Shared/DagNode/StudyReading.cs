@@ -6,6 +6,8 @@ namespace vos.Service.Shared.DagNode;
 // What a snapshot holds about one study, asked for by role.
 public sealed class StudyReading
 {
+    private const int PlacesDeep = 8;
+
     private static readonly IReadOnlyList<Role> RolesOfEveryReading = [LandIntakeRoles.SiteStudy, LandIntakeRoles.StudiedSite, PlatformRoles.Holding];
 
     private readonly IReadOnlyDictionary<Guid, SnapshotThing> _things;
@@ -45,16 +47,20 @@ public sealed class StudyReading
         new(snapshot, studyId, roles, whatIsWorkedOut);
 
     // The bindings are followed after what the study and its site hold, so that walk does not spread from the kinds the roles bind.
-    // A predicate that stands on a kind is followed after the bindings.
+    // A predicate that stands on a kind is followed after the bindings. Tables apply in a place round the site, and the places are
+    // walked after what the study and its site hold, so that what a town or a country holds is not read.
     public static SubscriptionSelector Selector(
-        Guid studyId, IReadOnlyList<Role> roles, IReadOnlyList<Role> relationships, IReadOnlyList<Role> followedFromTheKinds) => new()
+        Guid studyId, IReadOnlyList<Role> roles, IReadOnlyList<Role> relationships, IReadOnlyList<Role> followedFromTheKinds,
+        IReadOnlyList<Role> tablesOfThePlace) => new()
     {
         Ids = [studyId, .. RoleBindings.Identifiers(RolesOfEveryReading.Concat(roles).Distinct())],
         Names = [RoleBindings.BindsPredicateName, PlatformPredicates.Is],
+        BoundTypes = RoleBindings.Identifiers(tablesOfThePlace),
         Traverse =
         [
             new TraverseRule { PredicateRole = LandIntakeRoles.StudiedSite.Id },
             new TraverseRule { PredicateRole = PlatformRoles.Holding.Id },
+            .. tablesOfThePlace.Count > 0 ? [new TraverseRule { PredicateRole = LandIntakeRoles.PlaceNesting.Id, Depth = PlacesDeep }] : Array.Empty<TraverseRule>(),
             RoleBindings.FollowBindings,
             .. followedFromTheKinds.Select(role => new TraverseRule { PredicateRole = role.Id }),
         ],

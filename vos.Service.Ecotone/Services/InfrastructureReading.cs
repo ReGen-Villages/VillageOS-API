@@ -17,8 +17,6 @@ public sealed record FireFlowFigures(
 // The drawn village on the plane of its site, and the tables that apply where the site lies.
 public sealed class InfrastructureReading
 {
-    private const int PlacesDeep = 8;
-
     private readonly LocalFrame? _frame;
 
     private InfrastructureReading(SnapshotDocument snapshot, StudyReading model, StudyInputs study)
@@ -88,14 +86,8 @@ public sealed class InfrastructureReading
     public static InfrastructureReading Of(SnapshotDocument snapshot, Guid studyId, StudyInputs study) =>
         new(snapshot, StudyReading.Of(snapshot, studyId, EcotoneRoles.All, "the checks of the village"), study);
 
-    public static SubscriptionSelector Selector(Guid studyId)
-    {
-        var selector = StudyReading.Selector(studyId, EcotoneRoles.All, EcotoneRoles.Relationships, [EcotoneRoles.KeepsOffGroundOf]);
-        selector.BoundTypes = RoleBindings.Identifiers(EcotoneRoles.Tables);
-        // After what the study and its site hold, so that what a town or a country holds is not read.
-        selector.Traverse!.Insert(2, new TraverseRule { PredicateRole = LandIntakeRoles.PlaceNesting.Id, Depth = PlacesDeep });
-        return selector;
-    }
+    public static SubscriptionSelector Selector(Guid studyId) =>
+        StudyReading.Selector(studyId, EcotoneRoles.All, EcotoneRoles.Relationships, [EcotoneRoles.KeepsOffGroundOf], EcotoneRoles.Tables);
 
     // Whose figures the checks read: what the homes are plots for, and the parts of a village that a check depends on.
     public IReadOnlyList<Guid> ElementsRead =>

@@ -98,7 +98,7 @@ public sealed record GroundReading(
         return new GroundReading(study, site, border, source, slopeClasses, aspects, shareAssessing, layerFeatures, tileAddress, landCoverClasses, runoffInputs, hollowLeastDepth);
     }
 
-    private static RunoffInputs? RunoffInputsOf(Func<string, double?> input) =>
+    public static RunoffInputs? RunoffInputsOf(Func<string, double?> input) =>
         input("openGroundRunoffCoefficient") is { } open
         && input("roofAndPavingRunoffCoefficient") is { } roofAndPaving
         && input("plantedGroundRunoffCoefficient") is { } planted
