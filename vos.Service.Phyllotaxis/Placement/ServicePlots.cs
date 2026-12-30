@@ -65,7 +65,7 @@ public sealed class ServicePlots
             if (AddIn(slot, part, service))
                 return true;
 
-        foreach (var part in PartsJustLargeEnough(slot, service.SquareMetres).Where(part => !opened.Any(other => Meet(part, other))))
+        foreach (var part in PartsJustLargeEnough(slot, service.SquareMetres).Where(part => !opened.Any(part.Overlaps)))
             if (AddIn(slot, part, service))
             {
                 opened.Add(part);
@@ -107,7 +107,7 @@ public sealed class ServicePlots
     // Beside what stands in the part already, and always at one of its edges, because each of them lies at a street.
     private IEnumerable<StreetRectangle> PlotsIn(BlockSlot slot, StreetRectangle part, double squareMetres)
     {
-        var standing = _placed.Where(plot => plot.Block == slot).Select(plot => plot.InTheGrid).Where(plot => Meet(plot, part)).ToList();
+        var standing = _placed.Where(plot => plot.Block == slot).Select(plot => plot.InTheGrid).Where(part.Overlaps).ToList();
         IEnumerable<StreetPoint> corners = standing
             .SelectMany(plot => new StreetPoint[] { new(plot.EndAlong, plot.Across), new(plot.Along, plot.EndAcross) })
             .Prepend(new(part.Along, part.Across));
@@ -115,7 +115,7 @@ public sealed class ServicePlots
                from shape in ShapesOf(squareMetres, part)
                let plot = new StreetRectangle(corner.Along, corner.Across, shape.Along, shape.Across)
                where plot.EndAlong <= part.EndAlong + RoundingMetres && plot.EndAcross <= part.EndAcross + RoundingMetres
-                   && IsAtAnEdge(plot, part) && !standing.Any(other => Meet(plot, other))
+                   && IsAtAnEdge(plot, part) && !standing.Any(plot.Overlaps)
                select plot;
     }
 
@@ -132,8 +132,4 @@ public sealed class ServicePlots
     private static bool IsAtAnEdge(StreetRectangle plot, StreetRectangle part) =>
         plot.Along - part.Along < RoundingMetres || part.EndAlong - plot.EndAlong < RoundingMetres
         || plot.Across - part.Across < RoundingMetres || part.EndAcross - plot.EndAcross < RoundingMetres;
-
-    private static bool Meet(StreetRectangle one, StreetRectangle other) =>
-        one.Along < other.EndAlong - RoundingMetres && other.Along < one.EndAlong - RoundingMetres
-        && one.Across < other.EndAcross - RoundingMetres && other.Across < one.EndAcross - RoundingMetres;
 }

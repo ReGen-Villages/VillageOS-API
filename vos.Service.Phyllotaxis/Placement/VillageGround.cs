@@ -3,10 +3,22 @@ namespace vos.Service.Phyllotaxis.Placement;
 // From its corner with the lowest measures, in the straight grid of streets.
 public readonly record struct StreetRectangle(double Along, double Across, double LengthAlong, double LengthAcross)
 {
+    private const double RoundingMetres = 1e-6;
+
     public StreetPoint Middle => new(Along + LengthAlong / 2, Across + LengthAcross / 2);
 
     public double EndAlong => Along + LengthAlong;
     public double EndAcross => Across + LengthAcross;
+
+    public double SquareMetres => LengthAlong * LengthAcross;
+
+    public bool Overlaps(StreetRectangle other) =>
+        Along < other.EndAlong - RoundingMetres && other.Along < EndAlong - RoundingMetres
+        && Across < other.EndAcross - RoundingMetres && other.Across < EndAcross - RoundingMetres;
+
+    public double OverlapSquareMetres(StreetRectangle other) =>
+        Math.Max(0, Math.Min(EndAlong, other.EndAlong) - Math.Max(Along, other.Along))
+        * Math.Max(0, Math.Min(EndAcross, other.EndAcross) - Math.Max(Across, other.Across));
 }
 
 public sealed record VillageGround(StreetFrame Frame, Border Border, TerrainGrid Grid)

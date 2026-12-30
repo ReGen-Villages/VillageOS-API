@@ -55,6 +55,8 @@ public sealed class BlockGrid
 
     public double SideMetres { get; }
 
+    public double StreetBetweenBlocksMetres => _pitchMetres - SideMetres;
+
     public StreetRectangle RectangleOf(BlockSlot slot) =>
         new(slot.Along * _pitchMetres - SideMetres / 2, slot.Across * _pitchMetres - SideMetres / 2, SideMetres, SideMetres);
 

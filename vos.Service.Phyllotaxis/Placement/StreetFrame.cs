@@ -65,6 +65,13 @@ public sealed class StreetFrame
         return new(along, across);
     }
 
+    public IReadOnlyList<Point> LineToGround(StreetPoint from, StreetPoint to)
+    {
+        var pieces = PiecesOf(from.DistanceTo(to));
+        return [.. Enumerable.Range(0, pieces + 1).Select(piece => (double)piece / pieces)
+            .Select(share => ToGround(new StreetPoint(Between(from.Along, to.Along, share), Between(from.Across, to.Across, share))))];
+    }
+
     public IReadOnlyList<Point> RingToGround(IReadOnlyList<StreetPoint> ring) =>
         [.. InPieces(ring, (from, to) => from.DistanceTo(to), (from, to, share) => new(Between(from.Along, to.Along, share), Between(from.Across, to.Across, share)))
             .Select(ToGround)];
@@ -83,8 +90,11 @@ public sealed class StreetFrame
         for (var corner = 0; corner < ring.Count; corner++)
         {
             var (from, to) = (ring[corner], ring[(corner + 1) % ring.Count]);
-            var pieces = _bend is null ? 1 : Math.Max(1, (int)Math.Ceiling(distance(from, to) / LongestPieceOfABentEdgeMetres));
+            var pieces = PiecesOf(distance(from, to));
             for (var piece = 0; piece < pieces; piece++) yield return between(from, to, (double)piece / pieces);
         }
     }
+
+    private int PiecesOf(double lengthMetres) =>
+        _bend is null ? 1 : Math.Max(1, (int)Math.Ceiling(lengthMetres / LongestPieceOfABentEdgeMetres));
 }
