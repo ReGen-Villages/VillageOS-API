@@ -185,7 +185,7 @@ public class FacilityStepTests
     }
 
     [Fact]
-    public async Task The_basin_stands_on_low_ground_off_the_reservoir_and_the_fog_mesh_on_high_ground()
+    public async Task The_basin_stands_on_low_ground_and_the_fog_mesh_on_high_ground()
     {
         var model = AVillage();
         var mesh = model.AddTechnical("FogCollection", 1000, PhyllotaxisRoles.HighGroundFacility);
@@ -197,8 +197,20 @@ public class FacilityStepTests
         var basin = OnTheGround(model.Held(PhyllotaxisRoles.StormWaterBasinPlot).Single());
         basin.Middle.East.Should().BeLessThan(core.EastMetres - 200);
         OnTheGround(PlotFor(model, PhyllotaxisRoles.TechnicalPlot, mesh)).Middle.East.Should().BeGreaterThan(core.EastMetres + 200);
-        var reservoir = model.Places(PhyllotaxisRoles.ReservoirPlace)[0];
-        basin.DistanceTo(new Point(reservoir.EastMetres, reservoir.NorthMetres)).Should().BeGreaterThan(40 - 0.02);
+    }
+
+    // More bays than the site holds cover all the ground that is free, and a reservoir is 40 m in radius.
+    [Fact]
+    public async Task No_plot_stands_on_the_place_of_the_studys_own_reservoir()
+    {
+        var model = AVillage();
+        model.AddGreenhouses("Greenhouse", bays: 1000);
+
+        await VillageStepTests.RunAsync(model);
+
+        var place = model.Places(PhyllotaxisRoles.ReservoirPlace)[0];
+        var reservoir = new Point(place.EastMetres, place.NorthMetres);
+        model.Held(PhyllotaxisRoles.GreenhousePlot).Select(bay => OnTheGround(bay).DistanceTo(reservoir)).Min().Should().BeInRange(40 - 0.02, 200);
     }
 
     [Fact]
