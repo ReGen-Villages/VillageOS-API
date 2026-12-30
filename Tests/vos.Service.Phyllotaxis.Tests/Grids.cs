@@ -97,5 +97,18 @@ internal static class DemoAssumptions
 
     public static readonly ParkAssumptions Park = new(ParkShareInsideTheVillage: 0.7, PlaygroundsForEachNeighbourhood: 3);
 
+    public static readonly LayoutAssumptions Layout = new(
+        SmallestBlockSideMetres: 100,
+        LongestBlockSideMetres: 150,
+        BlockSideStepMetres: 10,
+        LongestWalkMetres: 1600,
+        StreetInsideBlocksMetres: 10,
+        StreetBetweenNeighbourhoodsMetres: 15,
+        LeastStreetAtAHomeMetres: 8,
+        DepthToWidthRatio: 2,
+        KeptClearCostFactor: 40,
+        Block,
+        Home);
+
     public static readonly WastePlantAssumptions WastePlant = new(BearingFromDownwindDegrees: -12, ClearOfGreenhousesMetres: 30);
 }

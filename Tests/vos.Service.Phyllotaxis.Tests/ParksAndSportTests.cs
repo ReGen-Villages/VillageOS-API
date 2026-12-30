@@ -16,7 +16,7 @@ public class ParksAndSportTests
             StreetFrame.Straight(Middle, 0), border ?? Grids.Rectangle(10, 10, 1010, 1010), Grids.Build(35, 35, 30, (_, _) => 0, ground: ground));
         var blockGrid = new BlockGrid(village, 100, 10, 1600, DemoAssumptions.Block);
         var taken = blockGrid.Outward().Take(blocks).ToList();
-        return BesideTheVillage.Place(village, blockGrid, taken, [Sport(squareMetres)], near, streetsOutside);
+        return BesideTheVillage.Place(village, blockGrid, taken, [(Sport(squareMetres), near)], streetsOutside);
     }
 
     private static ServiceWanted Sport(double squareMetres) => new("sport", squareMetres, VillageZone.OutsideTheCore, null);
