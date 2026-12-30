@@ -14,7 +14,7 @@ public static class AccessLanes
 
     private sealed record Way(Point From, Point To, double LengthMetres);
 
-    public static Access? To(GroundRectangle plot, FreeGround ground, IReadOnlyList<Street> streets, double widthMetres)
+    public static Access? To(GroundRectangle plot, FreeGround ground, IReadOnlyList<Street> streets, double widthMetres, bool mayFlood = false)
     {
         var pieces = streets.SelectMany(street => street.Line.Zip(street.Line.Skip(1), (from, to) => (From: from, To: to, HalfWidth: street.WidthMetres / 2))).ToList();
         var ways = StartsOf(plot, widthMetres)
@@ -23,7 +23,7 @@ public static class AccessLanes
         if (ways.Count > 0 && ways[0].LengthMetres <= AtTheStreetMetres) return new Access(null);
 
         return ways.Select(way => Street.Along([way.From, way.To], widthMetres))
-            .Where(lane => lane.Pieces.All(piece => ground.IsFree(piece)))
+            .Where(lane => lane.Pieces.All(piece => ground.IsFree(piece, mayFlood)))
             .Select(lane => new Access(lane)).FirstOrDefault();
     }
 
