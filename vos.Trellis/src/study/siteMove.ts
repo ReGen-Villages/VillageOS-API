@@ -1,4 +1,4 @@
-import { middleOfExtent, type BoundaryPoint } from '../utils/parcelGeometry';
+import { middleOfExtent, type BoundaryPoint } from '../utils/borderGeometry';
 
 export interface SiteAfterImport {
   readonly position: BoundaryPoint;

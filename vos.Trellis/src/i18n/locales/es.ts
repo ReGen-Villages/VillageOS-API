@@ -410,6 +410,9 @@ export const es: PartialResources = {
       along: '{{distance}} a lo largo de la línea',
       value: 'Valor',
     },
+    placesMap: {
+      noBorder: 'No se conoce el límite del terreno, por lo que no hay mapa.',
+    },
     gridMap: {
       tooManyCells: 'Esta cuadrícula tiene {{cells}} celdas; un mapa de cuadrícula dibuja como máximo {{most}}.',
       cellAt: 'Fila {{row}}, columna {{column}}',
@@ -729,6 +732,7 @@ export const es: PartialResources = {
         criteriaList: 'Criterios con resultado',
         densityGrid: 'Cuadrícula de densidad',
         gridMap: 'Mapa de cuadrícula',
+        placesMap: 'Mapa de lugares',
         profileLine: 'Línea de perfil',
         raisedSurface: 'Superficie elevada',
         lineSeries: 'Serie de líneas',
@@ -1032,6 +1036,15 @@ export const es: PartialResources = {
       over: 'Segunda cuadrícula sobre la primera',
       atLeast: 'Dibujada a partir de',
       point: 'Punto marcado',
+      circles: 'Círculos',
+      places: 'Lugares',
+      arrow: 'Flecha de dirección',
+      latitudeKey: 'Latitud desde',
+      longitudeKey: 'Longitud desde',
+      radiusKey: 'Radio en metros desde',
+      numberKey: 'Número desde',
+      filledKey: 'Relleno donde esto contiene algo',
+      fromDegrees: 'Dirección de la que viene',
       latitude: 'Latitud',
       longitude: 'Longitud',
       classes: 'Clases',
@@ -1885,6 +1898,10 @@ export const es: PartialResources = {
       discoveryRunning: 'El descubrimiento sigue en curso. Los valores aparecen aquí a medida que llegan.',
       discoveryStopped:
         'El descubrimiento se ha detenido porque algunas fuentes no respondieron. Los valores que faltan aparecerán cuando alguien vuelva a pedir el descubrimiento.',
+    },
+    layout: {
+      workingOut: 'Se están determinando los lugares. Aparecen aquí a medida que llegan.',
+      notWorkedOut: 'No se pudieron volver a determinar los lugares, así que pueden estar desactualizados.',
     },
     edits: {
       workingOut: 'Las cifras se están calculando de nuevo. Cambian aquí a medida que llegan.',

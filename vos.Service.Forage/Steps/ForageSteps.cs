@@ -24,6 +24,9 @@ public sealed class ForageSteps : DagNodeService
     public const string MarkDiscovered = "markDiscovered";
     public const string OfferSource = "offerSource";
 
+    // An object beside the address values, which are text, so it never fills a source's address.
+    private const string MissingDivisionField = "missingDivision";
+
     private sealed record StepKind(string Name, string Title, IReadOnlyList<PortDescriptor> Ports);
 
     private static readonly IReadOnlyList<StepKind> Kinds =
@@ -46,8 +49,8 @@ public sealed class ForageSteps : DagNodeService
         ]),
         new(ResolveWords, "resolve words",
         [
-            PortDescriptor.Input("resolved", "object", required: true), PortDescriptor.Output("written", "object"),
-            PortDescriptor.Output("unknownWords", "object"), PortDescriptor.Output("refusedWords", "object"),
+            PortDescriptor.Input("resolved", "object", required: true), PortDescriptor.Input("site", "object"),
+            PortDescriptor.Output("written", "object"), PortDescriptor.Output("unknownWords", "object"), PortDescriptor.Output("refusedWords", "object"),
         ]),
         new(MarkDiscovered, "mark discovered",
         [
@@ -121,9 +124,10 @@ public sealed class ForageSteps : DagNodeService
     {
         var siteId = ThingIdOn(context, "site");
         var coverage = await SiteCoverageAsync(siteId, cancellationToken);
-        var address = new Dictionary<string, string>(coverage.Address, StringComparer.OrdinalIgnoreCase);
-        foreach (var (name, value) in await _divisions.RegionAsync(siteId, coverage, context.Deadline, cancellationToken) ?? new Dictionary<string, string>())
-            address[name] = value;
+        var region = await _divisions.RegionAsync(siteId, coverage, context.Deadline, cancellationToken);
+        var address = coverage.Address.ToDictionary(value => value.Key, value => (object)value.Value, StringComparer.OrdinalIgnoreCase);
+        foreach (var (name, value) in region.Values) address[name] = value;
+        if (region.Missing is { } missing) address[MissingDivisionField] = missing;
         return NodeResult.Ok(("address", (object?)Json(address)));
     }
 
@@ -162,12 +166,40 @@ public sealed class ForageSteps : DagNodeService
 
         // The records are written before the other sites are read, so of two sites begun together the later one finds the first.
         var outstanding = await _ledger.OutstandingAsync(coverage, cancellationToken);
-        var calls = Planned(outstanding.Where(call => !fetched.Contains((call.Call.SubjectId, call.Source.SourceId)))).ToList();
+        var withoutADivision = outstanding.Where(call => LacksItsDivision(call, coverage.Lookup)).ToHashSet();
+        var calls = Planned(outstanding.Where(call =>
+            !withoutADivision.Contains(call) && !fetched.Contains((call.Call.SubjectId, call.Source.SourceId)))).ToList();
         var copies = await _earlierSites.CopiesForAsync(siteId, coverage, outstanding, calls, values, cancellationToken);
         var planned = calls.Select(item => (item.Call, Copy: copies.CopyFor(item.Call, item.Source))).ToList();
+
+        // Last, so a step tried again after a failed read has not counted an attempt twice.
+        await RecordWithoutADivisionAsync(withoutADivision, MissingDivisionOn(context), cancellationToken);
         return NodeResult.Ok(
             ("calls", (object?)Json(planned.Where(item => item.Copy is null).Select(item => item.Call))),
             ("copies", Json(planned.Select(item => item.Copy).OfType<PlannedCopy>())));
+    }
+
+    private static bool LacksItsDivision(OutstandingCall call, DivisionLookup? lookup) =>
+        lookup is not null
+        && call.Source.AskedWith.Contains(lookup.CodeProperty, StringComparer.OrdinalIgnoreCase)
+        && !call.Call.Values.ContainsKey(lookup.CodeProperty);
+
+    private static MissingDivision MissingDivisionOn(NodeContext context) =>
+        context.Input("address") is { ValueKind: JsonValueKind.Object } address && address.TryGetProperty(MissingDivisionField, out var missing)
+            ? missing.Deserialize<MissingDivision>(JsonSerializerOptions.Web)!
+            : new MissingDivision("Resolve region handed on no reason.", IsSettled: false);
+
+    private async Task RecordWithoutADivisionAsync(
+        IReadOnlyCollection<OutstandingCall> calls, MissingDivision missing, CancellationToken cancellationToken)
+    {
+        foreach (var call in calls)
+        {
+            var reason = $"Not asked, because the site has no division. {missing.Reason}";
+            await _ledger.RecordAsync(
+                call, new SourceOutcome(call.Source.Name, missing.IsSettled, reason, call.Call.SubjectName, call.Call.SubjectId, SourceId: call.Source.SourceId),
+                cancellationToken);
+            Logger.LogWarning("Source {Source} was not asked about {Subject}: {Reason}", call.Source.Name, call.Call.SubjectName, reason);
+        }
     }
 
     private IEnumerable<(PlannedCall Call, CoveringSource Source)> Planned(IEnumerable<OutstandingCall> outstanding) =>
@@ -217,7 +249,9 @@ public sealed class ForageSteps : DagNodeService
             .Select(result => new SourceOutcome(result.Source, true, null, result.Subject, result.SubjectId, result.Written, result.SourceId))
             .ToList();
 
-        var words = await _vocabularyEdges.ResolveAsync(new DiscoveryReport(resolved, []), cancellationToken)
+        // A drawing need not wire it: then only the words of this run's calls are resolved.
+        Guid? siteId = context.Input("site") is null or { ValueKind: JsonValueKind.Null } ? null : ThingIdOn(context, "site");
+        var words = await _vocabularyEdges.ResolveAsync(new DiscoveryReport(resolved, []), cancellationToken, siteId)
             ?? throw new FailureCanBeTriedAgainException("Could not read the vocabulary declarations the fetched words resolve by.");
 
         var outputs = new Dictionary<string, object?>
@@ -271,6 +305,9 @@ public sealed class ForageSteps : DagNodeService
                 $"The model declares no coverage archetype, so source {sourceId} cannot be offered to the sites it covers.");
 
         var outstanding = await _ledger.OutstandingAsync(coverage, cancellationToken);
+        if (outstanding.Where(call => call.CoverageId is null).ToList() is { Count: > 0 } unrecorded)
+            throw new FailureCanBeTriedAgainException(
+                $"Could not record source {unrecorded[0].Source.Name} as outstanding for: {string.Join(", ", unrecorded.Select(call => call.Call.SubjectName))}.");
         if (!await _ledger.StampWorkedOutAsync(sourceId, cancellationToken))
             throw new FailureCanBeTriedAgainException($"Could not stamp source {sourceId} as offered.");
 

@@ -410,6 +410,9 @@ export const it: PartialResources = {
       along: '{{distance}} lungo la linea',
       value: 'Valore',
     },
+    placesMap: {
+      noBorder: 'Il confine del sito non è noto, quindi non c’è una mappa.',
+    },
     gridMap: {
       tooManyCells: 'Questa griglia ha {{cells}} celle; una mappa a griglia ne disegna al massimo {{most}}.',
       cellAt: 'Riga {{row}}, colonna {{column}}',
@@ -729,6 +732,7 @@ export const it: PartialResources = {
         criteriaList: 'Criteri con esito',
         densityGrid: 'Griglia di densità',
         gridMap: 'Mappa a griglia',
+        placesMap: 'Mappa dei luoghi',
         profileLine: 'Linea di profilo',
         raisedSurface: 'Superficie in rilievo',
         lineSeries: 'Serie di linee',
@@ -1032,6 +1036,15 @@ export const it: PartialResources = {
       over: 'Seconda griglia sopra la prima',
       atLeast: 'Disegnata a partire da',
       point: 'Punto segnato',
+      circles: 'Cerchi',
+      places: 'Luoghi',
+      arrow: 'Freccia di direzione',
+      latitudeKey: 'Latitudine da',
+      longitudeKey: 'Longitudine da',
+      radiusKey: 'Raggio in metri da',
+      numberKey: 'Numero da',
+      filledKey: 'Pieno dove qui c’è qualcosa',
+      fromDegrees: 'Direzione da cui viene',
       latitude: 'Latitudine',
       longitude: 'Longitudine',
       classes: 'Classi',
@@ -1885,6 +1898,10 @@ export const it: PartialResources = {
       discoveryRunning: 'La scoperta è ancora in corso. I valori compaiono qui man mano che arrivano.',
       discoveryStopped:
         'La scoperta si è fermata perché alcune fonti non hanno risposto. I valori mancanti compariranno quando qualcuno chiederà di nuovo la scoperta.',
+    },
+    layout: {
+      workingOut: 'I posti vengono calcolati. Compaiono qui man mano che arrivano.',
+      notWorkedOut: 'Non è stato possibile ricalcolare i posti, che potrebbero non essere aggiornati.',
     },
     edits: {
       workingOut: 'I valori vengono ricalcolati. Cambiano qui man mano che arrivano.',

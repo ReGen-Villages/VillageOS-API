@@ -2,6 +2,8 @@ namespace vos.Taproot;
 
 public class OutputOptions
 {
+    private static readonly string[] ShowGuidsSpellings = ["--showguids", "-g"];
+
     public bool ShowGuids { get; set; }
 
     public string FormatIdentifier(string name, string guid)
@@ -19,21 +21,9 @@ public class OutputOptions
 
     public static (OutputOptions Options, string RemainingArgs) ParseFromArgs(string args)
     {
-        var options = new OutputOptions();
-        if (args.Length == 0)
-            return (options, args);
-
-        var tokens = args.Split(' ', StringSplitOptions.RemoveEmptyEntries).ToList();
-        var showGuidsIndex = tokens.FindIndex(t =>
-            t.Equals("--showguids", StringComparison.OrdinalIgnoreCase) ||
-            t.Equals("-g", StringComparison.OrdinalIgnoreCase));
-
-        if (showGuidsIndex >= 0)
-        {
-            options.ShowGuids = true;
-            tokens.RemoveAt(showGuidsIndex);
-        }
-
-        return (options, string.Join(" ", tokens));
+        var (showGuids, rest) = CommandWords.TakeOption(args, ShowGuidsSpellings);
+        return (new OutputOptions { ShowGuids = showGuids }, rest);
     }
+
+    public static bool IsOne(CommandWord word) => ShowGuidsSpellings.Contains(word.AsTyped, StringComparer.OrdinalIgnoreCase);
 }

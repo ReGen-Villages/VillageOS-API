@@ -482,6 +482,36 @@ public class WatershedNodeTests
     }
 
     [Fact]
+    public async Task The_depth_of_the_water_standing_on_built_over_ground_is_written_laid_out_as_the_height_grid()
+    {
+        var model = ABowlWithRunoffVocabulary();
+        model.HoldsRainTable(100);
+
+        var response = await RunAsync(model);
+
+        response.Result.Should().Be(NodeResponse.Succeeded, response.Error);
+        var written = SiteBatch(model);
+        var depths = written["standingWaterOneInHundredBuiltOverGrid"];
+        depths.GetProperty("rows").GetInt32().Should().Be(written["terrainHeightGrid"].GetProperty("rows").GetInt32());
+        depths.GetProperty("columns").GetInt32().Should().Be(written["terrainHeightGrid"].GetProperty("columns").GetInt32());
+        Values(depths).Where(value => value is not null).Should().OnlyContain(value => value >= 0).And.Contain(value => value > 0.05);
+        Values(depths).Should().NotEqual(Values(written["runoffClassOneInHundredBuiltOverGrid"]), "a depth is not the class of the runoff");
+    }
+
+    [Fact]
+    public async Task Without_the_one_in_a_hundred_storm_no_depth_of_standing_water_is_written()
+    {
+        var model = ABowlWithRunoffVocabulary();
+        model.HoldsRainTable(100);
+        model.Unstates(WatershedModel.OneInHundredYears, "returnPeriodYears");
+
+        var response = await RunAsync(model);
+
+        response.Result.Should().Be(NodeResponse.Succeeded, response.Error);
+        SiteBatch(model).Keys.Should().Contain("runoffClassOneInFiveGrid").And.NotContain("standingWaterOneInHundredBuiltOverGrid");
+    }
+
+    [Fact]
     public async Task The_rain_tables_intensities_are_found_through_the_holding_role_whatever_its_predicate_is_called()
     {
         var model = ABowlWithRunoffVocabulary(hasName: "holds");

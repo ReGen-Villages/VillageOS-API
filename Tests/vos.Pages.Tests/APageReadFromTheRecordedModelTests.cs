@@ -31,6 +31,23 @@ public class APageReadFromTheRecordedModelTests
     }
 
     [Fact]
+    public async Task Every_page_read_to_be_drawn_is_worded_the_same_and_uses_itself_and_the_Thing_it_was_read_for()
+    {
+        using var reader = new PageReader();
+        var model = RecordedModel.OfTheCatchmentsSeed();
+
+        foreach (var page in model.Pages)
+        {
+            foreach (var scopeId in page.Scopes.Select(scope => (string?)scope.Id).Prepend(null))
+            {
+                var drawn = await reader.ReadPageToDrawAsync(page.Id, [scopeId], English, model, s_none);
+                AssertSameJson(page.AnswerFor(scopeId), Assert.Single(drawn.Readings));
+                Assert.Subset(drawn.ThingsUsed.ToHashSet(), new[] { page.Id, scopeId }.OfType<string>().ToHashSet());
+            }
+        }
+    }
+
+    [Fact]
     public async Task A_page_read_for_all_its_Things_at_once_answers_each_as_it_does_alone()
     {
         using var reader = new PageReader();

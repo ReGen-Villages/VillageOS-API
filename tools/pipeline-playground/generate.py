@@ -711,11 +711,24 @@ def dump_seed(seed, path):
         f.write("}\n")
 
 
+def _what_the_broker_starts():
+    """The port and program of each service that can run, by the service's identifier. Only the seed loaded on its own
+    states them: the broker addresses a token to the service's Thing, so two models holding the playground under
+    different identifiers would each want a program of its own on the one port."""
+    if _id_namespace != _ROOT_NAMESPACE:
+        return {}
+    return {stable_id(_TAG, "service", svc["key"]): {"ServicePort": typed(svc["port"], "vos.LongInteger"),
+                                                     "ExecutablePath": typed(svc["program"], "vos.String")}
+            for svc in SERVICES if "program" in svc}
+
+
 def as_fragment(kit):
+    started = _what_the_broker_starts()
     return {
         "Id": stable_id(_TAG, "seed"),
         "Name": "PipelinePlayground",
-        "Things": list(kit.things.values()),
+        "Things": [{**t, "Properties": {**t["Properties"], **started[tid]}} if tid in started else t
+                   for tid, t in kit.things.items()],
         "Relationships": list(kit.rels.values()),
     }
 

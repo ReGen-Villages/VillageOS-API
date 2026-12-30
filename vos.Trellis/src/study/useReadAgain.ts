@@ -2,7 +2,13 @@ import { useEffect, useRef } from 'react';
 
 const READ_AGAIN_MILLISECONDS = 15_000;
 
-export function useReadAgain<T>(waiting: boolean, read: () => Promise<T>, onRead: (answer: T) => void, onRefused: () => void): void {
+export function useReadAgain<T>(
+  waiting: boolean,
+  read: () => Promise<T>,
+  onRead: (answer: T) => void,
+  onRefused: () => void,
+  everyMilliseconds = READ_AGAIN_MILLISECONDS,
+): void {
   const latest = useRef({ read, onRead, onRefused });
   useEffect(() => {
     latest.current = { read, onRead, onRefused };
@@ -23,12 +29,12 @@ export function useReadAgain<T>(waiting: boolean, read: () => Promise<T>, onRead
         () => live && latest.current.onRefused(),
       );
     };
-    let timer = setInterval(readAgain, READ_AGAIN_MILLISECONDS);
+    let timer = setInterval(readAgain, everyMilliseconds);
     const readWhenShown = () => {
       if (document.hidden) return;
       clearInterval(timer);
       readAgain();
-      timer = setInterval(readAgain, READ_AGAIN_MILLISECONDS);
+      timer = setInterval(readAgain, everyMilliseconds);
     };
     document.addEventListener('visibilitychange', readWhenShown);
     return () => {
@@ -36,5 +42,5 @@ export function useReadAgain<T>(waiting: boolean, read: () => Promise<T>, onRead
       clearInterval(timer);
       document.removeEventListener('visibilitychange', readWhenShown);
     };
-  }, [waiting]);
+  }, [waiting, everyMilliseconds]);
 }

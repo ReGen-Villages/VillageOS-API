@@ -17,7 +17,7 @@ describe('CURATED_PREDICATE_COLORS', () => {
       'nests', 'hasMember', 'hasMaterial', 'hasLayer', 'hasLayerSet',
       'hasConstituent', 'hasProfile', 'hasProfileSet', 'hasPort', 'connectsTo',
       'connectsElement', 'connectsPath', 'connectsThrough', 'services',
-      'voids', 'fills', 'hasBoundary', 'hasClassification', 'typeInfo',
+      'voids', 'fills', 'hostedBy', 'hasBoundary', 'hasClassification', 'typeInfo',
       'hasDocument', 'hasConstraint', 'hasActor', 'hasProcess', 'referencedIn',
       'covers', 'interferesWith', 'node', 'value',
     ];

@@ -1,39 +1,52 @@
 using System.Net;
 using System.Net.Http.Json;
+using System.Text.Json;
 using FluentAssertions;
+using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 
 namespace vos.Service.Metabolism.Tests;
 
-// A value in the body's properties that ExtractConfig cannot parse, such as an unparseable startUtc, is
-// answered with a clean 500 rather than crashing the host or answering with an opaque success.
-public class HandleErrorPathTests
+public class HandleErrorPathTests : IAsyncLifetime
 {
-    [Fact]
-    public async Task Handle_InvalidStartUtcInProperties_Returns500()
+    private readonly MetabolismWebApplicationFactory _factory = new();
+
+    public Task InitializeAsync() => _factory.InitializeAsync();
+
+    public Task DisposeAsync() => _factory.DisposeAsync();
+
+    private static object Handle(object properties) => new
     {
-        var factory = new MetabolismWebApplicationFactory();
-        await factory.InitializeAsync();
-        try
-        {
-            using var client = factory.CreateClient();
+        relationshipId = Guid.NewGuid().ToString(),
+        subjectId = Guid.NewGuid().ToString(),
+        targetId = Guid.NewGuid().ToString(),
+        properties,
+    };
 
-            var response = await client.PostAsJsonAsync("/handle", new
-            {
-                relationshipId = Guid.NewGuid().ToString(),
-                subjectId = Guid.NewGuid().ToString(),
-                targetId = Guid.NewGuid().ToString(),
-                properties = new
-                {
-                    startUtc = "not a date"   // DateTime.Parse throws inside ExtractConfig
-                }
-            });
+    [Theory]
+    [InlineData("startUtc")]
+    [InlineData("endUtc")]
+    public async Task Handle_ADateThatCannotBeRead_IsRefusedByNameAndStartsNothing(string property)
+    {
+        using var client = _factory.CreateClient();
 
-            response.StatusCode.Should().Be(HttpStatusCode.InternalServerError);
-        }
-        finally
-        {
-            await factory.DisposeAsync();
-        }
+        var response = await client.PostAsJsonAsync("/handle", Handle(new Dictionary<string, string> { [property] = "not a date" }));
+
+        response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("error").GetString()
+            .Should().Contain(property).And.Contain("not a date");
+        (await client.GetFromJsonAsync<JsonElement[]>("/simulations")).Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task Handle_AFaultWhileTheSimulationIsRegistered_Returns500()
+    {
+        using var client = _factory.CreateClient();
+        _factory.Services.GetRequiredService<Services.Metabolism>().RelationshipRegistered +=
+            _ => throw new InvalidOperationException("the subscription is broken");
+
+        var response = await client.PostAsJsonAsync("/handle", Handle(new { quantity = 1 }));
+
+        response.StatusCode.Should().Be(HttpStatusCode.InternalServerError);
     }
 }

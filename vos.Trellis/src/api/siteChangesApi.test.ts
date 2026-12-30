@@ -5,7 +5,7 @@ vi.mock('./client', async (importOriginal) => ({
   apiClient: { ensureToken: () => Promise.resolve('token') },
 }));
 
-import { refusedChangesIn } from './refusals';
+import { refusedChangesIn, saysNoSubmissionProposesTheSite } from './refusals';
 import { siteChangesApi } from './siteChangesApi';
 
 const SITE = 'aaaaaaaa-0000-0000-0000-000000000001';
@@ -20,7 +20,7 @@ function answering(status: number, body: unknown) {
   }));
 }
 
-describe('siteChangesApi.send', () => {
+describe('siteChangesApi', () => {
   beforeEach(() => { calls.length = 0; });
   afterEach(() => {
     vi.unstubAllGlobals();
@@ -57,5 +57,28 @@ describe('siteChangesApi.send', () => {
     const refusal = await siteChangesApi.send(SITE, CHANGES).catch((reason: unknown) => reason);
 
     expect(refusedChangesIn(refusal).map((change) => change.index)).toEqual([0]);
+  });
+
+  it('asks for the places of a site under the person\'s own sign-in, with nothing to say beside it', async () => {
+    vi.stubGlobal('fetch', vi.fn((url: string, request: RequestInit) => {
+      calls.push({ url, request });
+      return Promise.resolve(new Response(null, { status: 204 }));
+    }));
+
+    await siteChangesApi.askForPlaces(SITE);
+
+    expect(calls[0].url).toBe(`/intake/sites/${SITE}/layout-request`);
+    expect(calls[0].request).toMatchObject({ method: 'POST', headers: { Authorization: 'Bearer token' } });
+    expect(calls[0].request.body).toBeUndefined();
+  });
+
+  it('says which refusal means that no submission proposes the site', async () => {
+    answering(404, { code: 'siteNotSubmitted', error: 'No submission proposes this site.' });
+    const noSubmission = await siteChangesApi.askForPlaces(SITE).catch((reason: unknown) => reason);
+    answering(403, { code: 'mayNotChange', error: 'You may not change this.' });
+    const notAllowed = await siteChangesApi.askForPlaces(SITE).catch((reason: unknown) => reason);
+
+    expect(saysNoSubmissionProposesTheSite(noSubmission)).toBe(true);
+    expect(saysNoSubmissionProposesTheSite(notAllowed)).toBe(false);
   });
 });

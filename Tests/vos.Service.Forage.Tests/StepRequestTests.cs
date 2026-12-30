@@ -62,6 +62,7 @@ public class StepRequestTests
         public Binding[] Bindings { get; init; } = StepRequestTests.Bindings();
         public bool ReadsFail { get; init; }
         public bool FactsFail { get; init; }
+        public bool RecordsFail { get; init; }
 
         public ConcurrentBag<string> Paths { get; } = new();
         public ConcurrentBag<string> Fetched { get; } = new();
@@ -85,6 +86,8 @@ public class StepRequestTests
                 Related.Add(write.Relationship);
                 return Json("{}");
             }
+            if (path == "/api/model/fragment" && RecordsFail)
+                return new HttpResponseMessage(HttpStatusCode.ServiceUnavailable);
             if (path == "/api/model/fragment")
             {
                 var fragment = JsonDocument.Parse(body).RootElement;
@@ -527,6 +530,20 @@ public class StepRequestTests
 
         ResultOf(answer).Should().Be("fail");
         MayBeTriedAgain(answer).Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task Offer_a_source_whose_records_could_not_be_written_may_be_tried_again_and_leaves_the_source_unstamped()
+    {
+        var model = new Model { RecordsFail = true };
+
+        var answer = await StepAsync(model, "offerSource", new { source = model["NationalFloodPortal"].ToString() });
+
+        ResultOf(answer).Should().Be("fail");
+        MayBeTriedAgain(answer).Should().BeTrue();
+        answer.GetProperty("error").GetString().Should().Be(
+            "Could not record source NationalFloodPortal as outstanding for: WillowBend.");
+        model.Facts.Should().BeEmpty("a stamped source is not offered again, so its sites would never ask it");
     }
 
     [Fact]

@@ -23,6 +23,7 @@ internal sealed class RecordedModel : IPageReads
     public IEnumerable<PageListing> Listed => _recording.GetProperty("listed").EnumerateArray().Select(listed => new PageListing(
         listed.GetProperty("id").GetString()!,
         listed.GetProperty("name").GetString()!,
+        listed.GetProperty("title").GetString()!,
         listed.GetProperty("address").GetString()!,
         listed.GetProperty("readable").GetBoolean()));
 

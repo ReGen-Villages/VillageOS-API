@@ -456,6 +456,9 @@ export const ar: WithArabicPluralForms<Resources> = {
       along: "{{distance}} على طول الخط",
       value: "القيمة",
     },
+    placesMap: {
+      noBorder: 'حدود الموقع غير معروفة، لذلك لا توجد خريطة.',
+    },
     gridMap: {
       tooManyCells: "تحتوي هذه الشبكة على {{cells}} خلية؛ ترسم الخريطة الشبكية {{most}} خلية على الأكثر.",
       cellAt: "الصف {{row}}، العمود {{column}}",
@@ -807,6 +810,7 @@ export const ar: WithArabicPluralForms<Resources> = {
         criteriaList: 'معايير مع نتائجها',
         densityGrid: 'شبكة الكثافة',
         gridMap: 'خريطة شبكية',
+        placesMap: 'خريطة الأماكن',
         profileLine: 'خط المقطع',
         raisedSurface: 'سطح بارز',
         lineSeries: 'سلسلة خطية',
@@ -1114,6 +1118,15 @@ export const ar: WithArabicPluralForms<Resources> = {
       over: 'شبكة ثانية فوق الأولى',
       atLeast: 'تُرسم ابتداءً من',
       point: 'نقطة معلَّمة',
+      circles: 'الدوائر',
+      places: 'الأماكن',
+      arrow: 'سهم الاتجاه',
+      latitudeKey: 'خط العرض من',
+      longitudeKey: 'خط الطول من',
+      radiusKey: 'نصف القطر بالأمتار من',
+      numberKey: 'الرقم من',
+      filledKey: 'ممتلئ حيث يحتوي هذا على شيء',
+      fromDegrees: 'الاتجاه الذي يأتي منه',
       latitude: 'خط العرض',
       longitude: 'خط الطول',
       classes: 'الفئات',
@@ -1998,6 +2011,10 @@ export const ar: WithArabicPluralForms<Resources> = {
     data: {
       discoveryRunning: 'الاستكشاف ما زال جارياً. تظهر القيم هنا فور وصولها.',
       discoveryStopped: 'توقف الاستكشاف لأن بعض المصادر لم تُجب. ستظهر القيم الناقصة حين يطلب أحدٌ الاستكشاف من جديد.',
+    },
+    layout: {
+      workingOut: 'يجري تحديد المواقع الآن. تظهر هنا فور وصولها.',
+      notWorkedOut: 'تعذر تحديد المواقع من جديد، وقد لا تكون محدّثة.',
     },
     edits: {
       workingOut: 'يُعاد حساب الأرقام الآن. تتغير هنا فور وصولها.',

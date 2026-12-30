@@ -53,6 +53,7 @@ public static class LandIntakeRoles
     public static readonly Role SubmitterLiteDataPage = new("submitterLiteDataPage", new("5bf9dc23-f819-5480-9cc4-b57cec64540c"));
     public static readonly Role SubmitterLocationPage = new("submitterLocationPage", new("953d7334-e109-5e42-ac34-6b6addfbe680"));
     public static readonly Role SubmitterProVillagePage = new("submitterProVillagePage", new("efa2310e-df63-5454-bd80-1f3a975b5e63"));
+    public static readonly Role SubmitterProLayoutPage = new("submitterProLayoutPage", new("381caf4a-3745-5607-85cf-acf9bb147118"));
     public static readonly Role SubmitterProStudyEdition = new("submitterProStudyEdition", new("7ff5fcf3-767f-5c26-b932-dcf24c1e3f3a"));
     public static readonly Role SubmitterLiteStudyEdition = new("submitterLiteStudyEdition", new("085e15cf-ddcb-594b-a289-b530147a6a96"));
     public static readonly Role RootPlace = new("rootPlace", new("18d228a8-2bed-5b05-8026-2526cf939dfd"));
@@ -136,7 +137,7 @@ public static class LandIntakeRoles
         SiteStudy, Site, AllocationCategory, CategorizedAs, WaterDemandComponent, PropertyName, ProposedSite,
         PersonalDetail, SharedDocument, Shares, BoundarySource, .. BoundarySourceRoles, ObtainedBy, HazardType, Assesses, HazardLevel,
         ReportedLevel, SubmissionDisposition, ResolvedAs, Theme, SubmitterProDataPage, SubmitterLiteDataPage,
-        SubmitterLocationPage, SubmitterProVillagePage, SubmitterProStudyEdition, SubmitterLiteStudyEdition, RootPlace,
+        SubmitterLocationPage, SubmitterProVillagePage, SubmitterProLayoutPage, SubmitterProStudyEdition, SubmitterLiteStudyEdition, RootPlace,
         PlaceNesting,
         PlaceArchetype, ProvidedVariable, YearsComparedBy, SharedWhereEqual, AreaNameLookup, LocalAreaNameLookup, HazardDivisionLookup, ParcelLookup,
         PlaceSearch, SourceCoverage, AwaitingDiscovery, DiscoveredVocabulary, StudiedSite, ServiceOrder, Parcel,
@@ -157,7 +158,7 @@ public static class LandIntakeRoles
     // A request naming any other role is refused before the model is read, so a stranger's browser reaches only
     // these pages and never whatever else a project binds.
     public static readonly IReadOnlyList<Role> SubmitterPages =
-        [SubmitterProDataPage, SubmitterLiteDataPage, SubmitterLocationPage, SubmitterProVillagePage];
+        [SubmitterProDataPage, SubmitterLiteDataPage, SubmitterLocationPage, SubmitterProVillagePage, SubmitterProLayoutPage];
 
     public static readonly IReadOnlyList<Role> StudyEditions = [SubmitterProStudyEdition, SubmitterLiteStudyEdition];
 }

@@ -955,7 +955,8 @@ property; a derived property refuses every write.
 | **Tributary** | http, and a pipeline node | Fetches a registered source with its resolved settings, reshapes the reply, and writes the readings onto the Thing the call was about: as Observations, except that a history source's timed readings go to bulk history until the Thing's history is judged. As a pipeline step it fetches, or asks for a Thing's history to be judged (chapter 38) |
 | **Forage** | a pipeline node | Discovery's steps: finds every source covering a site, plans each source's calls, records what they came to, resolves each fetched word to the Thing it names, and marks the site discovered (chapter 39) |
 | **EnergyBalance** | a pipeline node | Works out solar and total generation, the share of consumption and whether the site is net positive from the inputs wired into it, the soiling loss among them, and answers them to the run |
-| **WaterReserve** | a pipeline node | Reserve figures for a pipeline run |
+| **WaterReserve** | a pipeline node | Two steps: reserve figures for a pipeline run, and the years rain needs to fill a site study's reservoirs, with and without imported water, from the site's daily rain record |
+| **Phyllotaxis** | a pipeline node | Works out where the village core, the reservoirs, the wind turbines and the waste plant of a site study can stand on its ground, and says why something has no place |
 | **Transect** | a pipeline node | Measures a parcel's border again with the area method the model configures, and records the method |
 | **ModelBridge** | a pipeline node | Reads a Thing's property into a pipeline, or writes a pipeline value onto one (chapter 44) |
 | **Phloem** | http | The pipeline orchestrator (Part VI) |
@@ -1041,7 +1042,7 @@ Its boxes, in order:
    one snapshot. A failed read writes nothing, because an unreachable server must never read as "no
    source covers this site"; the box fails and may be tried again. It also works out the site's
    administrative division with outside lookups; a lookup that is slow or refused leaves
-   the division out and does not fail the box.
+   the division out, hands on the reason, and does not fail the box.
 2. **Plan calls** records one coverage per call it plans: a Thing per site and source that says whether
    the call answered, when, how many attempts, and why not. Its identifier is worked out from the site
    and the source, and the record and its relationships go in one write, so writing it twice changes
@@ -1065,7 +1066,8 @@ Its boxes, in order:
    no relationship and is reported as unknown. A relationship the platform refuses for good is reported
    in `refusedWords` and the step succeeds; one it rejects makes Forage read the vocabulary again,
    failing at once on the same refusal, failing so it may be tried again where a member changed, and
-   reporting the word as unknown where its member is gone.
+   reporting the word as unknown where its member is gone. Told the site, the box also resolves the
+   words an earlier run left without a relationship on the site and on the Things it has.
 7. **Mark discovered** writes `coverageMatchedAt` on the site and answers the site's one study.
 
 Partial failure is normal. A source that fails leaves its value undiscovered and its coverage
@@ -1294,7 +1296,8 @@ the node run holds, and the node run stands at *trying* between attempts. A node
 like any other.
 
 When a call fails and the Thing the run is about has been deleted, the run ends: nothing further is called,
-and the run is recorded *cancelled*, saying the Thing was deleted.
+and the run is recorded *cancelled*, saying the Thing was deleted. A Thing that Phloem may no longer read is not
+taken for deleted, and its run goes on.
 
 **After a restart of the orchestrator** a run carries on from its record. A node or item caught in
 the middle of a call is called again only when its service says it may be called again; otherwise the
@@ -2007,6 +2010,14 @@ matched exactly, case included, so two Things whose names differ only in case ar
 names, not an ambiguous one. A name shared by two Things is refused with both identifiers listed. Add
 `--showguids` (or `-g`) anywhere in a command to print identifiers beside names. Timestamps are
 written `2026-01-15T12:30:00Z`, in universal time, or as `now`.
+
+**Text with a space.** Put double quotation marks around a name, a value, a criterion or a path that
+holds a space: `set "Site Study" note "Holds the winter rain"`. An option's value is quoted after its
+equals sign: `--type="Site Study"`. The marks are not part of the text; a mark inside a word, as in
+`12"`, is. A mark that is opened and never closed is refused, and nothing is sent. A JSON body and the
+reason of `retry call` or `pipeline cancel` are the rest of the line, sent as typed. A new name, a
+criterion to validate and the file of `apply` are the rest of the line too, and marks around the
+whole of it are taken off.
 
 ### 61. The commands
 | Command | What it does |
@@ -3359,6 +3370,7 @@ every value it draws, opened from its **Table** button, so nothing a chart shows
 | `depthProfile` | A `rows` binding drawn one row a layer, top down by `orderKey`, each named by its words in the page language from the `wordingKey` cell where the widget names one, then by `labelKey`; several `parts` stack across a row, and one part draws a bar from the floor |
 | `divergingBar` | Twelve months, `up` rising and `down` falling from one line on one scale — cooling and heating degree days — each side's `threshold` bound to the model's value for the legend |
 | `smallMultiples` | Twelve monthly panels, each `bars` by hour on one scale and a `line` through the hours on another, with a `band` behind the line, left out where the model does not answer a bound it states; each scale shared across the panels |
+| `placesMap` | Places on the page's basemap, inside the border `outline` reads through a `value` binding. Each entry of `circles` and `places` has a `label`, a `colour` and a row binding in `rows`, with the columns of the position under `latitudeKey` and `longitudeKey`; a row without a position is left out. A circle's `radiusKey` column is in metres, so the circle keeps its size on the ground at every zoom. A place is drawn as its `numberKey` number, filled where its `filledKey` column holds something and as an outline where it does not. `arrow` stands at the north-west of the site and points away from the direction `fromDegrees` answers, as a wind blows. Without a border the page says so and draws no map. A page drawn outside the console says that the console shows it |
 | `gridMap` | A `vos.Grid` as cells on a Web Mercator map with no imagery, an outline dashed over them. `grid` and `outline` are `value` bindings, and the outline is a shape on the ground, never a `vos.ChartShape`. `over` draws a second grid's cells at or above `atLeast` in one colour over the first grid's, and `point` marks one place by its `latitude` and `longitude`; the `label` of each is in the legend. `classes` colour each cell by the first class holding its value, a class whose stated bound the model does not answer left out, and a map none of whose classes is answered paints no cell; otherwise one hue runs from `floor` to `ceiling`, `linear` or `logarithmic`. An unknown cell is blank. A grid of more than 10,000 cells is not drawn: the widget says how many cells it holds and the most it draws, and its table follows the same rule. A reader with no screen is answered how many cells the grid holds, whether it is drawn and the legend's two ends, in numbers and in words, from the same functions the widget draws with; a map in `classes` has no legend ends, its legend being the classes' labels |
 | `profileLine` | A grid's values along a line, from a one-row (west to east) or one-column (south to north) `vos.Grid` the page's own Thing holds, read through a `value` binding, each point a cell's size further along. The stretch from `span.from` to `span.to` metres is shaded, and its lowest, highest and difference are written under the chart; with no span, the whole line's. A value not known leaves a gap. A grid of more than one row and more than one column is not drawn, and the widget says it reads one row or one column. What the values are is the page's to say, in its title and `unit` |
 | `raisedSurface` | A `vos.Grid` the page's own Thing holds, read through a `value` binding, as a raised surface in 3D, shaded on one hue from the lowest value to the highest. Each point rises by its value above the lowest, times `exaggeration` (one when left out); the box stays between eight hundredths and four tenths of the grid's larger side. A value not known leaves a hole. A grid of one row or one column is not drawn, and the widget says it needs two of each; a grid with no known value is not drawn, and the widget says so. Where the browser gives no WebGL 2 context, or the 3D drawing cannot be loaded, the widget says it could not be shown, and its lowest and highest values and its table stay. The 3D drawing loads only when shown, and its table follows the grid map's limit of cells. A reader with no screen is answered how many cells the grid holds and its lowest and highest known values, in numbers and in words, from the same function the widget shades with |
@@ -3773,7 +3785,8 @@ figures as they were when the page was read. To see newer figures, ask the assis
 again. An action list, a form, a map with a backdrop or a 3D drawing shows its title and a sentence saying
 that it is in the console. Under **Refused** and **Not read** the page lists the addresses of reads that gave no answer,
 so a dash in a card that needed one of them does not mean that the model holds nothing. In other chat
-applications, and for a page too large to draw, the assistant tells you in words what the page says.
+applications, and for a page too large to draw, the assistant tells you in words what the page says. A page
+that compares several sites is smaller to draw when you ask for one site by name.
 
 On a **Read and change** connection you can also ask the assistant to set an input, to press a choice
 on a page, to send a page's form, or to publish a page. Before each change it shows you what will be

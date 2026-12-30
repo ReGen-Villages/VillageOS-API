@@ -9,9 +9,6 @@ public static class TurbinePlaces
     public static double SpacingMetres(double rotorDiameterMetres, TurbineAssumptions assumptions) =>
         Math.Max(assumptions.SmallestSpacingMetres, assumptions.SpacingRotorDiameters * rotorDiameterMetres);
 
-    public static int PlacesWanted(int turbinesNeeded, TurbineAssumptions assumptions) =>
-        Math.Min(assumptions.PlacesMost, Math.Max(assumptions.PlacesLeast, turbinesNeeded));
-
     public static IReadOnlyList<KeepClear> AroundVillageAndReservoirs(
         TerrainGrid grid,
         Cell? village,

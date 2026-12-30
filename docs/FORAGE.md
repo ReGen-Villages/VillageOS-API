@@ -58,9 +58,8 @@ the root too — it is global — but its address needs an
 administrative division code (`hazardPortalDivision`), which a project can put on a Place its sites are
 related into and which a run otherwise works out for itself from the site's position — see
 [Resolving the hazard division](#resolving-the-hazard-division). A site that reaches no such Place and
-whose division could not be resolved has the portal's calls refused before the provider is contacted
-and reported with the unfilled placeholder named, so the gap in the model is reported, where leaving
-the source out would make the report look complete.
+whose division could not be resolved has no call made to the portal, and the coverage of each grading
+says why, so the gap is reported, where leaving the source out would make the report look complete.
 
 **Why not a `coverage` string.** The failure this path exists to prevent is a source that
 does cover the site being silently skipped because a country was written two ways —
@@ -75,7 +74,7 @@ unresolved list either, because nothing knew to look for it.
 
 | Predicate | Reads | Why |
 |---|---|---|
-| `isIn` | `Site isIn Place`, `Place isIn Place` | Where the site is, and what contains that. Walked to any depth, so nesting can be as deep as a model wants — upwards from a site, and downwards from the Places a source covers when a source is being offered. |
+| `isIn` | `Site isIn Place`, `Place isIn Place` | Where the site is, and what contains that. Walked upwards from a site, and downwards from the Places a source covers when a source is being offered, through at most `CoveringSourceResolver.PlaceNestingDepth` levels. |
 | `covers` | `OpenDataSource covers Place` | Where a source applies. Several `covers` relationships are fine; the source is still selected once. |
 | `resolvedBy` | `OpenDataSource resolvedBy Endpoint` | Which Tributary registration a call goes through. A relation, not a copied name, so renaming the registration cannot strand the source. |
 | `resolvesOnto` | `OpenDataSource resolvesOnto archetype` | What a source's readings are about, where that is not the site itself. A source naming an archetype is called once per Thing the site `has` of it, with that Thing as the call's subject — the hazard portal grades one assessment per call, and the soil source reads one soil horizon per call. |
@@ -92,7 +91,7 @@ and stays awaiting discovery, because which study its analyses read is not clear
 
 One scoped snapshot answers each question. **A site's read** answers everything about it: the site's
 Places, then every source whose coverage reaches one of them, then those sources' registrations — and,
-model-wide, the two division lookups, which no relationship reaches because neither covers a Place, and
+model-wide, the area-name and division lookups, which no relationship reaches because none covers a Place, and
 every Place, asked for through the `PlaceArchetype` role, so the run can relate the site to the one
 carrying the code the geocoder answers. Each traverse rule starts from the set the rules
 before it built, so the walk must ask for `isIn` **first** — asking for the incoming `covers` relationships before the
@@ -124,7 +123,7 @@ that the run ended.
 | A run starts | A site's coordinates are written and its coverage has never been matched |
 | A run does not start again | Record results records each call's answer on that call's own coverage and Mark discovered stamps `coverageMatchedAt` on the site; once no coverage is outstanding the site leaves the state on its own |
 | A run in which a source failed | Leaves that source's coverage outstanding, so the site stays in the state; the connection calls again within its call-again limits, and the next run plans only that source's calls |
-| A run whose model read failed | Fails the step, which its box may try again; a run that still fails writes nothing and stamps nothing, so the site stays in the state |
+| A run whose model read failed | Fails the step, which its box may try again; a step that still fails writes nothing, and Mark discovered does not stamp the site |
 | A source added to the catalogue later | Starts a run of the **Source offer** drawing, from its own state, which offers it to every site under the Places it covers: a coverage minted per call those sites would make, nothing fetched. One outstanding coverage puts each site back in the state, and that site's next run plans only this source — see [A source added to the catalogue](#a-source-added-to-the-catalogue) |
 | A surveyed site | Enters the same state and is discovered the same way; nothing here is particular to a submission |
 
@@ -135,8 +134,8 @@ anything. Offer a source stamps the source when it has reached every site, which
 
 The ranges are declared beside the `Site` and `OpenDataSource` archetypes in
 `land-intake.template.json` in the platform repository; the connections and the two drawings beside the
-sources in `open-data-sources.template.json`. A deployment that never fetches reads neither file and
-runs no discovery service.
+sources in `open-data-sources.template.json`. A deployment that never fetches leaves out the second file
+and runs no discovery service: its sites still enter the state, and nothing starts a run.
 
 ## The discovery drawing
 
@@ -163,7 +162,8 @@ The Site discovery drawing is a box for each step, in this order:
    every fetch and copy wired into it has ended, and judges each subject once however many of them wrote onto it.
 9. **Record results** (Forage) writes what each call came to onto its coverage, with the relationships a
    copied answer carries.
-10. **Resolve words** (Forage) turns the fetched words into the relationships the model declares.
+10. **Resolve words** (Forage) turns the fetched words, and those an earlier run left unresolved, into the
+    relationships the model declares.
 11. **Mark discovered** (Forage) stamps the site and hands on its study.
 
 The Source offer drawing has one Forage box, **Offer a source**.
@@ -234,7 +234,7 @@ never by name.
 
 ## A source added to the catalogue
 
-**Offering a source is a site's discovery in reverse, and it mints and fetches nothing.**
+**Offering a source is a site's discovery in reverse: it mints coverages and fetches nothing.**
 A site's read walks from the site up through its Places to the sources covering them; Offer a source
 walks from the source through the Places it `covers` and *down* their nesting to every site in them.
 Places and sites arrive by the same walk, and the `Site` role's binding is what tells them apart — the
@@ -260,7 +260,8 @@ source with no registration — offered to nothing, because nothing can call it 
 `SourceAwaitingSites` rather than starting an offer again on every load. A step whose read failed stamps
 nothing and mints nothing: stamped, the source would read as offered to every site it covers while
 having reached none, and nothing would offer it again. A model declaring no coverage vocabulary has
-nothing to mint, so the step fails, saying so, and writes nothing.
+nothing to mint, so the step fails, saying so, and writes nothing. A step whose coverages the platform does
+not accept stamps nothing either and may be tried again; a second attempt writes no coverage twice.
 
 ## Planning the calls
 
@@ -332,19 +333,19 @@ source is called about — so the reading lands on the Thing the call is for rat
 entity the shared registration's expression names — see
 [`TRIBUTARY.md`](TRIBUTARY.md#naming-the-subject-a-call-is-about).
 
-**Every source that resolved stays reachable from the site.** The fetch relates the registration to
-the site through `observed`, so a value on the site leads back to the registration and from there to
-the `OpenDataSource` along the `resolvedBy` relationship this service already reads. Nothing here
-writes that relationship; it is the ingest's, and it is written once per registration per site however
-often discovery runs — see [`TRIBUTARY.md`](TRIBUTARY.md#which-registration-wrote-a-value). A source
-that did not resolve never reaches the ingest, so it leaves no relationship suggesting it did.
+**Every source that wrote a value stays reachable from the Thing it wrote onto.** The registration is
+related to that Thing through `observed`, so a value leads back to the registration and from there to
+the `OpenDataSource` along the `resolvedBy` relationship this service already reads. For a fetched answer
+Tributary writes the relationship with the value; for a copied one Record results writes it. It stands once
+per registration and Thing however often discovery runs — see
+[`TRIBUTARY.md`](TRIBUTARY.md#which-registration-wrote-a-value).
 
 ## Resolving the hazard division
 
 **Before the fetches, Resolve region works out which administrative division the site stands in.** Every
 route the hazard portal serves takes a division code and none takes coordinates, so a site whose model
-supplies no code has every grading refused before the provider is contacted — which reaches a planner as
-an empty hazards table and reads as "no hazards here".
+supplies no code cannot be graded — which reaches a planner as an empty hazards table and reads as "no
+hazards here".
 
 **It is a step in the run because nothing else can see the site's country.** The portal's own search
 takes a *name*, and answers every division of that name in every country: `Santarem` answers one in
@@ -399,8 +400,20 @@ the first). Forage makes them itself, through Mycelium, to the endpoint service 
 `OutsideCalls.FetcherSubdomain`. They carry no reshape expression, so the provider's own body comes back
 and nothing is written from it (see [`TRIBUTARY.md`](TRIBUTARY.md#fetch-and-shape-not-derive--the-metabolism-boundary)).
 Neither is an `OpenDataSource`, neither covers a Place, and neither has a coverage: nothing they answer
-is a reading about the site. A step that resolves nothing writes nothing, so the gradings stay
-outstanding, the site stays in the state that started the run, and the next run tries again.
+is a reading about the site.
+
+**A grading is not asked for without a division, and its coverage says why.** Resolve region hands the
+reason on in its `address`, as `missingDivision`, and Plan calls writes it as the `failureReason` of each
+grading's coverage, in place of planning the call. Whether the coverage stays outstanding depends on what
+the lookups came to:
+
+| What happened | The coverage |
+| --- | --- |
+| A lookup was refused, gave no answer in its time or gave one that cannot be read, or the division could not be written onto the site | Stays outstanding, and the next run searches again |
+| The lookups were answered and no single division matches | Gets `resolvedAt` as well, because asking again would be answered the same; the assessment keeps no grade |
+
+The search is not repeated within one run. A coverage that was answered this way is not asked again when
+a division is later put on the site or on its Place.
 
 **A lookup is bounded twice.** A provider that accepts the connection and then goes quiet is ended by
 Mycelium's limit on the request it passes on. Forage's own wait ends a lookup the broker never
@@ -408,7 +421,7 @@ answers at all: `--passedOnRequestLimitSeconds` plus 5 seconds (30 seconds plus 
 given), so the broker, which holds the limit, always gives up first. Resolve region also gives
 each lookup only the time its own call has left, so the step answers inside Mycelium's limit on a
 passed-on request; a lookup not answered by then is given up, and the step answers the site's address
-without a division.
+without a division and with the reason.
 
 ## Resolving the fetched words
 
@@ -432,12 +445,18 @@ through a role and declares no relationship, which is why `reportedAs` sits besi
 predicate the `ReportedLevel` role binds, and carries nothing. What a submitter reports and what a portal grades are two
 predicates to the same Things, and only one of them is a discovery run's.
 
-**The words come from the fetch answers, not from reading the model back.** An observation is
+**A run's own words come from the fetch answers, not from reading the model back.** An observation is
 accepted into a queue and applied after the write returns, so a read made straight after the call can
 come before it is applied; the fetching service reports what each subject call wrote (`written`, see
 [`TRIBUTARY.md`](TRIBUTARY.md)), Record results passes that on, and that is what is resolved.
 
-**A changed word moves the relationship.** A relationship already pointing at the named member is left
+**A word an earlier run left without a relationship is resolved too.** A call is recorded as answered
+before its word is resolved, so a run whose Resolve words failed leaves a word no later run fetches. Told
+its `site`, the step therefore also resolves the words that the site, and each Thing the site has, hold in the
+model without a relationship along the declared predicate. An earlier run's word never moves a relationship
+that stands, because a person may have set it. A step told no site resolves only its own run's words.
+
+**A changed word moves the relationship.** This holds for the words of the run itself. A relationship already pointing at the named member is left
 alone; one pointing elsewhere is removed in the same write as its replacement, so a re-graded
 assessment never carries two levels, and a removal another run already made counts as done.
 
@@ -454,13 +473,20 @@ carry, are reported the same way rather than guessed at.
 - **403** is refused for good. The word is reported in `refusedWords`, with the subject and the
   platform's reason, and logged as a warning, and the step succeeds.
 - **400** makes Forage read the vocabulary again. Where the same relationship is still the one to write,
-  the step fails at once with the platform's words. Where the member has changed, another write got there first,
+  the step fails at once with the platform's words; an earlier run's word is reported in `refusedWords`
+  instead, because failing on it would keep every later run from marking the site. Where the member has changed, another write got there first,
   and the step fails so it may be tried again. Where the member is gone, the word moves to
   `unknownWords`.
 - **Any other failure** fails the step so it may be tried again.
 
+**An earlier run's word is reported until the site is marked discovered.** One that is refused for good goes
+into `refusedWords`, and one the vocabulary does not hold into `unknownWords`, there without a source, because
+the model does not say which source answered it. Once the site has been marked discovered after the word's
+source answered, the word is still tried in every run, but no longer reported.
+
 **A failed declaration read fails the step so it may be tried again.** Mark discovered runs only on
-Resolve words' success, so the site stays awaiting discovery until a run resolves its words.
+Resolve words' success, so a run whose words were not resolved does not stamp the site, and the next run
+resolves them.
 
 ## Marking a site discovered
 
@@ -487,7 +513,7 @@ declares one step's ports; Forage has no manifest of its own, so a box always na
 | `planComparisons` | `site`, `address` | `calls`, one per slice of a long history |
 | `planCalls` | `site`, `address`, `compared` (what Fetch comparisons came to) | `calls` and `copies`, each one per slice of a long history |
 | `recordResults` | `resolved` and `unresolved` (each a list, or an object with one list for each box wired in), `judged` (never read; it holds the box back until every subject's history is judged) | `resolved`, `unresolved` |
-| `resolveWords` | `resolved` | `written`, `unknownWords`, `refusedWords` |
+| `resolveWords` | `resolved`, `site` (optional) | `written`, `unknownWords`, `refusedWords` |
 | `markDiscovered` | `site`, `written` (never read; wired from Resolve words' success) | `site`, `study`; it stamps `coverageMatchedAt` |
 | `offerSource` | `source` | `outstanding` |
 

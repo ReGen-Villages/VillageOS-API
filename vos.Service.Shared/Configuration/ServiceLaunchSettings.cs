@@ -94,8 +94,8 @@ public record ServiceLaunchSettings(
     private const string CommonFlagDescriptions =
         "  --port          Port number for the service to listen on\n" +
         "  --myceliumUrl   URL of the VOS Mycelium\n" +
-        "  --issuer        JWT issuer Mycelium signs with, which must match for /handle authentication\n" +
-        "  --audience      This service's own recipient name, which an inbound token must name\n" +
+        "  --issuer        JWT issuer Mycelium signs with; required by every service that asks its callers for a token\n" +
+        "  --audience      This service's own recipient name, which an inbound token must name; required likewise\n" +
         "  --logDirectory  Folder the service writes its log file to (default: logs, four folders above the build)\n" +
         "  --serviceCallLimitSeconds      How long Mycelium waits for this service to answer a service call\n" +
         "  --passedOnRequestLimitSeconds  How long Mycelium waits for an answer to a request it passes on\n" +
@@ -107,7 +107,7 @@ public record ServiceLaunchSettings(
         "  Token            Service JWT for authenticating with Mycelium (optional)\n" +
         "  ApiKey           API key exchanged for short-lived tokens, for a service that outlives any JWT (optional)\n" +
         "                   Give Token or ApiKey, not both: the service refuses to start with the two together\n" +
-        "  VerificationKey  Base64 of Mycelium's public signing key, for checking inbound requests; the service refuses to start without it";
+        "  VerificationKey  Base64 of Mycelium's public signing key, for checking inbound requests; a service that asks its callers for a token refuses to start without it";
 
     public static string UsageMessage => BuildUsageMessage();
 

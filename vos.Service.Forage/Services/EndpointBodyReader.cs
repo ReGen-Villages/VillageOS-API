@@ -24,7 +24,7 @@ public sealed class EndpointBodyReader : MyceliumClientBase, IEndpointBodyReader
 
     // No subject is named because nothing is written: the registration carries no reshape expression, so
     // the fetching service has no reading to put anywhere.
-    public async Task<string?> ReadAsync(
+    public async Task<EndpointReply> ReadAsync(
         string endpointName,
         IReadOnlyDictionary<string, string> addressParameters,
         TimeSpan? answerWithin,
@@ -43,25 +43,25 @@ public sealed class EndpointBodyReader : MyceliumClientBase, IEndpointBodyReader
                 $"{MyceliumUrl}/api/endpoints/{Uri.EscapeDataString(_fetcherSubdomain)}",
                 new { endpointName, addressParameters }, bounded.Token);
             if (response.IsSuccessStatusCode)
-                return await response.Content.ReadAsStringAsync(bounded.Token);
+                return new EndpointReply.Answered(await response.Content.ReadAsStringAsync(bounded.Token));
 
             // The answer is left out, because a provider can repeat the address it was asked at, which holds a key and
             // where the site is.
             Logger.LogWarning("Reading {Endpoint} through {Subdomain} was answered {Status}",
                 endpointName, _fetcherSubdomain, (int)response.StatusCode);
-            return null;
+            return new EndpointReply.Refused($"{endpointName} was answered {(int)response.StatusCode}.");
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         {
             Logger.LogWarning("Reading {Endpoint} through {Subdomain} was not answered within {Seconds} seconds",
                 endpointName, _fetcherSubdomain, within.TotalSeconds);
-            return null;
+            return new EndpointReply.Refused($"{endpointName} gave no answer in the time it had.");
         }
         catch (Exception exception)
         {
             Logger.LogWarning(exception, "Reading {Endpoint} through {Subdomain} failed",
                 endpointName, _fetcherSubdomain);
-            return null;
+            return new EndpointReply.Refused($"{endpointName} could not be reached.");
         }
     }
 }

@@ -9,7 +9,7 @@ import { hasNoPlaceForFiles } from '../api/refusals';
 import { useResolveContext } from '../hooks/useDashboard';
 import type { Findings } from '../publicPages/answeredFindings';
 import type { BorderEdit } from '../components/map/borderEdit';
-import { enclosesLand, type BoundaryPoint } from '../utils/parcelGeometry';
+import { enclosesLand, type BoundaryPoint } from '../utils/borderGeometry';
 import { ActionButton } from './ActionButton';
 import { AddDataLayerWindow } from './AddDataLayerWindow';
 import {

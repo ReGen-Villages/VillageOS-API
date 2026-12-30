@@ -82,14 +82,14 @@ public static class EndpointMapper
                 lastError = e.LastError,
                 registeredAt = e.RegisteredAt.ToString("o")
             });
-        });
+        }).RequireAuthorization();
 
         app.MapDelete("/simulations/{relationshipId}", (string relationshipId, Services.Metabolism engine) =>
         {
             if (engine.Cancel(relationshipId))
                 return Results.Ok(new { message = $"Simulation {relationshipId} cancelled" });
             return Results.NotFound(new { error = $"No simulation found for {relationshipId}" });
-        });
+        }).RequireAuthorization();
 
         app.MapGet("/health", (Services.Metabolism engine) => new
         {

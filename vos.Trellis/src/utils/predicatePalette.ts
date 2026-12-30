@@ -42,6 +42,7 @@ export const CURATED_PREDICATE_COLORS: Record<string, string> = {
   // Openings and boundaries: amber and orange.
   voids:       '#fbbf24',
   fills:       '#fbbf24',
+  hostedBy:    '#fbbf24',
   hasBoundary: '#fb923c',
 
   // Classification and type information: cyan.

@@ -20,7 +20,7 @@ public class EventsCommandHandler
 
     public async Task ExecuteAsync()
     {
-        var tokens = _arg.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        var tokens = CommandWords.Split(_arg);
         if (tokens.Length == 0 || !tokens[0].Equals("watch", StringComparison.OrdinalIgnoreCase))
             throw new CommandRefusedException(Usage);
 

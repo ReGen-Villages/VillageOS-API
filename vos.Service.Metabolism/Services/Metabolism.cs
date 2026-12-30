@@ -9,18 +9,22 @@ namespace vos.Service.Metabolism.Services;
 
 public class Metabolism
 {
+    private static readonly TimeSpan LongestStep = TimeSpan.FromDays(1);
+
     private readonly ConcurrentDictionary<string, SimulationEntry> _simulations = new();
     private readonly MyceliumClient _myceliumClient;
     private readonly ILogger<Metabolism> _logger;
     private readonly ResourceDirection _direction;
+    private readonly TimeProvider _time;
     private readonly object _updateLock = new();
     private int _registrationOrder;
 
-    public Metabolism(MyceliumClient myceliumClient, ILogger<Metabolism> logger, ResourceDirection direction)
+    public Metabolism(MyceliumClient myceliumClient, ILogger<Metabolism> logger, ResourceDirection direction, TimeProvider? time = null)
     {
         _myceliumClient = myceliumClient;
         _logger = logger;
         _direction = direction;
+        _time = time ?? TimeProvider.System;
     }
 
     // Raised when a relationship gains a simulation via a /handle request — the
@@ -74,6 +78,14 @@ public class Metabolism
             entry.Status = "cancelled";
             return;
         }
+        catch (Exception ex)
+        {
+            entry.LastError = ex.Message;
+            entry.Status = "failed";
+            _logger.LogError(ex, "Simulation {RelId}: failed after {Ticks} ticks",
+                entry.Config.RelationshipId, entry.TickCount);
+            return;
+        }
 
         entry.Status = "completed";
         _logger.LogInformation("Simulation {RelId}: completed after {Ticks} ticks",
@@ -87,20 +99,20 @@ public class Metabolism
 
         if (config.StartDelaySeconds > 0)
         {
-            var delayMs = (int)(config.StartDelaySeconds * 1000m);
+            var delay = TimeSpan.FromSeconds((double)config.StartDelaySeconds);
             _logger.LogInformation("Simulation {RelId}: delaying {Seconds}s before start",
                 config.RelationshipId, config.StartDelaySeconds);
             entry.Status = "delayed";
-            await Task.Delay(delayMs, ct);
+            await WaitAsync(delay, ct);
         }
 
-        var waitTime = config.StartUtc - DateTime.UtcNow;
+        var waitTime = config.StartUtc - UtcNow;
         if (waitTime > TimeSpan.Zero)
         {
             entry.Status = "waiting";
             _logger.LogInformation("Simulation {RelId}: waiting {Seconds}s until start time",
                 config.RelationshipId, waitTime.TotalSeconds);
-            await Task.Delay(waitTime, ct);
+            await WaitAsync(waitTime, ct);
         }
         else
         {
@@ -108,7 +120,7 @@ public class Metabolism
             // each waits (order * 200ms) plus a random amount before its first tick.
             var staggerMs = (order * 200) + Random.Shared.Next(0, 500);
             _logger.LogDebug("Simulation {RelId}: staggering initial tick by {Ms}ms", config.RelationshipId, staggerMs);
-            await Task.Delay(staggerMs, ct);
+            await Task.Delay(TimeSpan.FromMilliseconds(staggerMs), _time, ct);
         }
 
         entry.Status = "active";
@@ -118,7 +130,7 @@ public class Metabolism
         while (true)
         {
             ct.ThrowIfCancellationRequested();
-            if (DateTime.UtcNow >= config.EndUtc)
+            if (UtcNow >= config.EndUtc)
                 return;
 
             try
@@ -131,9 +143,18 @@ public class Metabolism
                 _logger.LogWarning("Simulation {RelId} tick failed: {Error}", config.RelationshipId, ex.Message);
             }
 
-            await Task.Delay(config.Interval, ct);
+            await WaitAsync(config.Interval, ct);
         }
     }
+
+    // One Task.Delay takes no more than about 49 days.
+    private async Task WaitAsync(TimeSpan duration, CancellationToken ct)
+    {
+        for (var left = duration; left > TimeSpan.Zero; left -= LongestStep)
+            await Task.Delay(left < LongestStep ? left : LongestStep, _time, ct);
+    }
+
+    private DateTime UtcNow => _time.GetUtcNow().UtcDateTime;
 
     private async Task TickAsync(SimulationEntry entry)
     {

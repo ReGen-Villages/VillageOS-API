@@ -13,7 +13,10 @@ public sealed record CoreSite(
     bool Accessible,
     double FlowPath,
     double AboveReservoirMetres,
-    double FromMiddleMetres);
+    double FromMiddleMetres)
+{
+    public bool IsClear => !OnUnstableGround && !InKeptClearGround;
+}
 
 public static class CoreSites
 {
@@ -28,7 +31,6 @@ public static class CoreSites
         var largestDrainage = grid.LargestDrainageInside();
         var builtCells = Math.Max(1, TerrainGrid.RoundHalfUp(builtRadiusMetres / grid.CellMetres));
         var coreCells = Math.Max(1, TerrainGrid.RoundHalfUp(coreRadiusMetres / grid.CellMetres));
-        var middle = new Point((grid.Columns - 1) / 2.0 * grid.CellMetres, (grid.Rows - 1) / 2.0 * grid.CellMetres);
         double? reservoirHeight = reservoir is { } held ? grid.HeightMetres[grid.IndexOf(held.Cell)] : null;
 
         CoreSite? best = null;
@@ -43,7 +45,7 @@ public static class CoreSites
             var meanSlope = underIt.SlopeSum / underIt.InsideCount;
             var steepShare = (double)underIt.SteepCount / underIt.InsideCount;
             var fits = (double)underIt.InsideCount / underIt.CellCount;
-            var fromMiddle = centre.DistanceTo(middle);
+            var fromMiddle = centre.DistanceTo(grid.Middle);
             var aboveReservoir = reservoirHeight is { } height ? grid.HeightMetres[index] - height : 0;
             var accessible = meanSlope <= assumptions.WalkingSlopePercent && steepShare <= assumptions.SteepGroundShare && underIt.KeptClearCount == 0;
 
@@ -59,7 +61,8 @@ public static class CoreSites
             var reachable = accessible ? 1 : assumptions.InaccessibleFactor / (1 + underIt.KeptClearCount);
             var score = flatness * offFlowPaths * aboveTheReservoir * nearTheMiddle * offTheReservoir * Math.Pow(fits, assumptions.FitExponent) * reachable;
 
-            if (best is null || score > best.Score)
+            var isClear = underIt.KeptClearCount == 0;
+            if (best is null || (isClear, score).CompareTo((best.IsClear, best.Score)) > 0)
                 best = new CoreSite(
                     cell,
                     score,

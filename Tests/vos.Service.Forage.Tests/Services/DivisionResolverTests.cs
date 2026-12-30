@@ -137,8 +137,7 @@ public class DivisionResolverTests
     private static DivisionResolver ResolverOver(ScriptedReader reader, RecordingWriter writer) =>
         new(reader, writer, NullLogger<DivisionResolver>.Instance);
 
-    private static string DivisionAddressing(IReadOnlyDictionary<string, string>? region) =>
-        region?.GetValueOrDefault(CodeProperty, string.Empty) ?? string.Empty;
+    private static string DivisionAddressing(SiteRegion region) => region.Values.GetValueOrDefault(CodeProperty, string.Empty);
 
     private sealed class ScriptedReader : IEndpointBodyReader
     {
@@ -156,7 +155,7 @@ public class DivisionResolverTests
             _searchAnswers = new Queue<string?>(searchAnswers);
         }
 
-        public Task<string?> ReadAsync(
+        public Task<EndpointReply> ReadAsync(
             string endpointName,
             IReadOnlyDictionary<string, string> addressParameters,
             TimeSpan? answerWithin,
@@ -165,12 +164,15 @@ public class DivisionResolverTests
             Asked.Add((endpointName, addressParameters.GetValueOrDefault(AreaNameParameter)));
             AskedToAnswerWithin.Add(answerWithin);
             OnEachAnswer?.Invoke();
-            return Task.FromResult(endpointName switch
+            var answer = endpointName switch
             {
                 AreaNameEndpoint => _position,
                 LocalAreaNameEndpoint => LocalPosition,
                 _ => _searchAnswers.Count > 0 ? _searchAnswers.Dequeue() : null,
-            });
+            };
+            return Task.FromResult<EndpointReply>(answer is null
+                ? new EndpointReply.Refused($"{endpointName} was answered 502.")
+                : new EndpointReply.Answered(answer));
         }
     }
 
@@ -325,7 +327,8 @@ public class DivisionResolverTests
 
         writer.Related.Should().Equal((SiteId, NestingPredicateId, HongKongId));
         reader.Asked.Should().ContainSingle().Which.Endpoint.Should().Be(AreaNameEndpoint);
-        addressed.Should().BeNull();
+        addressed.Values.Should().BeEmpty();
+        addressed.Missing!.IsSettled.Should().BeTrue();
         writer.Facts.Should().BeEmpty();
     }
 
@@ -540,6 +543,68 @@ public class DivisionResolverTests
 
         reader.Asked.Should().ContainSingle();
         writer.Facts.Should().BeEmpty();
+    }
+
+    private static async Task<MissingDivision> MissingAsync(SiteCoverage coverage, ScriptedReader reader, RecordingWriter? writer = null) =>
+        (await ResolverOver(reader, writer ?? new RecordingWriter()).RegionAsync(SiteId, coverage, NoLimit, CancellationToken.None)).Missing!;
+
+    [Fact]
+    public async Task ALookupThatWasRefusedLeavesTheDivisionUnsettledWithWhatItWasAnswered()
+    {
+        (await MissingAsync(AtWillowBend(), new ScriptedReader(null)))
+            .Should().Be(new MissingDivision("AreaNameAtPosition was answered 502.", IsSettled: false));
+        (await MissingAsync(AtWillowBend(), new ScriptedReader(InPortugal, searchAnswers: [null])))
+            .Should().Be(new MissingDivision("HazardDivisionSearch was answered 502.", IsSettled: false));
+    }
+
+    [Fact]
+    public async Task AnAnswerThatCannotBeReadLeavesTheDivisionUnsettled()
+    {
+        (await MissingAsync(AtWillowBend(), new ScriptedReader("<html>maintenance</html>"))).IsSettled.Should().BeFalse();
+        (await MissingAsync(AtWillowBend(), new ScriptedReader(InPortugal, "<html>maintenance</html>"))).IsSettled.Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task ASearchAnsweredWithoutAMatchIsSettledAndNamesWhatWasSearched()
+    {
+        (await MissingAsync(AtWillowBend(), new ScriptedReader(InPortugal, NoDivisionOfThatName)))
+            .Should().Be(new MissingDivision("HazardDivisionSearch holds no single division in Portugal named Santarem.", IsSettled: true));
+    }
+
+    [Fact]
+    public async Task ASearchWithoutAMatchIsUnsettledWhereTheLocalNamesCouldNotBeAsked()
+    {
+        var coverage = CoverageOf(LookupWithLocalNames, ("latitude", "39.5012"), ("longitude", "-8.4137"));
+
+        (await MissingAsync(coverage, new ScriptedReader(InPortugal, NoDivisionOfThatName)))
+            .Should().Be(new MissingDivision("LocalAreaNameAtPosition was answered 502.", IsSettled: false));
+    }
+
+    [Fact]
+    public async Task ASearchWithoutAMatchIsUnsettledWhereTheSiteCouldNotBeRelatedToItsPlace()
+    {
+        var missing = await MissingAsync(
+            AtWillowBendAmong(Portugal("185")), new ScriptedReader(InPortugalWithItsCode, NoDivisionOfThatName),
+            new RecordingWriter { RefusesRelating = true });
+
+        missing.Should().Be(new MissingDivision("The site could not be related to Portugal.", IsSettled: false));
+    }
+
+    [Fact]
+    public async Task ADivisionWhoseCodeCouldNotBeWrittenIsUnsettled()
+    {
+        var missing = await MissingAsync(
+            AtWillowBend(), new ScriptedReader(InPortugal, DivisionsNamedSantarem), new RecordingWriter { RefusedProperty = CodeProperty });
+
+        missing.IsSettled.Should().BeFalse();
+        missing.Reason.Should().Contain("Portugal / Santarem / Santarem");
+    }
+
+    [Fact]
+    public async Task NoDivisionIsMissingWhereTheModelSuppliesOneOrOneWasFound()
+    {
+        (await MissingAsync(CoverageOf(Lookup, (CodeProperty, "2409")), new ScriptedReader(InPortugal))).Should().BeNull();
+        (await MissingAsync(AtWillowBend(), new ScriptedReader(InPortugal, DivisionsNamedSantarem))).Should().BeNull();
     }
 
     [Fact]

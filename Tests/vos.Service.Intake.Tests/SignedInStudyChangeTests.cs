@@ -1,69 +1,17 @@
 using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
-using System.Security.Claims;
 using System.Text.Json;
 using FluentAssertions;
 using vos.Service.Shared.Roles;
-using vos.Tests.Shared;
 using Xunit;
 using static vos.Service.Intake.Tests.StudyChangeModel;
 using RefusalCode = vos.Service.Intake.Models.RefusalCode;
 
 namespace vos.Service.Intake.Tests;
 
-public class SignedInStudyChangeTests
+public class SignedInStudyChangeTests : SignedInStudyTests
 {
-    private static readonly Guid ServedModel = new("5b0f6b52-0c0e-4a7e-9a51-0f6f1f0e7a11");
-    private static readonly Guid AnotherModel = new("c2a4a7a5-6f7d-4b1c-8a39-6f1f7c0d2b22");
-    private static readonly DateTimeOffset Expiry = new(2030, 1, 1, 0, 0, 0, TimeSpan.Zero);
-    private static readonly string ServiceToken = TestTokens.For(ServedModel, Expiry);
-
-    private sealed record Asked(HttpMethod Method, string Path, string? Bearer, string Body);
-
-    private readonly List<Asked> _asked = [];
-    private readonly HashSet<string> _accepted = [];
-
-    private static string SignIn(string name, string role, Guid? model = null, string kind = "user") =>
-        TestTokens.Jwt(new Dictionary<string, object>
-        {
-            [ClaimTypes.Name] = name,
-            [ClaimTypes.Role] = role,
-            ["vos:token_type"] = kind,
-            ["vos:model_id"] = (model ?? ServedModel).ToString(),
-            ["exp"] = Expiry.ToUnixTimeSeconds(),
-        });
-
-    private string AcceptedSignIn(string name, string role, Guid? model = null, string kind = "user")
-    {
-        var token = SignIn(name, role, model, kind);
-        _accepted.Add(token);
-        return token;
-    }
-
-    private IntakeWebApplicationFactory Holding(Func<StudyChangeModel> model, HttpStatusCode? platformFails = null) => new()
-    {
-        Token = ServiceToken,
-        HandlerCallback = request =>
-        {
-            var bearer = request.Headers.Authorization?.Parameter;
-            var body = request.Content?.ReadAsStringAsync().GetAwaiter().GetResult() ?? "";
-            lock (_asked) _asked.Add(new Asked(request.Method, request.RequestUri!.AbsolutePath, bearer, body));
-
-            if (request.RequestUri!.AbsolutePath == "/api/models")
-                return platformFails is { } failure ? new HttpResponseMessage(failure)
-                    : bearer is not null && _accepted.Contains(bearer)
-                        ? ModelStub.Json(JsonSerializer.Serialize(new[]
-                        {
-                            new { Id = ServedModel, Name = "Willow Bend" }, new { Id = AnotherModel, Name = "Alder Rise" },
-                        }))
-                        : new HttpResponseMessage(HttpStatusCode.Unauthorized);
-            return ModelStub.IsFragment(request) ? ModelStub.Json("{}") : ModelStub.Json(model().Answer());
-        },
-    };
-
-    private List<Asked> Fragments => _asked.Where(asked => asked.Path == "/api/model/fragment").ToList();
-
     private static async Task<HttpResponseMessage> ChangeAsync(
         HttpClient client, string? token, Guid? site = null, int population = 800, string prefix = "")
     {

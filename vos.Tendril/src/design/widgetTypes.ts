@@ -22,6 +22,7 @@ const EVERY_WIDGET_TYPE: Record<Widget['type'], true> = {
   criteriaList: true,
   densityGrid: true,
   gridMap: true,
+  placesMap: true,
   profileLine: true,
   raisedSurface: true,
   lineSeries: true,

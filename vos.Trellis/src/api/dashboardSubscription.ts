@@ -25,6 +25,8 @@ export function subscriptionForSpecification(specification: DashboardSpecificati
     ...DECISION_ROLES_A_DETAIL_CARD_READS,
     ...Object.values(OUTSIDE_EDITOR_ROLE),
     LAND_INTAKE_ROLE.PublicPagePostPause,
+    LAND_INTAKE_ROLE.SubmitterProLayoutPage,
+    LAND_INTAKE_ROLE.BasemapSource,
   ]);
-  return { ...selector, boundTypes: [...(selector.boundTypes ?? []), OUTSIDE_EDITOR_ROLE.Page] };
+  return { ...selector, boundTypes: [...(selector.boundTypes ?? []), OUTSIDE_EDITOR_ROLE.Page, LAND_INTAKE_ROLE.BasemapSource] };
 }

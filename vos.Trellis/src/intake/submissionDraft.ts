@@ -10,7 +10,7 @@
 
 import i18n from '../i18n';
 import { onEarth } from '../utils/mapLink';
-import { draftSquareAround, enclosesLand, type BoundaryPoint } from '../utils/parcelGeometry';
+import { draftSquareAround, enclosesLand, type BoundaryPoint } from '../utils/borderGeometry';
 import { everyFigureReads, figuresFrom } from './typedFigure';
 
 /** How the land area is being typed. What is stored and submitted is always hectares: a submission read

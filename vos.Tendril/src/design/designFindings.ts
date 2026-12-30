@@ -240,7 +240,7 @@ function checkTheBindingsOf(widget: Widget, context: DesignCheckContext, where: 
       if (property?.declaredType === CHART_SHAPE_TYPE) report.refuse('mapReadsAChartShape', where, property.name);
     }
   }
-  if ((widget.type === 'gridMap' || widget.type === 'overlayMap') && widget.outline && widget.outline.kind !== 'value')
+  if ((widget.type === 'gridMap' || widget.type === 'placesMap' || widget.type === 'overlayMap') && widget.outline && widget.outline.kind !== 'value')
     report.refuse('mapOutlineIsNotAValue', where);
 }
 

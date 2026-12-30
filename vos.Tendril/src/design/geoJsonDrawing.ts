@@ -24,6 +24,7 @@ export const GEOJSON_DRAWN_IN: Record<Widget['type'], 'chartUnits' | 'map' | nul
   criteriaList: null,
   densityGrid: 'chartUnits',
   gridMap: 'map',
+  placesMap: 'map',
   profileLine: null,
   raisedSurface: null,
   lineSeries: null,

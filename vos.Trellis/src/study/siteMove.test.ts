@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { siteAfterImport } from './siteMove';
-import type { BoundaryPoint } from '../utils/parcelGeometry';
+import type { BoundaryPoint } from '../utils/borderGeometry';
 
 // On the mean sphere, so a latitude offset puts the border's centre a known distance north of the site.
 const metresPerDegreeOfLatitude = 111194.9;

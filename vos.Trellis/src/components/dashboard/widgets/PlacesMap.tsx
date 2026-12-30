@@ -1,0 +1,143 @@
+import { lazy, Suspense, useContext, useMemo } from 'react';
+import { useTranslation } from 'react-i18next';
+import type { PlaceOnTheGround, PlacesMapReading, PlacesMapWidget, ResolveContext } from '@tendril-ui/tendril';
+import { placesMapReading, slotsOf } from '@tendril-ui/tendril';
+import { useElementWidth } from '../../../hooks/useElementWidth';
+import { circleOfRadiusAround, enclosesLand, middleOfExtent, type BoundaryPoint } from '../../../utils/borderGeometry';
+import type { DrawnMarker } from '../../map/MapView';
+import { FALLBACK_WIDTH } from './chartFrame';
+import { extentOf, mercator, outerRingsOf } from './gridGeometry';
+import { MapSources } from './mapSources';
+import { useChartBindings } from './useChartBindings';
+import { WidgetCard } from './WidgetCard';
+
+const MapView = lazy(() => import('../../map/MapView').then((module) => ({ default: module.MapView })));
+
+const MAP_HEIGHT = 440;
+const SHARE_THE_SITE_FILLS = 0.8;
+const PIXELS_ROUND_THE_WORLD_AT_ZOOM_NOUGHT = 512;
+const CLOSEST_OPENING_ZOOM = 17;
+const MARKER_CLASSES = 'grid h-6 w-6 place-items-center rounded-full border-2 text-xs font-semibold shadow';
+const ARROW_COLOUR = '#0f172a';
+
+function zoomHolding(border: readonly BoundaryPoint[], width: number): number {
+  const points = border.map((point) => mercator(point.latitude, point.longitude));
+  const across = extentOf(points.map((point) => point.x))!;
+  const down = extentOf(points.map((point) => point.y))!;
+  const worldsPerPixel = Math.max((across.highest - across.lowest) / width, (down.highest - down.lowest) / MAP_HEIGHT);
+  return Math.min(CLOSEST_OPENING_ZOOM, Math.log2(SHARE_THE_SITE_FILLS / (PIXELS_ROUND_THE_WORLD_AT_ZOOM_NOUGHT * worldsPerPixel)));
+}
+
+function markerElement(name: string, text: string, colours: { text: string; ground: string; edge: string }): HTMLElement {
+  const element = document.createElement('div');
+  element.className = MARKER_CLASSES;
+  element.textContent = text;
+  element.title = name;
+  element.setAttribute('role', 'img');
+  element.setAttribute('aria-label', name);
+  element.style.color = colours.text;
+  element.style.backgroundColor = colours.ground;
+  element.style.borderColor = colours.edge;
+  return element;
+}
+
+function placeMarker({ label, colour, number, filled, latitude, longitude }: PlaceOnTheGround): DrawnMarker {
+  const text = number === null ? '' : String(number);
+  return {
+    latitude,
+    longitude,
+    element: markerElement(`${label} ${text}`.trim(), text, { text: filled ? 'white' : colour, ground: filled ? colour : 'white', edge: colour }),
+  };
+}
+
+function northWestOf(border: readonly BoundaryPoint[]): BoundaryPoint {
+  return {
+    latitude: extentOf(border.map((point) => point.latitude))!.highest,
+    longitude: extentOf(border.map((point) => point.longitude))!.lowest,
+  };
+}
+
+export function PlacesMap({ widget, context }: { widget: PlacesMapWidget; context: ResolveContext }) {
+  const { t } = useTranslation();
+  const sources = useContext(MapSources);
+  const [measure, measuredWidth] = useElementWidth();
+  const answers = useChartBindings(slotsOf(widget), context).map((answer) => answer.value);
+
+  // Read afresh on every render, so what the map draws is kept by what the reading holds.
+  const readingKey = JSON.stringify(placesMapReading(widget, answers));
+  const reading = useMemo<PlacesMapReading>(() => JSON.parse(readingKey), [readingKey]);
+  const outline = answers[0];
+  const border = useMemo(
+    () => (outerRingsOf(outline)[0] ?? []).map(([longitude, latitude]): BoundaryPoint => ({ latitude, longitude })),
+    [outline]);
+  const layerFeatures = useMemo(
+    () => reading.circles.map((circle) => ({
+      geometry: {
+        type: 'Polygon' as const,
+        coordinates: [closedRing(circleOfRadiusAround(circle, circle.radiusMetres))],
+      },
+      colour: circle.colour,
+      highlighted: false,
+    })),
+    [reading]);
+  const markers = useMemo(() => {
+    const { places, arrow } = reading;
+    const drawn = places.map(placeMarker);
+    if (!arrow || !enclosesLand(border)) return drawn;
+    const element = markerElement(arrow.label, '↑', { text: ARROW_COLOUR, ground: 'white', edge: ARROW_COLOUR });
+    return [...drawn, { ...northWestOf(border), element, turnedDegrees: arrow.towardsDegrees }];
+  }, [reading, border]);
+
+  if (!enclosesLand(border)) {
+    return (
+      <WidgetCard title={widget.title} hint={widget.hint}>
+        <p className="mt-2 text-[13px] leading-relaxed text-zinc-500 dark:text-zinc-400">{t('widgets.placesMap.noBorder')}</p>
+      </WidgetCard>
+    );
+  }
+
+  const middle = middleOfExtent(border);
+  const named = new Map([...reading.circles, ...reading.places].map(({ label, colour }) => [label, colour]));
+  return (
+    <WidgetCard title={widget.title} hint={widget.hint}>
+      <div
+        ref={measure}
+        role="group"
+        aria-label={widget.title ?? ''}
+        className="mt-2 overflow-hidden rounded-lg bg-zinc-100 dark:bg-zinc-800"
+        style={{ height: MAP_HEIGHT }}
+      >
+        <Suspense fallback={null}>
+          <MapView
+            latitude={middle.latitude}
+            longitude={middle.longitude}
+            sources={[...sources]}
+            initialZoom={zoomHolding(border, measuredWidth || FALLBACK_WIDTH)}
+            boundary={border}
+            showMarker={false}
+            layerFeatures={layerFeatures}
+            markers={markers}
+          />
+        </Suspense>
+      </div>
+      <ul className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-[11px] text-zinc-500 dark:text-zinc-400">
+        {[...named].map(([label, colour]) => (
+          <li key={label} className="inline-flex items-center gap-1.5">
+            <i className="inline-block h-2.5 w-2.5 rounded-full" style={{ background: colour }} aria-hidden="true" />
+            {label}
+          </li>
+        ))}
+        {reading.arrow && (
+          <li className="inline-flex items-center gap-1.5">
+            <i className="inline-block not-italic" style={{ transform: `rotate(${reading.arrow.towardsDegrees}deg)` }} aria-hidden="true">↑</i>
+            {reading.arrow.label}
+          </li>
+        )}
+      </ul>
+    </WidgetCard>
+  );
+}
+
+function closedRing(corners: readonly BoundaryPoint[]): [number, number][] {
+  return [...corners, corners[0]].map((corner) => [corner.longitude, corner.latitude]);
+}

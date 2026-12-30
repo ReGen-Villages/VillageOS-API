@@ -9,10 +9,10 @@ A port's `type` says which wires it accepts: an empty type or "any" accepts ever
 """
 
 # Each service becomes a palette entry: a PlatformServiceConnection (carrying the Subdomain a run calls
-# to) bound to a Service that declares the ports. `subdomain` values match real services where one
-# exists (echo, water-reserve, energy-balance, metabolism, model-bridge), so a saved pipeline can also be
-# run against a live platform; the rest are stand-ins that only answer calls, so the editor can still be
-# tried end to end.
+# to) bound to a Service that declares the ports. Echo, Water Reserve, Energy Balance and Model Bridge can run from the
+# stand-alone seed, which states the `port` the broker starts each on and the `program` it starts, so a pipeline of
+# these alone, such as Boundary I/O Echo, runs with real output. The other services, and all of them in a model the
+# playground is merged into, are stand-ins for the editor, and a run that reaches one fails there.
 # Every service rehearses except the real ones nobody has yet checked to write nothing, marked "rehearses": False.
 # A `name` is what the model calls the Thing, formed as the site template forms its own names; a `label` is what a
 # page shows for it, in every language a page is read in.
@@ -28,6 +28,11 @@ def _out(name, type="any"):
 
 def _words(en, de, es, fr, it, nl, ar):
     return {"en": en, "de": de, "es": es, "fr": fr, "it": it, "nl": nl, "ar": ar}
+
+
+def _program(project):
+    """The path assumes this checkout sits beside the broker's."""
+    return f"../../VillageOS-API/{project}/bin/Debug/net10.0/{project}.dll"
 
 
 SERVICES = [
@@ -49,6 +54,7 @@ SERVICES = [
      "ports": [_out("population", "number"), _out("area", "number"), _out("households", "number")]},
 
     {"key": "echo", "name": "echo", "subdomain": "echo",
+     "port": 7411, "program": _program("vos.Service.CSharp.Echo"),
      "label": _words("Echo", "Echo", "Eco", "Écho", "Eco", "Echo", "صدى"),
      "ports": [_in("message", "string", required=True), _out("echo", "string")]},
     {"key": "uppercase", "name": "uppercase", "subdomain": "uppercase",
@@ -76,6 +82,7 @@ SERVICES = [
      "ports": [_in("a", "number", required=True), _in("b", "number", required=True), _out("total", "number")]},
 
     {"key": "water-reserve", "name": "waterReserve", "subdomain": "water-reserve", "rehearses": False,
+     "port": 7412, "program": _program("vos.Service.WaterReserve"),
      "label": _words("Water Reserve", "Wasserreserve", "Reserva de agua", "Réserve d'eau", "Riserva d'acqua",
                      "Waterreserve", "احتياطي المياه"),
      "ports": [_in("population", "number", required=True),
@@ -83,6 +90,7 @@ SERVICES = [
                _in("storageCapacityM3", "number", required=True),
                _out("daysOfSupply", "number")]},
     {"key": "energy-balance", "name": "energyBalance", "subdomain": "energy-balance", "rehearses": False,
+     "port": 7413, "program": _program("vos.Service.EnergyBalance"),
      "label": _words("Energy Balance", "Energiebilanz", "Balance energético", "Bilan énergétique",
                      "Bilancio energetico", "Energiebalans", "ميزان الطاقة"),
      "ports": [_in("solarPvAreaM2", "number", required=True),
@@ -100,6 +108,7 @@ SERVICES = [
                _in("populationCount", "number", required=True),
                _out("balanceKcal", "number")]},
     {"key": "model-bridge", "name": "modelBridge", "subdomain": "model-bridge", "rehearses": False,
+     "port": 7414, "program": _program("vos.Service.ModelBridge"),
      "label": _words("Model Bridge", "Modellbrücke", "Puente del modelo", "Pont du modèle", "Ponte del modello",
                      "Modelbrug", "جسر النموذج"),
      "ports": [_in("query", "string", required=True), _out("result", "any")]},

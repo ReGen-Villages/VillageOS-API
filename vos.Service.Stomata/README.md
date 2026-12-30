@@ -21,6 +21,9 @@ For each hour it writes these readings onto the site:
 | `comfortableInWinterClothingHours` | the same at the study's `winterClothingClo` | as above |
 | `snowfallWaterMillimetres` | the hour's snow as millimetres of water: its precipitation less its rain, and 0 where the source's rounding states more rain than precipitation | with either reading missing |
 
+While the study states no value for a particulate limit, the reading that uses it is left out for every hour. So is
+`windowsOpenOnDailyAirHours` while `leastHourlyReadingsForADailyMean` is unknown.
+
 With the stamp it writes the study's outlines, `comfortZoneInStillAirOutline`,
 `comfortZoneWithAirMovementOutline`, `directEvaporativeCoolingOutline` and `twoStageEvaporativeCoolingOutline`,
 as the Field Guide describes them. An evaporative outline no recorded air reaches is written as the empty

@@ -81,11 +81,16 @@ python3 simulator.py --url https://localhost:7243 --timeline run.jsonl \
   `set_observation`, `increment`, `decrement`, `delete_thing`) is applied on its own straight after
   that batch, so it lands on a Thing that already exists. An action therefore means the same at setup
   as it does on the clock, and none is dropped for being part of the setup.
-- **Can be started again safely, with nothing changed on the platform.** Every created Thing is keyed
-  to `stable_id(...)` and sent with that `Id`; the `Checkpoint` records how far the run got. A second
-  run skips what the first did, and an action repeated after a crash is *refused* (not merged) — on
-  purpose, because an unexpected duplicate should fail rather than quietly update a Thing.
-  `--from-offset` resumes by simulated time.
+- **Can be started again without making a Thing twice.** Every created Thing is keyed
+  to `stable_id(...)` and sent with that `Id`; the `Checkpoint` records how far the run got, and a second
+  run skips what the first did. An action a crash left unrecorded is played again: a fragment then adds
+  nothing, and a single create the platform refuses as a duplicate is skipped and counted as
+  `skipped_duplicate`. With `--strict` that refusal stops the run. `--from-offset` resumes by simulated time.
+- **A resumed run holds the balances the first one left.** It starts from `ledger_set` and counts each
+  `increment` and `decrement` it skips, sending nothing. `--from-offset` without a checkpoint sends the
+  setup again; where that creates the Thing, its balance is back at the opening amount, and the skipped
+  changes are not counted. A quantity change a crash left unrecorded is sent again, so the platform may
+  hold it twice, and the run can then stop with a 400.
 - **Signs in the browser's event stream.** A browser's EventSource cannot set headers, so a **stream
   token** goes in `?access_token=` (and the point to resume from in `&lastEventId=`) —
   `client.stream_url(...)` fetches one and builds the address, the way Trellis does. It is the only
@@ -100,11 +105,9 @@ python3 simulator.py --url https://localhost:7243 --timeline run.jsonl \
   (at the **same offset**, with the new Thing as their subject) into one `apply_fragment`. The server
   then creates the Thing bare, adds the `is` relationship, stores any inherited value as an
   **override**, and records the Facts and events each step would have. Posting the same fragment again
-  adds nothing, so no duplicate check is needed. A fragment only adds and updates — it never deletes,
-  retracts or renames — so retiring a Thing stays a separate `delete_thing`. The server checks a
-  fragment **before** applying it (references, typed values, composed names), so a malformed one fails
-  with `400` and changes nothing, and a failure while it is being applied is undone before the `400`.
-  Properties travel as typed values, so decimals are not cut to whole numbers. The **setup**'s
+  adds nothing, so no duplicate check is needed. A fragment never deletes or renames a Thing, so
+  retiring one stays a separate `delete_thing`. A fragment the server refuses changes nothing: it
+  changes the model only once every part of the fragment is accepted. Properties travel as typed values, so decimals are not cut to whole numbers. The **setup**'s
   creations become one fragment (`ledger_set` actions still come before it, and every other setup
   action after it); `--seed-first` instead loads the separate creations through `POST /api/model` and
   applies the rest one at a time. An `is` relationship at a later offset than its Thing is made to a

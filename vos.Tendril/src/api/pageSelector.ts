@@ -20,6 +20,7 @@ import {
   type SourcesSpecification,
   type Widget,
 } from '../types/dashboard';
+import { isShownOnlyInTheConsole } from '../design/shownOnlyInTheConsole';
 import { isPlatformRoute } from './dashboardWrites';
 import { BINDS_PREDICATE_NAME, DISPLAY_SETTINGS_ROLE_ID, PAGE_ROLE_ID, PREDICATE_ROLE_ID } from './platformRoles';
 import { NAMES_PROPERTY_OF_PREDICATE, PROPERTY_NAME_ROLE } from './propertyNames';
@@ -161,6 +162,10 @@ function widgetBindings(widget: Widget): (Binding | undefined)[] {
       widget.grid, widget.outline, widget.over?.grid, widget.over?.atLeast, widget.point?.latitude, widget.point?.longitude,
       ...(widget.classes ?? []).flatMap((entry) => [entry.from, entry.to]),
     ];
+    case 'placesMap': return [
+      widget.outline, ...(widget.circles ?? []).map((circle) => circle.rows), ...(widget.places ?? []).map((place) => place.rows),
+      widget.arrow?.fromDegrees,
+    ];
     case 'profileLine': return [widget.profile, widget.span?.from, widget.span?.to];
     case 'raisedSurface': return [widget.surface];
     case 'lineSeries': return [
@@ -244,6 +249,7 @@ const REQUIRED_PARTS: Partial<Record<Widget['type'], readonly string[]>> = {
   columns: ['series'],
   historyTable: ['series'],
   monthStrip: ['value'],
+  placesMap: ['outline'],
   stackedShares: ['classes'],
   divergingBar: ['up', 'down'],
   smallMultiples: ['bars', 'line'],
@@ -268,13 +274,23 @@ export function missingPartsOf(widget: Widget): string[] {
   return missing;
 }
 
+const bound = (bindings: (Binding | undefined)[]): Binding[] => bindings.filter((binding): binding is Binding => !!binding);
+
+const wordedSlots = (widget: Widget): (Binding | undefined)[] =>
+  (widget.figures ?? []).flatMap((figure) => [figure.value, figure.months?.atOrAbove, figure.months?.below]);
+
 /** The bindings a widget declares in its own slots, without what is nested inside them. A widget
  *  written without a required part declares none, so one wrong widget stops no other widget's question. */
 export function slotsOf(widget: Widget): Binding[] {
   if (missingPartsOf(widget).length > 0) return [];
-  const worded = (widget.figures ?? []).flatMap((figure) => [figure.value, figure.months?.atOrAbove, figure.months?.below]);
   const tagged = (widget.overlayTag ?? []).flatMap((sentence) => sentence.figures.map((figure) => figure.value));
-  return [...(widgetBindings(widget) ?? []), ...worded, ...tagged].filter((binding): binding is Binding => !!binding);
+  return bound([...(widgetBindings(widget) ?? []), ...wordedSlots(widget), ...tagged]);
+}
+
+/** The slots a chat draws: of a widget shown only in the console, those its title and sentences are worded from. */
+export function slotsDrawnInAChat(widget: Widget): Binding[] {
+  if (!isShownOnlyInTheConsole(widget.type)) return slotsOf(widget);
+  return missingPartsOf(widget).length > 0 ? [] : bound(wordedSlots(widget));
 }
 
 /** Every binding one widget holds: the slots it declares, and everything nested inside them. A
@@ -404,17 +420,21 @@ const READS_ITS_TYPE_LOCALLY = new Set(['thingList', 'aggregate', 'stateList']);
  *  A binding that narrows to the selected entity reaches its rows by that entity's relationships, so its
  *  type is asked for only while no entity is selected — when "All" is showing, the binding does run
  *  over every member of the type. */
-function drawnTypes(specification: DashboardSpecification, scopeId: string | null): string[] {
+function listedTypes(specification: DashboardSpecification, scopeId: string | null): Set<string> {
   const types = new Set<string>();
-  if (specification.compare) types.add(specification.compare.archetype);
   for (const binding of specificationBindings(specification)) {
+    if (binding.kind === 'compareEntities' && specification.compare) types.add(specification.compare.archetype);
     if (!READS_ITS_TYPE_LOCALLY.has(binding.kind)) continue;
     const archetype = 'archetype' in binding ? binding.archetype : undefined;
     if (!archetype) continue;
     const narrowed = ('scope' in binding && !!binding.scope) || (binding.kind === 'thingList' && !!binding.via?.length);
     if (!narrowed || scopeId === null) types.add(archetype);
   }
-  return [...types];
+  return types;
+}
+
+function drawnTypes(specification: DashboardSpecification, scopeId: string | null): string[] {
+  return [...new Set([...(specification.compare ? [specification.compare.archetype] : []), ...listedTypes(specification, scopeId)])];
 }
 
 /** A reference without the shape of an identifier names nothing a page can read, and sent as one it would
@@ -481,6 +501,21 @@ export function subscriptionForSpecification(
     includeLaterMatches: true,
     includeObservations: true,
     traverse,
+  };
+}
+
+/** What a page needs sent to be read once, for each of the given Things or, for a null, across everything it
+ *  compares. No scope switcher is drawn, so the other Things it compares are left out unless a widget lists them. */
+export function selectionReadOnce(specification: DashboardSpecification, scopeIds: readonly (string | null)[]): SubscriptionSelector {
+  const named = scopeIds.filter((scopeId) => scopeId !== null);
+  const selector = subscriptionForSpecification(specification, null, named);
+  const isReadAcrossAll = named.length === 0 || named.length < scopeIds.length;
+  const listed = listedTypes(specification, isReadAcrossAll ? null : named[0]);
+  return {
+    ...selector,
+    typeIds: isReadAcrossAll ? selector.typeIds : selector.typeIds!.filter((type) => listed.has(type)),
+    includeLaterMatches: false,
+    includeObservations: false,
   };
 }
 

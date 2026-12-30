@@ -57,14 +57,14 @@ public sealed class MonthlySuns
         SnapshotDocument held, int year, double latitude, double longitude, TimeSpan? utcOffset)
     {
         var heldById = held.Things.ToDictionary(thing => thing.Id);
-        var edgesHeld = Edge.HeldIn(held);
+        var edgesHeld = RelationshipEnds.HeldIn(held);
         var siteName = heldById.GetValueOrDefault(_site)?.Name ?? _site.ToString();
         var things = new List<object>();
-        var relationships = new List<Edge>();
+        var relationships = new List<RelationshipEnds>();
         var noLongerKnown = new List<(Guid, string)>();
         void Relate(Guid subject, Guid predicate, Guid target)
         {
-            var edge = new Edge(subject, predicate, target);
+            var edge = new RelationshipEnds(subject, predicate, target);
             if (!edgesHeld.Contains(edge)) relationships.Add(edge);
         }
 

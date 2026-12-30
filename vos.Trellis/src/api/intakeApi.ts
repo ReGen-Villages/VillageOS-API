@@ -8,7 +8,7 @@ import type { StudySources } from '../study/AssumptionsRegister';
 import type { StudyChangeStep } from '../study/changeLog';
 import type { StudyEdit } from '../study/editsPerPause';
 import type { AreaMethod } from '../utils/borderArea';
-import type { BoundaryPoint } from '../utils/parcelGeometry';
+import type { BoundaryPoint } from '../utils/borderGeometry';
 import i18n from '../i18n';
 import { refusalFrom } from './refusals';
 
@@ -360,6 +360,10 @@ export const intakeApi = {
     const answered = (await response.json()) as { returnedToReview: boolean };
     return { returnedToReview: answered.returnedToReview, ticket: renewedTicket(response, ticket) };
   },
+
+  /** Answers with the renewed ticket. */
+  askForPlaces: async (submissionId: string, emailAddress: string, ticket: string): Promise<string> =>
+    renewedTicket(await intakeRequest('/submissions/layout-request', { body: { submissionId, emailAddress }, ticket }), ticket),
 
   /** `more` says that changes older than the first step were left out. */
   studyHistory: async (

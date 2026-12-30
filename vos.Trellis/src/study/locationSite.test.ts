@@ -12,7 +12,7 @@ import {
 } from './locationSite';
 import { WordNotHeldError } from '../intake/submissionDraft';
 import { borderAreaHectares } from '../utils/borderArea';
-import type { BoundaryPoint } from '../utils/parcelGeometry';
+import type { BoundaryPoint } from '../utils/borderGeometry';
 
 const at = (latitude: number, longitude: number): BoundaryPoint => ({ latitude, longitude });
 

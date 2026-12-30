@@ -437,6 +437,115 @@ class CheckpointResumes(unittest.TestCase):
             os.unlink(path)
 
 
+class Stopped(Exception):
+    """Ends a run between two actions, as a killed process does."""
+
+
+class APlatformTheRunIsStoppedOn(FakeMycelium):
+    """Keeps its balances between runs, and stops the run at the adjustment numbered ``stop_at``, before or after
+    applying it."""
+
+    def __init__(self, stop_at=None, applies_the_last=False):
+        super().__init__()
+        self.sent, self.stop_at, self.applies_the_last = [], stop_at, applies_the_last
+
+    def _adjust(self, apply, thing_id, prop, amount, signed):
+        stops = len(self.sent) + 1 == self.stop_at
+        if stops and not self.applies_the_last:
+            raise Stopped
+        apply(thing_id, prop, amount)
+        self.sent.append(signed)
+        if stops:
+            raise Stopped
+
+    def increment(self, thing_id, prop, amount):
+        self._adjust(super().increment, thing_id, prop, amount, amount)
+
+    def decrement(self, thing_id, prop, amount):
+        self._adjust(super().decrement, thing_id, prop, amount, -amount)
+
+
+class AResumedRunHoldsTheBalancesTheFirstOneLeft(unittest.TestCase):
+    @staticmethod
+    def timeline(opening, *changes, at_setup=()):
+        """A reservoir holding ``opening``, then one action a second: a positive change adds, a negative one takes."""
+        def adjust(offset, seq, actor, change):
+            return S.Action(float(offset), seq, actor, "increment" if change > 0 else "decrement",
+                            {"thing_id": "reservoir", "prop": "storedM3", "amount": abs(change)}, f"change{seq}")
+
+        setup = [S.Action(0, 0, "setup", "create_thing",
+                          {"name": "Reservoir-A", "thing_id": "reservoir", "properties": {"storedM3": opening}}, "Reservoir-A"),
+                 S.Action(0, 1, "setup", "ledger_set", {"thing_id": "reservoir", "amount": opening}, "Reservoir-A")]
+        setup += [adjust(0, 2 + number, "setup", change) for number, change in enumerate(at_setup)]
+        return setup + [adjust(1 + number, 100 + number, "worker", change) for number, change in enumerate(changes)]
+
+    def resumed(self, actions, stop_at, applies_the_last=False):
+        """Plays the timeline until it is stopped, and then again on the same platform with the same checkpoint."""
+        platform = APlatformTheRunIsStoppedOn(stop_at, applies_the_last)
+        with tempfile.TemporaryDirectory() as scratch:
+            path = os.path.join(scratch, "run.ckpt")
+            with self.assertRaises(Stopped):
+                S.Simulator(platform, **_fast(checkpoint=path)).run(actions)
+            platform.stop_at = None
+            second = S.Simulator(platform, **_fast(checkpoint=path))
+            second.run(actions)
+        return platform, second
+
+    def test_a_decrement_after_the_stop_takes_only_what_is_left(self):
+        platform, second = self.resumed(self.timeline(100, -40, -40, -40), stop_at=3)
+
+        self.assertEqual(platform.sent, [-40, -40, -20], "a counted action is not sent again")
+        self.assertEqual(platform.balances["reservoir"], 0)
+        self.assertEqual(second.stats["shortfalls"], 1)
+
+    def test_an_increment_before_the_stop_is_there_to_take_from(self):
+        platform, second = self.resumed(self.timeline(10, 50, -40), stop_at=2)
+
+        self.assertEqual(platform.sent, [50, -40])
+        self.assertEqual(second.stats["shortfalls"], 0)
+
+    def test_a_decrement_cut_short_before_the_stop_counts_as_much_as_it_took(self):
+        platform, second = self.resumed(self.timeline(100, -80, -80, 50, -40), stop_at=4)
+
+        self.assertEqual(platform.sent, [-80, -20, 50, -40])
+        self.assertEqual(second.ledger.balance("reservoir"), 10)
+        self.assertEqual(platform.balances["reservoir"], 10)
+        self.assertEqual(second.stats["shortfalls"], 0, "the first run recorded that shortfall")
+
+    def test_a_quantity_changed_at_setup_is_counted(self):
+        platform, second = self.resumed(self.timeline(10, -5, -30, at_setup=(30,)), stop_at=3)
+
+        self.assertEqual(platform.sent, [30, -5, -30])
+        self.assertEqual(second.ledger.balance("reservoir"), 5)
+
+    def test_an_action_the_stop_left_unrecorded_is_counted_once(self):
+        platform, second = self.resumed(self.timeline(200, -40, -40, -40), stop_at=2, applies_the_last=True)
+
+        self.assertEqual(platform.sent, [-40, -40, -40, -40], "it is played again, because nothing says it arrived")
+        self.assertEqual(second.ledger.balance("reservoir"), 80)
+
+    def test_actions_skipped_by_offset_are_counted_on_a_reservoir_the_setup_does_not_create(self):
+        platform = APlatformTheRunIsStoppedOn()
+        platform.balances["reservoir"] = 20
+        actions = [x for x in self.timeline(100, -40, -40, -40) if x.op != "create_thing"]
+
+        second = S.Simulator(platform, **_fast(from_offset=2))
+        second.run(actions)
+
+        self.assertEqual(platform.sent, [-20])
+        self.assertEqual(second.stats["shortfalls"], 1)
+
+    def test_actions_skipped_by_offset_do_not_count_where_the_setup_states_the_opening_amount_again(self):
+        for seed_first in (False, True):
+            platform = APlatformTheRunIsStoppedOn()
+
+            second = S.Simulator(platform, **_fast(from_offset=2, seed_first=seed_first))
+            second.run(self.timeline(100, -40, -40, -40))
+
+            self.assertEqual(platform.sent, [-40])
+            self.assertEqual(second.ledger.balance("reservoir"), platform.balances["reservoir"])
+
+
 class ReplayAgainstFakeMycelium(unittest.TestCase):
     def setUp(self):
         self.client = FakeMycelium()

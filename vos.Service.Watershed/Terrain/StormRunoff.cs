@@ -7,6 +7,8 @@ public sealed record RunoffInputs(
 
 public sealed record DesignStormRain(double RunoffCoefficientMultiplier, RainfallIntensities Rain);
 
+public sealed record StormRunoffResult(IReadOnlyList<double> GridCodes, IReadOnlyList<double> StandingWaterMetres);
+
 // The rational method of the Dubai Municipality Stormwater Design Guidelines (version 02, July 2024, section 4.4).
 public static class StormRunoff
 {
@@ -22,7 +24,7 @@ public static class StormRunoff
     private const int TimeOfConcentrationRounds = 6;
     private const double SecondsAnHourByMillimetresAMetre = 3.6e6;
 
-    public static IReadOnlyList<double> GridCodesOf(
+    public static StormRunoffResult Of(
         TerrainSurface surface, TerrainAnalysisResult analysed, IReadOnlyList<Hollow> hollows, RunoffInputs inputs, DesignStormRain storm,
         bool builtOver, IReadOnlyList<RunoffClassRule> classes)
     {
@@ -107,7 +109,7 @@ public static class StormRunoff
                 hollow, standing[index], largest > 0 ? flow[index] / largest : 0, area[index] / cellArea, depth, depthTimesVelocity);
             if (RunoffClassRules.ClassOf(classes, measures) is { } runoffClass) codes[index] = runoffClass.GridCode;
         }
-        return codes;
+        return new StormRunoffResult(codes, [.. standing.Select((depth, index) => surface.Inside[index] ? depth : double.NaN)]);
     }
 
     // Water gathers at the bottom of a hollow, on purpose unlike a method that counts only the runoff along each cell's own route.

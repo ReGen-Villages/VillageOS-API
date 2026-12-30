@@ -116,6 +116,19 @@ public class CoreSitesTests
     }
 
     [Fact]
+    public void Steep_clear_ground_wins_over_gentle_ground_that_touches_ground_kept_clear()
+    {
+        var best = Best(Site(
+            slope: (column, row) => Math.Abs(column - 4) + Math.Abs(row - 4) <= 1 ? 1 : 12,
+            ground: (column, row) => column == 4 && row == 4 ? Ground.ProtectedZone : Ground.Buildable));
+
+        best.Cell.Should().Be(new Cell(3, 3));
+        best.InKeptClearGround.Should().BeFalse();
+        best.MeanSlopePercent.Should().BeApproximately((3 * 12 + 2 * 1) / 5.0, 1e-9);
+        best.Accessible.Should().BeFalse();
+    }
+
+    [Fact]
     public void Ground_too_steep_on_average_for_walking_is_not_accessible()
     {
         var best = Best(Site(slope: (_, _) => 5.5));
