@@ -93,5 +93,7 @@ internal static class DemoAssumptions
         MostlyClearKeptClearShare: 0.25,
         MostKeptClearShare: 0.6);
 
+    public static readonly HomeAssumptions Home = new(DenserNearerTheMiddle: 0.2, ShortestStreetBehindHomesMetres: 30);
+
     public static readonly WastePlantAssumptions WastePlant = new(BearingFromDownwindDegrees: -12, ClearOfGreenhousesMetres: 30);
 }
