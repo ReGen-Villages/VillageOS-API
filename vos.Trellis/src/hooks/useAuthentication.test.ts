@@ -30,6 +30,7 @@ const mockGetStartupProgress = vi.fn();
 vi.mock('../api/myceliumApi', () => ({
   myceliumApi: {
     getStartupStatus: () => mockGetStartupProgress(),
+    getRunningModels: vi.fn(),
     getLibrarySeeds: vi.fn().mockResolvedValue([]),
     loadSeed: vi.fn(),
     saveSeed: vi.fn(),
@@ -41,6 +42,9 @@ vi.mock('../stores/modelStore', () => ({
 }));
 
 import { useAuthenticationState } from './useAuthentication';
+import { apiClient } from '../api/client';
+import { myceliumApi } from '../api/myceliumApi';
+import { useToastStore } from '../components/common/toastStore';
 
 function noModelsError(): Error & { body: string } {
   const err = new Error('No models loaded') as Error & { body: string };
@@ -156,5 +160,123 @@ describe('useAuthState restoring a session', () => {
     await act(async () => { restored(true); });
 
     expect(result.current.availableModels).toEqual(models);
+  });
+});
+
+describe('changing the model a signed-in person looks at', () => {
+  const running = [{ Id: 'model-1', Name: 'Catchments' }, { Id: 'model-2', Name: 'Springs' }];
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    useToastStore.setState({ toasts: [] });
+    mockRestoreSession.mockReset().mockResolvedValue(false);
+    mockInitialUser = { Id: 'u1', Username: 'viewer', Role: 'viewer' };
+    mockIsAuthenticated = true;
+    vi.mocked(myceliumApi.getRunningModels).mockReset().mockResolvedValue(running);
+    vi.mocked(apiClient.rescopeToModel).mockReset().mockResolvedValue(undefined);
+  });
+
+  it('lists the running models and asks for no seed file', async () => {
+    const { result } = renderHook(() => useAuthenticationState());
+    await act(async () => { await result.current.switchModel(); });
+
+    expect(result.current.availableModels).toEqual(running);
+    expect(result.current.librarySeeds).toBeNull();
+    expect(myceliumApi.getLibrarySeeds).not.toHaveBeenCalled();
+  });
+
+  it('moves the session to the chosen model and loads nothing', async () => {
+    const { result } = renderHook(() => useAuthenticationState());
+    await act(async () => { await result.current.switchModel(); });
+    await act(async () => { await result.current.selectModel('model-2'); });
+
+    expect(apiClient.rescopeToModel).toHaveBeenCalledWith('model-2');
+    expect(myceliumApi.loadSeed).not.toHaveBeenCalled();
+    expect(result.current.modelId).toBe('model-2');
+    expect(result.current.modelName).toBe('Springs');
+    expect(result.current.availableModels).toBeNull();
+  });
+
+  it('keeps the list and says why when the platform refuses the chosen model', async () => {
+    vi.mocked(apiClient.rescopeToModel).mockRejectedValue(new Error('This account may not enter Springs'));
+    const { result } = renderHook(() => useAuthenticationState());
+    await act(async () => { await result.current.switchModel(); });
+    await act(async () => { await result.current.selectModel('model-2'); });
+
+    expect(result.current.error).toBe('This account may not enter Springs');
+    expect(result.current.availableModels).toEqual(running);
+    expect(result.current.modelId).toBeNull();
+  });
+
+  it('says on the present page that the models could not be listed', async () => {
+    vi.mocked(myceliumApi.getRunningModels).mockRejectedValue(new Error('unreachable'));
+    const { result } = renderHook(() => useAuthenticationState());
+    await act(async () => { await result.current.switchModel(); });
+
+    expect(result.current.availableModels).toBeNull();
+    expect(useToastStore.getState().toasts).toMatchObject([{ type: 'error', message: 'Could not list the running models.' }]);
+  });
+
+  it('goes back to the present model without a change', async () => {
+    const { result } = renderHook(() => useAuthenticationState());
+    await act(async () => { await result.current.switchModel(); });
+    act(() => result.current.closeChoice());
+
+    expect(result.current.availableModels).toBeNull();
+    expect(apiClient.rescopeToModel).not.toHaveBeenCalled();
+  });
+});
+
+describe('the seed library of an administrator', () => {
+  const seeds = [{ name: 'springs.seed.json', sizeMb: 12.5 }];
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    useToastStore.setState({ toasts: [] });
+    mockRestoreSession.mockReset().mockResolvedValue(false);
+    mockInitialUser = { Id: 'u1', Username: 'admin', Role: 'admin' };
+    mockIsAuthenticated = true;
+    vi.mocked(myceliumApi.getLibrarySeeds).mockReset().mockResolvedValue(seeds);
+    vi.mocked(apiClient.rescopeToModel).mockReset().mockResolvedValue(undefined);
+  });
+
+  it('is opened apart from the running models', async () => {
+    const { result } = renderHook(() => useAuthenticationState());
+    await act(async () => { await result.current.openSeedLibrary(); });
+
+    expect(result.current.librarySeeds).toEqual(seeds);
+    expect(result.current.availableModels).toBeNull();
+  });
+
+  it('loads the chosen seed and moves the session to the model it made', async () => {
+    vi.mocked(myceliumApi.loadSeed).mockResolvedValue({ message: '', modelId: 'model-3', modelName: 'Springs' });
+    const { result } = renderHook(() => useAuthenticationState());
+    await act(async () => { await result.current.openSeedLibrary(); });
+    await act(async () => { await result.current.loadSeed('springs.seed.json'); });
+
+    expect(myceliumApi.loadSeed).toHaveBeenCalledWith('springs.seed.json');
+    expect(apiClient.rescopeToModel).toHaveBeenCalledWith('model-3');
+    expect(result.current.modelName).toBe('Springs');
+    expect(result.current.librarySeeds).toBeNull();
+  });
+
+  it('lists a seed at once after it is saved', async () => {
+    const { result } = renderHook(() => useAuthenticationState());
+    await act(async () => { await result.current.openSeedLibrary(); });
+    const withTheNewOne = [...seeds, { name: 'uplands.seed.json', sizeMb: 3 }];
+    vi.mocked(myceliumApi.getLibrarySeeds).mockResolvedValue(withTheNewOne);
+    await act(async () => { await result.current.saveSeed('uplands'); });
+
+    expect(myceliumApi.saveSeed).toHaveBeenCalledWith('uplands');
+    expect(result.current.librarySeeds).toEqual(withTheNewOne);
+  });
+
+  it('says on the present page that the seeds could not be listed', async () => {
+    vi.mocked(myceliumApi.getLibrarySeeds).mockRejectedValue(new Error('unreachable'));
+    const { result } = renderHook(() => useAuthenticationState());
+    await act(async () => { await result.current.openSeedLibrary(); });
+
+    expect(result.current.librarySeeds).toBeNull();
+    expect(useToastStore.getState().toasts).toMatchObject([{ type: 'error', message: 'Could not list the seeds in the library.' }]);
   });
 });

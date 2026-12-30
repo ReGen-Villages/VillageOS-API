@@ -288,6 +288,7 @@ describe('a card the section declares', () => {
               { key: 'height', value: answered('height', null), format: 'integer' },
             ],
           },
+          secondDetail: { wordingKey: '{working} gauges working', figures: [{ key: 'working', value: answered('workingGauges', 3), format: 'integer' }] },
           tick: verdict('WaterDataFound', false),
         },
       },
@@ -465,6 +466,13 @@ describe('a card the section declares', () => {
     expect(card.getByText('97')).toBeInTheDocument();
     expect(card.getByText('mm per year')).toBeInTheDocument();
     expect(card.queryByText(/Humidity/)).toBeNull();
+  });
+
+  it('shows the second detail line where the first is left out', () => {
+    drawCards();
+    const card = within(screen.getByRole('group', { name: 'Water' }));
+
+    expect(card.getByText('3 gauges working')).toBeInTheDocument();
   });
 
   it('words the detail line and the unit in the page language chosen', async () => {

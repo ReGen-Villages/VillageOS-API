@@ -38,17 +38,21 @@ public class AViewIsHandedOnlyWhatThePageUsedTests
 
     private static string SpringOf(int number) => $"00000000-0000-4000-8000-0000000007{number:D2}";
 
-    private static string ModelWithSites(int count)
+    private static JsonObject PropertiesNoPageNames(int count) =>
+        new(Enumerable.Range(1, count).Select(number => KeyValuePair.Create<string, JsonNode?>(
+            $"soilDepthAtPoint{number}Metres", new JsonObject { ["typeInfo"] = "vos.Double", ["value"] = 1.5 })));
+
+    private static string ModelWithSites(int count, int moreProperties = 0)
     {
         var sites = Enumerable.Range(1, count).ToList();
         return HandMadePages.SelectionWith(
             [
-                HandMadePages.Thing(SiteKind, "Site", isKind: true), HandMadePages.Thing(SpringKind, "Spring", isKind: true), HandMadePages.Thing(Has, "has"),
+                HandMadePages.Thing(SiteKind, "Site", isKind: true, PropertiesNoPageNames(moreProperties)), HandMadePages.Thing(SpringKind, "Spring", isKind: true), HandMadePages.Thing(Has, "has"),
                 .. sites.Select(number => HandMadePages.Thing(Site(number), $"Site {number}", properties: new JsonObject
                 {
                     ["rainfallMillimetres"] = new JsonObject { ["typeInfo"] = "vos.Double", ["value"] = 600.5 },
                 })),
-                .. sites.Select(number => HandMadePages.Thing(SpringOf(number), $"Spring {number}")),
+                .. sites.Select(number => HandMadePages.Thing(SpringOf(number), $"Spring {number}", properties: PropertiesNoPageNames(moreProperties))),
             ],
             [
                 (Has, HandMadePages.IsId, HandMadePages.PredicateKind),
@@ -61,9 +65,10 @@ public class AViewIsHandedOnlyWhatThePageUsedTests
             (HandMadePages.FirstPageId, "Site page", s_sitePage), (HandMadePages.SecondPageId, "Springs page", """{"title":"Springs","sections":[]}"""));
     }
 
-    private static Task<ServerUnderTest> ServingSitesAsync(int count, ConcurrentQueue<string>? selectors = null, int? mostBytes = null)
+    private static Task<ServerUnderTest> ServingSitesAsync(
+        int count, ConcurrentQueue<string>? selectors = null, int? mostBytes = null, int moreProperties = 0)
     {
-        var model = ModelWithSites(count);
+        var model = ModelWithSites(count, moreProperties);
         return StartAsync(
             MyceliumFor(() => "viewer", request =>
             {
@@ -136,6 +141,18 @@ public class AViewIsHandedOnlyWhatThePageUsedTests
         var amongFour = (await HandedForAsync(four, Site(1))).GetRawText().Length;
 
         amongFour.Should().Be(amongOne);
+    }
+
+    [FactWhereTheViewIsBuilt]
+    public async Task A_hundred_more_properties_that_the_page_does_not_look_up_make_what_is_handed_over_no_larger()
+    {
+        await using var few = await ServingSitesAsync(1);
+        await using var many = await ServingSitesAsync(1, moreProperties: 100);
+
+        var withFew = (await HandedForAsync(few, Site(1))).GetRawText();
+        var withMany = (await HandedForAsync(many, Site(1))).GetRawText();
+
+        withMany.Should().Be(withFew).And.Contain("rainfallMillimetres");
     }
 
     [FactWhereTheViewIsBuilt]

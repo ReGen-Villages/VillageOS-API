@@ -7,6 +7,8 @@ import {
   isShownOnlyInTheConsole,
   missingPartsOf,
   useBindings,
+  widgetWordBindings,
+  widgetWords,
   type ResolveContext,
   type Row,
   type TableWidget,
@@ -51,7 +53,6 @@ import { MonthStrip } from './MonthStrip';
 import { OverlayMap } from './OverlayMap';
 import { answersOf } from '../cardFigures';
 import { DrawnOutsideTheConsole } from '../drawnOutsideTheConsole';
-import { widgetWordBindings, widgetWords } from '../widgetWords';
 
 /** The only place that knows the widget union. */
 export function WidgetRenderer({

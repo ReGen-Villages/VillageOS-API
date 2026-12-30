@@ -19,6 +19,12 @@ export function figureText(value: BindingResult, format: NumberFormat | undefine
   return formatNumberIn(typeof value === 'number' ? value : null, format, language);
 }
 
+/** What an answer puts into a sentence, or null where it has no words, so the sentence is left out. */
+export function answerWords(value: BindingResult, format: NumberFormat | undefined, language: string): string | null {
+  if (typeof value === 'number') return formatNumberIn(value, format, language);
+  return typeof value === 'string' && value !== '' ? value : null;
+}
+
 export interface OriginLine {
   origin: OriginKind;
   sentence: string;

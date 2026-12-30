@@ -178,7 +178,7 @@ public class PageReaderTests
 
         var read = await ReadOneAsync(reader, new ReadsAnsweredFromMemory(), scopeId: null);
 
-        Assert.Equal(JsonValueKind.Null, ResultOf(read, "Inflow asked the wrong way round").ValueKind);
+        Assert.Empty(WidgetTitled(read, "Inflow asked the wrong way round").GetProperty("series").EnumerateArray());
         Assert.Contains("timeseries over Reservoir", Assert.Single(warnings));
     }
 

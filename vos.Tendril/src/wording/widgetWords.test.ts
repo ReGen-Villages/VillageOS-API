@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
-import type { Binding, BindingResult, MonthStripWidget, Widget } from '@tendril-ui/tendril';
+import type { BindingResult } from '../api/dashboardApi';
+import type { Binding, MonthStripWidget, Widget } from '../types/dashboard';
 import { widgetWordBindings, widgetWords } from './widgetWords';
 
 const spanned = (first: string, last: string) => `${first} to ${last}`;

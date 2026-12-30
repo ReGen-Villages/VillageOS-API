@@ -7,13 +7,11 @@ import { en } from './locales/en';
 import { AREA_UNITS, STEPS } from '../intake/submissionDraft';
 import { TEMPORAL_TABS } from '../pages/temporalTabs';
 import { DELETABLE_ENTITIES } from '../pages/graphDeletions';
-import { STATISTICS } from '../components/dashboard/widgets/RangeBar';
-import { PARTS } from '../components/dashboard/widgets/BoxPlot';
 import { SIDES } from '../components/dashboard/widgets/DivergingBar';
 import { SUN_CURVES } from '../components/dashboard/widgets/Heatmap';
 import { WIDGET_KINDS } from '../utils/gridLayout';
 import { BINDING_FIELD_KEYS, WIDGET_FIELD_KEYS } from '../utils/widgetSchema';
-import { BINDING_KINDS } from '@tendril-ui/tendril';
+import { BINDING_KINDS, BOX_PLOT_PARTS, RANGE_BAR_STATISTICS } from '@tendril-ui/tendril';
 import { LOADING_STAGES } from '../components/model/LoadingOverlay';
 import { REFUSAL_CODES } from '../api/refusals';
 import { PIPELINE_DECLARATIONS } from '../pipeline/serialize';
@@ -46,8 +44,8 @@ const BUILT_FROM = {
   intake: [...AREA_UNITS],
   'temporal.tabs': [...TEMPORAL_TABS],
   'graph.entity': [...DELETABLE_ENTITIES],
-  'widgets.rangeBar': [...STATISTICS],
-  'widgets.boxPlot': [...PARTS],
+  'widgets.rangeBar': [...RANGE_BAR_STATISTICS],
+  'widgets.boxPlot': [...BOX_PLOT_PARTS],
   'widgets.divergingBar': SIDES.map((side) => side.word),
   'widgets.heatmap': SUN_CURVES.map((curve) => curve.name),
   'design.palette.kind': [...WIDGET_KINDS],

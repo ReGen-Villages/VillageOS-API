@@ -1,3 +1,4 @@
+import { CHART_WORDS } from '@tendril-ui/tendril';
 import type { PartialResources } from './types';
 
 /**
@@ -337,7 +338,14 @@ export const es: PartialResources = {
     librarySeedsFailed: "No se han podido listar los seeds de la biblioteca.",
     loadSeedFailed: "No se ha podido cargar el seed.",
     saveSeedFailed: "No se ha podido guardar el seed.",
+    runningModelsFailed: 'No se han podido listar los modelos en ejecución.',
+    switchModelFailed: 'No se ha podido cambiar al modelo.',
+    chooseModel: 'Elija un modelo',
+    searchModels: 'Buscar modelos…',
+    noModelMatches: 'Ningún modelo coincide con su búsqueda',
+    modelCount: '{{shown}} de {{total}} modelos',
     loadSeed: 'Cargar un seed',
+    loadSeedReplaces: 'Cargar un seed sustituye el modelo en el que está, para todos los que lo usan. Para conservar ese modelo, guárdelo primero abajo.',
     searchSeeds: 'Buscar seeds…',
     columnName: 'Nombre',
     columnSize: 'Tamaño',
@@ -362,7 +370,7 @@ export const es: PartialResources = {
   widgets: {
     chooseOneEntity: "Se muestra para una sola opción de «{{label}}» a la vez: elija una arriba.",
     historyTable: { notRead: 'No se pudieron leer algunas de estas cifras.' },
-    monthStrip: { span:"de {{first}} a {{last}}", low: 'Mínimo', note: 'Nota' },
+    monthStrip: { span: CHART_WORDS.es.monthSpan, low: 'Mínimo', note: 'Nota' },
     bulletin: { page: 'Página {{page}} de {{total}}', previous: 'Página anterior', next: 'Página siguiente', play: 'Reproducir', pause: 'Pausar' },
     funnel: {
       rows: "filas",
@@ -370,7 +378,7 @@ export const es: PartialResources = {
       thing: "Cosa",
       searchStage: "Buscar en {{stage}}…",
       searchAll: "Buscar en todos: {{noun}}…",
-      kept: "{{percent}} % se mantiene",
+      kept: CHART_WORDS.es.kept,
       entry: "entrada",
       allMatching: "Todos: {{noun}} que coinciden con «{{query}}»",
     },
@@ -388,8 +396,8 @@ export const es: PartialResources = {
       annual: 'Anual',
     },
     divergingBar: {
-      above: 'por encima de {{threshold}}',
-      below: 'por debajo de {{threshold}}',
+      above: CHART_WORDS.es.above,
+      below: CHART_WORDS.es.below,
     },
     heatmap: {
       sunrise: 'Amanecer',
@@ -425,14 +433,12 @@ export const es: PartialResources = {
     },
     inputs: {
       outside: 'Elija un valor de {{lowest}} a {{highest}}.',
-      yes: 'Sí',
-      no: 'No',
       modelsChoice: 'El modelo usa esta opción hasta que alguien elija una.',
     },
     pie: {
-      share: 'Proporción',
-      notUsed: 'Sin usar',
-      laidOver: '{{part}}, superpuesto a los demás',
+      share: CHART_WORDS.es.share,
+      notUsed: CHART_WORDS.es.notUsed,
+      laidOver: CHART_WORDS.es.laidOver,
       amountOfWhole: '{{amount}} de {{whole}} ({{share}})',
     },
     shareBoxes: {
@@ -441,31 +447,16 @@ export const es: PartialResources = {
       most: 'No puede pasar del {{share}}.',
     },
     polarShares: {
-      share: 'Proporción',
+      share: CHART_WORDS.es.share,
     },
-    rangeBar: {
-      recordedHigh: 'Máxima registrada',
-      designHigh: 'Máxima de diseño',
-      averageHigh: 'Máxima media',
-      mean: 'Media',
-      averageLow: 'Mínima media',
-      designLow: 'Mínima de diseño',
-      recordedLow: 'Mínima registrada',
-    },
-    boxPlot: {
-      whiskerLow: 'Línea abajo',
-      boxLow: 'Caja abajo',
-      median: 'Mediana',
-      boxHigh: 'Caja arriba',
-      whiskerHigh: 'Línea arriba',
-      percentile: 'Percentil {{value}}',
-    },
+    rangeBar: CHART_WORDS.es.rangeBar,
+    boxPlot: CHART_WORDS.es.boxPlot,
     bullet: { target: 'objetivo', healthyBand: 'banda saludable', warning: 'advertencia', critical: 'crítico' },
     kpi: { onTarget: 'en objetivo', watch: 'atención', peak: 'máximo', trough: 'mínimo' },
     working: { notDerived: 'esta cifra se le da al modelo en vez de calcularla' },
     leaderboard: {
       entity: "Entidad",
-      score: "Puntuación",
+      score: CHART_WORDS.es.score,
       none: "No hay entidades para comparar.",
     },
     table: {
@@ -590,6 +581,7 @@ export const es: PartialResources = {
     property: "Propiedad",
     selectProperty: "Selecciona una propiedad…",
     on: "en",
+    historyOfTheKind: "Historial del tipo {{kind}}",
     noVersions: "No hay versiones en este intervalo de tiempo.",
     stateQueryIntro: "Encuentra todas las cosas que coinciden actualmente con un estado específico. Los estados se determinan mediante evaluaciones de rango: una cosa está \"en\" un estado cuando sus criterios de rango se evalúan como activos.",
     stateName: "Nombre del estado",

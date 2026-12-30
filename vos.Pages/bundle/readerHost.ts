@@ -3,6 +3,7 @@ import {
   BASE_LANGUAGE,
   BINDING_KINDS,
   BINDS_PREDICATE_NAME,
+  DASHBOARD_SPECIFICATION_PROPERTY,
   IS_PREDICATE,
   SCOPE_REFERENCE,
   NAMED_PROPERTY,
@@ -38,9 +39,11 @@ import {
   inputOn,
   inputsOf,
   isOfferedOn,
+  isShownOnlyInTheConsole,
   kindHoldsProperty,
   kindNamed,
   kindWithId,
+  missingPartsOf,
   relationshipTypeOf,
   nameOf,
   nullableNumber,
@@ -49,6 +52,7 @@ import {
   pressOf,
   pathsOfName,
   postToEndpoint,
+  primarySubtag,
   propertiesOf,
   propertyReference,
   readWidget,
@@ -66,12 +70,14 @@ import {
   statedProperties,
   statesOf,
   statesOfferedIn,
+  tellOfPropertiesLookedUp,
   thingIdBoundBy,
   thingsInStatePath,
   thingsOfArchetypeBoundBy,
   unwrapRelationship,
   unwrapThing,
   valueOrigin,
+  wordingIn,
   workingRuns,
   type ActionWidget,
   type AskedValue,
@@ -140,13 +146,15 @@ function thingOf(index: ModelIndex, thingId: string): VosThing {
   return thing;
 }
 
+const rangesPath = (thingId: string): string => `/api/things/${thingId}/ranges`;
+
 function readsAnsweredBy(host: Host): ModelReads {
   const got = async (path: string): Promise<unknown> => JSON.parse(await host.get(path));
   const posted = async (path: string, body: unknown): Promise<unknown> => JSON.parse(await host.post(path, JSON.stringify(body ?? {})));
   return {
     thingsInState: (state, narrowing) => got(thingsInStatePath(state, narrowing)) as ReturnType<ModelReads['thingsInState']>,
     // A Thing whose ranges cannot be read still reads: a verdict it holds is shown without its target.
-    thingRanges: (thingId) => (got(`/api/things/${thingId}/ranges`) as Promise<ThingRangesResponse>).catch(() => null),
+    thingRanges: (thingId) => (got(rangesPath(thingId)) as Promise<ThingRangesResponse>).catch(() => null),
     aggregate: (query) => posted('/api/temporal/aggregate', query) as ReturnType<ModelReads['aggregate']>,
     reduce: (query) => posted('/api/temporal/reduce', query) as ReturnType<ModelReads['reduce']>,
     changesSincePromotion: (request) => posted('/api/model/promote/changes', request) as Promise<PromotionChangesResponse>,
@@ -727,6 +735,7 @@ function lookUpInputsOf(widget: Widget, thing: VosThing, index: ModelIndex): voi
 }
 
 async function lookUpWhatIsDrawn(widget: Widget, context: ResolveContext): Promise<void> {
+  if (!isShownOnlyInTheConsole(widget.type)) await readWidget(widget, context).catch(() => null);
   for (const binding of slotsDrawnInAChat(widget)) {
     const result = await resolveBinding(binding, context).catch(() => null);
     const cells = typeof result === 'string' ? [result] : asRows(result).flatMap((row) => Object.values(row));
@@ -735,19 +744,94 @@ async function lookUpWhatIsDrawn(widget: Widget, context: ResolveContext): Promi
       if (thing) lookUpInputsOf(widget, thing, context.index);
     }
   }
+  if (widget.type === 'listDetail' && missingPartsOf(widget).length === 0) await lookUpTheDetailsOfEachRow(widget, context);
 }
 
-/** The Things a view has to be handed to draw the page as it would from every Thing held. */
-async function thingsUsedBy(index: ModelIndex, page: DashboardDescriptor, scopeIds: (string | null)[], language: string, host: Host): Promise<string[]> {
+async function lookUpTheDetailsOfEachRow(widget: Extract<Widget, { type: 'listDetail' }>, context: ResolveContext): Promise<void> {
+  const listed = widget.detail.flatMap((field) => ('rows' in field ? [field.rows] : []));
+  if (listed.length === 0) return;
+  for (const row of asRows(await resolveBinding(widget.rows, context).catch(() => null))) {
+    for (const binding of listed) await resolveBinding(binding, { ...context, scopeId: String(row.id) }).catch(() => null);
+  }
+}
+
+const READ_OF_A_ROW_WITHOUT_THE_PAGE_NAMING_IT = ['wording', 'key', 'label', 'value'];
+
+/** From here on, each property name looked up is added to `namesOf` its Thing. A row holds every value of its Thing, so of
+ *  a row only the names written in the widget being drawn are added: a component takes a row's values by those names. */
+function notePropertiesLookedUp(index: ModelIndex): { namesOf: Map<string, Set<string>>; drawing: (widget: Widget) => void } {
+  const namesOf = new Map<string, Set<string>>();
+  const note = (thingId: string, name: string) => {
+    const names = namesOf.get(thingId);
+    if (names) names.add(name);
+    else namesOf.set(thingId, new Set([name]));
+  };
+  let written = '';
+  let isWritten = new Map<string, boolean>();
+  const isTakenOfARow = (name: string): boolean => {
+    const known = isWritten.get(name) ?? (READ_OF_A_ROW_WITHOUT_THE_PAGE_NAMING_IT.includes(name) || written.includes(name));
+    isWritten.set(name, known);
+    return known;
+  };
+  tellOfPropertiesLookedUp(index, {
+    lookedUp: note,
+    madeARow: (thingId, names) => names.forEach((name) => { if (isTakenOfARow(name)) note(thingId, name); }),
+  });
+  return {
+    namesOf,
+    drawing: (widget) => {
+      written = JSON.stringify(widget);
+      isWritten = new Map();
+    },
+  };
+}
+
+interface RangesRead {
+  /** The answer to each read of a Thing's ranges, by its path. */
+  answers: Map<string, ThingRangesResponse>;
+  statesAsked: Set<string>;
+}
+
+function notingTheRangesRead(reads: ModelReads, { answers, statesAsked }: RangesRead): ModelReads {
+  return {
+    ...reads,
+    thingsInState: (state, narrowing) => {
+      statesAsked.add(state);
+      return reads.thingsInState(state, narrowing);
+    },
+    thingRanges: async (thingId) => {
+      const ranges = await reads.thingRanges(thingId);
+      if (ranges) answers.set(rangesPath(thingId), ranges);
+      return ranges;
+    },
+  };
+}
+
+interface PageLookups {
+  used: Set<string>;
+  namesOf: Map<string, Set<string>>;
+  ranges: RangesRead;
+}
+
+/** What a view has to be handed to draw the page as it would from every Thing held. */
+async function lookUpThePage(index: ModelIndex, page: DashboardDescriptor, scopeIds: (string | null)[], language: string, host: Host): Promise<PageLookups> {
   const { sections, compare } = page.specification!;
   const { noted, reachedAndNotHeld } = noteLookups(index);
+  const { namesOf, drawing } = notePropertiesLookedUp(index);
   const { listening, answered } = noteIdentifiersAnswered(host);
+  const ranges: RangesRead = { answers: new Map(), statesAsked: new Set() };
   for (const scopeId of scopeIds) {
-    const context = contextFor(index, scopeId, language, listening, compare?.archetype);
+    const asking = contextFor(index, scopeId, language, listening, compare?.archetype);
+    const context = { ...asking, reads: notingTheRangesRead(asking.reads, ranges) };
     if (scopeId === null) scopeEntities(page.specification!, index);
     else index.byId.get(scopeId);
-    for (const widget of sections.flatMap((section) => section.widgets)) await lookUpWhatIsDrawn(widget, context);
+    for (const widget of sections.flatMap((section) => section.widgets)) {
+      drawing(widget);
+      await lookUpWhatIsDrawn(widget, context);
+    }
   }
+  // The page's description was read before anything was noted.
+  namesOf.set(page.id, new Set([...(namesOf.get(page.id) ?? []), DASHBOARD_SPECIFICATION_PROPERTY]));
   // The view finds the page and tells predicates from other Things through these two roles.
   const roles = [PAGE_ROLE_ID, PREDICATE_ROLE_ID];
   for (const role of roles) thingIdBoundBy(role, index);
@@ -756,7 +840,100 @@ async function thingsUsedBy(index: ModelIndex, page: DashboardDescriptor, scopeI
   const listedAndNotHeld = [...reachedAndNotHeld].filter((id) => answered.has(id));
   const used = new Set([page.id, ...roles, ...noted, ...listedAndNotHeld]);
   for (const id of used) for (const kind of index.isParents.get(id) ?? []) used.add(kind);
-  return [...used];
+  return { used, namesOf: withWhatTheKindsHold(namesOf, index), ranges };
+}
+
+/** A name looked up on a Thing is looked up on every kind above it as well, and a kind that holds it can make it read otherwise. */
+function withWhatTheKindsHold(namesOf: ReadonlyMap<string, ReadonlySet<string>>, index: ModelIndex): Map<string, Set<string>> {
+  const held = new Map<string, Set<string>>();
+  for (const [thingId, names] of namesOf) {
+    const holders = new Set([thingId]);
+    for (const holder of holders) {
+      const heldHere = held.get(holder) ?? new Set<string>();
+      held.set(holder, heldHere);
+      names.forEach((name) => heldHere.add(name));
+      index.isParents.get(holder)?.forEach((kind) => holders.add(kind));
+    }
+  }
+  return held;
+}
+
+type Held = Record<string, unknown>;
+type HeldSet = { SourceId: string; SourceName: string; Properties: Held; Inherited?: Record<string, HeldSet> | null };
+type HeldThing = {
+  Id: string; Name: string; IsArchetype?: boolean; Properties: Held; DerivedProperties?: Held | null; InheritedOverrides?: Record<string, HeldSet> | null;
+};
+type HeldRelationship = { Id: string; Name?: string | null; SubjectId: string; PredicateId: string; TargetId: string; Properties?: Held };
+
+const holdsAny = (held: object | null | undefined): boolean => held !== null && held !== undefined && Object.keys(held).length > 0;
+
+const A_LANGUAGE_TAG = /^[a-z]{2,3}(-[a-z0-9]{2,8})*$/i;
+
+function wordsInOneLanguage(text: string, language: string): string {
+  const words = wordingIn(text);
+  if (!words || !Object.keys(words).every((tag) => A_LANGUAGE_TAG.test(tag))) return text;
+  const tag = [language, primarySubtag(language), BASE_LANGUAGE].find((candidate) => words[candidate] !== undefined);
+  return tag === undefined ? text : JSON.stringify({ [tag]: words[tag] });
+}
+
+function descriptionInOneLanguage(text: string, language: string): string {
+  const description = parseSpecification(text);
+  if (!description?.translations) return text;
+  const translations = Object.fromEntries(
+    Object.entries(description.translations).filter(([tag]) => tag === language || tag === primarySubtag(language)));
+  return JSON.stringify({ ...description, translations });
+}
+
+function valueHanded(name: string, held: unknown, language: string): unknown {
+  if (typeof held === 'string')
+    return name === DASHBOARD_SPECIFICATION_PROPERTY ? descriptionInOneLanguage(held, language) : wordsInOneLanguage(held, language);
+  if (held === null || typeof held !== 'object' || !('value' in held) || typeof held.value !== 'string') return held;
+  return { ...held, value: valueHanded(name, held.value, language) };
+}
+
+function thingHanded(thing: HeldThing, names: ReadonlySet<string>, language: string): HeldThing {
+  const lookedUp = (held: Held): Held => Object.fromEntries(
+    Object.entries(held).filter(([name]) => names.has(name)).map(([name, value]) => [name, valueHanded(name, value, language)]));
+  const setsLookedUp = (sets: Record<string, HeldSet>): Record<string, HeldSet> => Object.fromEntries(
+    Object.entries(sets).flatMap(([source, { SourceId, SourceName, ...set }]): [string, HeldSet][] => {
+      const Properties = lookedUp(set.Properties);
+      const Inherited = setsLookedUp(set.Inherited ?? {});
+      if (!holdsAny(Properties) && !holdsAny(Inherited)) return [];
+      return [[source, { SourceId, SourceName, Properties, ...(holdsAny(Inherited) ? { Inherited } : {}) }]];
+    }));
+  const { Id, Name, IsArchetype } = thing;
+  const DerivedProperties = lookedUp(thing.DerivedProperties ?? {});
+  const InheritedOverrides = setsLookedUp(thing.InheritedOverrides ?? {});
+  return {
+    Id, Name, IsArchetype,
+    Properties: lookedUp(thing.Properties),
+    ...(holdsAny(DerivedProperties) ? { DerivedProperties } : {}),
+    ...(holdsAny(InheritedOverrides) ? { InheritedOverrides } : {}),
+  };
+}
+
+function relationshipHanded({ Id, Name, SubjectId, PredicateId, TargetId, Properties }: HeldRelationship): HeldRelationship {
+  return { Id, ...(Name ? { Name } : {}), SubjectId, PredicateId, TargetId, ...(holdsAny(Properties) ? { Properties } : {}) };
+}
+
+function rangesHanded(ranges: ThingRangesResponse, states: ReadonlySet<string>, language: string): ThingRangesResponse {
+  const asked = (all: RangeDto[]): RangeDto[] => all.filter((range) => states.has(range.Name)).map((range) => (
+    range.Wording ? { ...range, Wording: wordsInOneLanguage(range.Wording, language) } : range));
+  const inherited = (sets: ThingRangesResponse['InheritedRanges']): ThingRangesResponse['InheritedRanges'] =>
+    sets.map((set) => ({ ...set, Ranges: asked(set.Ranges), Inherited: inherited(set.Inherited) }));
+  return { ...ranges, OwnRanges: asked(ranges.OwnRanges), InheritedRanges: inherited(ranges.InheritedRanges) };
+}
+
+const NO_NAMES: ReadonlySet<string> = new Set();
+
+function handedToAView({ used, namesOf, ranges }: PageLookups, things: HeldThing[], relationships: HeldRelationship[], language: string) {
+  return {
+    things: things.filter((thing) => used.has(thing.Id)).map((thing) => thingHanded(thing, namesOf.get(thing.Id) ?? NO_NAMES, language)),
+    relationships: relationships
+      .filter((one) => used.has(one.SubjectId) && used.has(one.PredicateId) && used.has(one.TargetId))
+      .map(relationshipHanded),
+    ranges: Object.fromEntries([...ranges.answers].map(([path, answer]) => [path, JSON.stringify(rangesHanded(answer, ranges.statesAsked, language))])),
+  };
 }
 
 type LabelledRow = { label: string; [part: string]: unknown };
@@ -870,7 +1047,7 @@ function identifiersAskedOf(specification: DashboardSpecification, name: string)
 
 async function statesRead(kind: VosThing, host: Host): Promise<string[]> {
   try {
-    return statesOf(JSON.parse(await host.get(`/api/things/${kind.Id}/ranges`)) as ThingRangesResponse);
+    return statesOf(JSON.parse(await host.get(rangesPath(kind.Id))) as ThingRangesResponse);
   } catch {
     throw new Error(`The states of the kind ${quoted(kind.Name)} could not be read, so the description was not checked.`);
   }
@@ -970,9 +1147,13 @@ const pageReader = {
     return JSON.stringify({ page: page.name, scopeId, language, sections: await sectionsRead(index, page, scopeId, language, host) });
   },
 
-  async thingsUsed(key: string, pageId: string, scopeIdsJson: string, language: string, host: Host): Promise<string> {
+  /** The Things and relationships are given again as they were selected, because those held have lost how their values were written. */
+  async drawnFrom(
+    key: string, pageId: string, scopeIdsJson: string, language: string, thingsJson: string, relationshipsJson: string, host: Host,
+  ): Promise<string> {
     const index = indexHeldAs(key);
-    return JSON.stringify(await thingsUsedBy(index, pageOf(index, pageId), JSON.parse(scopeIdsJson) as (string | null)[], language, host));
+    const lookups = await lookUpThePage(index, pageOf(index, pageId), JSON.parse(scopeIdsJson) as (string | null)[], language, host);
+    return JSON.stringify(handedToAView(lookups, JSON.parse(thingsJson) as HeldThing[], JSON.parse(relationshipsJson) as HeldRelationship[], language));
   },
 
   async comparePage(key: string, pageId: string, scopeIdsJson: string, language: string, host: Host): Promise<string> {

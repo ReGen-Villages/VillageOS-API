@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import type { RangeBarWidget, RangeSeries } from '@tendril-ui/tendril';
+import type { RangeBarWidget } from '@tendril-ui/tendril';
 import type { ResolveContext } from '@tendril-ui/tendril';
+import { RANGE_BAR_STATISTICS } from '@tendril-ui/tendril';
 import { useElementWidth } from '../../../hooks/useElementWidth';
 import { WidgetCard } from './WidgetCard';
 import { AxisUnit, ChartBands, ChartLegend, ChartTooltip, HistoryWindow, MonthColumn, SeriesTable, ValueGridlines } from './chartChrome';
@@ -10,11 +11,7 @@ import { monthSlots } from './chartScale';
 import { formatNumber } from './format';
 import { useMonthlyFigures, type Period } from './useMonthlyFigures';
 
-/** The seven statistics in the order the legend, the tooltip and the table read them: top down. */
-export const STATISTICS = [
-  'recordedHigh', 'designHigh', 'averageHigh', 'mean', 'averageLow', 'designLow', 'recordedLow',
-] as const satisfies readonly (keyof RangeSeries)[];
-type Statistic = (typeof STATISTICS)[number];
+type Statistic = (typeof RANGE_BAR_STATISTICS)[number];
 
 /** The four stacked segments, top down, each between two statistics, on the diverging scale about
  *  the mean: the far arms deeper, the near arms paler. */
@@ -35,7 +32,7 @@ export function RangeBar({ widget, context }: { widget: RangeBarWidget; context:
   const [measure, measuredWidth] = useElementWidth();
   const [active, setActive] = useState<number | null>(null);
 
-  const { periods, bands, domain } = useMonthlyFigures(STATISTICS, widget, context);
+  const { periods, bands, domain } = useMonthlyFigures(RANGE_BAR_STATISTICS, widget, context);
   const { width, height, plotTop, plotBottom, plotLeft, plotRight, y, ticks } = frameOf(measuredWidth, domain);
   const { slotWidth, centreOf } = monthSlots(plotLeft, plotRight, !!widget.annual);
   const barWidth = Math.min(WIDEST_BAR, slotWidth * 0.6);
@@ -43,7 +40,7 @@ export function RangeBar({ widget, context }: { widget: RangeBarWidget; context:
     value === undefined ? '—' : `${formatNumber(value, widget.format)}${widget.unit ? ` ${widget.unit}` : ''}`;
   const label = (statistic: Statistic) => t(`widgets.rangeBar.${statistic}`);
   const readOut = (period: Period<Statistic>) =>
-    `${period.name}: ${STATISTICS.filter((statistic) => period.figures[statistic] !== undefined)
+    `${period.name}: ${RANGE_BAR_STATISTICS.filter((statistic) => period.figures[statistic] !== undefined)
       .map((statistic) => `${label(statistic)} ${figure(period.figures[statistic])}`).join(', ')}`;
   const shown = active === null ? undefined : periods.find((period) => period.at === active);
 
@@ -128,7 +125,7 @@ export function RangeBar({ widget, context }: { widget: RangeBarWidget; context:
         </svg>
         {shown && (
           <ChartTooltip left={centreOf(shown.at)} top={plotTop} width={width} title={shown.name}>
-            {STATISTICS.filter((statistic) => shown.figures[statistic] !== undefined).map((statistic) => (
+            {RANGE_BAR_STATISTICS.filter((statistic) => shown.figures[statistic] !== undefined).map((statistic) => (
               <div key={statistic} className="flex items-baseline gap-2">
                 <StatisticKey statistic={statistic} />
                 <span className="font-semibold tabular-nums">{figure(shown.figures[statistic])}</span>
@@ -139,7 +136,7 @@ export function RangeBar({ widget, context }: { widget: RangeBarWidget; context:
         )}
       </div>
       <ChartLegend>
-        {STATISTICS.map((statistic) => (
+        {RANGE_BAR_STATISTICS.map((statistic) => (
           <li key={statistic} className="inline-flex items-center gap-1.5">
             <StatisticKey statistic={statistic} />
             {label(statistic)}
@@ -148,10 +145,10 @@ export function RangeBar({ widget, context }: { widget: RangeBarWidget; context:
       </ChartLegend>
       <SeriesTable
         caption={widget.title ?? ''}
-        columns={STATISTICS.map(label)}
+        columns={RANGE_BAR_STATISTICS.map(label)}
         rows={periods.map((period) => ({
           name: period.name,
-          cells: STATISTICS.map((statistic) => figure(period.figures[statistic])),
+          cells: RANGE_BAR_STATISTICS.map((statistic) => figure(period.figures[statistic])),
         }))}
       />
     </WidgetCard>

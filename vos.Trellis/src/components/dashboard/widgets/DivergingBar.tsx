@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { DivergingBarSide, DivergingBarWidget } from '@tendril-ui/tendril';
 import type { ResolveContext } from '@tendril-ui/tendril';
-import { asNumber } from '@tendril-ui/tendril';
+import { asNumber, groupsByKey } from '@tendril-ui/tendril';
 import { useChartBindings } from './useChartBindings';
 import { useReportDrawsNothing } from './smallPicture';
 import { useElementWidth } from '../../../hooks/useElementWidth';
@@ -10,7 +10,7 @@ import { WidgetCard } from './WidgetCard';
 import { ChartLegend, ChartTooltip, HistoryWindow, MonthColumn, SeriesTable, ValueGridlines } from './chartChrome';
 import { frameOf, PLOT_HEIGHT } from './chartFrame';
 import { linearScale, monthSlots, niceTicks } from './chartScale';
-import { groupsByKey, monthNames } from './historySeries';
+import { monthNames } from './historySeries';
 import { formatNumber } from './format';
 
 const WIDEST_BAR = 24;

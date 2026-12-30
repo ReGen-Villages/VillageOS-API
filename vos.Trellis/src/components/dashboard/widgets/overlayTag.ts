@@ -1,6 +1,5 @@
-import { asRows, formatNumberIn, nullableNumber, wordingIn, wordsInLanguage } from '@tendril-ui/tendril';
+import { asRows, formatNumberIn, groupsByKey, nullableNumber, wordingIn, wordsInLanguage } from '@tendril-ui/tendril';
 import type { BindingResult, OverlayMapWidget, OverlaySentence } from '@tendril-ui/tendril';
-import { groupsByKey } from './historySeries';
 
 export type TagWords = { month: string; bearing: string | null };
 

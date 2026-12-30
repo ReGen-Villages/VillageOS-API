@@ -1,4 +1,4 @@
-import { LogOut, ArrowLeftRight, Plug } from 'lucide-react';
+import { LogOut, ArrowLeftRight, FolderOpen, Plug } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import clsx from 'clsx';
 import { useTranslation } from 'react-i18next';
@@ -8,7 +8,7 @@ import { LanguageSwitcher } from '../common/LanguageSwitcher';
 
 /** In the sidebar footer, so every page reaches these controls without its own copy of them. */
 export function SessionControls({ isCollapsed }: { isCollapsed: boolean }) {
-  const { logout, switchModel } = useAuthentication();
+  const { logout, switchModel, openSeedLibrary, role } = useAuthentication();
   const { t } = useTranslation();
 
   const buttonClass =
@@ -26,6 +26,17 @@ export function SessionControls({ isCollapsed }: { isCollapsed: boolean }) {
       >
         <ArrowLeftRight size={16} />
       </button>
+      {role === 'admin' && (
+        <button
+          type="button"
+          onClick={openSeedLibrary}
+          title={t('authentication.loadSeed')}
+          aria-label={t('authentication.loadSeed')}
+          className={buttonClass}
+        >
+          <FolderOpen size={16} />
+        </button>
+      )}
       <Link
         to="/connections"
         title={t('chatApplications.connectionsTitle')}

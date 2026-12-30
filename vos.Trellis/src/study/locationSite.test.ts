@@ -155,7 +155,7 @@ describe('confirming the site', () => {
     expect(siteDocument(imported, SESSION, 'submission-1', SOURCES)).toEqual({
       submissionId: 'submission-1',
       project: { name: 'Oasis' },
-      contact: { name: 'planner@example.org', emailAddress: 'planner@example.org' },
+      contact: { emailAddress: 'planner@example.org' },
       site: { name: 'North field', latitude: 25.150467, longitude: 55.551533 },
       parcel: { boundarySource: 'source-imported', boundary: NEARBY_BORDER },
     });

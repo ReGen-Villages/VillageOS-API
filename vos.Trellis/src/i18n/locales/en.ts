@@ -1,3 +1,5 @@
+import { CHART_WORDS } from '@tendril-ui/tendril';
+
 export const en = {
   navigation: {
     appName: 'VILLAGEOS',
@@ -336,7 +338,14 @@ export const en = {
     librarySeedsFailed: "Could not list the seeds in the library.",
     loadSeedFailed: "Could not load the seed.",
     saveSeedFailed: "Could not save the seed.",
+    runningModelsFailed: 'Could not list the running models.',
+    switchModelFailed: 'Could not change to the model.',
+    chooseModel: 'Choose a model',
+    searchModels: 'Search models…',
+    noModelMatches: 'No models match your search',
+    modelCount: '{{shown}} of {{total}} models',
     loadSeed: 'Load a seed',
+    loadSeedReplaces: 'Loading a seed replaces the model you are in, for everyone who uses it. To keep that model, save it below first.',
     searchSeeds: 'Search seeds…',
     columnName: 'Name',
     columnSize: 'Size',
@@ -361,7 +370,7 @@ export const en = {
   widgets: {
     chooseOneEntity: "Shown for one choice of “{{label}}” at a time: choose one above.",
     historyTable: { notRead: 'Some of these figures could not be read.' },
-    monthStrip: { span:"{{first}} to {{last}}", low: 'Low', note: 'Note' },
+    monthStrip: { span: CHART_WORDS.en.monthSpan, low: 'Low', note: 'Note' },
     bulletin: { page: 'Page {{page}} of {{total}}', previous: 'Previous page', next: 'Next page', play: 'Play', pause: 'Pause' },
     funnel: {
       rows: "rows",
@@ -369,7 +378,7 @@ export const en = {
       thing: "Thing",
       searchStage: "Search {{stage}}…",
       searchAll: "Search all {{noun}}…",
-      kept: "{{percent}}% kept",
+      kept: CHART_WORDS.en.kept,
       entry: "entry",
       allMatching: "All {{noun}} matching “{{query}}”",
     },
@@ -387,8 +396,8 @@ export const en = {
       annual: 'Annual',
     },
     divergingBar: {
-      above: 'above {{threshold}}',
-      below: 'below {{threshold}}',
+      above: CHART_WORDS.en.above,
+      below: CHART_WORDS.en.below,
     },
     heatmap: {
       sunrise: 'Sunrise',
@@ -424,14 +433,12 @@ export const en = {
     },
     inputs: {
       outside: 'Choose a value from {{lowest}} to {{highest}}.',
-      yes: 'Yes',
-      no: 'No',
       modelsChoice: 'The model uses this until a person chooses.',
     },
     pie: {
-      share: 'Share',
-      notUsed: 'Not used',
-      laidOver: '{{part}}, laid over the others',
+      share: CHART_WORDS.en.share,
+      notUsed: CHART_WORDS.en.notUsed,
+      laidOver: CHART_WORDS.en.laidOver,
       amountOfWhole: '{{amount}} of {{whole}} ({{share}})',
     },
     shareBoxes: {
@@ -440,31 +447,16 @@ export const en = {
       most: '{{share}} is the most it can take.',
     },
     polarShares: {
-      share: 'Share',
+      share: CHART_WORDS.en.share,
     },
-    rangeBar: {
-      recordedHigh: 'Recorded high',
-      designHigh: 'Design high',
-      averageHigh: 'Average high',
-      mean: 'Mean',
-      averageLow: 'Average low',
-      designLow: 'Design low',
-      recordedLow: 'Recorded low',
-    },
-    boxPlot: {
-      whiskerLow: 'Line bottom',
-      boxLow: 'Box bottom',
-      median: 'Median',
-      boxHigh: 'Box top',
-      whiskerHigh: 'Line top',
-      percentile: 'Percentile {{value}}',
-    },
+    rangeBar: CHART_WORDS.en.rangeBar,
+    boxPlot: CHART_WORDS.en.boxPlot,
     bullet: { target: 'target', healthyBand: 'healthy band', warning: 'warning', critical: 'critical' },
     kpi: { onTarget: 'on target', watch: 'watch', peak: 'peak', trough: 'trough' },
     working: { notDerived: 'the model is given this figure rather than working it out' },
     leaderboard: {
       entity: "Entity",
-      score: "Score",
+      score: CHART_WORDS.en.score,
       none: "No entities to compare.",
     },
     table: {
@@ -589,6 +581,7 @@ export const en = {
     property: "Property",
     selectProperty: "Select a property…",
     on: "on",
+    historyOfTheKind: "History of the kind {{kind}}",
     noVersions: "No versions in this time range.",
     stateQueryIntro: "Find all things currently matching a specific state. States are determined by range evaluations — a thing is \"in\" a state when its range criteria evaluate to active.",
     stateName: "State Name",

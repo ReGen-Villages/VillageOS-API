@@ -138,7 +138,8 @@ picture instead of failing the whole of it.
 The wizard holds a submission back until the site name, the project name, and the contact's name and
 email address are filled in and a boundary encloses land. It holds it too while a typed population or
 household size cannot be read, and says why under the field. Everything else can be left for later. The address is where the reviewer's
-decision is sent, which is why it is not among the fields a part-filled submission may go without.
+decision is sent, which is why it is not among the fields a part-filled submission may go without. The
+service itself needs only the address: the page for one site asks for no name and sends none.
 
 The programme categories are residential; food and agriculture; green, water and restoration;
 commercial and retail; community, education and health; and mobility and infrastructure. Each is
@@ -250,7 +251,7 @@ Each of these rules exists to stop a particular kind of quiet damage:
 | **One place composes the fragment** | The signed-in wizard and a public submission post the same document to the same service, so there is one mapping from a submission to the model rather than one per caller. |
 | **Identifiers derive from the submission** | A wizard saves as it goes and a planner can double-click. A freshly generated identifier would build a second site beside the first; a derived one lands on the same Things every time, which is also what makes promotion idempotent. |
 | **A field not filled in yet is left out, not zeroed** | An absent value reads as absent. A zero standing in for one cannot be told from a real answer — the same reason a computed output is declared and left empty. |
-| **A submission names somebody to answer** | A submission is reviewed, and a decision nobody can be told is a decision nobody acts on. The project, a contact name and an email address are the fields a part-filled wizard may not leave out; the address is checked for the shape of one, which catches a mistake in the typing and nothing more. |
+| **A submission names somebody to answer** | A submission is reviewed, and a decision nobody can be told is a decision nobody acts on. The service refuses a submission without a project or an email address, and the wizard asks for the contact's name as well; the address is checked for the shape of one, which catches a mistake in the typing and nothing more. |
 | **A submission describes the land** | The analysis divides the parcel's area, so a submission carrying no parcel is assessed on nothing: no footprints are written, and every balance above them reads as unassessed. Accepting one answers the submitter with a reference and silence. Drawing corners is not what is required — a square generated from the stated area satisfies it, and records that it was generated rather than surveyed. |
 | **A field the service does not write is refused** | A submission accepted and quietly dropped leaves the planner believing it was recorded. The refusal names the field. |
 | **The submission's identifier is a unique one** | Every Thing derives its identity from it, so two submissions carrying one identifier are one site. On a route anybody may post to, an identifier anybody could arrive at is a way to write over somebody else's submission. |
@@ -1662,8 +1663,11 @@ platform where personal data moves through application code, so it carries a sta
 declared to keep only its current value. A property that keeps history is copied out of the commit log
 into the storage tiers, where retracting the Thing that owned it removes nothing — so a submission
 cleared at the end of its retention period would have left the details behind. Keeping none means the
-only copy is the log segment, which is deleted once a snapshot supersedes it. Nothing is lost by it:
-nobody asks what a phone number meant last week.
+only copies are the log segment and the newest snapshots, which the platform deletes within two days
+while it runs. Nothing is lost by it: nobody asks what a phone number meant last week.
+
+**A person's name is a property too.** A Thing's own name keeps its history whatever its properties
+declare, so every contact is named "Contact" and the person's name is written to `fullName`.
 
 The model is the intended home and is handled by design. The risk is everywhere else — the places
 nobody classifies as a data store. An example preset built from a real enquiry because it makes the

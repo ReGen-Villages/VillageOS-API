@@ -3,7 +3,7 @@ import { Search, X } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import type { FunnelWidget, TableColumn } from '@tendril-ui/tendril';
 import type { ResolveContext, Row } from '@tendril-ui/tendril';
-import { asNumber, asRows } from '@tendril-ui/tendril';
+import { asNumber, asRows, percentKept } from '@tendril-ui/tendril';
 import { useBindings } from '@tendril-ui/tendril';
 import { WidgetCard } from './WidgetCard';
 import { DataTable } from './DataTable';
@@ -29,8 +29,8 @@ export function Funnel({
   const [drill, setDrill] = useState<number | null>(null);
   const [query, setQuery] = useState('');
 
-  const values = counts.map((c) => asNumber(c.value) ?? 0);
-  const max = Math.max(1, ...values);
+  const values = counts.map((c) => asNumber(c.value));
+  const max = Math.max(1, ...values.map((value) => value ?? 0));
   const active = drill !== null ? widget.stages[drill] : null;
 
   const searching = widget.searchable && query.trim() !== '';
@@ -81,8 +81,9 @@ export function Funnel({
         {widget.stages.map((stage, i) => {
           const count = values[i];
           const color = stage.color ?? DEFAULT_COLORS[i % DEFAULT_COLORS.length];
-          const w = Math.max(6, (count / max) * 100);
-          const conv = i === 0 ? null : Math.round((values[i] / (values[i - 1] || 1)) * 100);
+          const isMissing = count === null && !counts[i].loading;
+          const w = Math.max(6, ((count ?? 0) / max) * 100);
+          const conv = i === 0 ? null : percentKept(values[i], values[i - 1]);
           const isActive = drill === i;
           const clickable = !!stage.drill;
           return (
@@ -99,15 +100,19 @@ export function Funnel({
                 {stage.sublabel && <div className="text-[10px] text-zinc-400 dark:text-zinc-500">{stage.sublabel}</div>}
               </div>
               <div className="h-[26px] flex items-center">
-                <div
-                  className="h-[26px] rounded-md flex items-center pl-2.5 text-white text-[12px] font-bold tabular-nums transition-[width] duration-500"
-                  style={{ width: `${w}%`, background: color, minWidth: 34 }}
-                >
-                  {counts[i].loading ? '' : formatNumber(count, 'integer')}
-                </div>
+                {isMissing ? (
+                  <span className="pl-2.5 text-[12px] font-bold text-zinc-400 dark:text-zinc-500">—</span>
+                ) : (
+                  <div
+                    className="h-[26px] rounded-md flex items-center pl-2.5 text-white text-[12px] font-bold tabular-nums transition-[width] duration-500"
+                    style={{ width: `${w}%`, background: color, minWidth: 34 }}
+                  >
+                    {counts[i].loading ? '' : formatNumber(count, 'integer')}
+                  </div>
+                )}
               </div>
               <div className="text-right text-[11px] text-zinc-400 dark:text-zinc-500">
-                {conv !== null ? t('widgets.funnel.kept', { percent: conv }) : t('widgets.funnel.entry')}
+                {i === 0 ? t('widgets.funnel.entry') : conv === null ? '—' : t('widgets.funnel.kept', { percent: conv })}
               </div>
             </div>
           );

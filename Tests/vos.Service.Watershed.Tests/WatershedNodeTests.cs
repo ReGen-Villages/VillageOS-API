@@ -823,6 +823,25 @@ public class WatershedNodeTests
     }
 
     [Fact]
+    public async Task An_area_and_a_line_under_one_name_have_the_figures_of_both_and_the_smaller_distance_written()
+    {
+        var model = new WatershedModel(Border);
+        var areaBeyondTheBorder = LayerGeometryTests.GeoJson(
+            "Polygon", new[] { LayerGeometryTests.Closed(At(900, -100), At(1000, -100), At(1000, 100), At(900, 100)) });
+        var lineAcrossTheSite = LayerGeometryTests.GeoJson("LineString", new[] { At(-900, 0), At(900, 0) });
+        var feature = model.HoldsALayerFeature(LayerGeometryTests.CollectionOf(areaBeyondTheBorder, lineAcrossTheSite));
+
+        var response = await RunAsync(model);
+
+        response.Result.Should().Be(NodeResponse.Succeeded, response.Error);
+        var written = FeatureBatch(model, feature);
+        written.Keys.Should().BeEquivalentTo(["hectaresInside", "shareOfSitePercent", "metresInside", "crossesBorder", "distanceFromSiteMetres"]);
+        written["hectaresInside"].GetDouble().Should().Be(0);
+        written["metresInside"].GetDouble().Should().BeApproximately(1700, 1e-6);
+        written["distanceFromSiteMetres"].GetDouble().Should().Be(0);
+    }
+
+    [Fact]
     public async Task A_feature_whose_geometry_cannot_be_read_is_left_unwritten_and_the_others_are_written()
     {
         var model = new WatershedModel(Border, bindsAHeightsSource: false);

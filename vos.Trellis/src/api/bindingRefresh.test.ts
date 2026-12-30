@@ -41,6 +41,18 @@ describe('which bindings the broker answers', () => {
     expect(askedOfTheBroker({ kind: 'related', via: [{ predicate: 'contains', notInState: 'dry' }] })).toBe(true);
   });
 
+  it('reads a thing list through the broker when it is narrowed to a state or a walk step names one', () => {
+    expect(askedOfTheBroker({ kind: 'thingList', archetype: 'spring', inState: 'flowing' })).toBe(true);
+    expect(askedOfTheBroker({ kind: 'thingList', archetype: 'spring', via: [{ predicate: 'feeds', inState: 'flowing' }] })).toBe(true);
+    expect(askedOfTheBroker({ kind: 'thingList', archetype: 'spring', via: [{ predicate: 'feeds' }] })).toBe(false);
+  });
+
+  it('compares entities with a column of its own through the broker when the column does', () => {
+    expect(askedOfTheBroker({
+      kind: 'compareEntities', properties: [], computed: [{ key: 'status', value: { kind: 'stateOf', states: ['flagged'] } }],
+    })).toBe(true);
+  });
+
   it('reads a computed column through the broker when the column does', () => {
     expect(askedOfTheBroker({
       kind: 'thingList', archetype: 'Building',
@@ -67,6 +79,13 @@ describe('the states a binding\'s answer is made of', () => {
     ['const', []],
   ] as [Binding['kind'], string[]][])('%s', (kind, states) => {
     expect(statesRead(ONE_OF_EACH[kind])).toEqual(states);
+  });
+
+  it('names the state a thing list is narrowed to, beside those its walk and its columns read', () => {
+    expect(statesRead({
+      kind: 'thingList', archetype: 'spring', inState: 'flowing', via: [{ predicate: 'feeds', notInState: 'dry' }],
+      computed: [{ key: 'status', value: { kind: 'stateOf', states: ['flagged'] } }],
+    })).toEqual(['flowing', 'dry', 'flagged']);
   });
 
   it('names the states a computed column reads', () => {

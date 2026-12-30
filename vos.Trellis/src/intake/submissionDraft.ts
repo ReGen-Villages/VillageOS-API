@@ -109,13 +109,13 @@ export interface SubmissionDraft {
 }
 
 /** The document the intake service takes. It requires the identifier, the site's name, the project, and a
- *  contact carrying a name and an email address; every other field is optional. A field it does not
+ *  contact carrying an email address; every other field is optional. A field it does not
  *  declare is refused outright rather than dropped, so nothing is sent here that the service has no home
  *  for. */
 export interface SubmissionDocument {
   submissionId: string;
   project: { name: string; country?: string; nearestCity?: string; existingDataNotes?: string };
-  contact: { name: string; relationshipToProject?: string; emailAddress: string; phoneNumber?: string };
+  contact: { name?: string; relationshipToProject?: string; emailAddress: string; phoneNumber?: string };
   site: {
     name: string;
     latitude?: number;

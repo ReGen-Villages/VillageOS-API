@@ -1,9 +1,8 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { StudyInput } from '@tendril-ui/tendril';
-import { nullableNumber, wordsInLanguage } from '@tendril-ui/tendril';
+import { nullableNumber, wordsInLanguage, writtenToItsStep } from '@tendril-ui/tendril';
 import type { StudyEditing } from '../../../study/studyEditing';
-import { writtenToItsStep } from './format';
 
 export const CONTROL_CLASSES =
   'rounded-md border border-zinc-300 bg-white px-2 py-1 text-sm aria-busy:opacity-50 aria-invalid:border-red-600 disabled:cursor-not-allowed disabled:opacity-50 dark:border-zinc-700 dark:bg-zinc-900';

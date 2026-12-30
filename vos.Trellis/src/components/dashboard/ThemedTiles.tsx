@@ -346,6 +346,7 @@ function ThemeCard({
           )}
           {absent !== null && <span className="text-xs font-semibold">{t(absent)}</span>}
           {figures.detail !== null && <span className="text-xs">{figures.detail}</span>}
+          {figures.secondDetail !== null && <span className="text-xs">{figures.secondDetail}</span>}
         </span>
       )}
     </>

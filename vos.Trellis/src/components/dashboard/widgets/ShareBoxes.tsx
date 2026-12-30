@@ -1,19 +1,17 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import type { ResolveContext, Row, SharePart, ShareBoxesWidget } from '@tendril-ui/tendril';
-import { asRows, inputOn, movedShare, nullableNumber, useBindings } from '@tendril-ui/tendril';
+import type { ResolveContext, ShareBoxPart, SharePart, ShareBoxesWidget } from '@tendril-ui/tendril';
+import { asRows, movedShare, nullableNumber, shareBoxParts, shareOfHundred, useBindings } from '@tendril-ui/tendril';
 import { useStudyEditing, type StudyEditing } from '../../../study/studyEditing';
 import { usePopUps } from '../popUps';
 import { formatNumber } from './format';
 import { Refusal } from './InputControl';
-import { rowLabel } from './rowLabel';
 import { WidgetCard } from './WidgetCard';
 
 interface Box extends SharePart {
   isKnown: boolean;
   label: string;
   colour: string;
-  order: number;
   amount: number | null;
   popUp: string | null;
   inputId: string | null;
@@ -27,12 +25,10 @@ export function ShareBoxes({ widget, context }: { widget: ShareBoxesWidget; cont
   const [stopped, setStopped] = useState<{ id: string; at: number } | null>(null);
   const [rows] = useBindings([widget.rows], context);
 
-  const boxes = asRows(rows.value)
-    .flatMap((row) => boxIn(row, widget, context, editing, i18n.language))
-    .sort((one, other) => (one.order === other.order ? 0 : one.order - other.order));
+  const boxes = shareBoxParts(asRows(rows.value), widget, context.index, i18n.language).map((part) => boxOf(part, widget, editing));
   const unsaved = new Map(boxes.flatMap((box) => (box.unsaved === null ? [] : [[box.id, box.unsaved] as const])));
 
-  const percent = (share: number | null) => formatNumber(share === null ? null : share / 100, 'percent1');
+  const percent = (share: number | null) => formatNumber(shareOfHundred(share), 'percent1');
   const shareShown = (box: Box) => box.unsaved ?? box.share;
 
   function move(box: Box, inputId: string, by: number) {
@@ -113,27 +109,22 @@ function MoveButton({ name, sign, onPress }: { name: string; sign: string; onPre
   );
 }
 
-function boxIn(row: Row, widget: ShareBoxesWidget, context: ResolveContext, editing: StudyEditing | null, language: string): Box[] {
-  const thing = context.index.byId.get(String(row.id));
-  if (!thing) return [];
-  const input = inputOn(thing, widget.property, context.index);
-  const numberAt = (key: string | undefined) => (key === undefined ? null : nullableNumber(row[key]));
-  const share = nullableNumber(input.inForce);
+function boxOf({ row, input, id, label, percent, amount }: ShareBoxPart, widget: ShareBoxesWidget, editing: StudyEditing | null): Box {
   const inputId = editing && input.isEditable && input.inputId ? input.inputId : null;
   const popUp = widget.popUpKey === undefined ? null : row[widget.popUpKey];
-  return [{
-    id: thing.Id,
-    label: rowLabel(row, widget.labelKey, widget.wordingKey, language),
+  const laidOver = widget.laidOverKey === undefined ? null : nullableNumber(row[widget.laidOverKey]);
+  return {
+    id,
+    label,
     colour: String(row[widget.colourKey] ?? ''),
-    order: numberAt(widget.orderKey) ?? Infinity,
-    share: share ?? 0,
-    isKnown: share !== null,
+    share: percent ?? 0,
+    isKnown: percent !== null,
     most: input.highest ?? null,
     step: input.step ?? 1,
-    laidOver: (numberAt(widget.laidOverKey) ?? 0) > 0,
-    amount: numberAt(widget.amountKey),
+    laidOver: (laidOver ?? 0) > 0,
+    amount,
     popUp: popUp ? String(popUp) : null,
     inputId,
-    unsaved: inputId === null ? null : nullableNumber(editing?.unsaved(thing.Id, inputId)?.value),
-  }];
+    unsaved: inputId === null ? null : nullableNumber(editing?.unsaved(id, inputId)?.value),
+  };
 }

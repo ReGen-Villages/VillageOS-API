@@ -1,14 +1,14 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import type { PolarSharesWidget } from '@tendril-ui/tendril';
-import type { ResolveContext } from '@tendril-ui/tendril';
-import { asRows, nullableNumber, useBindings } from '@tendril-ui/tendril';
+import type { PolarSharesWidget, ResolveContext, RoseHours } from '@tendril-ui/tendril';
+import {
+  asRows, drawsARoseAMonth, groupsByKey, roseCellsById, roseClasses, roseHours, roseShares, shareInRose, shareOfHundred, useBindings,
+} from '@tendril-ui/tendril';
 import { useElementWidth } from '../../../hooks/useElementWidth';
 import { WidgetCard } from './WidgetCard';
 import { ChartTooltip, HistoryWindow, SeriesTable } from './chartChrome';
 import { FALLBACK_WIDTH } from './chartFrame';
-import { groupsByKey, monthNames } from './historySeries';
-import { rowLabel } from './rowLabel';
+import { monthNames } from './historySeries';
 import { formatNumber } from './format';
 
 const ONE_ROSE = 260;
@@ -20,45 +20,7 @@ const SURFACE_GAP = 1;
 const RING_SHARES = [0.25, 0.5, 0.75, 1];
 const DEGREES = Math.PI / 180;
 
-type SpeedClass = { order: number; label: string; colour: string };
-type Cell = { bearing: number; speed: SpeedClass };
-type Rose = { key: string; name: string; total: number; hours: Map<number, Map<number, number>> };
-type HeldShare = { order: number; label: string; colour: string; bearing: number | null; percent: number | null };
-
-function cellsById(rows: Record<string, unknown>[], widget: PolarSharesWidget, language: string): Map<string, Cell> {
-  const cells = new Map<string, Cell>();
-  for (const row of rows) {
-    const bearing = nullableNumber(row[widget.bearingKey]);
-    const order = nullableNumber(row[widget.classOrderKey]);
-    if (typeof row.id !== 'string' || bearing === null || order === null) continue;
-    cells.set(row.id.toLowerCase(), {
-      bearing,
-      speed: {
-        order,
-        label: rowLabel(row, widget.classLabelKey, widget.classWordingKey, language),
-        colour: String(row[widget.classColourKey] ?? ''),
-      },
-    });
-  }
-  return cells;
-}
-
-/** The hours under each declared cell, a rose for the whole window or one a month, by bearing then class order. */
-function rosesOf(counts: Map<string, number>, cells: Map<string, Cell>, byMonth: boolean, months: string[], whole: string): Rose[] {
-  const roses = new Map<string, Rose>();
-  for (const [key, hours] of counts) {
-    const [month, cellId] = byMonth ? [key.slice(0, key.indexOf(',')), key.slice(key.indexOf(',') + 1)] : ['all', key];
-    const cell = cells.get(cellId.toLowerCase());
-    if (!cell) continue;
-    const rose = roses.get(month) ?? { key: month, name: byMonth ? months[Number(month) - 1] : whole, total: 0, hours: new Map() };
-    roses.set(month, rose);
-    const sector = rose.hours.get(cell.bearing) ?? new Map<number, number>();
-    rose.hours.set(cell.bearing, sector);
-    sector.set(cell.speed.order, (sector.get(cell.speed.order) ?? 0) + hours);
-    rose.total += hours;
-  }
-  return [...roses.values()].sort((one, other) => Number(one.key) - Number(other.key));
-}
+type Rose = RoseHours & { name: string };
 
 function wedge(centre: number, bearing: number, halfWidth: number, inner: number, outer: number): string {
   const point = (angle: number, radius: number) =>
@@ -66,18 +28,6 @@ function wedge(centre: number, bearing: number, halfWidth: number, inner: number
   const from = bearing - halfWidth;
   const to = bearing + halfWidth;
   return `M${point(from, inner)} L${point(from, outer)} A${outer},${outer} 0 0 1 ${point(to, outer)} L${point(to, inner)} A${inner},${inner} 0 0 0 ${point(from, inner)} Z`;
-}
-
-function sharesIn(rows: Record<string, unknown>[], widget: PolarSharesWidget, shareKey: string, language: string): HeldShare[] {
-  return rows
-    .map((row) => ({
-      order: nullableNumber(row[widget.classOrderKey]) ?? Infinity,
-      label: rowLabel(row, widget.classLabelKey, widget.classWordingKey, language),
-      colour: String(row[widget.classColourKey] ?? ''),
-      bearing: nullableNumber(row[widget.bearingKey]),
-      percent: nullableNumber(row[shareKey]),
-    }))
-    .sort((one, other) => (one.order === other.order ? 0 : one.order - other.order));
 }
 
 export function PolarShares({ widget, context }: { widget: PolarSharesWidget; context: ResolveContext }) {
@@ -92,7 +42,7 @@ function RoseOfShares({ widget, shareKey, context }: { widget: PolarSharesWidget
   const [active, setActive] = useState<string | null>(null);
   const [rows] = useBindings([widget.cells], context);
 
-  const shares = sharesIn(asRows(rows.value), widget, shareKey, i18n.language);
+  const shares = roseShares(asRows(rows.value), widget, shareKey, i18n.language);
   const sectors = new Set(shares.flatMap((share) => (share.bearing === null ? [] : [share.bearing]))).size;
   const petals = shares.flatMap(({ bearing, percent, ...share }) =>
     (bearing === null || percent === null || percent <= 0 ? [] : [{ ...share, bearing, percent }]));
@@ -102,7 +52,7 @@ function RoseOfShares({ widget, shareKey, context }: { widget: PolarSharesWidget
   const size = Math.min(width, ONE_ROSE);
   const radius = size / 2 - 4;
   const centre = size / 2;
-  const figure = (percent: number | null) => formatNumber(percent === null ? null : percent / 100, 'percent1');
+  const figure = (percent: number | null) => formatNumber(shareOfHundred(percent), 'percent1');
   const shown = petals.find((petal) => petal.label === active);
 
   return (
@@ -173,16 +123,15 @@ function RosesOfCounts({ widget, context }: { widget: PolarSharesWidget; context
   const [active, setActive] = useState<{ rose: string; bearing: number } | null>(null);
   const [counts, cellRows] = useBindings([widget.counts, widget.cells], context);
 
-  const cells = cellsById(asRows(cellRows.value), widget, i18n.language);
-  const byMonth = widget.counts?.kind === 'history' && widget.counts.steps[0]?.fold === 'monthOfYear,value';
+  const cells = roseCellsById(asRows(cellRows.value), widget, i18n.language);
+  const byMonth = drawsARoseAMonth(widget.counts);
   const months = monthNames(i18n.language);
-  const roses = rosesOf(groupsByKey(counts.value), cells, byMonth, months, t('widgets.history.annual'));
-  const classes = [...new Map([...cells.values()].map((cell) => [cell.speed.order, cell.speed])).values()]
-    .sort((one, other) => one.order - other.order);
+  const roses: Rose[] = roseHours(groupsByKey(counts.value), cells, byMonth)
+    .map((rose) => ({ ...rose, name: byMonth ? months[Number(rose.key) - 1] : t('widgets.history.annual') }));
+  const classes = roseClasses(cells);
   const bearings = [...new Set([...cells.values()].map((cell) => cell.bearing))].sort((one, other) => one - other);
   const halfWidth = bearings.length > 0 ? 180 / bearings.length : 0;
-  const shareOf = (rose: Rose, bearing: number, order: number) => (rose.hours.get(bearing)?.get(order) ?? 0) / (rose.total || 1);
-  const reachOf = (rose: Rose, bearing: number) => classes.reduce((sum, speed) => sum + shareOf(rose, bearing, speed.order), 0);
+  const reachOf = (rose: Rose, bearing: number) => classes.reduce((sum, speed) => sum + shareInRose(rose, bearing, speed.order), 0);
   const largest = Math.max(0, ...roses.flatMap((rose) => bearings.map((bearing) => reachOf(rose, bearing))));
 
   const width = measuredWidth || FALLBACK_WIDTH;
@@ -192,7 +141,7 @@ function RosesOfCounts({ widget, context }: { widget: PolarSharesWidget; context
   const scale = (share: number) => (largest > 0 ? (share / largest) * radius : 0);
   const figure = (share: number) => formatNumber(share, 'percent');
   const readOut = (rose: Rose, bearing: number) =>
-    `${bearing}°: ${classes.map((speed) => `${speed.label} ${figure(shareOf(rose, bearing, speed.order))}`).join(', ')}`;
+    `${bearing}°: ${classes.map((speed) => `${speed.label} ${figure(shareInRose(rose, bearing, speed.order))}`).join(', ')}`;
   const shown = active && roses.find((rose) => rose.key === active.rose);
 
   return (
@@ -218,7 +167,7 @@ function RosesOfCounts({ widget, context }: { widget: PolarSharesWidget; context
                     className="outline-none"
                   >
                     {classes.map((speed) => {
-                      const share = shareOf(rose, bearing, speed.order);
+                      const share = shareInRose(rose, bearing, speed.order);
                       if (share === 0) return null;
                       const inner = scale(reached);
                       reached += share;
@@ -251,7 +200,7 @@ function RosesOfCounts({ widget, context }: { widget: PolarSharesWidget; context
             {[...classes].reverse().map((speed) => (
               <div key={speed.order} className="flex items-baseline gap-2">
                 <ClassSwatch colour={speed.colour} />
-                <span className="font-semibold tabular-nums">{figure(shareOf(shown, active.bearing, speed.order))}</span>
+                <span className="font-semibold tabular-nums">{figure(shareInRose(shown, active.bearing, speed.order))}</span>
                 <span className="text-zinc-500 dark:text-zinc-400">{speed.label}</span>
               </div>
             ))}
@@ -271,7 +220,7 @@ function RosesOfCounts({ widget, context }: { widget: PolarSharesWidget; context
         columns={classes.map((speed) => speed.label)}
         rows={roses.flatMap((rose) => bearings.map((bearing) => ({
           name: byMonth ? `${rose.name} ${bearing}°` : `${bearing}°`,
-          cells: classes.map((speed) => figure(shareOf(rose, bearing, speed.order))),
+          cells: classes.map((speed) => figure(shareInRose(rose, bearing, speed.order))),
         })))}
       />
     </WidgetCard>

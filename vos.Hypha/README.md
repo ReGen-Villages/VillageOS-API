@@ -195,7 +195,7 @@ publishes, or connections to services. The model marks those Things with a role
 | `list_relationships` | Lists the relationships one Thing takes part in, each with its predicate, its direction and the Thing at the other end, narrowed by a predicate and a direction where asked | Every account | — | No |
 | `walk` | Follows a path of predicates from one Thing and answers the Things it reaches, with how many each step reached. It stops at a step that reaches more Things than a listing may hold, and says which step | Every account | — | No |
 | `list_pages` | Lists the pages the model publishes, each with its identifier, its name in the model and the title a person sees, whether its description could be read, and the Things it compares. A page can be asked for by any of the three; where one page's name is another page's title, the name is taken | Every account | — | No |
-| `read_page` | Reads one page in the words the console shows: a figure with its value, its unit and where it came from; a verdict as the model's own sentences and the inputs it offers; a worked figure with its formula and inputs; a chart or a table as its rows. Where a page reads a property by a name two kinds of its Thing declare, the value is absent and the widget names the full path of each kind's property, to write in the page instead. A chat application that draws views also gets [the page drawn](#a-page-drawn-in-the-chat) | Every account | — | No |
+| `read_page` | Reads one page in the words the console shows: a figure with its value, its unit and where it came from; a verdict as the model's own sentences and the inputs it offers; a worked figure with its formula and inputs; a chart as its series, each with its name, its unit and its figures as the page writes them; a table as its rows. Where a page reads a property by a name two kinds of its Thing declare, the value is absent and the widget names the full path of each kind's property, to write in the page instead. A chat application that draws views also gets [the page drawn](#a-page-drawn-in-the-chat) | Every account | — | No |
 | `explain` | Explains one figure of one Thing from the model alone: its value, the ranges that judge it, what it was worked out from, and its inputs | Every account | — | No |
 | `list_inputs` | Lists the inputs behind a Thing's worked-out figures: for each, how the Thing holds it, whether a person can set it, its limits, and which way to move it to leave each state the Thing is in. A figure that is unknown names each value it misses, with the path it is read along or the kind of member that holds it | Every account | — | No |
 | `compare` | Sets two to ten Things side by side, as one table on a page or from the model alone | Every account | — | No |
@@ -270,8 +270,10 @@ answer to each read, with personal details left out. A relationship to a Thing t
 handed over only where one of those answers names that Thing. Any other application gets the words alone.
 
 For a page asked for by naming a Thing it compares, the other Things it compares and the model's other
-pages are not handed over, unless a widget lists them. So the size of one drawn page does not grow with
-the number of Things the page can be read for.
+pages are not handed over, unless a widget lists them. A Thing is handed over with only the properties the
+page looked up, a Thing's ranges with only those of the states the page asked for, and words in the language
+of the page alone. So the size of one drawn page does not grow with the number of Things the page can be read
+for, nor with the properties those Things hold that the page does not show.
 
 The application draws the page with the view Hypha serves at `ui://hypha/page`. The view is one HTML file
 built from the console's own components

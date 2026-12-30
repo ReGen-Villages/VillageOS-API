@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 
 import type { Binding, BindingResult, BindingState, OverlayDrawing, OverlayMapWidget } from '@tendril-ui/tendril';
-import type { DrawnClass } from './chartClasses';
+import type { DrawnClass } from '@tendril-ui/tendril';
 import { overlayPlan, overlayYear, type OverlayYear } from './overlayPlan';
 
 const classes: DrawnClass[] = [

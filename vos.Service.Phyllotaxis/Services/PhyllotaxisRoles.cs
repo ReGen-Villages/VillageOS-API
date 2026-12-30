@@ -18,6 +18,7 @@ public static class PhyllotaxisRoles
     public static readonly Role FoundNoPlaceBecause = Named("foundNoPlaceBecause");
     public static readonly Role KeepsOffGroundOf = Named("keepsOffGroundOf");
     public static readonly Role DidNotLookAt = Named("didNotLookAt");
+    public static readonly Role LeavesUnknownUntilShared = Named("leavesUnknownUntilShared");
 
     public static readonly Role GroundNotKnown = Named("groundNotKnown");
     public static readonly Role VillageSizeNotKnown = Named("villageSizeNotKnown");
@@ -31,13 +32,13 @@ public static class PhyllotaxisRoles
     public static readonly Role WastePlantOnGroundKeptClear = Named("wastePlantOnGroundKeptClear");
 
     public static readonly Role UnstableGround = Named("unstableGround");
-    public static readonly Role ZonesProtectedAreasAndBrooks = Named("zonesProtectedAreasAndBrooks");
+    public static readonly Role SharedShapeNotRead = Named("sharedShapeNotRead");
     public static readonly Role FlowingStormWater = Named("flowingStormWater");
     public static readonly Role StandingStormWater = Named("standingStormWater");
 
     public static readonly IReadOnlyList<Role> Places = [ReservoirPlace, WindTurbinePlace, WastePlantPlace, VillageCore];
 
-    public static readonly IReadOnlyList<Role> Relationships = [StandsOn, FoundNoPlaceBecause, KeepsOffGroundOf, DidNotLookAt];
+    public static readonly IReadOnlyList<Role> Relationships = [StandsOn, FoundNoPlaceBecause, KeepsOffGroundOf, DidNotLookAt, LeavesUnknownUntilShared];
 
     public static readonly IReadOnlyList<Role> Reasons =
     [
@@ -45,7 +46,7 @@ public static class PhyllotaxisRoles
         TooFewReservoirPlaces, NoWindTurbinePlace, WindDirectionNotKnown, WastePlantDoesNotFit, WastePlantOnGroundKeptClear,
     ];
 
-    public static readonly IReadOnlyList<Role> GroundNotLookedAt = [UnstableGround, ZonesProtectedAreasAndBrooks, FlowingStormWater, StandingStormWater];
+    public static readonly IReadOnlyList<Role> GroundNotLookedAt = [UnstableGround, SharedShapeNotRead, FlowingStormWater, StandingStormWater];
 
     private static Role Named(string word) => new(word, RoleIdentity.Of(word));
 }
