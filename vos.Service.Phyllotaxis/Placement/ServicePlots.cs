@@ -64,7 +64,6 @@ public sealed class ServicePlots
         {
             VillageZone.InTheCore => nearestFirst,
             VillageZone.BesideTheCore => nearestFirst.OrderBy(slot => slot == BlockSlot.Middle),
-            VillageZone.OutsideTheCore => nearestFirst.Reverse(),
             _ => throw new ArgumentOutOfRangeException(nameof(service), service.Zone, null),
         };
     }

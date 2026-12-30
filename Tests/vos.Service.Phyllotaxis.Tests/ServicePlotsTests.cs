@@ -106,14 +106,6 @@ public class ServicePlotsTests
     }
 
     [Fact]
-    public void Services_outside_the_core_take_the_farthest_blocks_first_and_the_middle_one_last()
-    {
-        var wanted = Enumerable.Range(1, 9).Select(number => new ServiceWanted($"{number}", 10_000, VillageZone.OutsideTheCore, null)).ToList();
-
-        Place(wanted).Placed.Select(plot => plot.Block.StepsSquared).Should().Equal(2, 2, 2, 2, 1, 1, 1, 1, 0);
-    }
-
-    [Fact]
     public void A_service_of_a_neighbourhood_stands_in_the_block_at_its_centre()
     {
         var plots = Place(
