@@ -1,0 +1,95 @@
+{
+  "madeWith": "EPA SWMM, swmm-toolkit 0.16.0",
+  "pipes": [
+    {
+      "diameterMillimetres": 200,
+      "greatestGradientPercent": 4.4667,
+      "flows": [
+        {
+          "gradientPercent": 0.2,
+          "litresPerSecond": 13.3642
+        },
+        {
+          "gradientPercent": 0.5,
+          "litresPerSecond": 21.13
+        },
+        {
+          "gradientPercent": 2.0,
+          "litresPerSecond": 42.2642
+        }
+      ]
+    },
+    {
+      "diameterMillimetres": 250,
+      "greatestGradientPercent": 3.3187,
+      "flows": [
+        {
+          "gradientPercent": 0.2,
+          "litresPerSecond": 24.2297
+        },
+        {
+          "gradientPercent": 0.5,
+          "litresPerSecond": 38.3111
+        },
+        {
+          "gradientPercent": 2.0,
+          "litresPerSecond": 76.6288
+        }
+      ]
+    },
+    {
+      "diameterMillimetres": 315,
+      "greatestGradientPercent": 2.4392,
+      "flows": [
+        {
+          "gradientPercent": 0.2,
+          "litresPerSecond": 44.8765
+        },
+        {
+          "gradientPercent": 0.5,
+          "litresPerSecond": 70.9542
+        },
+        {
+          "gradientPercent": 2.0,
+          "litresPerSecond": 141.9217
+        }
+      ]
+    },
+    {
+      "diameterMillimetres": 400,
+      "greatestGradientPercent": 1.7741,
+      "flows": [
+        {
+          "gradientPercent": 0.2,
+          "litresPerSecond": 84.8555
+        },
+        {
+          "gradientPercent": 0.5,
+          "litresPerSecond": 134.1682
+        },
+        {
+          "gradientPercent": 2.0,
+          "litresPerSecond": 268.358
+        }
+      ]
+    },
+    {
+      "diameterMillimetres": 600,
+      "greatestGradientPercent": 1.0333,
+      "flows": [
+        {
+          "gradientPercent": 0.2,
+          "litresPerSecond": 250.1821
+        },
+        {
+          "gradientPercent": 0.5,
+          "litresPerSecond": 395.5639
+        },
+        {
+          "gradientPercent": 2.0,
+          "litresPerSecond": 791.2087
+        }
+      ]
+    }
+  ]
+}

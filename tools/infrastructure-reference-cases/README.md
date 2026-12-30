@@ -10,10 +10,11 @@ published programs.
 | `basin_cases.py` | EPA SWMM | the most water a basin holds in storms of each length |
 
 The cases are kept in the `ReferenceCases` folder of each test project, so a test run needs neither program. Run a script again only when
-its cases or the calculation's design change:
+its cases or the calculation's design change. `swmm-toolkit` stays at 0.16.0, which has no package for Python 3.14: macOS refuses to load
+0.16.1, 0.16.2 and 0.17.0, because two of their libraries have an invalid signature.
 
 ```bash
-python3 -m venv /tmp/infrastructure-reference-cases
+python3.13 -m venv /tmp/infrastructure-reference-cases
 /tmp/infrastructure-reference-cases/bin/pip install -r tools/infrastructure-reference-cases/requirements.txt
 /tmp/infrastructure-reference-cases/bin/python tools/infrastructure-reference-cases/route_cases.py
 /tmp/infrastructure-reference-cases/bin/python tools/infrastructure-reference-cases/sewer_cases.py

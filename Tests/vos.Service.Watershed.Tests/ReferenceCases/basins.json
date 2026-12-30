@@ -1,0 +1,69 @@
+{
+  "madeWith": "EPA SWMM, swmm-toolkit 0.16.0",
+  "basins": [
+    {
+      "storm": "OneInFive",
+      "hectares": 14,
+      "roofAndPavingShare": 0.6,
+      "largestOutflowCubicMetresPerSecond": 0.25,
+      "storageCubicMetres": 1220.65,
+      "decidingStormMinutes": 45
+    },
+    {
+      "storm": "OneInFive",
+      "hectares": 14,
+      "roofAndPavingShare": 0.6,
+      "largestOutflowCubicMetresPerSecond": 0.1,
+      "storageCubicMetres": 1689.48,
+      "decidingStormMinutes": 90
+    },
+    {
+      "storm": "OneInFive",
+      "hectares": 50,
+      "roofAndPavingShare": 0.4,
+      "largestOutflowCubicMetresPerSecond": 0.6,
+      "storageCubicMetres": 3491.14,
+      "decidingStormMinutes": 45
+    },
+    {
+      "storm": "OneInFive",
+      "hectares": 3,
+      "roofAndPavingShare": 0.8,
+      "largestOutflowCubicMetresPerSecond": 0.05,
+      "storageCubicMetres": 370.93,
+      "decidingStormMinutes": 45
+    },
+    {
+      "storm": "OneInHundred",
+      "hectares": 14,
+      "roofAndPavingShare": 0.6,
+      "largestOutflowCubicMetresPerSecond": 0.25,
+      "storageCubicMetres": 5266.99,
+      "decidingStormMinutes": 120
+    },
+    {
+      "storm": "OneInHundred",
+      "hectares": 14,
+      "roofAndPavingShare": 0.6,
+      "largestOutflowCubicMetresPerSecond": 0.1,
+      "storageCubicMetres": 6632.75,
+      "decidingStormMinutes": 720
+    },
+    {
+      "storm": "OneInHundred",
+      "hectares": 50,
+      "roofAndPavingShare": 0.4,
+      "largestOutflowCubicMetresPerSecond": 0.6,
+      "storageCubicMetres": 14724.82,
+      "decidingStormMinutes": 120
+    },
+    {
+      "storm": "OneInHundred",
+      "hectares": 3,
+      "roofAndPavingShare": 0.8,
+      "largestOutflowCubicMetresPerSecond": 0.05,
+      "storageCubicMetres": 1526.16,
+      "decidingStormMinutes": 120
+    }
+  ]
+}
