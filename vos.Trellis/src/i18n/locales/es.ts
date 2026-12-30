@@ -426,6 +426,7 @@ export const es: PartialResources = {
       remove: 'Quitar {{name}}',
       marked: 'Marca en el límite: {{name}}.',
       removed: 'Marca quitada: {{name}}.',
+      sending: 'El cambio se está enviando. Haga el siguiente después.',
       noBorder: 'No se conoce el límite del terreno, por lo que no hay mapa.',
     },
     gridMap: {

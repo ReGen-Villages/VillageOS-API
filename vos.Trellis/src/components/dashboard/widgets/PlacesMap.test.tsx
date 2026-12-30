@@ -4,7 +4,7 @@ import type { Polygon } from 'geojson';
 import type { Binding, BindingResult, PlacesMapWidget, ResolveContext } from '@tendril-ui/tendril';
 
 import i18n from '../../../i18n';
-import { EntranceChangesProvider, type ChangeEntrance } from '../../../study/entranceChanges';
+import { EntranceChangesProvider, type ChangeEntrance, type MarkedEntrance } from '../../../study/entranceChanges';
 import { values } from '../../../testBindingValues';
 import type { BasemapSource } from '../../../types/basemap';
 import type { BoundaryPoint } from '../../../utils/borderGeometry';
@@ -322,15 +322,35 @@ describe('a map of places', () => {
       expect(removeButton).toHaveFocus();
     });
 
-    it('sends one change at a time', async () => {
-      change.mockReturnValue(new Promise(() => {}));
-      await drawEditable(entrances());
+    it('sends one change at a time, and says so until it is answered', async () => {
+      let answer: (entrance: MarkedEntrance) => void = () => {};
+      change.mockReturnValue(new Promise((resolve) => { answer = resolve; }));
+      await drawEditable(entrances(1));
+      const removeButton = screen.getByRole('button', { name: 'Remove Entrance 1' });
       fireEvent.click(markButton());
 
       await markAt(24.996, 55.001);
       await markAt(24.996, 55.002);
+      await act(async () => fireEvent.click(removeButton));
 
       expect(change).toHaveBeenCalledTimes(1);
+      expect(screen.getByRole('status')).toHaveTextContent('The change is being sent. Make the next one after it.');
+      expect(removeButton).toHaveAttribute('aria-disabled', 'true');
+
+      await act(async () => answer({ number: 2, latitude: 24.995, longitude: 55.001 }));
+
+      expect(screen.getByRole('status')).toHaveTextContent('Entrance 2 is marked on the border.');
+      expect(removeButton).toHaveAttribute('aria-disabled', 'false');
+    });
+
+    it('lets no entrance be dragged while a change is sent', async () => {
+      change.mockReturnValue(new Promise(() => {}));
+      await drawEditable(entrances(1, 2));
+
+      await act(async () => markerNamed('Entrance 1').onDragged!({ latitude: 24.994, longitude: 55.002 }));
+
+      expect(markerNamed('Entrance 1').onDragged).toBeUndefined();
+      expect(markerNamed('Entrance 2').onDragged).toBeUndefined();
     });
   });
 

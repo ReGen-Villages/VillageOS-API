@@ -8,6 +8,7 @@ export function EntranceMarkingControls({ label, numbers, marking }: { label: st
   const { t } = useTranslation();
   const markButton = useRef<HTMLButtonElement>(null);
   const { isOn, outcome, toggle, remove } = marking;
+  const isSending = outcome?.kind === 'sending';
   const removeAndKeepTheFocus = async (number: number) => {
     if (await remove(number)) markButton.current?.focus();
   };
@@ -19,14 +20,22 @@ export function EntranceMarkingControls({ label, numbers, marking }: { label: st
           {t('widgets.placesMap.mark', { label })}
         </button>
         {numbers.map((number) => (
-          <button key={number} type="button" onClick={() => void removeAndKeepTheFocus(number)} className={BUTTON_CLASSES}>
+          // Not `disabled`, which would take the focus from the button a person just pressed.
+          <button
+            key={number}
+            type="button"
+            aria-disabled={isSending}
+            onClick={() => void removeAndKeepTheFocus(number)}
+            className={`${BUTTON_CLASSES} aria-disabled:cursor-not-allowed aria-disabled:opacity-50`}
+          >
             {t('widgets.placesMap.remove', { name: `${label} ${number}` })}
           </button>
         ))}
       </div>
       {(isOn || numbers.length > 0) && <p className="mt-1">{t(isOn ? 'widgets.placesMap.howToMark' : 'widgets.placesMap.howToMove')}</p>}
       <p role="status" className="mt-1">
-        {outcome !== null && outcome.kind !== 'refused' && t(`widgets.placesMap.${outcome.kind}`, { name: `${label} ${outcome.number}` })}
+        {isSending && t('widgets.placesMap.sending')}
+        {(outcome?.kind === 'marked' || outcome?.kind === 'removed') && t(`widgets.placesMap.${outcome.kind}`, { name: `${label} ${outcome.number}` })}
       </p>
       {outcome?.kind === 'refused' && <p role="alert" className="mt-1 text-red-700 dark:text-red-400">{outcome.reason}</p>}
     </div>

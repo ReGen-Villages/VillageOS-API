@@ -3,6 +3,7 @@ import { useEntranceChanges, type EntranceChange, type MarkedEntrance } from '..
 import type { BoundaryPoint } from '../../../utils/borderGeometry';
 
 export type MarkingOutcome =
+  | { kind: 'sending' }
   | { kind: 'marked' | 'removed'; number: number }
   | { kind: 'refused'; reason: string };
 
@@ -31,7 +32,7 @@ export function useEntranceMarking(): EntranceMarking {
   const send = useCallback(async (asked: EntranceChange, outcomeOf: (entrance: MarkedEntrance | null) => MarkingOutcome | null): Promise<boolean> => {
     if (latestChange.current === null || isSending.current) return false;
     isSending.current = true;
-    setOutcome(null);
+    setOutcome({ kind: 'sending' });
     try {
       setOutcome(outcomeOf(await latestChange.current(asked)));
       return true;

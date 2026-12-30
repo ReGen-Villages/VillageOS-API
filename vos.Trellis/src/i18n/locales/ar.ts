@@ -472,6 +472,7 @@ export const ar: WithArabicPluralForms<Resources> = {
       remove: 'إزالة {{name}}',
       marked: 'وُضعت العلامة على الحدود: {{name}}.',
       removed: 'أُزيلت العلامة: {{name}}.',
+      sending: 'يجري إرسال التغيير. أجرِ التغيير التالي بعده.',
       noBorder: 'حدود الموقع غير معروفة، لذلك لا توجد خريطة.',
     },
     gridMap: {

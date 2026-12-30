@@ -426,6 +426,7 @@ export const en = {
       remove: 'Remove {{name}}',
       marked: '{{name}} is marked on the border.',
       removed: '{{name}} is removed.',
+      sending: 'The change is being sent. Make the next one after it.',
       noBorder: 'The border of the site is not known, so there is no map.',
     },
     gridMap: {

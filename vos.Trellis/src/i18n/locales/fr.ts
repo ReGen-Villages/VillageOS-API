@@ -426,6 +426,7 @@ export const fr: PartialResources = {
       remove: 'Retirer {{name}}',
       marked: 'Marque placée sur la limite : {{name}}.',
       removed: 'Marque retirée : {{name}}.',
+      sending: 'La modification est en cours d’envoi. Faites la suivante après.',
       noBorder: 'La limite du site n’est pas connue, il n’y a donc pas de carte.',
     },
     gridMap: {

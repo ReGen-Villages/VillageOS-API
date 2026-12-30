@@ -426,6 +426,7 @@ export const de: PartialResources = {
       remove: '{{name}} entfernen',
       marked: '{{name}} ist an der Grenze markiert.',
       removed: '{{name}} ist entfernt.',
+      sending: 'Die Änderung wird gesendet. Machen Sie die nächste danach.',
       noBorder: 'Die Grenze des Geländes ist nicht bekannt, daher gibt es keine Karte.',
     },
     gridMap: {

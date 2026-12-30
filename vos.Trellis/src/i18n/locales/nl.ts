@@ -426,6 +426,7 @@ export const nl: PartialResources = {
       remove: 'Verwijder {{name}}',
       marked: '{{name}} is op de grens gemarkeerd.',
       removed: '{{name}} is verwijderd.',
+      sending: 'De wijziging wordt verzonden. Maak de volgende daarna.',
       noBorder: 'De grens van het terrein is niet bekend, dus er is geen kaart.',
     },
     gridMap: {

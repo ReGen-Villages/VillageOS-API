@@ -426,6 +426,7 @@ export const it: PartialResources = {
       remove: 'Rimuovi {{name}}',
       marked: 'Segno posto sul confine: {{name}}.',
       removed: 'Segno rimosso: {{name}}.',
+      sending: 'La modifica è in corso di invio. Fai la prossima dopo.',
       noBorder: 'Il confine del sito non è noto, quindi non c’è una mappa.',
     },
     gridMap: {

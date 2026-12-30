@@ -99,7 +99,7 @@ export function PlacesMap({ widget, context }: { widget: PlacesMapWidget; contex
   const { move } = marking;
   const entranceLabel = marking.isOffered ? widget.places?.find((entry) => entry.markedAsEntrances)?.label : undefined;
   // Not while marking is on, because a drag can end as a press on the map, which would mark another entrance.
-  const draggedLabel = marking.isOn ? undefined : entranceLabel;
+  const draggedLabel = marking.isOn || marking.outcome?.kind === 'sending' ? undefined : entranceLabel;
   const markers = useMemo(() => {
     const { places, arrow } = reading;
     const drawn = places.map((place) => {
