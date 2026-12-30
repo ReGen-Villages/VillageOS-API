@@ -80,6 +80,19 @@ public class HomePlotsTests
         Build([Townhomes(20)], blocks: 2, services: [new("hotel", 10_000, VillageZone.InTheCore, null)]).Homes.StreetsBehind.Should().BeEmpty();
     }
 
+    // The border leaves one row of blocks. Homes stand only at the 10 m streets between them, and an apartment plot is 47 m deep there.
+    [Fact]
+    public void No_street_runs_behind_homes_where_one_stands_across_the_middle_of_the_block()
+    {
+        var border = Grids.Rectangle(10, Middle.North - 57, 1010, Middle.North + 57);
+
+        var village = Build([Apartments with { Homes = 30_000 }, Townhomes(100)], blocks: 4, border: border, streetInsideBlocks: 6);
+
+        village.Homes.Placed.Should().Contain(home => home.Block == new BlockSlot(0, -1) && home.InTheGrid.Along < 0 && home.InTheGrid.EndAlong > 0);
+        var block = new StreetRectangle(-50, -160, 100, 100);
+        village.Homes.StreetsBehind.Should().NotContain(street => block.Overlaps(street.Strip));
+    }
+
     [Fact]
     public void Every_home_fronts_a_street_that_is_drawn_also_where_the_border_cuts_the_streets()
     {
