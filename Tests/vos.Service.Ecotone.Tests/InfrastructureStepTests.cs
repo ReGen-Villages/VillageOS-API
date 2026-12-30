@@ -79,6 +79,27 @@ public class InfrastructureStepTests
     }
 
     [Fact]
+    public async Task A_plant_counts_as_a_building_and_the_storm_water_basin_does_not()
+    {
+        _model.AddPlot(EcotoneRoles.TechnicalPlot, _model.ElementOf(EcotoneRoles.LivingMachine), 1, 650, 520);
+        _model.AddPlot(EcotoneRoles.StormWaterBasinPlot, _model.ElementOf(EcotoneRoles.LivingMachine), 2, 550, 520);
+
+        await RunAsync();
+
+        _model.Figure("buildingsWithoutAKnownFloorArea").Should().Be(2, "the fire station and the plant state no floor area");
+    }
+
+    [Fact]
+    public async Task The_table_of_the_nearest_place_counts_and_is_not_read_while_it_leaves_a_figure_out()
+    {
+        _model.AddAFireFlowTableWithoutAFlow("Valley");
+
+        await RunAsync();
+
+        _model.States("fireFlowLitresPerSecond").Should().BeFalse();
+    }
+
+    [Fact]
     public async Task Without_a_table_for_the_place_fire_water_is_not_known()
     {
         _model.TakeTheFireFlowTableAway();
@@ -101,6 +122,28 @@ public class InfrastructureStepTests
         pipe.StatedValue("line")!.Value.GetProperty("type").GetString().Should().Be("LineString");
         _model.Figure("homesNotJoinedToTheSewer").Should().Be(0);
         _model.Figure("sewerManholes").Should().Be(6);
+    }
+
+    // The ground is made to fall to the east, so of the two entrances the second is the lower one.
+    [Fact]
+    public async Task Of_several_entrances_the_public_sewer_takes_the_water_at_the_lowest()
+    {
+        _model.SetGrid("terrainHeightGrid", (column, _) => -0.6 * column);
+        _model.AddEntrance(2, 700, 500);
+
+        await RunAsync();
+
+        SewerMetres().Should().BeApproximately(650, ToTheCentimetre);
+    }
+
+    [Fact]
+    public async Task The_villages_own_plant_takes_the_water_before_the_public_sewer_does()
+    {
+        _model.AddPlot(EcotoneRoles.TechnicalPlot, _model.ElementOf(EcotoneRoles.LivingMachine), 1, 650, 520);
+
+        await RunAsync();
+
+        SewerMetres().Should().BeApproximately(600, ToTheCentimetre);
     }
 
     [Theory]
@@ -142,6 +185,36 @@ public class InfrastructureStepTests
         }
 
         _model.Figure("sensorPlacesWithoutFreeGround").Should().Be(0);
+    }
+
+    // 20 hectares of food land at 4 for each soil sensor, 16 watered hectares at 8 for each valve, and 21 wells at 20 for each controller.
+    [Fact]
+    public async Task Each_kind_of_sensor_the_study_includes_is_placed_as_often_as_its_land_wells_and_places_ask_for()
+    {
+        foreach (var kind in new[] { EcotoneRoles.WaterSensors, EcotoneRoles.EnergyMeters, EcotoneRoles.FarmSensors, EcotoneRoles.WindTurbines })
+            _model.Include(_model.ElementOf(kind), true);
+        _model.Include(_model.ElementOf(EcotoneRoles.GroundwaterWell), true, wells: 21);
+        _model.AddReservoir(300, 300);
+        _model.AddWindTurbine(700, 700);
+
+        await RunAsync();
+
+        DevicesOf(EcotoneRoles.SoilMoistureSensor).Should().Be(5);
+        DevicesOf(EcotoneRoles.IrrigationValveController).Should().Be(2);
+        DevicesOf(EcotoneRoles.WellPumpController).Should().Be(2);
+        DevicesOf(EcotoneRoles.ReservoirLevelSensor).Should().Be(1);
+        DevicesOf(EcotoneRoles.TurbineMonitor).Should().Be(1);
+    }
+
+    [Fact]
+    public async Task A_turbine_is_watched_only_while_the_study_includes_turbines()
+    {
+        _model.Include(_model.ElementOf(EcotoneRoles.EnergyMeters), true);
+        _model.AddWindTurbine(700, 700);
+
+        await RunAsync();
+
+        DevicesOf(EcotoneRoles.TurbineMonitor).Should().Be(0);
     }
 
     [Fact]
@@ -231,6 +304,11 @@ public class InfrastructureStepTests
 
         _model.Fragments.Should().BeEmpty();
     }
+
+    private double SewerMetres() => _model.Held(EcotoneRoles.SewerPipe).Sum(pipe => pipe.StatedNumber("lengthMetres")!.Value);
+
+    private int DevicesOf(Role kind) =>
+        _model.Held(EcotoneRoles.SensorDevice).Count(device => _model.Along(device.Id, EcotoneRoles.DeviceKind).Contains(_model.Bound(kind)));
 
     private Task<NodeResponse> RunAsync()
     {

@@ -150,10 +150,32 @@ public sealed class ModelOfADrawnVillage
         Values = [.. Enumerable.Range(0, GridPoints * GridPoints).Select(cell => valueAt(cell % GridPoints, cell / GridPoints))],
     }).Written());
 
-    public Guid Include(Guid element, bool included)
+    public Guid Include(Guid element, bool included, double wells = 0)
     {
-        _figures[element] = new() { ["included"] = included ? 1 : 0, ["wells"] = 0 };
+        _figures[element] = new() { ["included"] = included ? 1 : 0, ["wells"] = wells };
         return element;
+    }
+
+    public Guid ElementOf(Role kind) => Held(kind).Single().Id;
+
+    public void AddEntrance(long number, double east, double north) =>
+        Hold(Study, LandIntakeRoles.VillageEntrance, Put(Guid.NewGuid(), $"entrance {number}", [("number", number), .. At(east, north)]));
+
+    public void AddReservoir(double east, double north)
+    {
+        var reservoir = Hold(Study, LandIntakeRoles.Reservoir, Put(Guid.NewGuid(), "reservoir"));
+        Relate(reservoir, Bound(EcotoneRoles.StandsOn), Hold(Study, EcotoneRoles.ReservoirPlace, Put(Guid.NewGuid(), "reservoir place", At(east, north))));
+    }
+
+    public void AddWindTurbine(double east, double north) =>
+        Hold(Study, EcotoneRoles.WindTurbinePlace, Put(Guid.NewGuid(), "wind turbine place", At(east, north)));
+
+    public void AddAFireFlowTableWithoutAFlow(string place)
+    {
+        var table = AddTable(
+            EcotoneRoles.FireFlowTable, _things.Values.Single(thing => thing.Name == place).Id, ("shareOfTheFlowWithSprinklers", 0.2),
+            ("leastFlowWithSprinklersLitresPerSecond", 40));
+        Hold(table, EcotoneRoles.FireFlowStep, Put(Guid.NewGuid(), "homes", ("homesUpTo", 2), ("floorAreaUpToSquareMetres", 300), ("hours", 1)));
     }
 
     public void Undeclare(Role role) => _relationships.RemoveWhere(edge => edge.Subject == role.Id);
@@ -222,7 +244,7 @@ public sealed class ModelOfADrawnVillage
             Guid.NewGuid(), $"street {number}", ("number", number), ("widthMetres", widthMetres),
             ("line", new { type = "LineString", coordinates = new[] { Place(from.East, from.North), Place(to.East, to.North) } })));
 
-    private Guid AddPlot(Role kind, Guid element, long number, double east, double north, long? homes = null)
+    public Guid AddPlot(Role kind, Guid element, long number, double east, double north, long? homes = null)
     {
         var plot = Hold(Study, kind, Put(
             Guid.NewGuid(), $"{kind.Word} {number}",
