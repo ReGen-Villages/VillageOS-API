@@ -23,7 +23,7 @@ export function propertiesNamedIn(reads: string): string[] {
  * distinction the withheld verdicts exist to keep.
  *
  * Any other placeholder names a property of the judged Thing, and may state a format of its own:
- * `{springs:integer}`. A property without a value shows a dash, and a name no property has stays as written.
+ * `{panels:integer}`. A property without a value shows a dash, and a name no property has stays as written.
  */
 export function verdictSentence(
   reads: string,

@@ -360,7 +360,7 @@ export interface Composition {
  * and `{target}` are substituted with the judged figure and the target the range tested it against,
  * formatted by the row that renders them; a placeholder the verdict has no figure for is dropped
  * along with the space beside it, which is how the same wording serves an unassessed balance.
- * Any other placeholder names a property of the judged Thing, such as `{springs}` or `{springs:integer}`.
+ * Any other placeholder names a property of the judged Thing, such as `{panels}` or `{panels:integer}`.
  */
 export interface VerdictCandidate {
   state: string;
