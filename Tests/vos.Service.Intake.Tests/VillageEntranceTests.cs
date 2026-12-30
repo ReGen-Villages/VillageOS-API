@@ -169,35 +169,35 @@ public class VillageEntranceTests : SignedInStudyTests
     [InlineData("""{"number":2,"latitude":10.001,"longitude":20.004}""", RefusalCode.ChangeNotYours)]
     public async Task A_change_that_cannot_be_made_is_refused_and_writes_nothing(string entrance, string code)
     {
-        var (response, _) = await SubmitAsync(
+        var (response, answer) = await SubmitAsync(
             () => new StudyChangeModel().WithABorder().WithAnEntrance(1, 10.0, 20.002), JsonSerializer.Deserialize<JsonElement>(entrance));
 
         response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
-        (await RefusalReading.ReadAsync(response)).Code.Should().Be(code);
+        answer.GetProperty("code").GetString().Should().Be(code);
         Fragments.Should().BeEmpty();
     }
 
     [Fact]
     public async Task An_entrance_past_the_most_a_study_takes_is_refused()
     {
-        var (response, _) = await SubmitAsync(
+        var (response, answer) = await SubmitAsync(
             () => Enumerable.Range(1, SubmissionLimits.MostEntrances)
                 .Aggregate(new StudyChangeModel().WithABorder(), (model, number) => model.WithAnEntrance(number, 10.01, 20 + 0.0001 * number)),
             InsideNearTheSouthSide);
 
         response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
-        (await RefusalReading.ReadAsync(response)).Code.Should().Be(RefusalCode.FieldTooMany);
+        answer.GetProperty("code").GetString().Should().Be(RefusalCode.FieldTooMany);
         Fragments.Should().BeEmpty();
     }
 
     [Fact]
     public async Task A_site_without_a_border_takes_no_entrance()
     {
-        var (response, _) = await SubmitAsync(
+        var (response, answer) = await SubmitAsync(
             () => new StudyChangeModel().WithABorder().Without(StableIdentity.Derive(WillowBend.SubmissionId, "parcel")), InsideNearTheSouthSide);
 
         response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
-        (await RefusalReading.ReadAsync(response)).Code.Should().Be(RefusalCode.NoBorder);
+        answer.GetProperty("code").GetString().Should().Be(RefusalCode.NoBorder);
         Fragments.Should().BeEmpty();
     }
 
