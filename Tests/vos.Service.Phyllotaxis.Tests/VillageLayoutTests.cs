@@ -134,7 +134,28 @@ public class VillageLayoutTests
         village.HomesMissing.Should().BeEmpty();
         village.Homes.Should().OnlyContain(home => home.Block == new BlockSlot(0, -2));
         village.Streets.Should().ContainSingle(street => street.Line[0] == new Point(460, 510)).Which.Line[^1].Should().Be(new Point(340, 510));
+        village.BlocksNotJoined.Should().BeEmpty();
         PlotOverlaps.Count(PlotsOf(village)).Should().Be(0);
+    }
+
+    // As above, but between the two blocks the site narrows to a neck that no cell of the terrain lies in.
+    [Fact]
+    public void A_block_apart_that_no_street_can_reach_is_told_and_keeps_its_homes()
+    {
+        var border = new Border([new(10, 446), new(380, 446), new(380, 490), new(400, 490), new(400, 446), new(1010, 446), new(1010, 574), new(400, 574), new(400, 500), new(380, 500), new(380, 574), new(10, 574)]);
+        var site = new VillageGround(
+            StreetFrame.Straight(Middle, 0), border,
+            Grids.Build(35, 35, 30, (_, _) => 0,
+                ground: (column, _) => column is >= 12 and <= 14 or >= 20 and <= 22 ? Ground.Floods : Ground.Buildable,
+                inside: (column, row) => border.Holds(new Point(column * 30, row * 30))));
+
+        var village = Draw(Wanted(20, Hotel), longestSideMetres: 100, site);
+
+        village.Blocks.Select(block => block.Slot).Should().Equal(BlockSlot.Middle, new BlockSlot(0, -2));
+        village.BlocksNotJoined.Should().Equal(new BlockSlot(0, -2));
+        village.Streets.Should().NotContain(street => street.Line[0] == new Point(460, 510));
+        village.Homes.Should().OnlyContain(home => home.Block == new BlockSlot(0, -2));
+        village.HomesMissing.Should().BeEmpty();
     }
 
     [Fact]

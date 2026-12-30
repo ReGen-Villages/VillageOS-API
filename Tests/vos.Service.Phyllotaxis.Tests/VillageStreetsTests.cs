@@ -112,7 +112,7 @@ public class VillageStreetsTests
     {
         var (ground, blocks, _) = Village(1);
 
-        var street = VillageStreets.ToABlockApart(ground, blocks, new Block(new BlockSlot(0, 2), 1, BlockSlot.Middle), widthMetres: 10, keptClearCostFactor: 40)!;
+        var street = VillageStreets.ToABlockApart(ground, blocks, apart: new BlockSlot(0, 2), from: BlockSlot.Middle, widthMetres: 10, keptClearCostFactor: 40)!;
 
         street.Line.Should().Equal(new Point(560, 510), new Point(680, 510));
     }
