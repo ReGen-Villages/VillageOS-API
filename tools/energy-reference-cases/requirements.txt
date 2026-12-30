@@ -1,1 +1,2 @@
 opendssdirect.py==0.9.4
+NREL-PySAM==8.0.0
