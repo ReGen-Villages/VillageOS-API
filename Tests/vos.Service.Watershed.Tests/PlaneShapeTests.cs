@@ -73,7 +73,6 @@ public class PlaneShapeTests
             .AreaSquareMetres.Should().Be(37500);
     }
 
-    // The last figure is the ground the shape covers in a window that reaches 20 m beyond the square on every side.
     public static TheoryData<string, PlanePolygon[], double, double> Joined => new()
     {
         { "two outlines overlapping along shared edges", [Polygon(Box(0, 0, 100, 100)), Polygon(Box(60, 0, 160, 100))], 16000, 12000 },
@@ -98,7 +97,7 @@ public class PlaneShapeTests
         var window = new PlaneShape([Polygon(Box(-20, -20, 120, 120))]);
         var points = Enumerable.Range(0, 400).Select(cell => new PlanePoint(-57.3 + 13.7 * (cell % 20), -57.1 + 13.7 * (cell / 20))).ToList();
 
-        foreach (var drawn in new[] { outlines, [.. outlines.Reverse()] })
+        foreach (var drawn in new[] { outlines, Enumerable.Reverse(outlines).ToArray() })
         {
             var shape = new PlaneShape(drawn);
 
