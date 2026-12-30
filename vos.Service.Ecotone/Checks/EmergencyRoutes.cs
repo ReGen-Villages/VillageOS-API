@@ -2,9 +2,10 @@ using vos.Service.Shared.Geometry;
 
 namespace vos.Service.Ecotone.Checks;
 
-public readonly record struct HomesOnAPlot(PlanePoint Middle, int Homes);
+public sealed record HomesOnAPlot(PlanePoint Middle, IReadOnlyList<PlanePoint> CornersOfTheBuilding, int Homes);
 
-public sealed record EmergencyAssumptions(double NarrowestStreetMetres, double FarthestHomeFromAStreetMetres, double FarthestEntranceFromAStreetMetres);
+public sealed record EmergencyAssumptions(
+    double NarrowestStreetMetres, double FarthestHomeFromAStreetMetres, double FarthestEntranceFromAStreetMetres, double LongestShortDeadEndMetres);
 
 public sealed record EmergencyRoutes(
     IReadOnlyList<int> PlotsNotReached,
@@ -12,7 +13,9 @@ public sealed record EmergencyRoutes(
     double? MeanRouteMetres,
     double? LongestRouteMetres,
     double? LongestDriveFromTheStationMetres,
+    double? LongestReachFromAStreetMetres,
     int HomesBehindOneStreet,
+    int HomesInAShortDeadEnd,
     int HomesThatDependOnOneEntrance,
     double LongestDeadEndMetres,
     int EntrancesJoined,
@@ -26,8 +29,9 @@ public sealed record EmergencyRoutes(
         IReadOnlyList<Street> streets, IReadOnlyList<PlanePoint> entrances, IReadOnlyList<HomesOnAPlot> plots, PlanePoint? station,
         Func<PlanePoint, bool> isUnderWaterInTheStorm, EmergencyAssumptions assumptions)
     {
+        var wideStreets = streets.Where(street => street.WidthMetres >= assumptions.NarrowestStreetMetres).ToList();
         var network = StreetNetwork.Of(
-            [.. streets.Where(street => street.WidthMetres >= assumptions.NarrowestStreetMetres)],
+            wideStreets,
             [
                 .. plots.Select(plot => (plot.Middle, assumptions.FarthestHomeFromAStreetMetres)),
                 .. entrances.Select(entrance => (entrance, assumptions.FarthestEntranceFromAStreetMetres)),
@@ -49,7 +53,7 @@ public sealed record EmergencyRoutes(
 
         var homesAt = new int[network.Nodes.Count];
         foreach (var plot in reached) homesAt[plotNodes[plot]!.Value] += plots[plot].Homes;
-        var singleWays = SingleWays.Of(network, entranceNodes, homesAt);
+        var singleWays = SingleWays.Of(network, entranceNodes, homesAt, assumptions.LongestShortDeadEndMetres);
 
         var underWater = network.Pieces.Select(piece => isUnderWaterInTheStorm(network.MiddleOf(piece))).ToArray();
         var inTheStorm = network.CheapestWaysFrom(entranceNodes, piece => underWater[piece] ? double.PositiveInfinity : Length(piece));
@@ -60,7 +64,9 @@ public sealed record EmergencyRoutes(
             homesReached > 0 ? reached.Sum(plot => plots[plot].Homes * fromEntrances.Costs[plotNodes[plot]!.Value]) / homesReached : null,
             LongestOf(fromEntrances, reached),
             stationNode is { } start ? LongestOf(network.CheapestWaysFrom([start], Length), reached) : null,
+            LongestReach(wideStreets, reached.SelectMany(plot => plots[plot].CornersOfTheBuilding)),
             singleWays.HomesBehindOnePiece,
+            singleWays.HomesInAShortDeadEnd,
             Enumerable.Range(0, entranceNodes.Count)
                 .Select(blocked => HomesLostBy(network.CheapestWaysFrom(entranceNodes.Where((_, entrance) => entrance != blocked), Length)))
                 .DefaultIfEmpty(0).Max(),
@@ -68,6 +74,12 @@ public sealed record EmergencyRoutes(
             entranceNodes.Count,
             HomesLostBy(inTheStorm),
             MetresToRaise(network, entranceNodes, reached.Where(plot => !IsReachedBy(inTheStorm, plot)).Select(plot => plotNodes[plot]!.Value), underWater));
+    }
+
+    private static double? LongestReach(IReadOnlyList<Street> streets, IEnumerable<PlanePoint> corners)
+    {
+        var lines = streets.Select(street => new StreetLine(street)).Where(line => line.LengthMetres > 0).ToList();
+        return corners.Select(corner => (double?)lines.Min(line => line.NearestTo(corner).MetresAway)).Max();
     }
 
     // The shortest length of street under water that has to stay open for the homes the storm cuts off.

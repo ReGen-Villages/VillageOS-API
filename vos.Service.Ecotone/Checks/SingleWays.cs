@@ -12,7 +12,7 @@ public sealed class SingleWays
     private readonly int[] _topOfTheLoop;
     private readonly int _outside;
 
-    private SingleWays(StreetNetwork network, IReadOnlyCollection<int> entrances, IReadOnlyList<int> homesAt)
+    private SingleWays(StreetNetwork network, IReadOnlyCollection<int> entrances, IReadOnlyList<int> homesAt, double longestShortDeadEndMetres)
     {
         _network = network;
         _homesAt = homesAt;
@@ -23,15 +23,20 @@ public sealed class SingleWays
         _topOfTheLoop = Enumerable.Range(0, _outside + 1).ToArray();
         Walk(entrances);
         CloseLoops();
-        Measure();
+        Measure(longestShortDeadEndMetres);
     }
 
+    // Without the homes in a short dead end, which are counted apart.
     public int HomesBehindOnePiece { get; private set; }
+
+    public int HomesInAShortDeadEnd { get; private set; }
 
     // From the last place with two ways out to the farthest home on it.
     public double LongestDeadEndMetres { get; private set; }
 
-    public static SingleWays Of(StreetNetwork network, IReadOnlyCollection<int> entrances, IReadOnlyList<int> homesAt) => new(network, entrances, homesAt);
+    public static SingleWays Of(
+        StreetNetwork network, IReadOnlyCollection<int> entrances, IReadOnlyList<int> homesAt, double longestShortDeadEndMetres) =>
+        new(network, entrances, homesAt, longestShortDeadEndMetres);
 
     private void Walk(IReadOnlyCollection<int> entrances)
     {
@@ -83,7 +88,7 @@ public sealed class SingleWays
 
     private bool HasOneWayIn(int node) => _parent[node] != _outside && _topOfTheLoop[node] == node;
 
-    private void Measure()
+    private void Measure(double longestShortDeadEndMetres)
     {
         var homesFrom = new int[_outside + 1];
         var metresToTheLastHome = new double[_outside + 1];
@@ -103,10 +108,18 @@ public sealed class SingleWays
 
         // A piece with every home behind it is the road in, which the dependence on an entrance already counts.
         var isBehindOnePiece = new bool[_outside + 1];
+        var deadEndMetres = new double[_outside + 1];
         foreach (var node in _order)
         {
             isBehindOnePiece[node] = isBehindOnePiece[_parent[node]] || (HasOneWayIn(node) && homesFrom[node] < homesFrom[_outside]);
-            if (isBehindOnePiece[node]) HomesBehindOnePiece += _homesAt[node];
+            if (HasOneWayIn(node) && !holdsALoop[node])
+                deadEndMetres[node] = deadEndMetres[_parent[node]] > 0
+                    ? deadEndMetres[_parent[node]]
+                    : _network.Pieces[_pieceAbove[node]].LengthMetres + metresToTheLastHome[node];
+            if (!isBehindOnePiece[node]) continue;
+
+            if (deadEndMetres[node] > 0 && deadEndMetres[node] <= longestShortDeadEndMetres) HomesInAShortDeadEnd += _homesAt[node];
+            else HomesBehindOnePiece += _homesAt[node];
         }
     }
 }
