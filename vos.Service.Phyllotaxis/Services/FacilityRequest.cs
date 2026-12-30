@@ -77,7 +77,7 @@ public sealed record FacilityRequest(
 
     private static TechnicalPlace PlaceOf(PlacementReading reading, Guid facility) =>
         facility == reading.Bound(PhyllotaxisRoles.StormWaterBasinPlot) ? TechnicalPlace.LowestGround
-        : reading.IsOfKind(facility, PhyllotaxisRoles.OdorousFacility) ? TechnicalPlace.Downwind
+        : facility == reading.Bound(PhyllotaxisRoles.WasteSortingYardPlot) || reading.IsOfKind(facility, PhyllotaxisRoles.OdorousFacility) ? TechnicalPlace.Downwind
         : reading.IsOfKind(facility, PhyllotaxisRoles.HighGroundFacility) ? TechnicalPlace.HighestGround
         : TechnicalPlace.BesideTheVillage;
 }
