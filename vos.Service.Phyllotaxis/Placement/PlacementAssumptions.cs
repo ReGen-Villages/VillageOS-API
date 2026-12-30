@@ -49,3 +49,13 @@ public sealed record SolarFieldAssumptions(
     int WindowMostCells);
 
 public sealed record WastePlantAssumptions(double BearingFromDownwindDegrees, double ClearOfGreenhousesMetres);
+
+public sealed record ContourStreetAssumptions(double MostShiftMetres, double SampleStepMetres, int SmoothingPasses, double EaseOutMetres);
+
+// Shares of a block. Blocks mostly inside the border and mostly on clear ground are taken first, and none beyond the least and the most.
+public sealed record BlockAssumptions(double MostlyInsideShare, double LeastInsideShare, double MostlyClearKeptClearShare, double MostKeptClearShare);
+
+// DenserNearerTheMiddle weighs a kind's density against the share of its homes still to place: 0 mixes the kinds alike in every block.
+public sealed record HomeAssumptions(double DenserNearerTheMiddle, double ShortestStreetBehindHomesMetres);
+
+public sealed record ParkAssumptions(double ParkShareInsideTheVillage, int PlaygroundsForEachNeighbourhood);

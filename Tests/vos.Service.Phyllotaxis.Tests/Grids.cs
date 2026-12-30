@@ -81,5 +81,34 @@ internal static class DemoAssumptions
         FieldGapMetres: 40,
         WindowMostCells: 8);
 
+    public static readonly ContourStreetAssumptions ContourStreet = new(
+        MostShiftMetres: 50,
+        SampleStepMetres: 30,
+        SmoothingPasses: 6,
+        EaseOutMetres: 160);
+
+    public static readonly BlockAssumptions Block = new(
+        MostlyInsideShare: 0.3,
+        LeastInsideShare: 0.05,
+        MostlyClearKeptClearShare: 0.25,
+        MostKeptClearShare: 0.6);
+
+    public static readonly HomeAssumptions Home = new(DenserNearerTheMiddle: 0.2, ShortestStreetBehindHomesMetres: 30);
+
+    public static readonly ParkAssumptions Park = new(ParkShareInsideTheVillage: 0.7, PlaygroundsForEachNeighbourhood: 3);
+
+    public static readonly LayoutAssumptions Layout = new(
+        SmallestBlockSideMetres: 100,
+        LongestBlockSideMetres: 150,
+        BlockSideStepMetres: 10,
+        LongestWalkMetres: 1600,
+        StreetInsideBlocksMetres: 10,
+        StreetBetweenNeighbourhoodsMetres: 15,
+        LeastStreetAtAHomeMetres: 8,
+        DepthToWidthRatio: 2,
+        KeptClearCostFactor: 40,
+        Block,
+        Home);
+
     public static readonly WastePlantAssumptions WastePlant = new(BearingFromDownwindDegrees: -12, ClearOfGreenhousesMetres: 30);
 }

@@ -7,9 +7,27 @@ namespace vos.Service.Intake.Services;
 // Fragment is null where nothing is to be written: a change was refused, or a submission still waiting already holds everything asked for.
 // Withdrawals are removed after the fragment is written, because a fragment only adds values.
 public sealed record StudyChangeVerdict(
-    ModelFragment? Fragment, IReadOnlyList<RefusedChange> Refused, bool ReturnedToReview, IReadOnlyList<StatedValue> Withdrawals);
+    ModelFragment? Fragment, IReadOnlyList<RefusedChange> Refused, bool ReturnedToReview, IReadOnlyList<StatedValue> Withdrawals)
+{
+    public MarkedEntrance? Entrance { get; init; }
+}
 
 public enum ChangingSide { Submitter, Reviewing }
+
+public interface IStudyEdit
+{
+    SubscriptionSelector Selector(string submissionId, AdjustableInputs inputs);
+
+    StudyChangeVerdict Judge(string submissionId, SnapshotDocument snapshot, AdjustableInputs inputs, HeldStudy study, ChangingSide side);
+}
+
+public sealed record InputsEdit(IReadOnlyList<StudyChange?> Changes) : IStudyEdit
+{
+    public SubscriptionSelector Selector(string submissionId, AdjustableInputs inputs) => StudyChangeReader.StudySelector(submissionId, Changes, inputs);
+
+    public StudyChangeVerdict Judge(string submissionId, SnapshotDocument snapshot, AdjustableInputs inputs, HeldStudy study, ChangingSide side) =>
+        StudyChangeJudge.Judge(Changes, inputs, study, side);
+}
 
 // The platform enforces neither the bounds nor the marks on a write, so every change is judged here before any is written.
 public static class StudyChangeJudge
@@ -68,16 +86,23 @@ public static class StudyChangeJudge
 
         if (refused.Count > 0) return new StudyChangeVerdict(null, refused, ReturnedToReview: false, []);
 
+        return Changed(
+            [.. values.Select(of => new FragmentThing(of.Key, study.NameOf(of.Key), of.Value))], relationships, retractions, withdrawals, inputs, study, side);
+    }
+
+    public static StudyChangeVerdict Changed(
+        IReadOnlyList<FragmentThing> things, List<FragmentRelationship> relationships, List<FragmentRelationship> retractions,
+        IReadOnlyList<StatedValue> withdrawals, AdjustableInputs inputs, HeldStudy study, ChangingSide side)
+    {
         // An earlier request may have written every value and then failed to withdraw a decision.
         var returned = ReturnToReview(inputs, study);
-        var isChanged = values.Count + relationships.Count + withdrawals.Count > 0;
+        var isChanged = things.Count + relationships.Count + retractions.Count + withdrawals.Count > 0;
         if (isChanged && study.LastChangedBy(inputs) != side)
             (side == ChangingSide.Reviewing ? relationships : retractions).Add(
                 Related(study, study.SubmissionId, inputs.LastChangedBy, inputs.ReviewingSide.Id));
-        if (values.Count + relationships.Count + retractions.Count == 0 && returned is null)
+        if (things.Count + relationships.Count + retractions.Count == 0 && returned is null)
             return new StudyChangeVerdict(null, [], ReturnedToReview: false, withdrawals);
 
-        var things = values.Select(of => new FragmentThing(of.Key, study.NameOf(of.Key), of.Value)).ToList();
         return new StudyChangeVerdict(
             new ModelFragment(
                 side == ChangingSide.Reviewing ? "The reviewing side's changes" : "A submitter's changes",

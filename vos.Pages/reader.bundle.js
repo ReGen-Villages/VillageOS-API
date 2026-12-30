@@ -2975,6 +2975,93 @@
     }
   }
 
+  // vos.Tendril/src/wording/formatNumber.ts
+  var formats = /* @__PURE__ */ new Map();
+  function numberIn(value, language, options = {}) {
+    const key = `${language}|${JSON.stringify(options)}`;
+    let format = formats.get(key);
+    if (!format) {
+      format = new Intl.NumberFormat(language, { numberingSystem: "latn", ...options });
+      formats.set(key, format);
+    }
+    return format.format(value);
+  }
+  function formatNumberIn(value, format, language) {
+    if (value === null || value === void 0 || isNaN(value)) return "—";
+    switch (format) {
+      case "integer":
+        return numberIn(Math.round(value), language);
+      case "decimal1":
+        return numberIn(value, language, { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+      case "decimal2":
+        return numberIn(value, language, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+      case "percent":
+        return numberIn(value, language, { style: "percent", maximumFractionDigits: 0 });
+      case "percent1":
+        return numberIn(value, language, { style: "percent", minimumFractionDigits: 1, maximumFractionDigits: 1 });
+      case "percentOutOf100":
+        return numberIn(value / 100, language, { style: "percent", maximumFractionDigits: 0 });
+      case "hours":
+        return `${numberIn(value, language, { minimumFractionDigits: 1, maximumFractionDigits: 1 })} h`;
+      case "money":
+        return numberIn(value, language, { style: "currency", currency: "USD" });
+      case "compact":
+        return numberIn(value, language, { notation: "compact", maximumFractionDigits: 1 });
+      case "bytes":
+        return formatBytes(value, language);
+      case "latitude":
+        return formatDegrees(value, "N", "S", language);
+      case "longitude":
+        return formatDegrees(value, "E", "W", language);
+      case "utcOffset":
+        return formatUtcOffset(value);
+      default:
+        return numberIn(value, language);
+    }
+  }
+  function formatDegrees(value, positive, negative, language) {
+    const degrees = numberIn(Math.abs(value), language, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    return `${degrees}° ${value < 0 ? negative : positive}`;
+  }
+  function formatUtcOffset(seconds) {
+    const wholeMinutes = Math.round(Math.abs(seconds) / 60);
+    const hours = Math.floor(wholeMinutes / 60);
+    const minutes = wholeMinutes % 60;
+    const sign = seconds < 0 && wholeMinutes > 0 ? "-" : "+";
+    return minutes === 0 ? `UTC${sign}${hours}` : `UTC${sign}${hours}:${String(minutes).padStart(2, "0")}`;
+  }
+  var BYTE_UNITS = ["B", "KiB", "MiB", "GiB", "TiB", "PiB"];
+  var BYTE_FRACTION_DIGITS = 1;
+  function roundedAsShown(figure) {
+    return Math.round(figure * 10 ** BYTE_FRACTION_DIGITS) / 10 ** BYTE_FRACTION_DIGITS;
+  }
+  function formatBytes(value, language) {
+    const size = Math.abs(value);
+    let unitIndex = 0;
+    while (unitIndex < BYTE_UNITS.length - 1 && roundedAsShown(size / 1024 ** unitIndex) >= 1024) {
+      unitIndex++;
+    }
+    const figure = numberIn(value / 1024 ** unitIndex, language, { maximumFractionDigits: BYTE_FRACTION_DIGITS });
+    return `${figure} ${BYTE_UNITS[unitIndex]}`;
+  }
+
+  // vos.Tendril/src/wording/verdictSentence.ts
+  var PLACEHOLDER = /\{(\w+)(?::(\w+))?\}/g;
+  var isTheJudgedFigure = (name) => name === "value" || name === "target";
+  function propertiesNamedIn(reads) {
+    return [...new Set([...reads.matchAll(PLACEHOLDER)].map(([, name]) => name))].filter((name) => !isTheJudgedFigure(name));
+  }
+  function verdictSentence(reads, figures, language, format, unit) {
+    const named = figures.named ?? {};
+    const substituted = reads.replace(PLACEHOLDER, (written, name, ownFormat) => {
+      const figureFormat = ownFormat ?? format;
+      if (!isTheJudgedFigure(name)) return Object.hasOwn(named, name) ? formatNumberIn(named[name], figureFormat, language) : written;
+      const figure = name === "value" ? figures.value : figures.target;
+      return figure === null ? "" : `${formatNumberIn(figure, figureFormat, language)}${unit ? ` ${unit}` : ""}`;
+    });
+    return substituted.replace(/\s{2,}/g, " ").trim();
+  }
+
   // vos.Tendril/src/api/compareNames.ts
   var collators = /* @__PURE__ */ new Map();
   function compareNamesIn(language) {
@@ -3653,18 +3740,26 @@
         const range = ranges ? findRange(candidate.state, ranges) : void 0;
         const judgedAgainst = range?.Comparisons?.[0];
         const levers = candidate.levers && judgedAgainst ? leversFor(judgedAgainst.PropertyName, judgedAgainst.Operator, thing, context.index) : [];
+        const reads = candidate.reads ?? wordsInLanguage(wordingIn(range?.Wording) ?? void 0, context.language ?? BASE_LANGUAGE);
+        const named = propertiesNamedIn(reads ?? "");
         return {
           state: candidate.state,
-          reads: candidate.reads ?? wordsInLanguage(wordingIn(range?.Wording) ?? void 0, context.language ?? BASE_LANGUAGE),
+          reads,
           property: judgedAgainst ? judgedAgainst.PropertyName : null,
           operator: judgedAgainst ? judgedAgainst.Operator : null,
           target: judgedAgainst ? nullableNumber(judgedAgainst.Value) : null,
           value: judgedAgainst ? nullableNumber(properties[judgedAgainst.PropertyName]) : null,
-          ...levers.length ? { levers } : {}
+          ...levers.length ? { levers } : {},
+          ...named.length ? { figures: figuresOf(thing, named, context.index), figuresOn: thing.Id } : {}
         };
       });
     }));
     return verdictsOf.flat();
+  }
+  function figuresOf(thing, names, index) {
+    const properties = effectiveProperties(thing, index);
+    const declared = [properties, effectivePropertyTypes(thing, index), effectiveDerivedDefinitions(thing, index)];
+    return Object.fromEntries(names.filter((name) => declared.some((held2) => Object.hasOwn(held2, name))).map((name) => [name, nullableNumber(properties[name])]));
   }
   async function resolveOrigin(binding, context) {
     const carrying = await thingsReached(binding.thing, binding.via, context);
@@ -5067,88 +5162,9 @@
     return withValues({ view: act }, widget.fields, entered);
   }
 
-  // vos.Tendril/src/wording/formatNumber.ts
-  var formats = /* @__PURE__ */ new Map();
-  function numberIn(value, language, options = {}) {
-    const key = `${language}|${JSON.stringify(options)}`;
-    let format = formats.get(key);
-    if (!format) {
-      format = new Intl.NumberFormat(language, { numberingSystem: "latn", ...options });
-      formats.set(key, format);
-    }
-    return format.format(value);
-  }
-  function formatNumberIn(value, format, language) {
-    if (value === null || value === void 0 || isNaN(value)) return "—";
-    switch (format) {
-      case "integer":
-        return numberIn(Math.round(value), language);
-      case "decimal1":
-        return numberIn(value, language, { minimumFractionDigits: 1, maximumFractionDigits: 1 });
-      case "decimal2":
-        return numberIn(value, language, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-      case "percent":
-        return numberIn(value, language, { style: "percent", maximumFractionDigits: 0 });
-      case "percent1":
-        return numberIn(value, language, { style: "percent", minimumFractionDigits: 1, maximumFractionDigits: 1 });
-      case "percentOutOf100":
-        return numberIn(value / 100, language, { style: "percent", maximumFractionDigits: 0 });
-      case "hours":
-        return `${numberIn(value, language, { minimumFractionDigits: 1, maximumFractionDigits: 1 })} h`;
-      case "money":
-        return numberIn(value, language, { style: "currency", currency: "USD" });
-      case "compact":
-        return numberIn(value, language, { notation: "compact", maximumFractionDigits: 1 });
-      case "bytes":
-        return formatBytes(value, language);
-      case "latitude":
-        return formatDegrees(value, "N", "S", language);
-      case "longitude":
-        return formatDegrees(value, "E", "W", language);
-      case "utcOffset":
-        return formatUtcOffset(value);
-      default:
-        return numberIn(value, language);
-    }
-  }
-  function formatDegrees(value, positive, negative, language) {
-    const degrees = numberIn(Math.abs(value), language, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-    return `${degrees}° ${value < 0 ? negative : positive}`;
-  }
-  function formatUtcOffset(seconds) {
-    const wholeMinutes = Math.round(Math.abs(seconds) / 60);
-    const hours = Math.floor(wholeMinutes / 60);
-    const minutes = wholeMinutes % 60;
-    const sign = seconds < 0 && wholeMinutes > 0 ? "-" : "+";
-    return minutes === 0 ? `UTC${sign}${hours}` : `UTC${sign}${hours}:${String(minutes).padStart(2, "0")}`;
-  }
-  var BYTE_UNITS = ["B", "KiB", "MiB", "GiB", "TiB", "PiB"];
-  var BYTE_FRACTION_DIGITS = 1;
-  function roundedAsShown(figure) {
-    return Math.round(figure * 10 ** BYTE_FRACTION_DIGITS) / 10 ** BYTE_FRACTION_DIGITS;
-  }
-  function formatBytes(value, language) {
-    const size = Math.abs(value);
-    let unitIndex = 0;
-    while (unitIndex < BYTE_UNITS.length - 1 && roundedAsShown(size / 1024 ** unitIndex) >= 1024) {
-      unitIndex++;
-    }
-    const figure = numberIn(value / 1024 ** unitIndex, language, { maximumFractionDigits: BYTE_FRACTION_DIGITS });
-    return `${figure} ${BYTE_UNITS[unitIndex]}`;
-  }
-
   // vos.Tendril/src/wording/originSentence.ts
   function originSentence(reads, saidBy) {
     const substituted = reads.replace(/\{(source|resolvedAt)\}/g, (_, placeholder) => (placeholder === "source" ? saidBy.source : saidBy.resolvedAt) ?? "");
-    return substituted.replace(/\s{2,}/g, " ").trim();
-  }
-
-  // vos.Tendril/src/wording/verdictSentence.ts
-  function verdictSentence(reads, figures, language, format, unit) {
-    const substituted = reads.replace(/\{(value|target)\}/g, (_, placeholder) => {
-      const figure = placeholder === "value" ? figures.value : figures.target;
-      return figure === null ? "" : `${formatNumberIn(figure, format, language)}${unit ? ` ${unit}` : ""}`;
-    });
     return substituted.replace(/\s{2,}/g, " ").trim();
   }
 
@@ -5179,7 +5195,7 @@
         state: String(verdict.state),
         sentence: verdictSentence(
           typeof verdict.reads === "string" ? verdict.reads : "",
-          { value: nullableNumber(verdict.value), target: nullableNumber(verdict.target) },
+          { value: nullableNumber(verdict.value), target: nullableNumber(verdict.target), named: verdict.figures },
           language,
           row.format,
           row.unit
@@ -6107,7 +6123,8 @@
       const held2 = asRows(answer)[0];
       if (held2 === void 0 || typeof held2.reads !== "string") return null;
       const numberOrNone2 = (stated) => typeof stated === "number" ? stated : null;
-      const words = verdictSentence(held2.reads, { value: numberOrNone2(held2.value), target: numberOrNone2(held2.target) }, language, figure.format, figure.unit);
+      const figures = { value: numberOrNone2(held2.value), target: numberOrNone2(held2.target), named: held2.figures };
+      const words = verdictSentence(held2.reads, figures, language, figure.format, figure.unit);
       return words === "" ? null : { words };
     }
     const number2 = asNumber(answer);

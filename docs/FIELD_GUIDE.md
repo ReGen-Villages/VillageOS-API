@@ -958,7 +958,7 @@ property; a derived property refuses every write.
 | **Forage** | a pipeline node | Discovery's steps: finds every source covering a site, plans each source's calls, records what they came to, resolves each fetched word to the Thing it names, and marks the site discovered (chapter 39) |
 | **EnergyBalance** | a pipeline node | Works out solar and total generation, the share of consumption and whether the site is net positive from the inputs wired into it, the soiling loss among them, and answers them to the run |
 | **WaterReserve** | a pipeline node | Two steps: reserve figures for a pipeline run, and the years rain needs to fill a site study's reservoirs, with and without imported water, from the site's daily rain record |
-| **Phyllotaxis** | a pipeline node | Works out where the village core, the reservoirs, the wind turbines and the waste plant of a site study can stand on its ground, and says why something has no place |
+| **Phyllotaxis** | a pipeline node | Works out where the village core, the reservoirs, the wind turbines and the waste plant of a site study can stand on its ground, draws the blocks, streets, homes, services and parks round the core, and says why something has no place |
 | **Transect** | a pipeline node | Measures a parcel's border again with the area method the model configures, and records the method |
 | **ModelBridge** | a pipeline node | Reads a Thing's property into a pipeline, or writes a pipeline value onto one (chapter 44) |
 | **Phloem** | http | The pipeline orchestrator (Part VI) |
@@ -3396,6 +3396,14 @@ scope Thing to the judged Thing, since a page about a site is judged on the stud
 A range whose criteria compare nothing reports no comparison, and the row carries no figure, so a
 balance nobody assessed reads in its own words and never as zero. Where there is no wording there is
 no line.
+
+**More figures in one sentence.** `{value}` and `{target}` are the judged figure and its limit. Any other
+name in braces is a property of the judged Thing, so a sentence can show several figures, and a range that
+compares nothing can show some too: `{springs:integer} springs feed the reservoir`. After the colon stands a number
+format; without one the figure takes the row's format, and it never takes the row's `unit`. A property with
+no value yet shows a dash. A name that no property has stays in the sentence as written, braces included, so
+the mistake is seen. These figures follow the loaded model without asking for the state again; `{value}` and
+`{target}` change when the verdict is asked again (chapter 90).
 
 ```jsonc
 { "type": "verdict", "title": "Balances", "rows": [

@@ -763,7 +763,7 @@ public class MyceliumClientTests
         await made;
 
         factory.LastClient!.Timeout.Should().Be(TimeSpan.FromSeconds(30),
-            "the broker on a loaded agent answers in up to fifteen seconds, and the forwarder waits thirty for the call");
+            "the broker on a loaded agent answers in up to fifteen seconds, and the forwarder waits ninety for the call");
     }
 
     private sealed class RecordingFactory(HttpMessageHandler handler) : IHttpClientFactory

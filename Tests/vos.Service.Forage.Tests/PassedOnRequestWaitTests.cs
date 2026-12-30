@@ -20,11 +20,11 @@ public class PassedOnRequestWaitTests
     }
 
     [Fact]
-    public async Task Forage_StartedWithNoPassedOnRequestLimit_WaitsThirtyFiveSeconds()
+    public async Task Forage_StartedWithNoPassedOnRequestLimit_WaitsNinetyFiveSeconds()
     {
         var reader = await ReaderStartedWith(passedOnRequestLimitSeconds: null);
 
-        reader.WaitForAPassedOnRequest.Should().Be(TimeSpan.FromSeconds(35));
+        reader.WaitForAPassedOnRequest.Should().Be(TimeSpan.FromSeconds(95));
     }
 
     private static async Task<EndpointBodyReader> ReaderStartedWith(string? passedOnRequestLimitSeconds)

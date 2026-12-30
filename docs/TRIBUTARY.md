@@ -602,7 +602,7 @@ Tributary's contract is **fetch-and-shape**:
    within …", and nothing is written. A call that writes readings logs how long the reshape and the
    write took. At the deadline Tributary answers
    `504` with what it was still waiting on, for example "The broker had not accepted the readings
-   within 28 of the 30 seconds the platform allows a passed-on request.", and logs the same. A call
+   within 88 of the 90 seconds the platform allows a passed-on request.", and logs the same. A call
    the deadline cuts off logs no error of its own, so that "Answered the request for endpoint … at its
    deadline" line is the one record; a failure not caused by the deadline still logs as an error. At
    a limit of 2 seconds or less the deadline is the whole limit, with no margin, and Tributary logs

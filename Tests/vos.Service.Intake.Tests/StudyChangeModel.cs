@@ -137,6 +137,25 @@ internal sealed class StudyChangeModel
         return this;
     }
 
+    public static Guid Entrance(int number) => Of($"entrance:{number}");
+
+    // A site from 10.00 to 10.01 degrees north and from 20.00 to 20.01 degrees east.
+    public StudyChangeModel WithABorder()
+    {
+        Thing(Of("parcel"), "Willow Bend Parcel-01", ("boundary", new
+        {
+            type = "Polygon",
+            coordinates = new double[][][] { [[20.0, 10.0], [20.01, 10.0], [20.01, 10.01], [20.0, 10.01], [20.0, 10.0]] },
+        }));
+        Kind("VillageEntrance");
+        return Relate(Site, "has", Of("parcel")).Bind(LandIntakeRoles.VillageEntrance, "VillageEntrance");
+    }
+
+    public StudyChangeModel WithAnEntrance(int number, double latitude, double longitude) =>
+        Thing(Entrance(number), $"Willow Bend Site Study entrance {number}", ("number", number), ("latitude", latitude), ("longitude", longitude))
+            .Relate(Entrance(number), "is", Named("VillageEntrance"))
+            .Relate(Study, "has", Entrance(number));
+
     public SnapshotDocument Build() => new(0, _things, _relationships);
 
     public string Answer() => JsonSerializer.Serialize(

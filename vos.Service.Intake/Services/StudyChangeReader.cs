@@ -261,7 +261,7 @@ public static class StudyChangeReader
         return reached;
     }
 
-    private static IEnumerable<RelationshipRule> DecisionRules(AdjustableInputs inputs) =>
+    internal static IEnumerable<RelationshipRule> DecisionRules(AdjustableInputs inputs) =>
     [
         new RelationshipRule { Predicate = inputs.ResolvedAs.Id.ToString() },
         new RelationshipRule { Predicate = inputs.FormerlyResolvedAs.Id.ToString() },

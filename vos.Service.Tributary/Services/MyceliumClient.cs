@@ -7,7 +7,7 @@ namespace vos.Service.Tributary.Services;
 
 public class MyceliumClient : MyceliumClientBase, IEndpointMyceliumClient
 {
-    // One batch's waits fit inside the 30 seconds the broker gives the call it forwards. A call writing
+    // One batch's waits fit inside the 90 seconds the broker gives the call it forwards. A call writing
     // several batches can still outlast that, so the call's cancellation also ends a wait.
     public const int MostAttemptsAtOneBatch = 5;
     public static readonly TimeSpan LongestWaitForARefusedBatch = TimeSpan.FromSeconds(5);

@@ -1315,6 +1315,39 @@ describe('verdict binding', () => {
     expect(rows[0]).toMatchObject({ property: 'percentOfConsumption', target: 100, value: null });
   });
 
+  describe('figures the wording names by their property', () => {
+    const naming = (reads: string) => ({ kind: 'verdict', thing: 'study1', states: [{ state: 'EnergyNotAssessed', reads }] }) as Binding;
+
+    it('answers each from the judged Thing, also where the range compares nothing', async () => {
+      holding('EnergyNotAssessed');
+
+      const rows = await resolveBinding(
+        naming('{panels:integer} panels on {hectares} hectares'), studyContext({ panels: 40, hectares: 1.5, springs: 3 }),
+      ) as Row[];
+
+      expect(rows[0]).toMatchObject({ value: null, target: null, figures: { panels: 40, hectares: 1.5 } });
+    });
+
+    it('answers no figure for a property that has no value yet, and leaves out a name no property has', async () => {
+      holding('EnergyNotAssessed');
+
+      const rows = await resolveBinding(naming('{panels} and {pannels}'), studyContext({ panels: null })) as Row[];
+
+      expect(rows[0].figures).toEqual({ panels: null });
+    });
+
+    it('knows a figure the kind of the judged Thing works out before it has a value', async () => {
+      holding('EnergyNotAssessed');
+      const context = studyContext({});
+      const kind = context.index.byId.get('arch-study')!;
+      kind.DerivedProperties = { panels: { Expression: 'hectares * 4' } } as VosThing['DerivedProperties'];
+
+      const rows = await resolveBinding(naming('{panels}'), context) as Row[];
+
+      expect(rows[0].figures).toEqual({ panels: null });
+    });
+  });
+
   it('reports no verdict when the specification names a thing the model does not hold', async () => {
     holding('EnergyShortOfTarget');
 
