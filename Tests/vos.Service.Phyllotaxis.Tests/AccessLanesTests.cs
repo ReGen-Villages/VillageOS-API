@@ -70,7 +70,20 @@ public class AccessLanesTests
         plot.DistanceTo(lane).Should().BeLessThan(0.01);
     }
 
-    // Its corner lies half a metre from the street, and a lane that clears the plot would begin beyond the street's edge.
+    // What stands there closes the way from the plot's corner nearest to the street, so the lane leaves the middle of the side.
+    [Fact]
+    public void A_lane_from_the_middle_of_a_turned_side_touches_the_plot_and_shares_no_ground_with_it()
+    {
+        var plot = Plot with { BearingDegrees = 20 };
+
+        var lane = Reach(plot, standing: new GroundRectangle(new Point(540, 485), 20, 20, 0))!.Lane!.Pieces.Should().ContainSingle().Subject;
+
+        lane.Middle.North.Should().BeApproximately(plot.At(0, -0.5).North, 1e-9);
+        PlotOverlaps.SharedSquareMetres(plot, lane).Should().BeLessThan(1e-6);
+        plot.DistanceTo(lane).Should().BeLessThan(0.01);
+    }
+
+    // Its corner lies half a metre from the street.
     [Fact]
     public void A_turned_plot_with_its_corner_at_a_street_needs_no_lane()
     {

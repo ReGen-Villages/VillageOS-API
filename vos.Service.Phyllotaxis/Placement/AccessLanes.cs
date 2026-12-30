@@ -10,7 +10,7 @@ public static class AccessLanes
     // One side of a plot always faces within 45 degrees of any direction, so a steeper start is never the only one.
     private static readonly double LeastFacing = Math.Cos(Math.PI / 4) - 1e-9;
 
-    private sealed record Start(Point At, double OutwardEast, double OutwardNorth);
+    private sealed record Start(Point At, double OutwardEast, double OutwardNorth, Point Corner, Point OtherCorner);
 
     private sealed record Way(Point From, Point To, double LengthMetres);
 
@@ -31,15 +31,17 @@ public static class AccessLanes
     {
         foreach (var side in new[] { -0.5, 0.5 })
         {
-            foreach (var along in SharesOf(plot.WidthMetres, widthMetres)) yield return Facing(plot.At(along, 0), plot.At(along, side));
-            foreach (var along in SharesOf(plot.DepthMetres, widthMetres)) yield return Facing(plot.At(0, along), plot.At(side, along));
+            foreach (var along in SharesOf(plot.WidthMetres, widthMetres))
+                yield return Facing(plot.At(along, 0), plot.At(along, side), plot.At(-0.5, side), plot.At(0.5, side));
+            foreach (var along in SharesOf(plot.DepthMetres, widthMetres))
+                yield return Facing(plot.At(0, along), plot.At(side, along), plot.At(side, -0.5), plot.At(side, 0.5));
         }
     }
 
-    private static Start Facing(Point inside, Point at)
+    private static Start Facing(Point inside, Point at, Point corner, Point otherCorner)
     {
         var distance = inside.DistanceTo(at);
-        return new(at, (at.East - inside.East) / distance, (at.North - inside.North) / distance);
+        return new(at, (at.East - inside.East) / distance, (at.North - inside.North) / distance, corner, otherCorner);
     }
 
     // The middle of a side comes first, then as near to its corners as the lane fits.
@@ -49,7 +51,7 @@ public static class AccessLanes
         return most > 0 ? [0, -most, most] : [0];
     }
 
-    // Square to the street, so the end of the lane lies along its edge. On a turned plot it starts where its nearer corner leaves the plot.
+    // Square to the street, so the end of the lane lies along its edge. A turned plot reaches into the lane's width, at most to its own corner, and the lane starts there.
     private static Way? Between(Start start, Point from, Point to, double halfTheStreetMetres, double halfTheLaneMetres)
     {
         var (east, north) = (to.East - from.East, to.North - from.North);
@@ -65,9 +67,11 @@ public static class AccessLanes
         var facing = (toEast * start.OutwardEast + toNorth * start.OutwardNorth) / distance;
         if (facing < LeastFacing) return null;
 
-        var clearOfThePlot = halfTheLaneMetres * Math.Sqrt(Math.Max(0, 1 - facing * facing)) / facing;
+        double TowardsTheStreet(Point corner) => ((corner.East - start.At.East) * toEast + (corner.North - start.At.North) * toNorth) / distance;
+        var clearOfThePlot = Math.Min(
+            halfTheLaneMetres * Math.Sqrt(Math.Max(0, 1 - facing * facing)) / facing,
+            Math.Max(TowardsTheStreet(start.Corner), TowardsTheStreet(start.OtherCorner)));
         var atTheStreet = distance - halfTheStreetMetres;
-        if (clearOfThePlot >= atTheStreet) return new Way(start.At, start.At, 0);
 
         Point At(double metres) => new(start.At.East + toEast * metres / distance, start.At.North + toNorth * metres / distance);
         return new Way(At(clearOfThePlot), At(atTheStreet), atTheStreet - clearOfThePlot);
