@@ -954,6 +954,9 @@ export interface PlacesMapWidget {
     filledKey?: string;
     /** These are the entrances of the study, which a person who may change it marks, moves and removes on the map. */
     markedAsEntrances?: boolean;
+    /** A column holding 1 for an entrance with a mobility hub and 0 for one without, which a person switches under `mobilityHubLabel`. */
+    mobilityHubKey?: string;
+    mobilityHubLabel?: string;
   }[];
   outlines?: { label: string; colour: string; rows: Binding; shapeKey: string }[];
   lines?: { label: string; colour: string; rows: Binding; lineKey: string; widthKey: string }[];
@@ -1449,6 +1452,8 @@ export type InputField = { thing?: string; via?: RelationStep[] } & (
       readOnly?: boolean;
       /** What the button that takes the stated value back for the model's own is called. */
       estimateLabel?: string;
+      /** Used only where the model gives both limits. A slider saves once it is let go. */
+      shownAs?: 'slider';
     }
   | {
       predicate: string;

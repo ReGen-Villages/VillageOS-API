@@ -184,7 +184,7 @@ export const WIDGET_SCHEMAS: Record<Widget['type'], FieldSpecification[]> = {
     list('places', [
       text('label'), text('colour', undefined, true), binding('rows', 'rows'),
       text('latitudeKey', 'rowKey', true), text('longitudeKey', 'rowKey', true), text('numberKey', 'rowKey', true), text('filledKey', 'rowKey', true),
-      boolean('markedAsEntrances'),
+      boolean('markedAsEntrances'), text('mobilityHubKey', 'rowKey', true), text('mobilityHubLabel'),
     ]),
     list('outlines', [text('label'), text('colour', undefined, true), binding('rows', 'rows'), text('shapeKey', 'rowKey', true)]),
     list('lines', [
@@ -255,7 +255,7 @@ export const WIDGET_SCHEMAS: Record<Widget['type'], FieldSpecification[]> = {
   inputs: [
     title, hint,
     list('fields', [
-      thing, steps, property, format, boolean('readOnly'), text('estimateLabel'),
+      thing, steps, property, format, boolean('readOnly'), text('estimateLabel'), choice('shownAs', ['slider']),
       text('predicate', 'predicate', true), text('label'), binding('choicesFrom', 'rows'), text('orderKey', 'rowKey', true),
     ]),
   ],

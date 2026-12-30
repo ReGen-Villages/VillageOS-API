@@ -16,6 +16,8 @@ export interface CircleOnTheGround extends OnTheGround {
 export interface PlaceOnTheGround extends OnTheGround {
   number: number | null;
   filled: boolean;
+  /** Absent where the page names no column for it or the model holds no answer. */
+  hasMobilityHub?: boolean;
 }
 
 /** Longitude, then latitude, as GeoJson holds them. */
@@ -64,12 +66,17 @@ export function placesMapReading(widget: PlacesMapWidget, answers: readonly Bind
         const [latitude, longitude, radiusMetres] = [latitudeKey, longitudeKey, radiusKey].map((key) => nullableNumber(row[key]));
         return latitude === null || longitude === null || radiusMetres === null ? [] : [{ label, colour, latitude, longitude, radiusMetres }];
       })),
-    places: places.flatMap(({ label, colour, latitudeKey, longitudeKey, numberKey, filledKey }, at) =>
+    places: places.flatMap(({ label, colour, latitudeKey, longitudeKey, numberKey, filledKey, mobilityHubKey }, at) =>
       asRows(answers[placesFrom + at]).flatMap((row) => {
         const [latitude, longitude] = [latitudeKey, longitudeKey].map((key) => nullableNumber(row[key]));
         if (latitude === null || longitude === null) return [];
         const number = numberKey ? nullableNumber(row[numberKey]) : null;
-        return [{ label, colour, latitude, longitude, number, filled: filledKey === undefined || Boolean(row[filledKey]) }];
+        const hubs = mobilityHubKey ? nullableNumber(row[mobilityHubKey]) : null;
+        return [{
+          label, colour, latitude, longitude, number,
+          filled: filledKey === undefined || Boolean(row[filledKey]),
+          ...(hubs !== null && { hasMobilityHub: hubs > 0 }),
+        }];
       }).sort((one, other) => (one.number ?? 0) - (other.number ?? 0))),
     outlines: outlines.flatMap(({ label, colour, shapeKey }, at) =>
       asRows(answers[outlinesFrom + at]).flatMap((row) => {
