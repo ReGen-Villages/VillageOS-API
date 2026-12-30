@@ -310,6 +310,17 @@ public class PlacesStepTests
     }
 
     [Fact]
+    public async Task Ground_that_two_outlines_of_one_shape_both_cover_is_kept_clear()
+    {
+        var model = new ModelOfAStudy();
+        model.ShareALayer(model.ProtectedArea, ModelOfAStudy.Collection(ModelOfAStudy.Polygon(-25, -25, 160, 1025), ModelOfAStudy.Polygon(-25, -25, 120, 1025)));
+
+        await RunAsync(model);
+
+        model.Places(PhyllotaxisRoles.ReservoirPlace).Should().HaveCount(3).And.OnlyContain(place => place.EastMetres >= 150 + 40 - Close);
+    }
+
+    [Fact]
     public async Task A_layer_of_a_kind_the_study_does_not_keep_off_changes_no_place()
     {
         var (without, with) = (new ModelOfAStudy(), new ModelOfAStudy());
