@@ -18,7 +18,7 @@ public static class AccessLanes
     {
         var pieces = streets.SelectMany(street => street.Line.Zip(street.Line.Skip(1), (from, to) => (From: from, To: to, HalfWidth: street.WidthMetres / 2))).ToList();
         var ways = StartsOf(plot, widthMetres)
-            .SelectMany(start => pieces.Select(piece => Between(start, piece.From, piece.To, piece.HalfWidth)))
+            .SelectMany(start => pieces.Select(piece => Between(start, piece.From, piece.To, piece.HalfWidth, widthMetres / 2)))
             .OfType<Way>().OrderBy(way => way.LengthMetres).ToList();
         if (ways.Count > 0 && ways[0].LengthMetres <= AtTheStreetMetres) return new Access(null);
 
@@ -49,8 +49,8 @@ public static class AccessLanes
         return most > 0 ? [0, -most, most] : [0];
     }
 
-    // Square to the street, so the end of the lane lies along its edge.
-    private static Way? Between(Start start, Point from, Point to, double halfTheStreetMetres)
+    // Square to the street, so the end of the lane lies along its edge. On a turned plot it starts where its nearer corner leaves the plot.
+    private static Way? Between(Start start, Point from, Point to, double halfTheStreetMetres, double halfTheLaneMetres)
     {
         var (east, north) = (to.East - from.East, to.North - from.North);
         var lengthSquared = east * east + north * north;
@@ -62,9 +62,14 @@ public static class AccessLanes
         var (toEast, toNorth) = (from.East + east * share - start.At.East, from.North + north * share - start.At.North);
         var distance = Math.Sqrt(toEast * toEast + toNorth * toNorth);
         if (distance <= halfTheStreetMetres) return new Way(start.At, start.At, 0);
-        if ((toEast * start.OutwardEast + toNorth * start.OutwardNorth) / distance < LeastFacing) return null;
+        var facing = (toEast * start.OutwardEast + toNorth * start.OutwardNorth) / distance;
+        if (facing < LeastFacing) return null;
 
-        var length = distance - halfTheStreetMetres;
-        return new Way(start.At, new(start.At.East + toEast * length / distance, start.At.North + toNorth * length / distance), length);
+        var clearOfThePlot = halfTheLaneMetres * Math.Sqrt(Math.Max(0, 1 - facing * facing)) / facing;
+        var atTheStreet = distance - halfTheStreetMetres;
+        if (clearOfThePlot >= atTheStreet) return new Way(start.At, start.At, 0);
+
+        Point At(double metres) => new(start.At.East + toEast * metres / distance, start.At.North + toNorth * metres / distance);
+        return new Way(At(clearOfThePlot), At(atTheStreet), atTheStreet - clearOfThePlot);
     }
 }
