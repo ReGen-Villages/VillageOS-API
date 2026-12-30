@@ -1854,6 +1854,7 @@ export const de: PartialResources = {
     changeOffStep: "Wählen Sie einen Wert in Schritten von {{step}}, beginnend bei {{least}}.",
     changeNotOffered: "Diese Auswahl wird hier nicht angeboten.",
     changesRaisedTogether: "Erhöhen Sie jeweils nur einen Anteil.",
+    noBorder: "Der Standort hat noch keine Grenze. Zeichnen Sie zuerst die Grenze und markieren Sie dann die Zufahrten darauf.",
     signInRequired: "Melden Sie sich an, um diese Studie zu ändern.",
     mayNotChange: "Ihr Konto darf diese Studie nicht ändern.",
     siteNotSubmitted: "Zu diesem Standort wurde keine Einreichung gefunden.",

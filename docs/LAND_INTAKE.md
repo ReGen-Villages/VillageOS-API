@@ -1424,6 +1424,17 @@ study, the submitter's included, so the template and this service are deployed t
 The console reaches the route on its own host, under `/intake/sites/`. A proxy that cannot remove the `/intake`
 needs the service started with `--pathPrefix=/intake`; it answers with and without the prefix.
 
+**A person marks the village's entrances on the border of the site.** `POST /submissions/entrances`, under the
+ticket, takes the `submissionId`, the `emailAddress` and one `entrance`; `POST /sites/{site}/entrances` takes the
+console sign-in and one `entrance`. A `latitude` and a `longitude` mark a new one, with a `number` they move the
+entrance of that number, and a `number` with `remove` removes it. The entrance is stored at the nearest point of the
+border, and a new one takes the lowest free number. A position within a metre of an entrance already marked adds none.
+The answer is the `entrance` as it is stored, or null after a removal, and `returnedToReview`, because marking an
+entrance is a change to the study by the rules above. A site without a border is refused with `noBorder`.
+
+The entrance is a Thing of the kind the `VillageEntrance` role binds, held by the study. Removing one takes it out of
+the study and leaves the Thing in the model, where the next entrance of that number uses it again.
+
 **The Layout page asks for a study's places with a request of its own.** `POST /submissions/layout-request`, under
 the ticket, takes the `submissionId` and the `emailAddress`. `POST /sites/{site}/layout-request` takes the console
 sign-in and no body. Both write the model's time as `layoutAskedForAt` on the study and answer `204`; the model then

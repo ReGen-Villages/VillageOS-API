@@ -1854,6 +1854,7 @@ export const nl: PartialResources = {
     changeOffStep: "Kies een waarde in stappen van {{step}}, vanaf {{least}}.",
     changeNotOffered: "Deze keuze wordt hier niet aangeboden.",
     changesRaisedTogether: "Verhoog één aandeel tegelijk.",
+    noBorder: "De locatie heeft nog geen grens. Teken eerst de grens en markeer daarna de ingangen erop.",
     signInRequired: "Meld u aan om deze studie te wijzigen.",
     mayNotChange: "Uw account mag deze studie niet wijzigen.",
     siteNotSubmitted: "Er is geen inzending gevonden voor deze locatie.",

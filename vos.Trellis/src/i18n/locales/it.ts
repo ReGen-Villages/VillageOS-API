@@ -1854,6 +1854,7 @@ export const it: PartialResources = {
     changeOffStep: "Scegli un valore a passi di {{step}}, a partire da {{least}}.",
     changeNotOffered: "Questa scelta non è offerta qui.",
     changesRaisedTogether: "Aumenta una sola quota alla volta.",
+    noBorder: "Il sito non ha ancora un confine. Disegna prima il confine, poi segna gli ingressi su di esso.",
     signInRequired: "Accedi per modificare questo studio.",
     mayNotChange: "Il tuo account non può modificare questo studio.",
     siteNotSubmitted: "Nessun invio trovato per questo sito.",
