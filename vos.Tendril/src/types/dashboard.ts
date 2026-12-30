@@ -931,7 +931,13 @@ export interface GridMapWidget {
  *  names; a row without them is left out. A circle's `radiusKey` column is in metres, so it keeps its size on the
  *  ground at every zoom. A place is drawn as its `numberKey` number, filled where its `filledKey` column holds
  *  something and as an outline where it does not; without a `filledKey` every place is filled. `arrow` points away
- *  from the direction `fromDegrees` answers, nought north, clockwise, as a wind blows. */
+ *  from the direction `fromDegrees` answers, nought north, clockwise, as a wind blows.
+ *
+ *  `outlines`, `lines` and `plots` are row bindings too, drawn in that order under the circles. An outline's
+ *  `shapeKey` column holds a Polygon, and a line's `lineKey` column a LineString, drawn as wide on the ground as its
+ *  `widthKey` column says in metres. A plot is a rectangle around its position, `widthKey` metres along its
+ *  `bearingKey` direction and `depthKey` metres across it. A plot's `colourKey` and `wordingKey` columns, where they
+ *  hold something, stand for its `colour` and `label`, so a kind in the model gives its plots their colour and words. */
 export interface PlacesMapWidget {
   type: 'placesMap';
   title?: string;
@@ -946,6 +952,20 @@ export interface PlacesMapWidget {
     longitudeKey: string;
     numberKey?: string;
     filledKey?: string;
+  }[];
+  outlines?: { label: string; colour: string; rows: Binding; shapeKey: string }[];
+  lines?: { label: string; colour: string; rows: Binding; lineKey: string; widthKey: string }[];
+  plots?: {
+    label: string;
+    colour: string;
+    rows: Binding;
+    latitudeKey: string;
+    longitudeKey: string;
+    widthKey: string;
+    depthKey: string;
+    bearingKey: string;
+    colourKey?: string;
+    wordingKey?: string;
   }[];
   arrow?: { label: string; fromDegrees: Binding };
 }

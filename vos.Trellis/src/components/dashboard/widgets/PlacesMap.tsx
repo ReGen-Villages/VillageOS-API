@@ -1,10 +1,12 @@
 import { lazy, Suspense, useContext, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
-import type { PlaceOnTheGround, PlacesMapReading, PlacesMapWidget, ResolveContext } from '@tendril-ui/tendril';
+import type { GroundPosition, PlaceOnTheGround, PlacesMapReading, PlacesMapWidget, ResolveContext } from '@tendril-ui/tendril';
 import { placesMapReading, slotsOf } from '@tendril-ui/tendril';
 import { useElementWidth } from '../../../hooks/useElementWidth';
-import { circleOfRadiusAround, enclosesLand, middleOfExtent, type BoundaryPoint } from '../../../utils/borderGeometry';
-import type { DrawnMarker } from '../../map/MapView';
+import {
+  circleOfRadiusAround, enclosesLand, groundAlong, middleOfExtent, rectangleAround, type BoundaryPoint,
+} from '../../../utils/borderGeometry';
+import type { DrawnLayerFeature, DrawnMarker } from '../../map/MapView';
 import { FALLBACK_WIDTH } from './chartFrame';
 import { extentOf, mercator, outerRingsOf } from './gridGeometry';
 import { MapSources } from './mapSources';
@@ -58,27 +60,28 @@ function northWestOf(border: readonly BoundaryPoint[]): BoundaryPoint {
 }
 
 export function PlacesMap({ widget, context }: { widget: PlacesMapWidget; context: ResolveContext }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const sources = useContext(MapSources);
   const [measure, measuredWidth] = useElementWidth();
   const answers = useChartBindings(slotsOf(widget), context).map((answer) => answer.value);
 
   // Read afresh on every render, so what the map draws is kept by what the reading holds.
-  const readingKey = JSON.stringify(placesMapReading(widget, answers));
+  const readingKey = JSON.stringify(placesMapReading(widget, answers, i18n.language));
   const reading = useMemo<PlacesMapReading>(() => JSON.parse(readingKey), [readingKey]);
   const outline = answers[0];
   const border = useMemo(
-    () => (outerRingsOf(outline)[0] ?? []).map(([longitude, latitude]): BoundaryPoint => ({ latitude, longitude })),
+    () => (outerRingsOf(outline)[0] ?? []).map(pointHeld),
     [outline]);
   const layerFeatures = useMemo(
-    () => reading.circles.map((circle) => ({
-      geometry: {
-        type: 'Polygon' as const,
-        coordinates: [closedRing(circleOfRadiusAround(circle, circle.radiusMetres))],
-      },
-      colour: circle.colour,
-      highlighted: false,
-    })),
+    () => [
+      ...reading.outlines.map(({ colour, corners }) => areaDrawn(colour, corners.map(pointHeld))),
+      ...reading.lines.flatMap(({ colour, line, widthMetres }) => {
+        const ground = groundAlong(line.map(pointHeld), widthMetres);
+        return enclosesLand(ground) ? [areaDrawn(colour, ground)] : [];
+      }),
+      ...reading.plots.map((plot) => areaDrawn(plot.colour, rectangleAround(plot, plot.widthMetres, plot.depthMetres, plot.bearingDegrees))),
+      ...reading.circles.map((circle) => areaDrawn(circle.colour, circleOfRadiusAround(circle, circle.radiusMetres))),
+    ],
     [reading]);
   const markers = useMemo(() => {
     const { places, arrow } = reading;
@@ -97,7 +100,7 @@ export function PlacesMap({ widget, context }: { widget: PlacesMapWidget; contex
   }
 
   const middle = middleOfExtent(border);
-  const named = new Map([...reading.circles, ...reading.places].map(({ label, colour }) => [label, colour]));
+  const named = new Map([...reading.circles, ...reading.places, ...reading.outlines, ...reading.lines, ...reading.plots].map(({ label, colour }) => [label, colour]));
   return (
     <WidgetCard title={widget.title} hint={widget.hint}>
       <div
@@ -138,6 +141,11 @@ export function PlacesMap({ widget, context }: { widget: PlacesMapWidget; contex
   );
 }
 
-function closedRing(corners: readonly BoundaryPoint[]): [number, number][] {
-  return [...corners, corners[0]].map((corner) => [corner.longitude, corner.latitude]);
+function pointHeld([longitude, latitude]: GroundPosition): BoundaryPoint {
+  return { latitude, longitude };
+}
+
+function areaDrawn(colour: string, corners: readonly BoundaryPoint[]): DrawnLayerFeature {
+  const closedRing = [...corners, corners[0]].map((corner) => [corner.longitude, corner.latitude]);
+  return { geometry: { type: 'Polygon', coordinates: [closedRing] }, colour, highlighted: false };
 }

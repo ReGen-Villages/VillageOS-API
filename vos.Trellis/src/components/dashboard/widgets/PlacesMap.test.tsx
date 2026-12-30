@@ -142,6 +142,39 @@ describe('a map of places', () => {
     expect(screen.getAllByRole('listitem').map((entry) => entry.textContent)).toEqual(['Built land', 'Reservoir']);
   });
 
+  it('draws outlines, then lines as wide as they are on the ground, then plots, all under the circles, and names each once', async () => {
+    const panel = { id: 'panel', name: 'Panel', latitude: 25, longitude: 55, width: 20, depth: 10, bearing: 0 };
+    const line = (...points: number[][]) => ({ type: 'LineString', coordinates: points });
+    const { layerFeatures } = await drawnMap({
+      ...holding(border(0.005), null),
+      places: [],
+      outlines: [{
+        label: 'Field', colour: '#94a3b8', shapeKey: 'boundary',
+        rows: bound({ kind: 'thingList', archetype: 'Field' }, [{ id: 'field', name: 'Field', boundary: border(0.001) }]),
+      }],
+      lines: [{
+        label: 'Channel', colour: '#64748b', lineKey: 'line', widthKey: 'width',
+        rows: bound({ kind: 'thingList', archetype: 'Channel' }, [
+          { id: 'channel', name: 'Channel', width: 30, line: line([54.999, 25], [55.001, 25]) },
+          { id: 'without length', name: 'Channel', width: 30, line: line([55, 25], [55, 25]) },
+        ]),
+      }],
+      plots: [{
+        label: 'Panel', colour: '#a16207', latitudeKey: 'latitude', longitudeKey: 'longitude', widthKey: 'width', depthKey: 'depth', bearingKey: 'bearing',
+        rows: bound({ kind: 'thingList', archetype: 'Panel' }, [panel, { ...panel, id: 'second', longitude: 55.001 }]),
+      }],
+    });
+
+    expect(layerFeatures.map(({ colour }) => colour)).toEqual(['#94a3b8', '#64748b', '#a16207', '#a16207', '#78716c']);
+    const metresFromSouthToNorth = layerFeatures.slice(1, 3).map(({ geometry }) => {
+      const latitudes = (geometry as Polygon).coordinates[0].map(([, latitude]) => latitude);
+      return (Math.max(...latitudes) - Math.min(...latitudes)) * METRES_PER_DEGREE_OF_LATITUDE;
+    });
+    expect(metresFromSouthToNorth[0]).toBeCloseTo(30, 1);
+    expect(metresFromSouthToNorth[1]).toBeCloseTo(20, 1);
+    expect(screen.getAllByRole('listitem').map((entry) => entry.textContent)).toEqual(['Built land', 'Field', 'Channel', 'Panel']);
+  });
+
   it('says that there is no border, and draws no map, where the model holds none', () => {
     draw(holding(null));
 

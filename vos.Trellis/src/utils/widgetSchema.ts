@@ -185,6 +185,15 @@ export const WIDGET_SCHEMAS: Record<Widget['type'], FieldSpecification[]> = {
       text('label'), text('colour', undefined, true), binding('rows', 'rows'),
       text('latitudeKey', 'rowKey', true), text('longitudeKey', 'rowKey', true), text('numberKey', 'rowKey', true), text('filledKey', 'rowKey', true),
     ]),
+    list('outlines', [text('label'), text('colour', undefined, true), binding('rows', 'rows'), text('shapeKey', 'rowKey', true)]),
+    list('lines', [
+      text('label'), text('colour', undefined, true), binding('rows', 'rows'), text('lineKey', 'rowKey', true), text('widthKey', 'rowKey', true),
+    ]),
+    list('plots', [
+      text('label'), text('colour', undefined, true), binding('rows', 'rows'),
+      text('latitudeKey', 'rowKey', true), text('longitudeKey', 'rowKey', true), text('widthKey', 'rowKey', true), text('depthKey', 'rowKey', true),
+      text('bearingKey', 'rowKey', true), text('colourKey', 'rowKey', true), text('wordingKey', 'rowKey', true),
+    ]),
     group('arrow', [text('label'), binding('fromDegrees', 'number')]),
   ],
   profileLine: [title, hint, binding('profile', 'shape'), group('span', [binding('from', 'number'), binding('to', 'number')]), format, unit],
