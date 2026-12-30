@@ -269,13 +269,26 @@ public partial class MyceliumClient
         }
     }
 
-    public virtual async Task<JsonElement> GetLogTailAsync(int? lines, string? service)
+    private async Task<JsonElement> ReadAsync(string url) => await AnsweredAsync(await _httpClient.GetAsync(url));
+
+    private async Task<JsonElement?> ReadUnlessNotFoundAsync(string url)
     {
-        var response = await _httpClient.GetAsync(
-            $"{_myceliumUrl}/api/logs/tail{Query(("lines", lines?.ToString()), ("service", service))}");
+        var response = await _httpClient.GetAsync(url);
+        return response.StatusCode == System.Net.HttpStatusCode.NotFound ? null : await AnsweredAsync(response);
+    }
+
+    private static async Task<JsonElement> AnsweredAsync(HttpResponseMessage response)
+    {
         await EnsureSuccessCarryingTheReasonAsync(response);
         return await response.Content.ReadFromJsonAsync<JsonElement>();
     }
+
+    private static StringContent JsonBody<T>(T body) => JsonText(JsonSerializer.Serialize(body));
+
+    private static StringContent JsonText(string json) => new(json, Encoding.UTF8, "application/json");
+
+    public virtual async Task<JsonElement> GetLogTailAsync(int? lines, string? service) =>
+        await ReadAsync($"{_myceliumUrl}/api/logs/tail{Query(("lines", lines?.ToString()), ("service", service))}");
 
     public virtual async Task<LogDownload> DownloadLogAsync(string? service)
     {
@@ -291,23 +304,13 @@ public partial class MyceliumClient
     public virtual IAsyncEnumerable<ServerSentEvent> FollowLogAsync(int? tail, string? service, CancellationToken cancellationToken)
         => StreamAsync($"{_myceliumUrl}/api/logs/stream{Query(("tail", tail?.ToString()), ("service", service))}", cancellationToken);
 
-    public virtual async Task<JsonElement> GetLatestRequestsAsync(int? limit, Guid? connection)
-    {
-        var response = await _httpClient.GetAsync(
-            $"{_myceliumUrl}/api/requests{Query(("limit", limit?.ToString()), ("connection", connection?.ToString()))}");
-        await EnsureSuccessCarryingTheReasonAsync(response);
-        return await response.Content.ReadFromJsonAsync<JsonElement>();
-    }
+    public virtual async Task<JsonElement> GetLatestRequestsAsync(int? limit, Guid? connection) =>
+        await ReadAsync($"{_myceliumUrl}/api/requests{Query(("limit", limit?.ToString()), ("connection", connection?.ToString()))}");
 
     // Null where the log holds no entry the caller is shown. An entry past the log's retention period
     // throws carrying 410 Gone, so a caller can tell it from one that never was.
-    public virtual async Task<JsonElement?> GetRequestAsync(Guid id)
-    {
-        var response = await _httpClient.GetAsync($"{_myceliumUrl}/api/requests/{id}");
-        if (response.StatusCode == System.Net.HttpStatusCode.NotFound) return null;
-        await EnsureSuccessCarryingTheReasonAsync(response);
-        return await response.Content.ReadFromJsonAsync<JsonElement>();
-    }
+    public virtual async Task<JsonElement?> GetRequestAsync(Guid id) =>
+        await ReadUnlessNotFoundAsync($"{_myceliumUrl}/api/requests/{id}");
 
     // Null where nothing was recorded in that hour. Without an hour, this hour's file.
     public virtual async Task<LogDownload?> DownloadRequestsAsync(string? hour)
@@ -363,12 +366,7 @@ public partial class MyceliumClient
     private static string BuildTimeRangeQuery(DateTime? startTime, DateTime? endTime)
         => Query(("startTime", startTime?.ToString("O")), ("endTime", endTime?.ToString("O")));
 
-    public virtual async Task<JsonElement> GetAllThingsAsync()
-    {
-        var response = await _httpClient.GetAsync($"{_myceliumUrl}/api/things");
-        await EnsureSuccessCarryingTheReasonAsync(response);
-        return await response.Content.ReadFromJsonAsync<JsonElement>();
-    }
+    public virtual async Task<JsonElement> GetAllThingsAsync() => await ReadAsync($"{_myceliumUrl}/api/things");
 
     public virtual async Task<JsonElement> GetThingsAsync(ThingListNarrowing narrowing) =>
         (await GetThingsWithCountAsync(narrowing)).Things;
@@ -391,8 +389,7 @@ public partial class MyceliumClient
         var response = await _httpClient.GetAsync($"{_myceliumUrl}/api/things" + query);
         if (response.StatusCode == System.Net.HttpStatusCode.NotFound && !string.IsNullOrEmpty(narrowing.Names))
             return new ListedThings(JsonDocument.Parse("[]").RootElement, null);
-        await EnsureSuccessCarryingTheReasonAsync(response);
-        var answer = await response.Content.ReadFromJsonAsync<JsonElement>();
+        var answer = await AnsweredAsync(response);
         var things = answer.ValueKind == JsonValueKind.Object
             ? JsonDocument.Parse($"[{answer.GetRawText()}]").RootElement
             : answer;
@@ -406,55 +403,26 @@ public partial class MyceliumClient
             : null;
 
     // Null where the model has no range engine yet, which is the platform's 404 on this route.
-    public virtual async Task<JsonElement?> GetModelDeclarationsAsync()
-    {
-        var response = await _httpClient.GetAsync($"{_myceliumUrl}/api/model/declarations");
-        if (response.StatusCode == System.Net.HttpStatusCode.NotFound)
-            return null;
-        await EnsureSuccessCarryingTheReasonAsync(response);
-        return await response.Content.ReadFromJsonAsync<JsonElement>();
-    }
+    public virtual async Task<JsonElement?> GetModelDeclarationsAsync() =>
+        await ReadUnlessNotFoundAsync($"{_myceliumUrl}/api/model/declarations");
 
-    public virtual async Task<JsonElement> GetPropertyTypesAsync()
-    {
-        var response = await _httpClient.GetAsync($"{_myceliumUrl}/api/properties/types");
-        await EnsureSuccessCarryingTheReasonAsync(response);
-        return await response.Content.ReadFromJsonAsync<JsonElement>();
-    }
+    public virtual async Task<JsonElement> GetPropertyTypesAsync() => await ReadAsync($"{_myceliumUrl}/api/properties/types");
 
     // Every Thing's resolved properties in one call, keyed by Thing id. `scope` is effective (own and
     // inherited, with own values and overrides winning), own or inherited. Each property carries IsInherited
     // and InheritedFrom, and an inherited one is keyed by its qualified path ("Device.serialNumber"), so a
     // command reading the whole model sees what each Thing inherits without a request per Thing.
-    public virtual async Task<JsonElement> GetAllPropertiesAsync(string scope = "effective")
-    {
-        var response = await _httpClient.GetAsync($"{_myceliumUrl}/api/things/properties{Query(("scope", scope))}");
-        await EnsureSuccessCarryingTheReasonAsync(response);
-        return await response.Content.ReadFromJsonAsync<JsonElement>();
-    }
+    public virtual async Task<JsonElement> GetAllPropertiesAsync(string scope = "effective") =>
+        await ReadAsync($"{_myceliumUrl}/api/things/properties{Query(("scope", scope))}");
 
-    public virtual async Task<JsonElement?> GetThingAsync(Guid id)
-    {
-        var response = await _httpClient.GetAsync($"{_myceliumUrl}/api/things/{id}");
-        if (response.StatusCode == System.Net.HttpStatusCode.NotFound)
-            return null;
-        await EnsureSuccessCarryingTheReasonAsync(response);
-        return await response.Content.ReadFromJsonAsync<JsonElement>();
-    }
+    public virtual async Task<JsonElement?> GetThingAsync(Guid id) =>
+        await ReadUnlessNotFoundAsync($"{_myceliumUrl}/api/things/{id}");
 
-    public virtual async Task<JsonElement> GetPropertiesAsync(Guid thingId)
-    {
-        var response = await _httpClient.GetAsync($"{_myceliumUrl}/api/things/{thingId}/properties");
-        await EnsureSuccessCarryingTheReasonAsync(response);
-        return await response.Content.ReadFromJsonAsync<JsonElement>();
-    }
+    public virtual async Task<JsonElement> GetPropertiesAsync(Guid thingId) =>
+        await ReadAsync($"{_myceliumUrl}/api/things/{thingId}/properties");
 
-    public virtual async Task<JsonElement> GetInheritedPropertiesAsync(Guid thingId)
-    {
-        var response = await _httpClient.GetAsync($"{_myceliumUrl}/api/things/{thingId}/inherited-properties");
-        await EnsureSuccessCarryingTheReasonAsync(response);
-        return await response.Content.ReadFromJsonAsync<JsonElement>();
-    }
+    public virtual async Task<JsonElement> GetInheritedPropertiesAsync(Guid thingId) =>
+        await ReadAsync($"{_myceliumUrl}/api/things/{thingId}/inherited-properties");
 
     // Null where nothing is at the path, or the Thing cannot be read; the platform answers both alike.
     public virtual Task<PropertyAtPath?> GetThingPropertyByPathAsync(Guid thingId, string path) =>
@@ -475,8 +443,7 @@ public partial class MyceliumClient
                 [.. refusal.GetProperty("matchingPaths").EnumerateArray().Select(path => path.GetString()!)]);
         }
 
-        await EnsureSuccessCarryingTheReasonAsync(response);
-        return PropertyAtPath.From(await response.Content.ReadFromJsonAsync<JsonElement>());
+        return PropertyAtPath.From(await AnsweredAsync(response));
     }
 
     // The platform reads a comma in the name as separating several names, so a name holding one cannot be asked for.
@@ -491,18 +458,12 @@ public partial class MyceliumClient
             return new ThingByName(null, [.. refusal.GetProperty("matchingIds").EnumerateArray().Select(id => id.GetGuid())]);
         }
 
-        await EnsureSuccessCarryingTheReasonAsync(response);
-        return new ThingByName(await response.Content.ReadFromJsonAsync<JsonElement>(), []);
+        return new ThingByName(await AnsweredAsync(response), []);
     }
 
     // The selector is taken as a tree and never as text, so a name it holds cannot change what is selected.
-    public virtual async Task<JsonElement> ReadSelectionAsync(JsonNode selector)
-    {
-        var response = await _httpClient.PostAsync(
-            $"{_myceliumUrl}/api/snapshots", new StringContent(selector.ToJsonString(), Encoding.UTF8, "application/json"));
-        await EnsureSuccessCarryingTheReasonAsync(response);
-        return await response.Content.ReadFromJsonAsync<JsonElement>();
-    }
+    public virtual async Task<JsonElement> ReadSelectionAsync(JsonNode selector) =>
+        await AnsweredAsync(await _httpClient.PostAsync($"{_myceliumUrl}/api/snapshots", JsonText(selector.ToJsonString())));
 
     public virtual Task<string> RequestAsync(HttpMethod method, string path, string? bodyJson = null) =>
         RequestThroughAsync(_httpClient, method, path, bodyJson);
@@ -514,32 +475,18 @@ public partial class MyceliumClient
     {
         var request = new HttpRequestMessage(method, PlatformRoute.AddressOf(_myceliumUrl, path));
         if (bodyJson is not null)
-            request.Content = new StringContent(bodyJson, Encoding.UTF8, "application/json");
+            request.Content = JsonText(bodyJson);
         var response = await client.SendAsync(request);
         await EnsureSuccessCarryingTheReasonAsync(response);
         return await response.Content.ReadAsStringAsync();
     }
 
     // Null where the model binds nothing to the role, or binds something the caller may not read.
-    public virtual async Task<JsonElement?> GetThingBoundByAsync(Guid roleId)
-    {
-        var response = await _httpClient.GetAsync($"{_myceliumUrl}/api/things{Query(("boundBy", roleId.ToString()))}");
-        if (response.StatusCode == System.Net.HttpStatusCode.NotFound)
-            return null;
-        await EnsureSuccessCarryingTheReasonAsync(response);
-        return await response.Content.ReadFromJsonAsync<JsonElement>();
-    }
+    public virtual async Task<JsonElement?> GetThingBoundByAsync(Guid roleId) =>
+        await ReadUnlessNotFoundAsync($"{_myceliumUrl}/api/things{Query(("boundBy", roleId.ToString()))}");
 
-    public virtual async Task<JsonElement> CreateThingAsync(string name, bool isArchetype)
-    {
-        var content = new StringContent(
-            JsonSerializer.Serialize(new { Name = name, IsArchetype = isArchetype }),
-            Encoding.UTF8,
-            "application/json");
-        var response = await _httpClient.PostAsync($"{_myceliumUrl}/api/things", content);
-        await EnsureSuccessCarryingTheReasonAsync(response);
-        return await response.Content.ReadFromJsonAsync<JsonElement>();
-    }
+    public virtual async Task<JsonElement> CreateThingAsync(string name, bool isArchetype) =>
+        await AnsweredAsync(await _httpClient.PostAsync($"{_myceliumUrl}/api/things", JsonBody(new { Name = name, IsArchetype = isArchetype })));
 
     public virtual async Task<bool> DeleteThingAsync(Guid id)
     {
@@ -551,11 +498,7 @@ public partial class MyceliumClient
     // NameSet Fact, so it reaches everyone following the model's events and a read at an earlier time shows the old name.
     public virtual async Task<bool> RenameThingAsync(Guid id, string newName)
     {
-        var content = new StringContent(
-            JsonSerializer.Serialize(new { Name = newName }),
-            Encoding.UTF8,
-            "application/json");
-        var response = await _httpClient.PutAsync($"{_myceliumUrl}/api/things/{id}/name", content);
+        var response = await _httpClient.PutAsync($"{_myceliumUrl}/api/things/{id}/name", JsonBody(new { Name = newName }));
         return await TrueUnlessNotFoundAsync(response);
     }
 
@@ -571,14 +514,9 @@ public partial class MyceliumClient
     {
         using var request = new HttpRequestMessage(method, url)
         {
-            Content = new StringContent(
-                JsonSerializer.Serialize(new { Name = name, Type = PropertyTypeNames.Canonical(type), Value = value }),
-                Encoding.UTF8,
-                "application/json")
+            Content = JsonBody(new { Name = name, Type = PropertyTypeNames.Canonical(type), Value = value }),
         };
-        var response = await _httpClient.SendAsync(request);
-        await EnsureSuccessCarryingTheReasonAsync(response);
-        return await response.Content.ReadFromJsonAsync<JsonElement>();
+        return await AnsweredAsync(await _httpClient.SendAsync(request));
     }
 
     public virtual async Task<bool> DeletePropertyAsync(Guid thingId, string propertyName)
@@ -591,58 +529,30 @@ public partial class MyceliumClient
     {
         using var response = await _httpClient.PostAsync(
             $"{_myceliumUrl}/api/things/{thingId}/properties/{NameInPath(propertyName)}/facts",
-            new StringContent(JsonSerializer.Serialize(new { Value = value }), Encoding.UTF8, "application/json"));
-        await EnsureSuccessCarryingTheReasonAsync(response);
-        return (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("sequenceNumber").GetInt64();
+            JsonBody(new { Value = value }));
+        return (await AnsweredAsync(response)).GetProperty("sequenceNumber").GetInt64();
     }
 
     public virtual async Task<long> RetractPropertyAsync(Guid thingId, string propertyName)
     {
         using var response = await _httpClient.DeleteAsync($"{_myceliumUrl}/api/things/{thingId}/properties/{NameInPath(propertyName)}");
-        await EnsureSuccessCarryingTheReasonAsync(response);
-        return (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("sequenceNumber").GetInt64();
+        return (await AnsweredAsync(response)).GetProperty("sequenceNumber").GetInt64();
     }
 
-    public virtual async Task<JsonElement> GetAllRelationshipsAsync()
-    {
-        var response = await _httpClient.GetAsync($"{_myceliumUrl}/api/relationships");
-        await EnsureSuccessCarryingTheReasonAsync(response);
-        return await response.Content.ReadFromJsonAsync<JsonElement>();
-    }
+    public virtual async Task<JsonElement> GetAllRelationshipsAsync() => await ReadAsync($"{_myceliumUrl}/api/relationships");
 
-    public virtual async Task<JsonElement?> GetRelationshipAsync(Guid id)
-    {
-        var response = await _httpClient.GetAsync($"{_myceliumUrl}/api/relationships/{id}");
-        if (response.StatusCode == System.Net.HttpStatusCode.NotFound)
-            return null;
-        await EnsureSuccessCarryingTheReasonAsync(response);
-        return await response.Content.ReadFromJsonAsync<JsonElement>();
-    }
+    public virtual async Task<JsonElement?> GetRelationshipAsync(Guid id) =>
+        await ReadUnlessNotFoundAsync($"{_myceliumUrl}/api/relationships/{id}");
 
-    public virtual async Task<JsonElement> GetRelationshipRangesAsync(Guid id)
-    {
-        var response = await _httpClient.GetAsync($"{_myceliumUrl}/api/relationships/{id}/ranges");
-        await EnsureSuccessCarryingTheReasonAsync(response);
-        return await response.Content.ReadFromJsonAsync<JsonElement>();
-    }
+    public virtual async Task<JsonElement> GetRelationshipRangesAsync(Guid id) =>
+        await ReadAsync($"{_myceliumUrl}/api/relationships/{id}/ranges");
 
-    public virtual async Task<JsonElement> GetRelationshipStatesAsync(Guid id)
-    {
-        var response = await _httpClient.GetAsync($"{_myceliumUrl}/api/relationships/{id}/states");
-        await EnsureSuccessCarryingTheReasonAsync(response);
-        return await response.Content.ReadFromJsonAsync<JsonElement>();
-    }
+    public virtual async Task<JsonElement> GetRelationshipStatesAsync(Guid id) =>
+        await ReadAsync($"{_myceliumUrl}/api/relationships/{id}/states");
 
-    public virtual async Task<JsonElement> CreateRelationshipAsync(Guid subjectId, Guid predicateId, Guid targetId)
-    {
-        var content = new StringContent(
-            JsonSerializer.Serialize(new { SubjectId = subjectId, PredicateId = predicateId, TargetId = targetId }),
-            Encoding.UTF8,
-            "application/json");
-        var response = await _httpClient.PostAsync($"{_myceliumUrl}/api/relationships", content);
-        await EnsureSuccessCarryingTheReasonAsync(response);
-        return await response.Content.ReadFromJsonAsync<JsonElement>();
-    }
+    public virtual async Task<JsonElement> CreateRelationshipAsync(Guid subjectId, Guid predicateId, Guid targetId) =>
+        await AnsweredAsync(await _httpClient.PostAsync(
+            $"{_myceliumUrl}/api/relationships", JsonBody(new { SubjectId = subjectId, PredicateId = predicateId, TargetId = targetId })));
 
     public virtual async Task<bool> DeleteRelationshipAsync(Guid id)
     {
@@ -660,22 +570,12 @@ public partial class MyceliumClient
         return await TrueUnlessNotFoundAsync(response);
     }
 
-    public virtual async Task<JsonElement> GetAllServicesAsync()
-    {
-        var response = await _httpClient.GetAsync($"{_myceliumUrl}/api/mycelium/services");
-        await EnsureSuccessCarryingTheReasonAsync(response);
-        return await response.Content.ReadFromJsonAsync<JsonElement>();
-    }
+    public virtual async Task<JsonElement> GetAllServicesAsync() => await ReadAsync($"{_myceliumUrl}/api/mycelium/services");
 
     // Every connection the model declares, each with what it resolves to. The platform resolves these —
     // a value may be held on the Thing, inherited through its `is` chain, or reached by a relationship — so
     // this client reads the answers and resolves nothing itself.
-    public virtual async Task<JsonElement> GetAllConnectionsAsync()
-    {
-        var response = await _httpClient.GetAsync($"{_myceliumUrl}/api/mycelium/connections");
-        await EnsureSuccessCarryingTheReasonAsync(response);
-        return await response.Content.ReadFromJsonAsync<JsonElement>();
-    }
+    public virtual async Task<JsonElement> GetAllConnectionsAsync() => await ReadAsync($"{_myceliumUrl}/api/mycelium/connections");
 
     public virtual async Task ShutdownMyceliumAsync()
     {
@@ -702,13 +602,7 @@ public partial class MyceliumClient
         return await response.Content.ReadAsStringAsync();
     }
 
-    public virtual async Task<string> SetModelAsync(string modelJson)
-    {
-        var content = new StringContent(modelJson, Encoding.UTF8, "application/json");
-        var response = await _httpClient.PostAsync($"{_myceliumUrl}/api/model", content);
-        await EnsureSuccessCarryingTheReasonAsync(response);
-        return await response.Content.ReadAsStringAsync();
-    }
+    public virtual Task<string> SetModelAsync(string modelJson) => PostBodyAsync($"{_myceliumUrl}/api/model", modelJson);
 
     public virtual async Task ClearModelAsync()
     {
@@ -719,13 +613,8 @@ public partial class MyceliumClient
     // Applies a fragment (a {Name, Things, Relationships} batch) to the live model: what is missing is added
     // and what is there is updated, so applying it again changes nothing, and the server works out what each
     // Thing inherits. SetModelAsync replaces the whole model instead.
-    public virtual async Task<JsonElement> ApplyFragmentAsync(string fragmentJson)
-    {
-        var content = new StringContent(fragmentJson, Encoding.UTF8, "application/json");
-        var response = await _httpClient.PostAsync($"{_myceliumUrl}/api/model/fragment", content);
-        await EnsureSuccessCarryingTheReasonAsync(response);
-        return await response.Content.ReadFromJsonAsync<JsonElement>();
-    }
+    public virtual async Task<JsonElement> ApplyFragmentAsync(string fragmentJson) =>
+        await AnsweredAsync(await _httpClient.PostAsync($"{_myceliumUrl}/api/model/fragment", JsonText(fragmentJson)));
 
     // Carry a group out of this model into a project model built for it from a template. The token names
     // the SOURCE, the opposite way round from a graft: the receiving model does not exist when the call
@@ -734,7 +623,7 @@ public partial class MyceliumClient
     public virtual async Task<JsonElement> PromoteAsync(
         Guid recordId, string reason, IReadOnlyList<string> followedPredicateNames, string template, string projectName)
     {
-        var body = JsonSerializer.Serialize(new
+        var body = JsonBody(new
         {
             RecordId = recordId,
             Reason = reason,
@@ -742,29 +631,17 @@ public partial class MyceliumClient
             Template = template,
             ProjectName = projectName,
         });
-        var content = new StringContent(body, Encoding.UTF8, "application/json");
         // The platform answers once every reading is copied, and stops the copy when its caller leaves.
-        var response = await _clientWithNoTimeLimit.PostAsync($"{_myceliumUrl}/api/model/promote", content);
-        await EnsureSuccessCarryingTheReasonAsync(response);
-        return await response.Content.ReadFromJsonAsync<JsonElement>();
+        return await AnsweredAsync(await _clientWithNoTimeLimit.PostAsync($"{_myceliumUrl}/api/model/promote", body));
     }
 
     // Take a Thing and everything beneath it out of this model — the promotion's reach in reverse, so the
     // group a promotion carries out is the group a rejection clears. Members are retracted rather than
     // erased: the live model stops answering with them and a restart replays them back retracted.
     public virtual async Task<JsonElement> PruneAsync(
-        Guid rootThingId, IReadOnlyList<string> followedPredicateNames)
-    {
-        var body = JsonSerializer.Serialize(new
-        {
-            RootThingId = rootThingId,
-            FollowedPredicateNames = followedPredicateNames,
-        });
-        var content = new StringContent(body, Encoding.UTF8, "application/json");
-        var response = await _httpClient.PostAsync($"{_myceliumUrl}/api/model/prune", content);
-        await EnsureSuccessCarryingTheReasonAsync(response);
-        return await response.Content.ReadFromJsonAsync<JsonElement>();
-    }
+        Guid rootThingId, IReadOnlyList<string> followedPredicateNames) =>
+        await AnsweredAsync(await _httpClient.PostAsync(
+            $"{_myceliumUrl}/api/model/prune", JsonBody(new { RootThingId = rootThingId, FollowedPredicateNames = followedPredicateNames })));
 
     // Upload an IFC file to the Xylem ingestion service, which parses it and applies the graph to the
     // model (mode: "merge" | "new-model"). Authenticated with a Mycelium token; returns the service's
@@ -791,75 +668,30 @@ public partial class MyceliumClient
         return await response.Content.ReadFromJsonAsync<JsonElement>();
     }
 
-    public virtual async Task<JsonElement> GetEngineMetricsAsync()
-    {
-        var response = await _httpClient.GetAsync($"{_myceliumUrl}/api/engines/metrics");
-        await EnsureSuccessCarryingTheReasonAsync(response);
-        return await response.Content.ReadFromJsonAsync<JsonElement>();
-    }
+    public virtual async Task<JsonElement> GetEngineMetricsAsync() => await ReadAsync($"{_myceliumUrl}/api/engines/metrics");
 
-    public virtual async Task<JsonElement> GetEngineReactorsAsync()
-    {
-        var response = await _httpClient.GetAsync($"{_myceliumUrl}/api/engines/metrics/reactors");
-        await EnsureSuccessCarryingTheReasonAsync(response);
-        return await response.Content.ReadFromJsonAsync<JsonElement>();
-    }
+    public virtual async Task<JsonElement> GetEngineReactorsAsync() =>
+        await ReadAsync($"{_myceliumUrl}/api/engines/metrics/reactors");
 
-    public virtual async Task<JsonElement> GetSnapshotResolutionMetricsAsync()
-    {
-        var response = await _httpClient.GetAsync($"{_myceliumUrl}/api/snapshots/resolution/metrics");
-        await EnsureSuccessCarryingTheReasonAsync(response);
-        return await response.Content.ReadFromJsonAsync<JsonElement>();
-    }
+    public virtual async Task<JsonElement> GetSnapshotResolutionMetricsAsync() =>
+        await ReadAsync($"{_myceliumUrl}/api/snapshots/resolution/metrics");
 
-    public virtual async Task<JsonElement> GetSeedStatusAsync()
-    {
-        var response = await _httpClient.GetAsync($"{_myceliumUrl}/api/mycelium/startup-status");
-        await EnsureSuccessCarryingTheReasonAsync(response);
-        return await response.Content.ReadFromJsonAsync<JsonElement>();
-    }
+    public virtual async Task<JsonElement> GetSeedStatusAsync() => await ReadAsync($"{_myceliumUrl}/api/mycelium/startup-status");
 
-    public virtual async Task<JsonElement> ListLibrarySeedsAsync()
-    {
-        var response = await _httpClient.GetAsync($"{_myceliumUrl}/api/mycelium/library-seeds");
-        await EnsureSuccessCarryingTheReasonAsync(response);
-        return await response.Content.ReadFromJsonAsync<JsonElement>();
-    }
+    public virtual async Task<JsonElement> ListLibrarySeedsAsync() => await ReadAsync($"{_myceliumUrl}/api/mycelium/library-seeds");
 
-    public virtual async Task<JsonElement> LoadLibrarySeedAsync(string name)
-    {
-        var response = await _httpClient.PostAsync($"{_myceliumUrl}/api/mycelium/library-seeds/{NameInPath(name)}/load", null);
-        await EnsureSuccessCarryingTheReasonAsync(response);
-        return await response.Content.ReadFromJsonAsync<JsonElement>();
-    }
+    public virtual async Task<JsonElement> LoadLibrarySeedAsync(string name) =>
+        await AnsweredAsync(await _httpClient.PostAsync($"{_myceliumUrl}/api/mycelium/library-seeds/{NameInPath(name)}/load", null));
 
-    public virtual async Task<JsonElement> SaveLibrarySeedAsync(string name)
-    {
-        var response = await _httpClient.PutAsync($"{_myceliumUrl}/api/mycelium/library-seeds/{NameInPath(name)}", null);
-        await EnsureSuccessCarryingTheReasonAsync(response);
-        return await response.Content.ReadFromJsonAsync<JsonElement>();
-    }
+    public virtual async Task<JsonElement> SaveLibrarySeedAsync(string name) =>
+        await AnsweredAsync(await _httpClient.PutAsync($"{_myceliumUrl}/api/mycelium/library-seeds/{NameInPath(name)}", null));
 
-    public virtual async Task<JsonElement> ReloadSeedsAsync()
-    {
-        var response = await _httpClient.PostAsync($"{_myceliumUrl}/api/mycelium/seeds/reload", null);
-        await EnsureSuccessCarryingTheReasonAsync(response);
-        return await response.Content.ReadFromJsonAsync<JsonElement>();
-    }
+    public virtual async Task<JsonElement> ReloadSeedsAsync() =>
+        await AnsweredAsync(await _httpClient.PostAsync($"{_myceliumUrl}/api/mycelium/seeds/reload", null));
 
-    public virtual async Task<JsonElement> GetEndpointsAsync()
-    {
-        var response = await _httpClient.GetAsync($"{_myceliumUrl}/api/endpoints");
-        await EnsureSuccessCarryingTheReasonAsync(response);
-        return await response.Content.ReadFromJsonAsync<JsonElement>();
-    }
+    public virtual async Task<JsonElement> GetEndpointsAsync() => await ReadAsync($"{_myceliumUrl}/api/endpoints");
 
-    public virtual async Task<JsonElement> ListModelsAsync()
-    {
-        var response = await _httpClient.GetAsync($"{_myceliumUrl}/api/models");
-        await EnsureSuccessCarryingTheReasonAsync(response);
-        return await response.Content.ReadFromJsonAsync<JsonElement>();
-    }
+    public virtual async Task<JsonElement> ListModelsAsync() => await ReadAsync($"{_myceliumUrl}/api/models");
 
     public virtual async Task SwitchModelAsync(Guid modelId)
     {
@@ -882,26 +714,15 @@ public partial class MyceliumClient
         }
     }
 
-    public virtual async Task<JsonElement> ChangePasswordAsync(Guid userId, string currentPassword, string newPassword)
-    {
-        var content = new StringContent(
-            JsonSerializer.Serialize(new { CurrentPassword = currentPassword, NewPassword = newPassword }),
-            Encoding.UTF8, "application/json");
-        var response = await _httpClient.PutAsync($"{_myceliumUrl}/api/auth/users/{userId}/password", content);
-        await EnsureSuccessCarryingTheReasonAsync(response);
-        return await response.Content.ReadFromJsonAsync<JsonElement>();
-    }
+    public virtual async Task<JsonElement> ChangePasswordAsync(Guid userId, string currentPassword, string newPassword) =>
+        await AnsweredAsync(await _httpClient.PutAsync(
+            $"{_myceliumUrl}/api/auth/users/{userId}/password", JsonBody(new { CurrentPassword = currentPassword, NewPassword = newPassword })));
 
     // One act of administering accounts, posted as the platform's Accounts page posts it: the
     // act under view, the account under record, the values it asks for beside them. A
     // refusal carries the route's own words, which is what an operator is told.
-    public virtual async Task<JsonElement> AdministerAccountsAsync(object act)
-    {
-        var content = new StringContent(JsonSerializer.Serialize(act), Encoding.UTF8, "application/json");
-        var response = await _httpClient.PostAsync($"{_myceliumUrl}/api/auth/administration", content);
-        await EnsureSuccessCarryingTheReasonAsync(response);
-        return await response.Content.ReadFromJsonAsync<JsonElement>();
-    }
+    public virtual async Task<JsonElement> AdministerAccountsAsync(object act) =>
+        await AnsweredAsync(await _httpClient.PostAsync($"{_myceliumUrl}/api/auth/administration", JsonBody(act)));
 
     public virtual Task<string> PostToEndpointAsync(string subdomain, string bodyJson)
         => PostBodyAsync($"{_myceliumUrl}/api/endpoints/{NameInPath(subdomain)}", bodyJson);
@@ -916,17 +737,12 @@ public partial class MyceliumClient
 
     private async Task<string> PostBodyAsync(string url, string bodyJson)
     {
-        var response = await _httpClient.PostAsync(url, new StringContent(bodyJson, Encoding.UTF8, "application/json"));
+        var response = await _httpClient.PostAsync(url, JsonText(bodyJson));
         await EnsureSuccessCarryingTheReasonAsync(response);
         return await response.Content.ReadAsStringAsync();
     }
 
-    public virtual async Task<JsonElement> GetDefaultPropertyModeAsync()
-    {
-        var response = await _httpClient.GetAsync($"{_myceliumUrl}/api/config/property-mode");
-        await EnsureSuccessCarryingTheReasonAsync(response);
-        return await response.Content.ReadFromJsonAsync<JsonElement>();
-    }
+    public virtual async Task<JsonElement> GetDefaultPropertyModeAsync() => await ReadAsync($"{_myceliumUrl}/api/config/property-mode");
 
     public virtual async Task<JsonElement> SetDefaultPropertyModeAsync(
         string mode, int? ringBufferSize = null, int? sampleRate = null, int? sampleSeconds = null,
@@ -936,13 +752,7 @@ public partial class MyceliumClient
         if (fullHistoryVersionsInMemory.HasValue) payload["FullHistoryVersionsInMemory"] = fullHistoryVersionsInMemory.Value;
         if (fullHistorySecondsInMemory.HasValue) payload["FullHistorySecondsInMemory"] = fullHistorySecondsInMemory.Value;
 
-        var content = new StringContent(
-            JsonSerializer.Serialize(payload),
-            Encoding.UTF8,
-            "application/json");
-        var response = await _httpClient.PutAsync($"{_myceliumUrl}/api/config/property-mode", content);
-        await EnsureSuccessCarryingTheReasonAsync(response);
-        return await response.Content.ReadFromJsonAsync<JsonElement>();
+        return await AnsweredAsync(await _httpClient.PutAsync($"{_myceliumUrl}/api/config/property-mode", JsonBody(payload)));
     }
 
     private static Dictionary<string, object?> ModePayload(string mode, int? ringBufferSize, int? sampleRate, int? sampleSeconds)
@@ -954,26 +764,14 @@ public partial class MyceliumClient
         return payload;
     }
 
-    public virtual async Task<JsonElement> GetPropertyModeAsync(Guid thingId, string propertyName)
-    {
-        var response = await _httpClient.GetAsync($"{_myceliumUrl}/api/things/{thingId}/properties/{NameInPath(propertyName)}/mode");
-        await EnsureSuccessCarryingTheReasonAsync(response);
-        return await response.Content.ReadFromJsonAsync<JsonElement>();
-    }
+    public virtual async Task<JsonElement> GetPropertyModeAsync(Guid thingId, string propertyName) =>
+        await ReadAsync($"{_myceliumUrl}/api/things/{thingId}/properties/{NameInPath(propertyName)}/mode");
 
     public virtual async Task<JsonElement> SetPropertyModeAsync(
-        Guid thingId, string propertyName, string mode, int? ringBufferSize = null, int? sampleRate = null, int? sampleSeconds = null)
-    {
-        var payload = ModePayload(mode, ringBufferSize, sampleRate, sampleSeconds);
-
-        var content = new StringContent(
-            JsonSerializer.Serialize(payload),
-            Encoding.UTF8,
-            "application/json");
-        var response = await _httpClient.PutAsync($"{_myceliumUrl}/api/things/{thingId}/properties/{NameInPath(propertyName)}/mode", content);
-        await EnsureSuccessCarryingTheReasonAsync(response);
-        return await response.Content.ReadFromJsonAsync<JsonElement>();
-    }
+        Guid thingId, string propertyName, string mode, int? ringBufferSize = null, int? sampleRate = null, int? sampleSeconds = null) =>
+        await AnsweredAsync(await _httpClient.PutAsync(
+            $"{_myceliumUrl}/api/things/{thingId}/properties/{NameInPath(propertyName)}/mode",
+            JsonBody(ModePayload(mode, ringBufferSize, sampleRate, sampleSeconds))));
 
     // The platform answers a refusal with its reason, and the default status-code check throws that
     // body away — leaving the operator "400 (Bad Request)" and nothing to act on.
@@ -997,65 +795,27 @@ public partial class MyceliumClient
         return true;
     }
 
-    public virtual async Task<JsonElement> GetModelAtTimeAsync(DateTime? timestamp = null)
-    {
-        var response = await _httpClient.GetAsync($"{_myceliumUrl}/api/model{Query(("timestamp", timestamp?.ToString("O")))}");
-        await EnsureSuccessCarryingTheReasonAsync(response);
-        return await response.Content.ReadFromJsonAsync<JsonElement>();
-    }
+    public virtual async Task<JsonElement> GetModelAtTimeAsync(DateTime? timestamp = null) =>
+        await ReadAsync($"{_myceliumUrl}/api/model{Query(("timestamp", timestamp?.ToString("O")))}");
 
-    public virtual async Task<JsonElement?> GetThingAtTimeAsync(Guid id, DateTime? timestamp = null)
-    {
-        var response = await _httpClient.GetAsync($"{_myceliumUrl}/api/things/{id}{Query(("timestamp", timestamp?.ToString("O")))}");
-        if (response.StatusCode == System.Net.HttpStatusCode.NotFound)
-            return null;
-        await EnsureSuccessCarryingTheReasonAsync(response);
-        return await response.Content.ReadFromJsonAsync<JsonElement>();
-    }
+    public virtual async Task<JsonElement?> GetThingAtTimeAsync(Guid id, DateTime? timestamp = null) =>
+        await ReadUnlessNotFoundAsync($"{_myceliumUrl}/api/things/{id}{Query(("timestamp", timestamp?.ToString("O")))}");
 
     public virtual async Task<JsonElement> GetPropertyVersionsAsync(
-        Guid thingId,
-        string propertyName,
-        DateTime? startTime = null,
-        DateTime? endTime = null)
-    {
-        var url = $"{_myceliumUrl}/api/things/{thingId}/properties/{NameInPath(propertyName)}/versions{BuildTimeRangeQuery(startTime, endTime)}";
-        var response = await _httpClient.GetAsync(url);
-        await EnsureSuccessCarryingTheReasonAsync(response);
-        return await response.Content.ReadFromJsonAsync<JsonElement>();
-    }
+        Guid thingId, string propertyName, DateTime? startTime = null, DateTime? endTime = null) =>
+        await ReadAsync(
+            $"{_myceliumUrl}/api/things/{thingId}/properties/{NameInPath(propertyName)}/versions{BuildTimeRangeQuery(startTime, endTime)}");
 
     public virtual async Task<JsonElement> GetThingMutationsAsync(
-        Guid thingId,
-        DateTime? startTime = null,
-        DateTime? endTime = null)
-    {
-        var url = $"{_myceliumUrl}/api/things/{thingId}/mutations{BuildTimeRangeQuery(startTime, endTime)}";
-        var response = await _httpClient.GetAsync(url);
-        await EnsureSuccessCarryingTheReasonAsync(response);
-        return await response.Content.ReadFromJsonAsync<JsonElement>();
-    }
+        Guid thingId, DateTime? startTime = null, DateTime? endTime = null) =>
+        await ReadAsync($"{_myceliumUrl}/api/things/{thingId}/mutations{BuildTimeRangeQuery(startTime, endTime)}");
 
-    public virtual async Task<JsonElement> GetModelMutationsAsync(
-        DateTime? startTime = null,
-        DateTime? endTime = null)
-    {
-        var url = $"{_myceliumUrl}/api/mutations{BuildTimeRangeQuery(startTime, endTime)}";
-        var response = await _httpClient.GetAsync(url);
-        await EnsureSuccessCarryingTheReasonAsync(response);
-        return await response.Content.ReadFromJsonAsync<JsonElement>();
-    }
+    public virtual async Task<JsonElement> GetModelMutationsAsync(DateTime? startTime = null, DateTime? endTime = null) =>
+        await ReadAsync($"{_myceliumUrl}/api/mutations{BuildTimeRangeQuery(startTime, endTime)}");
 
     public virtual async Task<JsonElement> GetRelationshipMutationsAsync(
-        Guid relationshipId,
-        DateTime? startTime = null,
-        DateTime? endTime = null)
-    {
-        var url = $"{_myceliumUrl}/api/relationships/{relationshipId}/mutations{BuildTimeRangeQuery(startTime, endTime)}";
-        var response = await _httpClient.GetAsync(url);
-        await EnsureSuccessCarryingTheReasonAsync(response);
-        return await response.Content.ReadFromJsonAsync<JsonElement>();
-    }
+        Guid relationshipId, DateTime? startTime = null, DateTime? endTime = null) =>
+        await ReadAsync($"{_myceliumUrl}/api/relationships/{relationshipId}/mutations{BuildTimeRangeQuery(startTime, endTime)}");
 
     public virtual async Task<JsonElement> CreateRangeAsync(
         Guid thingId,
@@ -1068,30 +828,14 @@ public partial class MyceliumClient
         if (property != null) payload["Property"] = property;
         if (bounds != null) payload["Bounds"] = bounds;
 
-        var content = new StringContent(
-            JsonSerializer.Serialize(payload),
-            Encoding.UTF8,
-            "application/json");
-        var response = await _httpClient.PostAsync($"{_myceliumUrl}/api/things/{thingId}/ranges", content);
-        await EnsureSuccessCarryingTheReasonAsync(response);
-        return await response.Content.ReadFromJsonAsync<JsonElement>();
+        return await AnsweredAsync(await _httpClient.PostAsync($"{_myceliumUrl}/api/things/{thingId}/ranges", JsonBody(payload)));
     }
 
-    public virtual async Task<JsonElement> GetRangesAsync(Guid thingId)
-    {
-        var response = await _httpClient.GetAsync($"{_myceliumUrl}/api/things/{thingId}/ranges");
-        await EnsureSuccessCarryingTheReasonAsync(response);
-        return await response.Content.ReadFromJsonAsync<JsonElement>();
-    }
+    public virtual async Task<JsonElement> GetRangesAsync(Guid thingId) =>
+        await ReadAsync($"{_myceliumUrl}/api/things/{thingId}/ranges");
 
-    public virtual async Task<JsonElement?> GetRangeAsync(Guid thingId, string rangeName)
-    {
-        var response = await _httpClient.GetAsync($"{_myceliumUrl}/api/things/{thingId}/ranges/{NameInPath(rangeName)}");
-        if (response.StatusCode == System.Net.HttpStatusCode.NotFound)
-            return null;
-        await EnsureSuccessCarryingTheReasonAsync(response);
-        return await response.Content.ReadFromJsonAsync<JsonElement>();
-    }
+    public virtual async Task<JsonElement?> GetRangeAsync(Guid thingId, string rangeName) =>
+        await ReadUnlessNotFoundAsync($"{_myceliumUrl}/api/things/{thingId}/ranges/{NameInPath(rangeName)}");
 
     public virtual async Task<bool> DeleteRangeAsync(Guid thingId, string rangeName)
     {
@@ -1099,41 +843,20 @@ public partial class MyceliumClient
         return await TrueUnlessNotFoundAsync(response);
     }
 
-    public virtual async Task<JsonElement> GetStatesAsync(Guid thingId)
-    {
-        var response = await _httpClient.GetAsync($"{_myceliumUrl}/api/things/{thingId}/states");
-        await EnsureSuccessCarryingTheReasonAsync(response);
-        return await response.Content.ReadFromJsonAsync<JsonElement>();
-    }
+    public virtual async Task<JsonElement> GetStatesAsync(Guid thingId) =>
+        await ReadAsync($"{_myceliumUrl}/api/things/{thingId}/states");
 
-    public virtual async Task<JsonElement> GetStateTransitionsAsync(Guid thingId, DateTime? from, DateTime? to)
-    {
-        var response = await _httpClient.GetAsync(
+    public virtual async Task<JsonElement> GetStateTransitionsAsync(Guid thingId, DateTime? from, DateTime? to) =>
+        await ReadAsync(
             $"{_myceliumUrl}/api/things/{thingId}/state-transitions{Query(("from", from?.ToString("O")), ("to", to?.ToString("O")))}");
-        await EnsureSuccessCarryingTheReasonAsync(response);
-        return await response.Content.ReadFromJsonAsync<JsonElement>();
-    }
 
-    public virtual async Task<JsonElement> GetStateOccurrencesAsync(Guid thingId, string stateName, DateTime? from, DateTime? to)
-    {
-        var response = await _httpClient.GetAsync(
+    public virtual async Task<JsonElement> GetStateOccurrencesAsync(Guid thingId, string stateName, DateTime? from, DateTime? to) =>
+        await ReadAsync(
             $"{_myceliumUrl}/api/things/{thingId}/states/{NameInPath(stateName)}/occurrences"
             + Query(("from", from?.ToString("O")), ("to", to?.ToString("O"))));
-        await EnsureSuccessCarryingTheReasonAsync(response);
-        return await response.Content.ReadFromJsonAsync<JsonElement>();
-    }
 
-    public virtual async Task<JsonElement> ValidateCriteriaAsync(string criteria)
-    {
-        var payload = new Dictionary<string, string> { ["Criteria"] = criteria };
-        var content = new StringContent(
-            JsonSerializer.Serialize(payload),
-            Encoding.UTF8,
-            "application/json");
-        var response = await _httpClient.PostAsync($"{_myceliumUrl}/api/ranges/validate", content);
-        await EnsureSuccessCarryingTheReasonAsync(response);
-        return await response.Content.ReadFromJsonAsync<JsonElement>();
-    }
+    public virtual async Task<JsonElement> ValidateCriteriaAsync(string criteria) =>
+        await AnsweredAsync(await _httpClient.PostAsync($"{_myceliumUrl}/api/ranges/validate", JsonBody(new { Criteria = criteria })));
 
     // The narrowing is applied by the server, so the answer is the size of the caller's decision
     // rather than the size of the model. Kinds — the Things others `is` — are absent unless
@@ -1142,7 +865,7 @@ public partial class MyceliumClient
     public virtual async Task<JsonElement> GetThingsInStateAsync(string stateName, StateListNarrowing? narrowing = null)
     {
         var asked = narrowing ?? new StateListNarrowing();
-        var response = await _httpClient.GetAsync(
+        return await ReadAsync(
             $"{_myceliumUrl}/api/states/{NameInPath(stateName)}/things" + Query(
                 ("alsoIn", asked.AlsoIn),
                 ("notIn", asked.NotIn),
@@ -1152,8 +875,6 @@ public partial class MyceliumClient
                 ("limit", asked.Limit?.ToString()),
                 ("properties", asked.Properties),
                 ("countOnly", asked.CountOnly ? "true" : null)));
-        await EnsureSuccessCarryingTheReasonAsync(response);
-        return await response.Content.ReadFromJsonAsync<JsonElement>();
     }
 }
 
