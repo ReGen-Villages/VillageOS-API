@@ -35,7 +35,8 @@ export function EntranceMarkingControls({ label, numbers, marking }: { label: st
       {(isOn || numbers.length > 0) && <p className="mt-1">{t(isOn ? 'widgets.placesMap.howToMark' : 'widgets.placesMap.howToMove')}</p>}
       <p role="status" className="mt-1">
         {isSending && t('widgets.placesMap.sending')}
-        {(outcome?.kind === 'marked' || outcome?.kind === 'removed') && t(`widgets.placesMap.${outcome.kind}`, { name: `${label} ${outcome.number}` })}
+        {outcome?.kind === 'marked' && t('widgets.placesMap.marked', { name: `${label} ${outcome.number}` })}
+        {outcome?.kind === 'removed' && t('widgets.placesMap.removed', { name: `${label} ${outcome.number}` })}
       </p>
       {outcome?.kind === 'refused' && <p role="alert" className="mt-1 text-red-700 dark:text-red-400">{outcome.reason}</p>}
     </div>

@@ -239,7 +239,9 @@ describe('a map of places', () => {
     const markAt = (latitude: number, longitude: number) => act(async () => latestMap().onPositionPick!({ latitude, longitude }));
     const markerNamed = (name: string) => latestMap().markers.find(({ element }) => element.getAttribute('aria-label') === name)!;
 
-    beforeEach(() => change.mockReset());
+    beforeEach(() => {
+      change.mockReset();
+    });
 
     it('offers nothing on a page that takes no edits', async () => {
       await drawnMap(entrances(1));
