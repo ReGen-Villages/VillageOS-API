@@ -108,13 +108,14 @@ describe('a page drawn in the chat', () => {
     });
   });
 
-  it('is handed each site it compares with the properties it looked up and no other', async () => {
+  it('is handed the kind of the site it is read for with the property it looked up and no other', async () => {
     const handed = await handedWithOnlyWhatWasUsed(holdingOnly({
-      type: 'kpi', title: 'Area', value: { kind: 'property', thing: '$scope', property: 'areaHectares' },
+      type: 'kpi', title: 'Height', value: { kind: 'property', thing: '$scope', property: 'elevationMetres' },
     }));
 
-    const catchment = handed.things.find((thing) => thing.Name === 'Catchment')!;
-    expect(Object.keys(catchment.Properties)).toEqual(['areaHectares']);
+    const kindOfTheSite = handed.things.find((thing) => thing.Name === 'Site')!;
+    expect(Object.keys(thingNamed('Site').Properties)).toContain('rainfallMillimetres');
+    expect(Object.keys(kindOfTheSite.Properties)).toEqual(['elevationMetres']);
   });
 
   it('handed a map of places, is given what its sentence says and not the places it does not draw', async () => {

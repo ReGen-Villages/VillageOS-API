@@ -340,7 +340,7 @@ describe('subscriptionForSpec', () => {
     });
 
     expect(subscriptionForSpecification(springsWithTheirCatchment, SCOPE_ID).traverse!.map((rule) => rule.predicate))
-      .toEqual(['studies', 'has', 'drains', 'feeds'].map(identifierOf));
+      .toEqual([...['studies', 'has', 'drains', 'feeds'].map(identifierOf), BINDS_PREDICATE_NAME]);
   });
 
   it('follows the walk to the Things a list\'s detail lists only after the walk that reaches the list\'s rows', () => {
@@ -352,7 +352,7 @@ describe('subscriptionForSpec', () => {
     });
 
     expect(subscriptionForSpecification(springsWithTheirKeepers, SCOPE_ID).traverse!.map((rule) => rule.predicate))
-      .toEqual(['studies', 'has', 'keptBy'].map(identifierOf));
+      .toEqual([...['studies', 'has', 'keptBy'].map(identifierOf), BINDS_PREDICATE_NAME]);
   });
 
   it('follows the walk of a column that names its own Thing from that Thing', () => {
@@ -368,7 +368,7 @@ describe('subscriptionForSpec', () => {
     });
 
     expect(subscriptionForSpecification(springsBesideOneReservoir, SCOPE_ID).traverse!.map((rule) => rule.predicate))
-      .toEqual(['has', 'feeds'].map(identifierOf));
+      .toEqual([...['has', 'feeds'].map(identifierOf), BINDS_PREDICATE_NAME]);
   });
 
   // With no entity selected the binding does run over every member of the type, so the page holds

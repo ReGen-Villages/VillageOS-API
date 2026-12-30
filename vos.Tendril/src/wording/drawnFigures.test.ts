@@ -27,7 +27,10 @@ const members = {
   criterion: [thing('enough-water', 'Enough water', { order: 1 }), thing('good-access', 'Good access', { order: 2 })],
   spring: [
     thing('dry', 'Dry spring', { advice: 'In name of location water is scarce' }),
-    thing('fern', 'Fern spring', { advice: 'In name of location water is scarce', district: 'Hillside' }),
+    {
+      ...thing('fern', 'Fern spring', { district: 'Hillside' }),
+      InheritedOverrides: { spring: { SourceId: 'spring', SourceName: 'spring', Properties: { advice: 'In name of location water is scarce' } } },
+    } as unknown as VosThing,
   ],
   answer: [thing('covered-state', 'Covered', { result: 'OK' })],
   gate: [gate('north-gate', 'North gate', true), gate('south-gate', 'South gate', false), gate('west-gate', 'West gate', null)],
@@ -428,15 +431,15 @@ describe('the figures of a chart, read out for a reader with no screen as the pa
   ])('puts the place into the words of %s that stand for it, as the page does', async (_kind, drawing) => {
     const widget = drawing({ key: 'advice', label: 'Advice', fill: { words: 'name of location', key: 'district' } });
 
-    const { slots } = await readWidget(widget, contextWith());
-
-    expect(slots).toEqual([{
-      kind: 'thingList',
-      result: [
-        expect.objectContaining({ id: 'dry', advice: 'In water is scarce' }),
-        expect.objectContaining({ id: 'fern', district: 'Hillside', advice: 'In Hillside water is scarce' }),
-      ],
-    }]);
+    expect(await readWidget(widget, contextWith())).toMatchObject({
+      slots: [{
+        kind: 'thingList',
+        result: [
+          { id: 'dry', advice: 'In water is scarce' },
+          { id: 'fern', district: 'Hillside', advice: 'In Hillside water is scarce', '{spring}.advice': 'In Hillside water is scarce' },
+        ],
+      }],
+    });
   });
 
   it('reads a funnel as the count of each stage and the share kept from the stage before', async () => {
