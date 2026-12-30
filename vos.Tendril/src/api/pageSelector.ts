@@ -361,7 +361,6 @@ function walksWithin(binding: Binding, reachedBy: RelationStep[]): RelationStep[
   ];
 }
 
-/** The Things a list's detail lists are reached from each of its rows, as a column is. */
 function walksToTheRowsOfDetails(specification: DashboardSpecification): Map<Binding, RelationStep[]> {
   const widgets = specification.sections.flatMap((section) => section.widgets).filter((widget) => missingPartsOf(widget).length === 0);
   return new Map(widgets.flatMap((widget) => (widget.type === 'listDetail'
