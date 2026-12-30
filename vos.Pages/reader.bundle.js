@@ -5644,8 +5644,11 @@
   function rowWithItsWordsFilled(row, columns) {
     const filled = { ...row };
     for (const { key, fill } of columns) {
-      const text = filled[key];
-      if (fill && typeof text === "string") filled[key] = filledCell(text, row, fill);
+      if (!fill) continue;
+      const { name } = propertyReference(key);
+      for (const [reference, text] of Object.entries(row)) {
+        if (typeof text === "string" && propertyReference(reference).name === name) filled[reference] = filledCell(text, row, fill);
+      }
     }
     return filled;
   }
