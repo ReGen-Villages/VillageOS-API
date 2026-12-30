@@ -64,6 +64,7 @@ public sealed class ModelOfADrawnVillage
         Hold(Study, EcotoneRoles.VillageCore, Put(Guid.NewGuid(), "core", At(400, 500)));
 
         var townhomes = Hold(Study, Put(Guid.NewGuid(), "Townhome"), Put(Guid.NewGuid(), "Willow Bend Townhome"));
+        ElementOfTheHomes = townhomes;
         _figures[townhomes] = new() { ["grossFloorAreaSquareMetresPerHome"] = 150, ["footprintSquareMetresPerHome"] = 75, ["fullLevels"] = 2 };
         TwoHomes = AddPlot(EcotoneRoles.HomePlot, townhomes, 1, 200, 520, homes: 2);
         OneHome = AddPlot(EcotoneRoles.HomePlot, townhomes, 2, 420, 650, homes: 1);
@@ -91,6 +92,7 @@ public sealed class ModelOfADrawnVillage
     public Guid OneHome { get; }
     public Guid Sewer { get; }
     public Guid FireFlowTable { get; }
+    private Guid ElementOfTheHomes { get; }
 
     public bool AnswersTheModelClock { get; set; } = true;
     public List<JsonElement> Fragments { get; } = [];
@@ -170,13 +172,21 @@ public sealed class ModelOfADrawnVillage
     public void AddWindTurbine(double east, double north) =>
         Hold(Study, EcotoneRoles.WindTurbinePlace, Put(Guid.NewGuid(), "wind turbine place", At(east, north)));
 
-    public void AddAFireFlowTableWithoutAFlow(string place)
+    public void AddAFireFlowRowWithoutAFlow() =>
+        Hold(FireFlowTable, EcotoneRoles.FireFlowStep, Put(Guid.NewGuid(), "larger buildings", ("floorAreaUpToSquareMetres", 9000), ("hours", 4)));
+
+    public void AddAFireFlowTable(string place, double litresPerSecond)
     {
         var table = AddTable(
             EcotoneRoles.FireFlowTable, _things.Values.Single(thing => thing.Name == place).Id, ("shareOfTheFlowWithSprinklers", 0.2),
             ("leastFlowWithSprinklersLitresPerSecond", 40));
-        Hold(table, EcotoneRoles.FireFlowStep, Put(Guid.NewGuid(), "homes", ("homesUpTo", 2), ("floorAreaUpToSquareMetres", 300), ("hours", 1)));
+        Hold(table, EcotoneRoles.FireFlowStep, Put(
+            Guid.NewGuid(), "homes", ("homesUpTo", 2), ("floorAreaUpToSquareMetres", 300), ("litresPerSecond", litresPerSecond), ("hours", 1)));
+        Hold(table, EcotoneRoles.FireFlowStep, Put(
+            Guid.NewGuid(), "others", ("floorAreaUpToSquareMetres", 5000), ("litresPerSecond", 90), ("hours", 3)));
     }
+
+    public void ForgetOfTheHomes(string figure) => _figures[ElementOfTheHomes].Remove(figure);
 
     public void Undeclare(Role role) => _relationships.RemoveWhere(edge => edge.Subject == role.Id);
 

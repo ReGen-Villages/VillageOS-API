@@ -103,9 +103,19 @@ public class InfrastructureStepTests
     }
 
     [Fact]
-    public async Task The_table_of_the_nearest_place_counts_and_is_not_read_while_it_leaves_a_figure_out()
+    public async Task The_table_of_the_nearest_place_counts()
     {
-        _model.AddAFireFlowTableWithoutAFlow("Valley");
+        _model.AddAFireFlowTable("Valley", 70);
+
+        await RunAsync();
+
+        _model.Figure("fireFlowLitresPerSecond").Should().Be(70);
+    }
+
+    [Fact]
+    public async Task A_table_with_a_row_that_leaves_a_figure_out_is_not_read()
+    {
+        _model.AddAFireFlowRowWithoutAFlow();
 
         await RunAsync();
 
@@ -198,6 +208,19 @@ public class InfrastructureStepTests
         }
 
         _model.Figure("sensorPlacesWithoutFreeGround").Should().Be(0);
+    }
+
+    [Theory]
+    [InlineData("footprintSquareMetresPerHome")]
+    [InlineData("fullLevels")]
+    public async Task The_sky_is_unknown_while_a_home_has_no_known_footprint_or_height(string figure)
+    {
+        _model.ForgetOfTheHomes(figure);
+
+        (await RunAsync()).Result.Should().Be(NodeResponse.Succeeded);
+
+        _model.States("skySeenFromTheStreetsShare").Should().BeFalse();
+        _model.Figure("homesReachedByFireEngines").Should().Be(3);
     }
 
     // 20 hectares of food land at 4 for each soil sensor, 16 watered hectares at 8 for each valve, and 21 wells at 20 for each controller.
