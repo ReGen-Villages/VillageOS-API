@@ -2805,7 +2805,7 @@ address, or its coordinates where it has none), or a plot pressed among the
 register's plots in view from zoom 15. A drawn border is measured with the area method the form
 names, an imported one reads the intake's own measure, and a plot reads the register's area. The
 elevation is looked up for each finished border. **Confirm site** posts the submission, with the
-email as the contact's name, since the sign-in asks for none, and the site named after the parcel,
+email as the contact and no name, since the sign-in asks for none, and the site named after the parcel,
 else the plot pressed, else the address, else the project, and keeps an imported file as a document of the submission.
 With several polygons of a file chosen the button reads **Confirm 3 sites**, say, is greyed while more
 are chosen than the most, and posts each chosen polygon in turn as its own submission, each keeping the
