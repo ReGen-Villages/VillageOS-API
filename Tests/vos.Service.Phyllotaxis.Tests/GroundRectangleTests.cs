@@ -30,4 +30,24 @@ public class GroundRectangleTests
         first.Overlaps(second).Should().Be(overlaps);
         second.Overlaps(first).Should().Be(overlaps);
     }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(17)]
+    [InlineData(45)]
+    [InlineData(90)]
+    [InlineData(133)]
+    public void Two_rectangles_overlap_exactly_where_they_share_ground(double bearing)
+    {
+        var street = new GroundRectangle(new Point(0, 0), WidthMetres: 100, DepthMetres: 10, BearingDegrees: 20);
+        var plots = (from east in Enumerable.Range(-12, 25)
+                     from north in Enumerable.Range(-12, 25)
+                     select new GroundRectangle(new Point(east * 7, north * 7), WidthMetres: 45, DepthMetres: 12, bearing)).ToList();
+
+        var sharing = plots.Where(plot => PlotOverlaps.SharedSquareMetres(street, plot) > 2).ToList();
+        var apart = plots.Where(plot => PlotOverlaps.SharedSquareMetres(street, plot) == 0).ToList();
+
+        sharing.Should().NotBeEmpty().And.OnlyContain(plot => street.Overlaps(plot) && plot.Overlaps(street));
+        apart.Should().NotBeEmpty().And.OnlyContain(plot => !street.Overlaps(plot) && !plot.Overlaps(street));
+    }
 }
