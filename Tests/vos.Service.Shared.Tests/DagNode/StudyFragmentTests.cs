@@ -156,7 +156,7 @@ public class StudyFragmentTests
     private (IReadOnlyList<JsonElement> Things, IReadOnlyList<RelationshipEnds> Relationships, IReadOnlyList<RelationshipEnds> Retractions) Write(
         Action<StudyFragment> write)
     {
-        var fragment = new StudyFragment(StudyReading.Of(_model.Document(), _model.Study, Roles, "the trees"));
+        var fragment = new StudyFragment(StudyReading.Of(_model.Document(), _model.Study, TestRoles, "the trees"));
         write(fragment);
         var written = JsonSerializer.SerializeToElement(fragment.Written("trees counted"));
         return ([.. written.GetProperty("Things").EnumerateArray()], EndsIn("Relationships"), EndsIn("Retractions"));

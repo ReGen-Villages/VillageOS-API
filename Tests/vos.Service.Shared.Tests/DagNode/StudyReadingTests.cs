@@ -65,7 +65,7 @@ public class StudyReadingTests
     {
         var unknown = Guid.NewGuid();
 
-        var read = () => StudyReading.Of(_model.Document(), unknown, Roles, "the trees");
+        var read = () => StudyReading.Of(_model.Document(), unknown, TestRoles, "the trees");
 
         read.Should().Throw<NodeFailedException>().WithMessage($"*{unknown}*the trees*");
     }
@@ -90,7 +90,7 @@ public class StudyReadingTests
     [Fact]
     public void The_selector_asks_for_each_role_once_and_carries_the_relationships_named()
     {
-        var selector = StudyReading.Selector(_model.Study, [.. Roles, PlatformRoles.Holding], [OfSpecies, PlatformRoles.Holding], [OfSpecies], []);
+        var selector = StudyReading.Selector(_model.Study, [.. TestRoles, PlatformRoles.Holding], [OfSpecies, PlatformRoles.Holding], [OfSpecies], []);
 
         selector.Ids.Should().OnlyHaveUniqueItems().And.Contain([_model.Study, Tree.Id, LandIntakeRoles.StudiedSite.Id]);
         selector.Relationships!.Select(rule => rule.PredicateRole).OfType<Guid>().Should()
@@ -102,12 +102,12 @@ public class StudyReadingTests
     [Fact]
     public void The_places_round_the_site_are_walked_for_tables_after_what_the_study_and_its_site_hold()
     {
-        var selector = StudyReading.Selector(_model.Study, Roles, [], [], [Bench]);
+        var selector = StudyReading.Selector(_model.Study, TestRoles, [], [], [Bench]);
 
         selector.BoundTypes.Should().Equal(Bench.Id);
         selector.Traverse!.Select(rule => rule.PredicateRole).Should()
             .Equal(LandIntakeRoles.StudiedSite.Id, PlatformRoles.Holding.Id, LandIntakeRoles.PlaceNesting.Id, null);
     }
 
-    private StudyReading Read() => StudyReading.Of(_model.Document(), _model.Study, Roles, "the trees");
+    private StudyReading Read() => StudyReading.Of(_model.Document(), _model.Study, TestRoles, "the trees");
 }

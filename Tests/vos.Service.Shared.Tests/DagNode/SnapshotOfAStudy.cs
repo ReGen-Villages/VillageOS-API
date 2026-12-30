@@ -9,7 +9,7 @@ public sealed class SnapshotOfAStudy
     public static readonly Role Tree = Named("tree");
     public static readonly Role Bench = Named("bench");
     public static readonly Role OfSpecies = Named("ofSpecies");
-    public static readonly IReadOnlyList<Role> Roles = [Tree, Bench, OfSpecies];
+    public static readonly IReadOnlyList<Role> TestRoles = [Tree, Bench, OfSpecies];
 
     private readonly Guid _binds = Guid.NewGuid();
     private readonly Dictionary<Guid, SnapshotThing> _things = [];
@@ -20,7 +20,7 @@ public sealed class SnapshotOfAStudy
     {
         Put(_binds, RoleBindings.BindsPredicateName);
         Put(Is, "is");
-        foreach (var role in Roles.Concat([LandIntakeRoles.SiteStudy, LandIntakeRoles.StudiedSite, PlatformRoles.Holding]))
+        foreach (var role in TestRoles.Concat([LandIntakeRoles.SiteStudy, LandIntakeRoles.StudiedSite, PlatformRoles.Holding]))
         {
             _bound[role] = Put(Guid.NewGuid(), role.Word);
             Put(role.Id, role.Word);
