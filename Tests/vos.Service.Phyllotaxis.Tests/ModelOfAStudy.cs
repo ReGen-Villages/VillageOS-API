@@ -38,7 +38,7 @@ public sealed class ModelOfAStudy
                      LandIntakeRoles.OfLayerKind, LandIntakeRoles.Reservoir, LandIntakeRoles.VillageEntrance, PlatformRoles.Holding,
                  }.Concat(PhyllotaxisRoles.Places).Concat(PhyllotaxisRoles.Relationships).Concat(PhyllotaxisRoles.Reasons)
                  .Concat(PhyllotaxisRoles.GroundNotLookedAt).Concat(PhyllotaxisRoles.Drawn).Concat(PhyllotaxisRoles.Elements)
-                 .Concat(PhyllotaxisRoles.Zones).Concat(PhyllotaxisRoles.StreetLayouts))
+                 .Concat(PhyllotaxisRoles.Zones).Concat(PhyllotaxisRoles.BasesInEachNeighbourhood).Concat(PhyllotaxisRoles.StreetLayouts))
         {
             _bound[role] = Guid.NewGuid();
             Put(role.Id, role.Word);
