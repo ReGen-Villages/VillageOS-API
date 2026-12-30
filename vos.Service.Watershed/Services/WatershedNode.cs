@@ -231,32 +231,34 @@ public sealed class WatershedNode : DagNodeService
         if (site.AreaSquareMetres <= 0) return written;
 
         foreach (var feature in features)
-            switch (feature.StatedValue(GeometryProperty) is { } stated ? LayerGeometry.Read(stated.Value, frame) : null)
+        {
+            if (feature.StatedValue(GeometryProperty) is not { } stated || LayerGeometry.Read(stated.Value, frame) is not { } layer)
             {
-                case LayerShape { Shape: var shape }:
-                    var shapeCoverage = SiteLayerCoverage.OfShape(site, shape);
-                    await RecordAsync(feature.Id, new Dictionary<string, object>
-                    {
-                        [HectaresInside] = shapeCoverage.HectaresInside,
-                        ["shareOfSitePercent"] = shapeCoverage.ShareOfSitePercent,
-                        ["distanceFromSiteMetres"] = shapeCoverage.DistanceFromSiteMetres,
-                    }, times, cancellationToken);
-                    written.Add((feature.Id, HectaresInside, shapeCoverage.HectaresInside));
-                    break;
-                case LayerLines { Lines: var lines }:
-                    var lineCoverage = SiteLayerCoverage.OfLines(site, lines);
-                    await RecordAsync(feature.Id, new Dictionary<string, object>
-                    {
-                        [MetresInside] = lineCoverage.MetresInside,
-                        ["crossesBorder"] = lineCoverage.CrossesBorder,
-                        ["distanceFromSiteMetres"] = lineCoverage.DistanceFromSiteMetres,
-                    }, times, cancellationToken);
-                    written.Add((feature.Id, MetresInside, lineCoverage.MetresInside));
-                    break;
-                default:
-                    Logger.LogWarning("Site layer feature {Feature} holds no geometry Watershed can read, so its coverage is not worked out.", feature.Id);
-                    break;
+                Logger.LogWarning("Site layer feature {Feature} holds no geometry Watershed can read, so its coverage is not worked out.", feature.Id);
+                continue;
             }
+
+            Dictionary<string, object> values = [];
+            var distance = double.PositiveInfinity;
+            if (layer.Shape is { } shape)
+            {
+                var coverage = SiteLayerCoverage.OfShape(site, shape);
+                values[HectaresInside] = coverage.HectaresInside;
+                values["shareOfSitePercent"] = coverage.ShareOfSitePercent;
+                distance = coverage.DistanceFromSiteMetres;
+                written.Add((feature.Id, HectaresInside, coverage.HectaresInside));
+            }
+            if (layer.Lines.Count > 0)
+            {
+                var coverage = SiteLayerCoverage.OfLines(site, layer.Lines);
+                values[MetresInside] = coverage.MetresInside;
+                values["crossesBorder"] = coverage.CrossesBorder;
+                distance = Math.Min(distance, coverage.DistanceFromSiteMetres);
+                written.Add((feature.Id, MetresInside, coverage.MetresInside));
+            }
+            values["distanceFromSiteMetres"] = distance;
+            await RecordAsync(feature.Id, values, times, cancellationToken);
+        }
         return written;
     }
 

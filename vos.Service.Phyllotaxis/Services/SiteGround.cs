@@ -81,10 +81,6 @@ public sealed record SiteGround(TerrainGrid Grid, LocalFrame Frame, Border Borde
         return layers;
     }
 
-    private static bool Covers(LayerGeometry layer, PlanePoint point, double reachOfALine) => layer switch
-    {
-        LayerShape { Shape: var shape } => shape.Encloses(point),
-        LayerLines { Lines: var lines } => lines.Any(line => line.DistanceMetres(point) <= reachOfALine),
-        _ => false,
-    };
+    private static bool Covers(LayerGeometry layer, PlanePoint point, double reachOfALine) =>
+        layer.Shape is { } shape && shape.Encloses(point) || layer.Lines.Any(line => line.DistanceMetres(point) <= reachOfALine);
 }

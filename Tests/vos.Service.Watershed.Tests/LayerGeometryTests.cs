@@ -36,15 +36,16 @@ public class LayerGeometryTests
     [Fact]
     public void A_polygon_is_a_shape_in_metres()
     {
-        Read(GeoJson("Polygon", new[] { Square })).Should().BeOfType<LayerShape>()
-            .Which.Shape.AreaSquareMetres.Should().BeApproximately(10000, 1e-6);
+        var layer = Read(GeoJson("Polygon", new[] { Square }))!;
+
+        layer.Shape!.AreaSquareMetres.Should().BeApproximately(10000, 1e-6);
+        layer.Lines.Should().BeEmpty();
     }
 
     [Fact]
     public void A_polygon_stated_as_text_is_read_the_same()
     {
-        Read(JsonSerializer.Serialize(GeoJson("Polygon", new[] { Square }))).Should().BeOfType<LayerShape>()
-            .Which.Shape.AreaSquareMetres.Should().BeApproximately(10000, 1e-6);
+        Read(JsonSerializer.Serialize(GeoJson("Polygon", new[] { Square })))!.Shape!.AreaSquareMetres.Should().BeApproximately(10000, 1e-6);
     }
 
     [Fact]
@@ -52,8 +53,7 @@ public class LayerGeometryTests
     {
         var hole = Closed(At(-10, -10), At(10, -10), At(10, 10), At(-10, 10));
 
-        Read(GeoJson("Polygon", new[] { Square, hole })).Should().BeOfType<LayerShape>()
-            .Which.Shape.AreaSquareMetres.Should().BeApproximately(9600, 1e-6);
+        Read(GeoJson("Polygon", new[] { Square, hole }))!.Shape!.AreaSquareMetres.Should().BeApproximately(9600, 1e-6);
     }
 
     [Fact]
@@ -61,15 +61,16 @@ public class LayerGeometryTests
     {
         var other = Closed(At(100, 0), At(110, 0), At(110, 10), At(100, 10));
 
-        Read(GeoJson("MultiPolygon", new[] { new[] { Square }, new[] { other } })).Should().BeOfType<LayerShape>()
-            .Which.Shape.AreaSquareMetres.Should().BeApproximately(10100, 1e-6);
+        Read(GeoJson("MultiPolygon", new[] { new[] { Square }, new[] { other } }))!.Shape!.AreaSquareMetres.Should().BeApproximately(10100, 1e-6);
     }
 
     [Fact]
     public void A_line_string_is_one_line_in_metres()
     {
-        var lines = Read(GeoJson("LineString", new[] { At(0, 0), At(30, 40) })).Should().BeOfType<LayerLines>().Which.Lines;
+        var layer = Read(GeoJson("LineString", new[] { At(0, 0), At(30, 40) }))!;
+        var lines = layer.Lines;
 
+        layer.Shape.Should().BeNull();
         lines.Should().ContainSingle().Which.Points.Should().HaveCount(2);
         lines[0].Points[1].X.Should().BeApproximately(30, 1e-6);
         lines[0].Points[1].Y.Should().BeApproximately(40, 1e-6);
@@ -78,8 +79,8 @@ public class LayerGeometryTests
     [Fact]
     public void A_multiline_string_is_each_of_its_lines()
     {
-        Read(GeoJson("MultiLineString", new[] { new[] { At(0, 0), At(10, 0) }, new[] { At(0, 10), At(10, 10), At(20, 10) } }))
-            .Should().BeOfType<LayerLines>().Which.Lines.Select(line => line.Points.Count).Should().Equal(2, 3);
+        Read(GeoJson("MultiLineString", new[] { new[] { At(0, 0), At(10, 0) }, new[] { At(0, 10), At(10, 10), At(20, 10) } }))!
+            .Lines.Select(line => line.Points.Count).Should().Equal(2, 3);
     }
 
     [Theory]
