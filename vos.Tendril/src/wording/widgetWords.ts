@@ -1,17 +1,10 @@
-import {
-  asNumber,
-  asRows,
-  formatNumberIn,
-  monthSpans,
-  monthsCrossing,
-  verdictSentence,
-  widgetSentences,
-  wordedText,
-  wordingIn,
-  wordsInLanguage,
-} from '@tendril-ui/tendril';
-import type { Binding, BindingResult, FigureWords, Widget, WidgetFigure } from '@tendril-ui/tendril';
-import { groupsByKey } from './widgets/historySeries';
+import { asNumber, asRows, type BindingResult } from '../api/dashboardApi';
+import { wordingIn, wordsInLanguage } from '../i18n/termWording';
+import type { Binding, Widget, WidgetFigure } from '../types/dashboard';
+import { groupsByKey } from './chartGroups';
+import { formatNumberIn } from './formatNumber';
+import { monthSpans, monthsCrossing, widgetSentences, wordedText, type FigureWords } from './monthStripWords';
+import { verdictSentence } from './verdictSentence';
 
 export interface WidgetWords {
   title: string | null;

@@ -24,16 +24,17 @@ public sealed record LocalFrame(Position Origin, double MetresPerDegreeOfLatitud
         Origin.Longitude + point.X / MetresPerDegreeOfLongitude);
 }
 
-public abstract record LayerGeometry
+public sealed record LayerGeometry(PlaneShape? Shape, IReadOnlyList<PlaneLine> Lines)
 {
     public static LayerGeometry? Read(JsonElement stated, LocalFrame frame)
     {
+        List<PlanePolygon> polygons = [];
+        List<PlaneLine> lines = [];
         try
         {
             var geometry = stated.ValueKind == JsonValueKind.String ? JsonDocument.Parse(stated.GetString()!).RootElement : stated;
-            if (geometry.ValueKind != JsonValueKind.Object
-                || !geometry.TryGetProperty("type", out var type) || !geometry.TryGetProperty("coordinates", out var coordinates))
-                return null;
+            if (!Add(geometry)) return null;
+            return new LayerGeometry(polygons.Count > 0 ? new PlaneShape(polygons) : null, lines);
 
             PlanePoint[] Points(JsonElement positions) =>
                 [.. positions.EnumerateArray().Select(position => frame.At(new Position(position[1].GetDouble(), position[0].GetDouble())))];
@@ -42,36 +43,34 @@ public abstract record LayerGeometry
                 var corners = Points(positions);
                 return corners.Length > 1 && corners[0] == corners[^1] ? corners[..^1] : corners;
             }
-            PlanePolygon? Polygon(JsonElement rings)
+            bool AddPolygon(JsonElement rings)
             {
                 var corners = rings.EnumerateArray().Select(Ring).ToList();
-                return corners.Count > 0 && corners.All(ring => ring.Length >= 3) ? new PlanePolygon(corners[0], [.. corners.Skip(1)]) : null;
+                if (corners.Count == 0 || corners.Any(ring => ring.Length < 3)) return false;
+                polygons.Add(new PlanePolygon(corners[0], [.. corners.Skip(1)]));
+                return true;
             }
-            PlaneLine? Line(JsonElement positions) => Points(positions) is { Length: >= 2 } points ? new PlaneLine(points) : null;
-
-            switch (type.GetString())
+            bool AddLine(JsonElement positions)
             {
-                case "Polygon":
-                    return Polygon(coordinates) is { } polygon ? new LayerShape(new PlaneShape([polygon])) : null;
-                case "MultiPolygon":
-                    var polygons = coordinates.EnumerateArray().Select(Polygon).ToList();
-                    return polygons.Count > 0 && !polygons.Contains(null) ? new LayerShape(new PlaneShape([.. polygons.OfType<PlanePolygon>()])) : null;
-                case "LineString":
-                    return Line(coordinates) is { } line ? new LayerLines([line]) : null;
-                case "MultiLineString":
-                    var lines = coordinates.EnumerateArray().Select(Line).ToList();
-                    return lines.Count > 0 && !lines.Contains(null) ? new LayerLines([.. lines.OfType<PlaneLine>()]) : null;
-                default:
-                    return null;
+                var points = Points(positions);
+                if (points.Length < 2) return false;
+                lines.Add(new PlaneLine(points));
+                return true;
             }
+            bool AddEach(JsonElement parts, Func<JsonElement, bool> add) => parts.GetArrayLength() > 0 && parts.EnumerateArray().All(add);
+            bool Add(JsonElement part) => part.GetProperty("type").GetString() switch
+            {
+                "Polygon" => AddPolygon(part.GetProperty("coordinates")),
+                "MultiPolygon" => AddEach(part.GetProperty("coordinates"), AddPolygon),
+                "LineString" => AddLine(part.GetProperty("coordinates")),
+                "MultiLineString" => AddEach(part.GetProperty("coordinates"), AddLine),
+                "GeometryCollection" => AddEach(part.GetProperty("geometries"), Add),
+                _ => false,
+            };
         }
-        catch (Exception unreadable) when (unreadable is JsonException or InvalidOperationException or IndexOutOfRangeException or FormatException)
+        catch (Exception unreadable) when (unreadable is JsonException or InvalidOperationException or IndexOutOfRangeException or FormatException or KeyNotFoundException)
         {
             return null;
         }
     }
 }
-
-public sealed record LayerShape(PlaneShape Shape) : LayerGeometry;
-
-public sealed record LayerLines(IReadOnlyList<PlaneLine> Lines) : LayerGeometry;

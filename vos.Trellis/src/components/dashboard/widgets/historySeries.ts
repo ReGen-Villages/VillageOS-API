@@ -23,17 +23,6 @@ export function countedYearsOf(binding: Binding | undefined): Binding | undefine
     : undefined;
 }
 
-/** The groups a history binding resolved to, by key, in the platform's order. A row whose value is
- *  not a number is left out rather than read as zero. */
-export function groupsByKey(result: BindingResult): Map<string, number> {
-  const groups = new Map<string, number>();
-  for (const row of asRows(result)) {
-    const value = nullableNumber(row.value);
-    if (typeof row.key === 'string' && value !== null) groups.set(row.key, value);
-  }
-  return groups;
-}
-
 /** One figure of each month from rows that name their month by its number, January first; null where no row gives it. */
 export function numbersByMonth(rows: BindingResult, monthKey: string, valueKey: string): (number | null)[] {
   const figures = new Map(asRows(rows).map((row) => [nullableNumber(row[monthKey]), nullableNumber(row[valueKey])]));

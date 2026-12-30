@@ -1531,12 +1531,19 @@ export interface SectionCard {
   format?: NumberFormat;
   unit?: string;
   /** A sentence the specification's `translations` hold under `wordingKey`, with each figure put where the sentence names its `key`. */
-  detail?: { wordingKey: string; figures: CardDetailFigure[] };
+  detail?: CardDetail;
+  /** Drawn under `detail`; each of the two is left out on its own while one of its figures has no answer. */
+  secondDetail?: CardDetail;
   /** A `verdict` binding: the card is ticked when the model judges one of its states to hold. */
   tick?: Binding;
   /** A `verdict` binding: while the model judges one of its states to hold, a card with no reading says it is
    *  waiting for one rather than that nothing was assessed. */
   waiting?: Binding;
+}
+
+export interface CardDetail {
+  wordingKey: string;
+  figures: CardDetailFigure[];
 }
 
 export interface CardDetailFigure {

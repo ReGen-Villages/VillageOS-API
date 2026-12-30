@@ -57,6 +57,18 @@ public class SiteLayerCoverageTests
     }
 
     [Fact]
+    public void Two_outlines_of_ten_hectares_that_share_four_cover_sixteen_hectares_of_the_site()
+    {
+        var site = new PlaneShape([Polygon(Box(0, 0, 1000, 1000))]);
+
+        var covered = SiteLayerCoverage.OfShape(site, new PlaneShape([Polygon(Box(100, 100, 350, 500)), Polygon(Box(250, 100, 500, 500))]));
+
+        covered.HectaresInside.Should().BeApproximately(16, 1e-9);
+        covered.ShareOfSitePercent.Should().BeApproximately(16, 1e-9);
+        covered.DistanceFromSiteMetres.Should().Be(0);
+    }
+
+    [Fact]
     public void A_line_through_the_site_holds_its_metres_inside_and_crosses_the_border()
     {
         SiteLayerCoverage.OfLines(Site, [Line((-50, 50), (150, 50))]).Should().Be(new LineCoverage(100, true, 0));

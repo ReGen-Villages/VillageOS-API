@@ -68,3 +68,19 @@ describe('myceliumApi.shutdown', () => {
     expect(mockPost).toHaveBeenCalledWith('/api/mycelium/shutdown');
   });
 });
+
+describe('myceliumApi.getLibrarySeeds', () => {
+  it('asks the server for the seed files in its library', async () => {
+    mockGet.mockResolvedValue([{ name: 'springs.seed.json', sizeMb: 12.5 }]);
+    expect(await myceliumApi.getLibrarySeeds()).toEqual([{ name: 'springs.seed.json', sizeMb: 12.5 }]);
+    expect(mockGet).toHaveBeenCalledWith('/api/mycelium/library-seeds');
+  });
+});
+
+describe('myceliumApi.getRunningModels', () => {
+  it('asks the platform for the models the caller may enter', async () => {
+    mockGet.mockResolvedValue([{ Id: 'model-1', Name: 'Catchments' }]);
+    expect(await myceliumApi.getRunningModels()).toEqual([{ Id: 'model-1', Name: 'Catchments' }]);
+    expect(mockGet).toHaveBeenCalledWith('/api/models');
+  });
+});

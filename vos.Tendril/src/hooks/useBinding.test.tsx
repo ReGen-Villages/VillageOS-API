@@ -1,6 +1,6 @@
 import { describe, it, expect, vi } from 'vitest';
 import { act, renderHook, waitFor } from '@testing-library/react';
-import { buildModelIndex, type ResolveContext } from '../api/dashboardApi';
+import { buildModelIndex, type ModelIndex, type ResolveContext } from '../api/dashboardApi';
 import type { ModelReads } from '../api/modelReads';
 import type { Binding } from '../types/dashboard';
 import type { VosRelationship, VosThing } from '../types/vos';
@@ -56,6 +56,80 @@ describe('useBindings', () => {
       { loading: false, value: null, error: true, failure: '400: too many groups' },
       { loading: false, value: null, error: false },
     ]);
+  });
+});
+
+describe('a table narrowed to a state', () => {
+  const spring = { Id: 'spring', Name: 'spring', IsArchetype: true, Properties: {} } as unknown as VosThing;
+  const is = { Id: 'is', Name: 'is', IsArchetype: false, Properties: {} } as unknown as VosThing;
+  const springs = (flowPerSecond: number) => buildModelIndex(
+    [spring, is, { Id: 'north', Name: 'North spring', IsArchetype: false, Properties: { flowPerSecond } } as unknown as VosThing],
+    [{ Id: 'north-is-spring', Name: '', SubjectId: 'north', PredicateId: 'is', TargetId: 'spring', Properties: {} } as VosRelationship],
+  );
+  const flowingSprings: Binding = { kind: 'thingList', archetype: 'spring', inState: 'flowing' };
+
+  function drawn(binding: Binding) {
+    let flowing: string[] = [];
+    const thingsInState = vi.fn(() => Promise.resolve({ Things: flowing.map((Id) => ({ Id, Name: Id })) }));
+    const reads = { thingsInState } as unknown as ModelReads;
+    const context = (index: ModelIndex, stateVersions: Record<string, number>, serverRefresh = 0): ResolveContext =>
+      ({ index, scopeId: null, stateVersions, serverRefresh, reads });
+    const index = springs(4);
+    const table = renderHook((given: ResolveContext) => useBinding(binding, given), { initialProps: context(index, {}) });
+    const settled = () => act(async () => {});
+    return { ...table, context, index, settled, thingsInState, nowFlowing: (ids: string[]) => { flowing = ids; } };
+  }
+
+  it('is asked again when a Thing enters or leaves the state, with the loaded model unchanged', async () => {
+    const { result, rerender, context, index, settled, nowFlowing } = drawn(flowingSprings);
+    await settled();
+    expect(result.current.value).toEqual([]);
+
+    nowFlowing(['north']);
+    rerender(context(index, { flowing: 1 }));
+    await settled();
+    expect(result.current.value).toEqual([expect.objectContaining({ id: 'north' })]);
+
+    nowFlowing([]);
+    rerender(context(index, { flowing: 2 }));
+    await settled();
+    expect(result.current.value).toEqual([]);
+  });
+
+  it('is asked again when the page refreshes, and not when another state changes', async () => {
+    const { rerender, context, index, settled, thingsInState } = drawn(flowingSprings);
+    await settled();
+
+    rerender(context(index, { dry: 1 }));
+    await settled();
+    expect(thingsInState).toHaveBeenCalledTimes(1);
+
+    rerender(context(index, { dry: 1 }, 1));
+    await settled();
+    expect(thingsInState).toHaveBeenCalledTimes(2);
+  });
+
+  it('still follows the values the loaded model gives its rows', async () => {
+    const { result, rerender, context, settled, nowFlowing } = drawn(flowingSprings);
+    nowFlowing(['north']);
+    await settled();
+
+    rerender(context(springs(9), {}));
+    await settled();
+
+    expect(result.current.value).toEqual([expect.objectContaining({ id: 'north', flowPerSecond: 9 })]);
+  });
+
+  it('is not asked again on each change of the loaded model when a column is asked of the platform', async () => {
+    const { rerender, context, settled, thingsInState } = drawn({
+      ...flowingSprings, computed: [{ key: 'state', value: { kind: 'stateOf', states: ['flowing'] } }],
+    } as Binding);
+    await settled();
+
+    rerender(context(springs(9), {}));
+    await settled();
+
+    expect(thingsInState).toHaveBeenCalledTimes(1);
   });
 });
 

@@ -1,7 +1,8 @@
 import { describe, it, expect } from 'vitest';
 import {
   unwrapProperties, unwrapThing, unwrapRelationship, effectiveProperties, statedProperties, propertyValue, propertiesByReference,
-  pathsOfName, propertyReference, type IsChainLookup,
+  pathsOfName, propertyReference, effectiveDerivedDefinitions, effectivePropertyTypes, sourcedValue, tellOfPropertiesLookedUp,
+  type IsChainLookup,
 } from './propertyMapper';
 import type { VosThing, VosRelationship, InheritedPropertySet } from '../types/vos';
 
@@ -612,5 +613,59 @@ describe('statedProperties', () => {
 
   it('states nothing for a Thing with no override store', () => {
     expect(statedProperties(thing({ x: 1 }))).toEqual({ x: 1 });
+  });
+});
+
+describe('tellOfPropertiesLookedUp', () => {
+  const kind: VosThing = {
+    Id: 'reservoir', Name: 'Reservoir', IsArchetype: true, Properties: { lossFraction: 0.1, colour: '#00a' },
+    DerivedProperties: { usable: { Expression: 'capacity * (1 - lossFraction)', Reads: ['capacity', 'lossFraction'] } },
+  };
+  const upper: VosThing = { Id: 'upper', Name: 'Upper reservoir', Properties: { capacity: 100, depth: 4 }, PropertyTypes: { capacity: 'vos.Double' } };
+
+  function listening() {
+    const lookup: IsChainLookup = { byId: new Map([[kind.Id, kind], [upper.Id, upper]]), isParents: new Map([[upper.Id, [kind.Id]]]) };
+    // Answered once before anybody listens, so what the mapper remembers is told of too.
+    propertiesByReference(upper, lookup);
+    const told: string[] = [];
+    tellOfPropertiesLookedUp(lookup, {
+      lookedUp: (thingId, name) => { told.push(`${thingId} ${name}`); },
+      madeARow: (thingId, names) => { told.push(`${thingId} row of ${[...names].sort().join(', ')}`); },
+    });
+    return { lookup, told };
+  }
+
+  it.each<[string, (lookup: IsChainLookup) => unknown, string]>([
+    ['an inherited value', (lookup) => effectiveProperties(upper, lookup).lossFraction, 'upper lossFraction'],
+    ['whether a value is held', (lookup) => 'depth' in effectiveProperties(upper, lookup), 'upper depth'],
+    ['a value by its name', (lookup) => propertyValue(upper, 'capacity', lookup), 'upper capacity'],
+    ['a value by its full path', (lookup) => propertyValue(upper, '{reservoir}.lossFraction', lookup), 'upper lossFraction'],
+    ['where a value is held', (lookup) => sourcedValue(upper, 'reservoir', 'colour', lookup), 'upper colour'],
+    ['the paths of a name', (lookup) => pathsOfName(upper, 'depth', lookup), 'upper depth'],
+    ['a type', (lookup) => effectivePropertyTypes(upper, lookup).capacity, 'upper capacity'],
+    ['a definition', (lookup) => effectiveDerivedDefinitions(upper, lookup).usable, 'upper usable'],
+  ])('tells of %s, and of no other name', (_what, look, expected) => {
+    const { lookup, told } = listening();
+
+    look(lookup);
+
+    expect([...new Set(told)]).toEqual([expected]);
+  });
+
+  it('tells of a Thing made into a row once, with every name the row can hold', () => {
+    const { lookup, told } = listening();
+
+    expect({ ...propertiesByReference(upper, lookup) }).toMatchObject({ capacity: 100, '{reservoir}.lossFraction': 0.1 });
+
+    expect(told).toEqual(['upper row of capacity, colour, depth, lossFraction']);
+  });
+
+  it('answers the same as where nobody listens', () => {
+    const { lookup } = listening();
+    const unheard: IsChainLookup = { byId: lookup.byId, isParents: lookup.isParents };
+
+    expect({ ...effectiveProperties(upper, lookup) }).toEqual(effectiveProperties(upper, unheard));
+    expect({ ...effectivePropertyTypes(upper, lookup) }).toEqual(effectivePropertyTypes(upper, unheard));
+    expect({ ...effectiveDerivedDefinitions(upper, lookup) }).toEqual(effectiveDerivedDefinitions(upper, unheard));
   });
 });

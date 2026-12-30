@@ -469,7 +469,9 @@ widgets are the console's. A page can show:
 | A table, a leaderboard, bars against a band, a funnel, a timeline, a chart over a calendar | The other widget kinds; each row can open the Thing behind it |
 
 A page authored wrong is never blank: a binding that names something the model does not hold draws
-a dash where the figure would be, and the validator refuses the seed before it ships when it can. A page
+a dash where the figure would be, and the validator refuses the seed before it ships when it can. A
+figure the model does not hold is a dash too, never a nought: a row of a leaderboard that lacks a figure
+its score is made of has no score and stands last. A page
 carries its own translations, so it reads in the reader's language.
 
 ---
@@ -1468,14 +1470,14 @@ beside it, and closes again once a page is chosen.
 | **Model** | The whole building model in 3D, with filtering by element type and a map of where the site is |
 | **Pipelines** | The canvas where a pipeline is drawn, wired, run and watched (Part VI) |
 | **Temporal** | Every change to a property over a time range you choose; a property whose values name stored images shows them, with a slider across them and one moment pinned beside another to compare |
-| **Things**, **Properties** | Search the whole model by name, or by property name |
+| **Things**, **Properties** | Search the whole model by name, or by property name; a property found opens its history, which names the kind where the Thing inherits its value from one |
 | **Logs** | The server's log, live |
 | **Requests** | The requests the server passed to services in the last day, newest first, each added as it is recorded (chapter 55) |
 
 ![The same page with the sidebar collapsed to its icon strip](assets/trellis-sidebar-collapsed.png)
 
 The rail's footer holds what is the same on every page: the light or dark **theme**, **Switch
-Model**, **Log Out**, and the **language**. Where the console was built with a feedback relay's
+Model**, for administrators **Load a Seed**, **Log Out**, and the **language**. Where the console was built with a feedback relay's
 address, a speech-bubble button in the corner of every page opens the **report panel**: pick a problem
 or an idea, write a title and details, add a screenshot you can mark up, and it is filed as a work
 item (chapter 78). The console also reports each sign-in, sign-out and change a person makes to the
@@ -1498,12 +1500,15 @@ is taken in day mode; here is the Dashboard in both.
 
 ![The Dashboard in night mode, after the theme toggle](assets/trellis-dashboard-night.png)
 
-**Switching and saving models.** Switch Model opens the seed library: every seed file in the
-server's seeds directory, searchable and sortable by name and size. Choosing one replaces the model
-the session is on — the server clears what it holds, loads the seed, and the console moves your
-session to the new model; the graph resets and draws it. To move to a model that is already loaded,
-sign out and choose it after signing in again. At the bottom of the same picker, type a name and
-click **Save** to write the current model to the library; it appears in the list at once.
+**Switching models.** Switch Model lists the running models you may enter. Choosing one moves your
+session to it, and the graph resets and draws it. No model changes, and nobody else's session moves.
+
+**Loading and saving seeds.** An administrator also has **Load a Seed** beside it, which opens the seed
+library: every seed file in the server's seeds directory, searchable and sortable by name and size.
+Choosing one replaces the model the session is on, for everyone who uses it: the server clears what it
+holds, loads the seed, and the console moves your session to the new model. At the bottom of the
+library, type a name and click **Save** to write the current model to it; it appears in the list at
+once. **Cancel** goes back and changes nothing.
 
 **A first model.** The console starts with an empty model. Put a seed file in the server's seeds
 directory before starting it, or load one from the command line (`deserialize` in Taproot,
@@ -2506,7 +2511,7 @@ Four ways, all reaching the same loader:
 | Way | When |
 | --- | --- |
 | Put a seed file in the seeds directory and start the server | The usual way; every seed there loads at start, each as a model of its own |
-| Load a seed from the library while running: Switch Model in the console | To replace the model without restarting |
+| Load a seed from the library while running: Load a Seed in the console | To replace the model without restarting |
 | `deserialize` in Taproot | From a terminal or a script |
 | Create a model from a template | To add a model beside the ones loaded, built from a template in the `templates` folder under the seeds directory |
 
@@ -2720,7 +2725,8 @@ vos.Tendril/
     ├── hooks/                     resolving a binding again when what its answer reads moves
     ├── widgets/                   the action list, the form and the fields they ask for
     ├── wording/                   a figure in words: numbers in a format, a verdict's
-    │                              sentence, where a value came from, a widget read out
+    │                              sentence, where a value came from, what each chart
+    │                              draws, a widget read out
     ├── design/                    the page check and what it rests on: the binding kinds,
     │                              the kind of a row, the slots a widget still waits for,
     │                              whether a kind holds a property
@@ -2799,7 +2805,7 @@ address, or its coordinates where it has none), or a plot pressed among the
 register's plots in view from zoom 15. A drawn border is measured with the area method the form
 names, an imported one reads the intake's own measure, and a plot reads the register's area. The
 elevation is looked up for each finished border. **Confirm site** posts the submission, with the
-email as the contact's name, since the sign-in asks for none, and the site named after the parcel,
+email as the contact and no name, since the sign-in asks for none, and the site named after the parcel,
 else the plot pressed, else the address, else the project, and keeps an imported file as a document of the submission.
 With several polygons of a file chosen the button reads **Confirm 3 sites**, say, is greyed while more
 are chosen than the most, and posts each chosen polygon in turn as its own submission, each keeping the
@@ -3206,7 +3212,7 @@ the compared Things instead, leaving out any that holds text. A reference matchi
 | `aggregate` | A function over a property across the members of an archetype, optionally narrowed by a scope and a comparison | Nothing: the loaded model |
 | `ratio` | Two bindings divided | Nothing |
 | `stateCount`, `stateList` | How many Things hold a state, and which; narrowed by archetype, scope, an excluded state and a cap, all sent on the request so the server answers the question asked | One request per distinct question per refresh, shared across every widget asking it |
-| `thingList` | Every Thing of an archetype whatever state it is in or, with `via`, only those the walk reaches from the page's scope Thing, not narrowed while no scope Thing is chosen; on a submitter's page, a list with no `via` is answered only for a kind every site shares (see [What a submitter gets back](LAND_INTAKE.md#what-a-submitter-gets-back)); ordered by name as the page language orders names; a `limit` keeps the first rows in that order | Nothing: the loaded model |
+| `thingList` | Every Thing of an archetype whatever state it is in or, with `via`, only those the walk reaches from the page's scope Thing, not narrowed while no scope Thing is chosen; on a submitter's page, a list with no `via` is answered only for a kind every site shares (see [What a submitter gets back](LAND_INTAKE.md#what-a-submitter-gets-back)); ordered by name as the page language orders names; a `limit` keeps the first rows in that order | Nothing: the loaded model, unless `inState` or a walk step names a state |
 | `related`, `stateOf` | What a relationship says; which of several states a Thing holds | Nothing |
 | `value` | One Thing's property as it is held, reached through `thing` and `via` as `related` reaches it: a value declared `vos.GeoJson`, or a derived value that passes one on, as its parsed geometry (nothing when its text is not a shape), a value declared `vos.ChartShape`, a shape in a chart's own units, as its geometry under `inChartUnits`, so no map draws it on the ground, whether the Thing holds the value itself, among its overrides or through its kind, the type being the one the value arrives with, an object as it is, a number or text as it is; nothing unless exactly one Thing is reached | Nothing, unless a walk step names a state |
 | `timeseries`, `latest`, `history` | The two temporal reductions (chapter 91) | One request per distinct question per refresh |
@@ -3221,6 +3227,9 @@ a computed column doing any of these — resolves again when a state change name
 the description's `refreshSeconds`, on a model reload, after a press one of the page's writing
 widgets took, and each time a load replaces the page's Things; not on a property change, and a live
 batch changing them does not count. A page stating no `refreshSeconds` is asked again only on those events.
+A `thingList` narrowed to a state, by its `inState` or by a walk step, follows both: the platform says which
+rows are in the state, and the rows carry the loaded model's values. With a computed column the platform
+answers it does not follow the loaded model, because each change would ask that column again for every row.
 A `history` question has one more: it is asked again when the loaded model gives another value for a step
 parameter bound to it, such as a limit a person has just changed. In a widget with several bindings only the
 ones with something new to ask are asked, and any that failed; the others keep their answers.
@@ -3577,7 +3586,8 @@ section carrying `facts: true` marks its kpi widgets as facts about the page's s
 topic; the site study's Data step draws them as one row under the page title, each with its title and
 its value in its format and unit. A section may also carry a `card`: a `reading` binding with its `format` and `unit`, a
 `detail` (a `wordingKey` naming a sentence in the description's `translations`, and the `figures` the
-sentence names, each a `key`, a `value` binding and a `format`), a `tick`, a `verdict` binding, and a
+sentence names, each a `key`, a `value` binding and a `format`), a `secondDetail` written the same way
+and drawn under it, such as how many of a site's hazards are graded, a `tick`, a `verdict` binding, and a
 `waiting`, a `verdict` binding. A figure that reads words rather than a number binds rows and names a
 `wordingKey`, the cell holding each row's `wording`: it shows the words of every row in the page language,
 in alphabetical order, and has no answer where there is no row.
@@ -3586,7 +3596,7 @@ name, the reading with its unit, and the detail sentence with each figure in pla
 unit and the sentence worded through the description's `translations`. A reading with no answer reads
 *waiting for its reading* while the `waiting` verdict holds a state, and *not assessed* otherwise, with
 no detail line, as does a section with no card and no widgets; a detail line with
-any figure unanswered is left out whole. The card is ticked, in the verdict's own words, when the
+any figure unanswered is left out whole, and the other detail line stays. The card is ticked, in the verdict's own words, when the
 `tick` verdict holds a state, whether or not the reading has an answer. Under the cards a strip holds
 one entry per theme in the themes' order (a dot in the theme's colour, the name and the reading, or
 the words the card shows for a reading with no answer), and is not drawn while a section or one of its widgets is open. An opened section is

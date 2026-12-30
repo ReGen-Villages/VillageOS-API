@@ -17,7 +17,7 @@ public sealed record SiteGround(TerrainGrid Grid, LocalFrame Frame, Border Borde
         public bool AreKnownAt(int cell) => _held.All(grid => double.IsFinite(grid.Values[cell]));
     }
 
-    public static (SiteGround? Ground, IReadOnlyList<Role> StormWaterNotLookedAt) Of(
+    public static (SiteGround? Ground, IReadOnlyList<Role> NotLookedAt) Of(
         PlacementReading reading, double waterDeeperThanMetres, double watercourseSetbackMetres, ILogger logger)
     {
         var heights = GridOf(reading.Site, "terrainHeightGrid");
@@ -29,13 +29,14 @@ public sealed record SiteGround(TerrainGrid Grid, LocalFrame Frame, Border Borde
         var runoffClasses = OnTheSameCells("runoffClassOneInHundredBuiltOverGrid");
         var waterDepths = OnTheSameCells("standingWaterOneInHundredBuiltOverGrid");
 
-        List<Role> stormWaterNotLookedAt = [];
-        if (runoffClasses is null) stormWaterNotLookedAt.Add(PhyllotaxisRoles.FlowingStormWater);
-        if (waterDepths is null) stormWaterNotLookedAt.Add(PhyllotaxisRoles.StandingStormWater);
-        if (reading.Border is not { } border || heights is null || slopes is null || drainage is null) return (null, stormWaterNotLookedAt);
+        List<Role> notLookedAt = [];
+        if (runoffClasses is null) notLookedAt.Add(PhyllotaxisRoles.FlowingStormWater);
+        if (waterDepths is null) notLookedAt.Add(PhyllotaxisRoles.StandingStormWater);
+        if (reading.Border is not { } border || heights is null || slopes is null || drainage is null) return (null, notLookedAt);
 
         var frame = LocalFrame.Of(heights);
         var layers = LayersOf(reading.LayerFeaturesKeptOff, frame, logger);
+        if (layers.Count < reading.LayerFeaturesKeptOff.Count) notLookedAt.Add(PhyllotaxisRoles.SharedShapeNotRead);
         var reachOfALine = watercourseSetbackMetres + heights.CellSizeMetres / 2;
         bool Floods(int cell) =>
             runoffClasses is not null && reading.RunoffCodesKeptOff.Contains(runoffClasses.Values[cell])
@@ -46,7 +47,7 @@ public sealed record SiteGround(TerrainGrid Grid, LocalFrame Frame, Border Borde
             : Ground.Buildable;
 
         var ground = Laid(new SiteGrids(heights, slopes, drainage, runoffClasses, waterDepths), frame, [.. border.Select(frame.At)], GroundAt);
-        return (ground, stormWaterNotLookedAt);
+        return (ground, notLookedAt);
     }
 
     private static SiteGround? Laid(SiteGrids grids, LocalFrame frame, IReadOnlyList<PlanePoint> corners, Func<int, PlanePoint, Ground> groundAt)
@@ -81,10 +82,6 @@ public sealed record SiteGround(TerrainGrid Grid, LocalFrame Frame, Border Borde
         return layers;
     }
 
-    private static bool Covers(LayerGeometry layer, PlanePoint point, double reachOfALine) => layer switch
-    {
-        LayerShape { Shape: var shape } => shape.Encloses(point),
-        LayerLines { Lines: var lines } => lines.Any(line => line.DistanceMetres(point) <= reachOfALine),
-        _ => false,
-    };
+    private static bool Covers(LayerGeometry layer, PlanePoint point, double reachOfALine) =>
+        layer.Shape is { } shape && shape.Encloses(point) || layer.Lines.Any(line => line.DistanceMetres(point) <= reachOfALine);
 }

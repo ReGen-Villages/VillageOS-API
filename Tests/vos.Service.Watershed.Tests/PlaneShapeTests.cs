@@ -73,6 +73,52 @@ public class PlaneShapeTests
             .AreaSquareMetres.Should().Be(37500);
     }
 
+    public static TheoryData<string, PlanePolygon[], double, double> Joined => new()
+    {
+        { "two outlines overlapping along shared edges", [Polygon(Box(0, 0, 100, 100)), Polygon(Box(60, 0, 160, 100))], 16000, 12000 },
+        { "two outlines overlapping at a corner", [Polygon(Box(0, 0, 100, 100)), Polygon(Box(50, 50, 150, 150))], 17500, 12400 },
+        { "one outline inside another", [Polygon(Box(0, 0, 100, 100)), Polygon(Box(25, 25, 75, 75))], 10000, 10000 },
+        { "identical outlines, one drawn clockwise", [Polygon(Box(0, 0, 100, 100)), Polygon(Ring((100, 100), (100, 0), (0, 0), (0, 100)))], 10000, 10000 },
+        { "a shared edge", [Polygon(Box(0, 0, 100, 100)), Polygon(Box(100, 0, 200, 100))], 20000, 12000 },
+        { "a shared slanting edge", [Polygon(Ring((0, 0), (100, 0), (100, 70))), Polygon(Ring((0, 0), (100, 70), (0, 70)))], 7000, 7000 },
+        { "an outline in another's hole", [Polygon(Box(-50, -50, 150, 150), Box(25, 25, 75, 75)), Polygon(Box(40, 40, 60, 60))], 37900, 17500 },
+        { "an outline that fills another's hole", [Polygon(Box(-50, -50, 150, 150), Box(25, 25, 75, 75)), Polygon(Box(25, 25, 75, 75))], 40000, 19600 },
+        { "an outline over part of another's hole", [Polygon(Box(-50, -50, 150, 150), Box(25, 25, 75, 75)), Polygon(Box(0, 0, 50, 50))], 38125, 17725 },
+        { "three outlines over one point", [Polygon(Box(0, 0, 100, 100)), Polygon(Box(50, 0, 150, 100)), Polygon(Box(50, 50, 150, 150))], 20000, 13400 },
+        { "outlines apart", [Polygon(Box(0, 0, 10, 10)), Polygon(Box(90, 90, 100, 100))], 200, 200 },
+        { "outlines meeting at a corner", [Polygon(Box(0, 0, 100, 100)), Polygon(Box(100, 100, 200, 200))], 20000, 10400 },
+    };
+
+    [Theory]
+    [MemberData(nameof(Joined))]
+    public void Ground_that_several_outlines_of_one_shape_cover_is_inside_it_and_counted_once(
+        string fixture, PlanePolygon[] outlines, double squareMetres, double squareMetresInTheWindow)
+    {
+        var window = new PlaneShape([Polygon(Box(-20, -20, 120, 120))]);
+        var points = Enumerable.Range(0, 400).Select(cell => new PlanePoint(-57.3 + 13.7 * (cell % 20), -57.1 + 13.7 * (cell / 20))).ToList();
+
+        foreach (var drawn in new[] { outlines, Enumerable.Reverse(outlines).ToArray() })
+        {
+            var shape = new PlaneShape(drawn);
+
+            shape.AreaSquareMetres.Should().BeApproximately(squareMetres, 1e-9 * squareMetres, fixture);
+            shape.OverlapSquareMetres(window).Should().BeApproximately(squareMetresInTheWindow, 1e-9 * squareMetres, fixture);
+            window.OverlapSquareMetres(shape).Should().BeApproximately(squareMetresInTheWindow, 1e-9 * squareMetres, fixture);
+            points.Where(shape.Encloses).Should().Equal(points.Where(point => drawn.Any(outline => new PlaneShape([outline]).Encloses(point))), fixture);
+        }
+    }
+
+    [Fact]
+    public void An_outline_drawn_along_the_edge_two_joined_outlines_share_is_covered_on_its_own_side()
+    {
+        var joined = new PlaneShape([Polygon(Ring((0, 0), (100, 0), (100, 70))), Polygon(Ring((0, 0), (100, 70), (0, 70)))]);
+        var above = new PlaneShape([Polygon(Ring((0, 0), (100, 70), (0, 70)))]);
+
+        joined.OverlapSquareMetres(above).Should().BeApproximately(3500, 1e-6);
+        above.OverlapSquareMetres(joined).Should().BeApproximately(3500, 1e-6);
+        joined.LengthInsideMetres(new PlaneLine(Ring((0, 0), (100, 70)))).Should().BeApproximately(Math.Sqrt(14900), 1e-6);
+    }
+
     public static TheoryData<string, PlanePolygon[], double> Apart => new()
     {
         { "30 m east", [Polygon(Box(130, 0, 200, 100))], 30 },

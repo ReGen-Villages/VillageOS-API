@@ -1,7 +1,7 @@
 import { useTranslation } from 'react-i18next';
 import type { BulletWidget, BulletRow } from '@tendril-ui/tendril';
 import type { ResolveContext } from '@tendril-ui/tendril';
-import { asNumber } from '@tendril-ui/tendril';
+import { asNumber, BULLET_FORMAT } from '@tendril-ui/tendril';
 import { useBindings } from '@tendril-ui/tendril';
 import { WidgetCard } from './WidgetCard';
 import { formatNumber } from './format';
@@ -59,7 +59,7 @@ function BulletBar({ row, value }: { row: BulletRow; value: number | null }) {
         )}
       </div>
       <div className="text-[12.5px] font-bold text-right tabular-nums" style={{ color }}>
-        {value === null ? '—' : formatNumber(v, row.format ?? 'percent')}
+        {value === null ? '—' : formatNumber(v, row.format ?? BULLET_FORMAT)}
       </div>
     </div>
   );

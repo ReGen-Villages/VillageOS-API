@@ -7,6 +7,7 @@ import { WHOLE_MODEL } from '../types/subscription';
 import { useUiStore } from '../stores/uiStore';
 import { temporalApi } from '../api/temporalApi';
 import { toast } from '../components/common/toastStore';
+import { HistoryHolder } from '../components/common/HistoryHolder';
 import { MarkdownExportButtons } from '../components/common/MarkdownExportButtons';
 import { formatDateTime, formatPropertyValue } from '../utils/formatters';
 import { useNumberDisplaySettings } from '../hooks/useNumberDisplaySettings';
@@ -303,6 +304,7 @@ export function PropertySearchPage() {
               <p className="text-xs text-zinc-500">{t('common.loading')}</p>
             ) : versions ? (
               <div className="space-y-1">
+                <HistoryHolder versions={versions} />
                 {versions.Versions.length > 0 ? (
                   versions.Versions.map((v, i) => (
                     <div key={i} className="flex items-baseline gap-3 text-xs">

@@ -77,7 +77,7 @@ public static class SubmissionLimits
         TextField("project.existingDataNotes", submission => [submission.Project?.ExistingDataNotes], longest: LongestProse),
 
         Group("contact", required: true),
-        TextField("contact.name", submission => [submission.Contact?.Name], required: true),
+        TextField("contact.name", submission => [submission.Contact?.Name]),
         TextField("contact.relationshipToProject", submission => [submission.Contact?.RelationshipToProject]),
         new(new DescribedField("contact.emailAddress", "emailAddress", Required: true, MostCharacters: LongestText),
             submission =>

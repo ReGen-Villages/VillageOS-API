@@ -85,16 +85,24 @@ public sealed class PageReader : IDisposable
     // A null scope reads the page across every Thing it compares, and the page's Things are fetched once for all the scopes.
     public Task<IReadOnlyList<string>> ReadPageAsync(
         string pageId, IReadOnlyList<string?> scopeIds, string language, IPageReads reads, CancellationToken cancellation) =>
-        InTheReadersWordsAsync(async () => (await ReadAsync(pageId, scopeIds, language, isDrawn: false, reads, cancellation)).Readings);
+        InTheReadersWordsAsync(() => ReadAsync(
+            pageId, scopeIds, language, reads, cancellation, (_, _, _, readings) => Task.FromResult<IReadOnlyList<string>>(readings)));
 
     public Task<PageToDraw> ReadPageToDrawAsync(
         string pageId, IReadOnlyList<string?> scopeIds, string language, IPageReads reads, CancellationToken cancellation) =>
-        InTheReadersWordsAsync(() => ReadAsync(pageId, scopeIds, language, isDrawn: true, reads, cancellation));
+        InTheReadersWordsAsync(() => ReadAsync(pageId, scopeIds, language, reads, cancellation, async (page, selected, host, readings) =>
+        {
+            var from = (Task<object>)_engine.Script.pageReader.drawnFrom(
+                page, pageId, JsonSerializer.Serialize(scopeIds), language, selected.ThingsJson, selected.RelationshipsJson, host);
+            return new PageToDraw(readings, JsonSerializer.Deserialize<DrawnFrom>((string)await from, s_listingOptions)!);
+        }));
 
-    private async Task<PageToDraw> ReadAsync(
-        string pageId, IReadOnlyList<string?> scopeIds, string language, bool isDrawn, IPageReads reads, CancellationToken cancellation)
+    private async Task<T> ReadAsync<T>(
+        string pageId, IReadOnlyList<string?> scopeIds, string language, IPageReads reads, CancellationToken cancellation,
+        Func<string, SelectedThings, ReadsForTheEngine, List<string>, Task<T>> answer)
     {
-        var page = await HoldAsync(await PageSelectorAsync(pageId, scopeIds, reads, cancellation), reads, cancellation);
+        var selected = await reads.SelectAsync(await PageSelectorAsync(pageId, scopeIds, reads, cancellation), cancellation);
+        var page = Hold(selected);
         try
         {
             var host = new ReadsForTheEngine(reads, cancellation);
@@ -105,10 +113,7 @@ public sealed class PageReader : IDisposable
                 var reading = (Task<object>)_engine.Script.pageReader.readPage(page, pageId, scopeId, language, host);
                 answers.Add((string)await reading);
             }
-            if (!isDrawn) return new PageToDraw(answers, new HashSet<string>());
-
-            var used = (Task<object>)_engine.Script.pageReader.thingsUsed(page, pageId, JsonSerializer.Serialize(scopeIds), language, host);
-            return new PageToDraw(answers, JsonSerializer.Deserialize<HashSet<string>>((string)await used)!);
+            return await answer(page, selected, host, answers);
         }
         finally
         {
@@ -303,9 +308,11 @@ public sealed class PageReader : IDisposable
 
     private string NavigationSelector() => (string)_engine.Script.pageReader.navigationSelector();
 
-    private async Task<string> HoldAsync(string selectorJson, IPageReads reads, CancellationToken cancellation)
+    private async Task<string> HoldAsync(string selectorJson, IPageReads reads, CancellationToken cancellation) =>
+        Hold(await reads.SelectAsync(selectorJson, cancellation));
+
+    private string Hold(SelectedThings selected)
     {
-        var selected = await reads.SelectAsync(selectorJson, cancellation);
         var heldAs = Interlocked.Increment(ref _calls).ToString();
         _engine.Script.pageReader.hold(heldAs, selected.ThingsJson, selected.RelationshipsJson);
         return heldAs;

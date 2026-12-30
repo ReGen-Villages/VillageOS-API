@@ -266,6 +266,9 @@ export interface TemporalReduceResponse {
 
 export interface PropertyVersionsResponse {
   ObjectId: string;
+  /** The Thing whose history this is: the one asked about, or the kind it inherits the value from. An older
+   *  broker does not say. */
+  HeldBy?: { Id: string; Name: string };
   PropertyName: string;
   StartTime: string;
   EndTime: string;

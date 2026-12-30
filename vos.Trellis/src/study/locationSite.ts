@@ -81,7 +81,6 @@ export function siteConfirmable(site: LocationSite): boolean {
   return enclosesLand(site.border);
 }
 
-/** The demo's sign-in asks no name, so the contact is named by the address until a later step asks for one. */
 export function siteDocument(
   site: LocationSite,
   session: StudySession,
@@ -91,7 +90,7 @@ export function siteDocument(
   return {
     submissionId,
     project: { name: session.projectName },
-    contact: { name: session.emailAddress, emailAddress: session.emailAddress },
+    contact: { emailAddress: session.emailAddress },
     site: {
       name: site.parcelName ?? site.plotLabel ?? site.address ?? session.projectName,
       latitude: site.position.latitude,

@@ -45,7 +45,9 @@ public sealed class PlacementReading
         var keptOff = KindsOf(studyId).Append(studyId).SelectMany(thing => Along(thing, PhyllotaxisRoles.KeepsOffGroundOf)).ToHashSet();
         RunoffCodesKeptOff = Things(keptOff).Select(kind => kind.StatedNumber(GridCodeProperty)).OfType<double>().ToHashSet();
         var layerFeatures = HeldBy(site, LandIntakeRoles.SiteLayerFeature).ToList();
-        SharesALayer = layerFeatures.Count > 0;
+        var kindsShared = layerFeatures.SelectMany(feature => Along(feature.Id, LandIntakeRoles.OfLayerKind)).ToHashSet();
+        IEnumerable<Guid> UnknownUntilShared(IEnumerable<Guid> kinds) => kinds.SelectMany(kind => Along(kind, PhyllotaxisRoles.LeavesUnknownUntilShared));
+        GroundNotShared = [.. UnknownUntilShared(keptOff).Except(UnknownUntilShared(kindsShared))];
         LayerFeaturesKeptOff = [.. layerFeatures.Where(feature => Along(feature.Id, LandIntakeRoles.OfLayerKind).Any(keptOff.Contains))];
 
         Reservoirs = [.. HeldBy(Study, LandIntakeRoles.Reservoir).OrderBy(thing => thing.Name, StringComparer.Ordinal).ThenBy(thing => thing.Id)];
@@ -55,7 +57,7 @@ public sealed class PlacementReading
     public SnapshotThing? Site { get; }
     public IReadOnlyList<Position>? Border { get; }
     public IReadOnlySet<double> RunoffCodesKeptOff { get; }
-    public bool SharesALayer { get; }
+    public IReadOnlyList<Guid> GroundNotShared { get; }
     public IReadOnlyList<SnapshotThing> LayerFeaturesKeptOff { get; }
     public IReadOnlyList<SnapshotThing> Reservoirs { get; }
     public IReadOnlySet<RelationshipEnds> Relationships { get; }

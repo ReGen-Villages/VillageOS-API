@@ -1,29 +1,15 @@
 import { useId } from 'react';
 import { useTranslation } from 'react-i18next';
-import type { CheckListWidget, ResolveContext, Row, StudyInput } from '@tendril-ui/tendril';
-import {
-  asRows, effectiveProperties, inputOn, nullableNumber, PROPERTY_NAME_WORDING, reasonsOn, useBindings, verdictReadings,
-} from '@tendril-ui/tendril';
+import type { CheckListItem, CheckListWidget, ResolveContext } from '@tendril-ui/tendril';
+import { asRows, checkListGroupName, checkListItems, reasonsOn, useBindings, verdictReadings } from '@tendril-ui/tendril';
 import { useStudyEditing } from '../../../study/studyEditing';
 import { Refusal } from './InputControl';
-import { rowLabel } from './rowLabel';
 import { WidgetCard } from './WidgetCard';
-
-interface Item {
-  input: StudyInput;
-  label: string;
-  group: string;
-  isIncluded: boolean | null;
-  isAvailable: boolean;
-}
 
 export function CheckList({ widget, context }: { widget: CheckListWidget; context: ResolveContext }) {
   const { i18n } = useTranslation();
   const [rows] = useBindings([widget.rows], context);
-  const items = asRows(rows.value)
-    .filter((row) => widget.groups.includes(String(row[widget.groupKey])))
-    .flatMap((row) => itemIn(row, widget, context, i18n.language))
-    .sort((one, other) => one.label.localeCompare(other.label, i18n.language));
+  const items = checkListItems(asRows(rows.value), widget, context.index, i18n.language);
   const verdicts = items.map(({ input }) => reasonsOn(input.thingId, widget.reasons));
   const held = useBindings(verdicts, context);
   const reasons = new Map(items.map(({ input, label }, at) => [
@@ -38,7 +24,7 @@ export function CheckList({ widget, context }: { widget: CheckListWidget; contex
         {widget.groups.map((group) => {
           const inGroup = items.filter((item) => item.group === group);
           return inGroup.length === 0 ? null : (
-            <Group key={group} name={groupName(group, context, i18n.language)}>
+            <Group key={group} name={checkListGroupName(group, context.index, i18n.language)}>
               {inGroup.map((item) => <Tick key={item.input.thingId} item={item} reasons={reasons.get(item.input.thingId) ?? []} />)}
             </Group>
           );
@@ -57,7 +43,7 @@ function Group({ name, children }: { name: string; children: React.ReactNode }) 
   );
 }
 
-function Tick({ item: { input, label, isIncluded, isAvailable }, reasons }: { item: Item; reasons: string[] }) {
+function Tick({ item: { input, label, isIncluded, isAvailable }, reasons }: { item: CheckListItem; reasons: string[] }) {
   const editing = useStudyEditing();
   const reasonsId = useId();
   const inputId = editing && input.isEditable ? input.inputId : undefined;
@@ -88,24 +74,4 @@ function Tick({ item: { input, label, isIncluded, isAvailable }, reasons }: { it
       {refusal && <Refusal reason={refusal} />}
     </div>
   );
-}
-
-function itemIn(row: Row, widget: CheckListWidget, context: ResolveContext, language: string): Item[] {
-  const thing = context.index.byId.get(String(row.id));
-  if (!thing) return [];
-  const input = inputOn(thing, widget.property, context.index);
-  const inForce = nullableNumber(row[widget.inForceKey]);
-  const available = widget.availableKey === undefined ? null : nullableNumber(row[widget.availableKey]);
-  return [{
-    input,
-    label: rowLabel(row, widget.labelKey, widget.wordingKey, language),
-    group: String(row[widget.groupKey]),
-    isIncluded: typeof input.value === 'boolean' ? input.value : inForce === null ? null : inForce > 0,
-    isAvailable: available !== 0,
-  }];
-}
-
-function groupName(group: string, { index }: ResolveContext, language: string): string {
-  const thing = index.byId.get(group);
-  return thing ? rowLabel({ name: thing.Name, ...effectiveProperties(thing, index) }, 'name', PROPERTY_NAME_WORDING, language) : group;
 }
