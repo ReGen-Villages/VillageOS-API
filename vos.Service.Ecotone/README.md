@@ -15,7 +15,7 @@ model, so it follows a changed assumption at once: the drive in minutes, the vol
 |---|---|---|
 | Ways for fire engines | The homes reached, and each way from an entrance and from the fire station, along streets at least as wide as the lane; homes behind one street, homes that depend on one entrance, homes the storm cuts off, and the length of street to raise | an entrance; a lane, from the rule or stated. The storm figures need the site's storm grids, and the homes behind one street need the limit on dead ends |
 | Fire water and hydrants | The flow and hours of the building that needs most, and hydrants along the streets so that no building is too far from one | a fire flow table and a hydrant spacing table that apply where the site lies |
-| Sewer | Pipes under the streets that fall towards the end point, with size, fall, depth and peak flow, and where a pump is needed | heights, people in a home, a table of pipe sizes, an end point |
+| Sewer | Pipes under the streets that fall towards the end point, with size, fall, depth and peak flow, where a pump is needed, and whether the largest size carries the flow | heights, people in a home, a table of pipe sizes, an end point |
 | Sensor network | Places for the devices the study includes, gateways within radio range, and a cable along the streets | the choice of sensors, the food land, the village's size |
 | Sky | The share of the sky seen from the streets between the homes | the footprint or the levels of a kind of home |
 | Wildfire ring | The ring round the plots kept free of fuel, its area, and the area outside the site | the width of the ring |

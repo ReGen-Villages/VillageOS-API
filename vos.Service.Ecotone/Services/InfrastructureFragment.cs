@@ -112,6 +112,7 @@ public static class InfrastructureFragment
         ["deepestMetres"] = WrittenValue.Decimal(pipe.DeepestMetres),
         ["peakFlowLitresPerSecond"] = WrittenValue.Decimal(pipe.PeakFlowLitresPerSecond),
         ["needsAPumpAtItsEnd"] = WrittenValue.Mark(pipe.NeedsAPumpAtItsEnd),
+        ["carriesItsPeakFlow"] = WrittenValue.Mark(pipe.CarriesItsPeakFlow),
     };
 
     private static Dictionary<string, WrittenValue> At(InfrastructureReading village, PlanePoint point)

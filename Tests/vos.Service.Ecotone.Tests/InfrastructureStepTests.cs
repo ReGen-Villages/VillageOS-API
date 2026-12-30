@@ -103,6 +103,18 @@ public class InfrastructureStepTests
         _model.Figure("sewerManholes").Should().Be(6);
     }
 
+    [Theory]
+    [InlineData(5, true)]
+    [InlineData(100_000, false)]
+    public async Task A_pipe_says_whether_the_largest_size_carries_its_peak_flow(double peopleInAHome, bool carries)
+    {
+        _model.Inputs["householdSize"] = peopleInAHome;
+
+        await RunAsync();
+
+        _model.Held(EcotoneRoles.SewerPipe).Should().ContainSingle().Subject.StatedValue("carriesItsPeakFlow")!.Value.GetBoolean().Should().Be(carries);
+    }
+
     [Fact]
     public async Task A_village_without_the_public_sewer_or_a_plant_of_its_own_gets_no_sewer()
     {
