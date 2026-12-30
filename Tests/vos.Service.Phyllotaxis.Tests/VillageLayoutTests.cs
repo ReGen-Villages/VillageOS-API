@@ -114,6 +114,27 @@ public class VillageLayoutTests
     }
 
     [Fact]
+    public void On_bent_streets_no_plot_overlaps_another_and_no_home_stands_in_a_street()
+    {
+        var middle = new Point(1500, 1500);
+        var grid = Grids.Build(101, 101, 30, (column, row) => 0.1 * column * 30 + 0.02 * row * 30 + 5 * Math.Sin(row / 4.0));
+        var site = new VillageGround(
+            StreetFrame.AlongContours(grid, middle, 0, 1500, DemoAssumptions.ContourStreet), Grids.Rectangle(10, 10, 2990, 2990), grid);
+        var wanted = new VillageWanted(
+            [new("apartments", 127, 1200, 30), new("tiny", 18, 100, 1), new("townhomes", 73, 200, 1), new("single", 55, 450, 1), new("villas", 36, 700, 1)],
+            [new("square", 1800, VillageZone.InTheCore, null), new("community", 4500, VillageZone.InTheCore, null),
+             .. ParksAndPlaygrounds.InsideTheVillage(8000, 2000, 1, DemoAssumptions.Park)],
+            [], Neighbourhoods: 1, Entrances: []);
+
+        var village = Draw(wanted, longestSideMetres: 100, site);
+
+        village.HomesMissing.Should().BeEmpty();
+        PlotOverlaps.Count([.. village.Homes.Select(home => home.OnTheGround), .. village.Services.Select(plot => plot.OnTheGround)]).Should().Be(0);
+        var streets = village.Streets.SelectMany(street => street.Pieces).Select(piece => piece with { DepthMetres = piece.DepthMetres - 1 }).ToList();
+        village.Homes.Count(home => streets.Any(street => PlotOverlaps.SharedSquareMetres(home.OnTheGround, street) > 1)).Should().Be(0);
+    }
+
+    [Fact]
     public void The_same_village_is_drawn_twice()
     {
         var (first, second) = (Draw(Wanted(100, Hotel)), Draw(Wanted(100, Hotel)));
