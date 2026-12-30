@@ -95,5 +95,7 @@ internal static class DemoAssumptions
 
     public static readonly HomeAssumptions Home = new(DenserNearerTheMiddle: 0.2, ShortestStreetBehindHomesMetres: 30);
 
+    public static readonly ParkAssumptions Park = new(ParkShareInsideTheVillage: 0.7, PlaygroundsForEachNeighbourhood: 3);
+
     public static readonly WastePlantAssumptions WastePlant = new(BearingFromDownwindDegrees: -12, ClearOfGreenhousesMetres: 30);
 }
