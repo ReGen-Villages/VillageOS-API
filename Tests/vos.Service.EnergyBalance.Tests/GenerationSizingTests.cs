@@ -76,7 +76,8 @@ public class GenerationSizingTests
         sized.Rooftop.PeakKilowatts.Should().BeApproximately(0.625, 1e-9);
     }
 
-    // 3.6 m2 of roof hold 0.81 panels, 0.324 kW. The wind alone grows: 0.5625 kW * ratio + 0.324 kW reach 0.99 kW at a ratio of 1.184.
+    // 3.6 m2 of roof hold 0.81 panels, 0.324 kW. Without a battery nothing is lost in one,
+    // so the wind alone grows: 0.5 kW * ratio + 0.324 kW reach 0.99 kW at a ratio of 1.332.
     [Fact]
     public void More_is_built_until_the_unserved_share_is_reached()
     {
@@ -84,7 +85,8 @@ public class GenerationSizingTests
 
         sized.Rooftop.PeakKilowatts.Should().BeApproximately(0.324, 1e-9);
         sized.Crops.PeakKilowatts.Should().Be(0, "what the roofs cannot carry goes over the crops only when a person asks for it");
-        sized.OverbuildRatio.Should().BeInRange(1.184, 1.1846);
+        sized.StorageLossShare.Should().Be(0);
+        sized.OverbuildRatio.Should().BeInRange(1.3319, 1.3326);
         sized.UnservedTargetReached.Should().BeTrue();
         (1 - sized.Balance.DemandMetShare).Should().BeLessThanOrEqualTo(0.01);
     }
