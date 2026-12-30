@@ -148,6 +148,7 @@ internal sealed class StudyChangeModel
             coordinates = new double[][][] { [[20.0, 10.0], [20.01, 10.0], [20.01, 10.01], [20.0, 10.01], [20.0, 10.0]] },
         }));
         Kind("VillageEntrance");
+        Stating(Named("VillageEntrance"), "mobilityHubs", 1);
         return Relate(Site, "has", Of("parcel")).Bind(LandIntakeRoles.VillageEntrance, "VillageEntrance");
     }
 
