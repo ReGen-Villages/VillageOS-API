@@ -81,5 +81,17 @@ internal static class DemoAssumptions
         FieldGapMetres: 40,
         WindowMostCells: 8);
 
+    public static readonly ContourStreetAssumptions ContourStreet = new(
+        MostShiftMetres: 50,
+        SampleStepMetres: 30,
+        SmoothingPasses: 6,
+        EaseOutMetres: 160);
+
+    public static readonly BlockAssumptions Block = new(
+        MostlyInsideShare: 0.3,
+        LeastInsideShare: 0.05,
+        MostlyClearKeptClearShare: 0.25,
+        MostKeptClearShare: 0.6);
+
     public static readonly WastePlantAssumptions WastePlant = new(BearingFromDownwindDegrees: -12, ClearOfGreenhousesMetres: 30);
 }
