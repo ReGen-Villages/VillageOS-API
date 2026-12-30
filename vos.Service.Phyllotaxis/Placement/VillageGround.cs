@@ -12,6 +12,10 @@ public readonly record struct StreetRectangle(double Along, double Across, doubl
 
     public double SquareMetres => LengthAlong * LengthAcross;
 
+    public bool Holds(StreetRectangle other) =>
+        other.Along >= Along - RoundingMetres && other.EndAlong <= EndAlong + RoundingMetres
+        && other.Across >= Across - RoundingMetres && other.EndAcross <= EndAcross + RoundingMetres;
+
     public bool Overlaps(StreetRectangle other) =>
         Along < other.EndAlong - RoundingMetres && other.Along < EndAlong - RoundingMetres
         && Across < other.EndAcross - RoundingMetres && other.Across < EndAcross - RoundingMetres;
