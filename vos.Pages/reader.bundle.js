@@ -2378,6 +2378,33 @@
   var sourcedCache = perModelCache();
   var effectiveCache = perModelCache();
   var byReferenceCache = perModelCache();
+  var lookupsTold = /* @__PURE__ */ new WeakMap();
+  function tellOfPropertiesLookedUp(lookup, told) {
+    lookupsTold.set(lookup, told);
+  }
+  function tellOf(name, thing, lookup) {
+    if (thing.Id !== void 0) lookupsTold.get(lookup)?.lookedUp(thing.Id, name);
+  }
+  function tellingOfEachName(view, thing, lookup) {
+    if (!lookupsTold.has(lookup)) return view;
+    const tell = (name) => {
+      if (typeof name === "string") tellOf(name, thing, lookup);
+    };
+    return new Proxy(view, {
+      get(held2, name) {
+        tell(name);
+        return Reflect.get(held2, name);
+      },
+      has(held2, name) {
+        tell(name);
+        return Reflect.has(held2, name);
+      },
+      getOwnPropertyDescriptor(held2, name) {
+        tell(name);
+        return Reflect.getOwnPropertyDescriptor(held2, name);
+      }
+    });
+  }
   function propertyReference(reference) {
     const path = /^\{([^}]+)\}\.(.+)$/.exec(reference);
     return path ? { source: path[1], name: path[2] } : { name: reference };
@@ -2403,7 +2430,7 @@
     return stated;
   }
   function effectiveProperties(thing, lookup) {
-    return effectiveWith(thing, lookup, /* @__PURE__ */ new Set());
+    return tellingOfEachName(effectiveWith(thing, lookup, /* @__PURE__ */ new Set()), thing, lookup);
   }
   function effectiveWith(thing, lookup, visiting) {
     return effectiveCache(lookup, thing, () => {
@@ -2460,8 +2487,15 @@
     for (const set of sets) Object.assign(view, set.Properties);
   }
   function propertiesByReference(thing, lookup) {
+    const row = everyValueByReference(thing, lookup);
+    if (thing.Id !== void 0) {
+      lookupsTold.get(lookup)?.madeARow(thing.Id, new Set(Object.keys(row).map((reference) => propertyReference(reference).name)));
+    }
+    return row;
+  }
+  function everyValueByReference(thing, lookup) {
     return byReferenceCache(lookup, thing, () => {
-      const view = { ...effectiveProperties(thing, lookup) };
+      const view = { ...effectiveWith(thing, lookup, /* @__PURE__ */ new Set()) };
       const parents = parentsOf(thing, lookup);
       if (!parents && !thing.InheritedOverrides) return Object.freeze(view);
       const kind = theOneKindItAgreesWith(thing, parents, lookup, /* @__PURE__ */ new Set());
@@ -2483,15 +2517,18 @@
   function propertyValue(thing, reference, lookup) {
     const { source, name } = propertyReference(reference);
     if (source === void 0) return effectiveProperties(thing, lookup)[name];
-    return sourcedValues(thing, lookup, /* @__PURE__ */ new Set()).get(name)?.get(source)?.value;
+    return sourcedValue(thing, source, name, lookup)?.value;
   }
   function sourcedValue(thing, source, name, lookup) {
+    tellOf(name, thing, lookup);
     return sourcedValues(thing, lookup, /* @__PURE__ */ new Set()).get(name)?.get(source);
   }
   function sourcesOf(thing, name, lookup) {
+    tellOf(name, thing, lookup);
     return [...sourcedValues(thing, lookup, /* @__PURE__ */ new Set()).get(name)?.keys() ?? []].sort();
   }
   function pathsOfName(thing, name, lookup) {
+    tellOf(name, thing, lookup);
     if (Object.hasOwn(thing.Properties ?? {}, name)) return [];
     return sourcesOf(thing, name, lookup).map((source) => fullPath(source, name));
   }
@@ -2566,7 +2603,8 @@
   }
   function effectivePropertyTypes(thing, lookup) {
     const types = resolveTypes(thing, lookup, /* @__PURE__ */ new Set());
-    return Object.fromEntries(Object.entries(types).filter((entry) => entry[1] !== null));
+    const known = Object.fromEntries(Object.entries(types).filter((entry) => entry[1] !== null));
+    return tellingOfEachName(known, thing, lookup);
   }
   function resolveTypes(thing, lookup, visiting) {
     const merged = {};
@@ -2586,7 +2624,7 @@
     visiting.delete(thing.Id);
   }
   function effectiveDerivedDefinitions(thing, lookup) {
-    return resolveDefinitions(thing, lookup, /* @__PURE__ */ new Set());
+    return tellingOfEachName(resolveDefinitions(thing, lookup, /* @__PURE__ */ new Set()), thing, lookup);
   }
   function resolveDefinitions(thing, lookup, visiting) {
     const merged = {};
@@ -4161,7 +4199,8 @@
   function reasonsOn(thing, states = []) {
     return { kind: "verdict", thing, states: states.map((state) => ({ state })) };
   }
-  function withNested(binding) {
+  var isWrittenOut = (nested) => !!nested;
+  function partsOf(binding) {
     const inner = [];
     if (binding.kind === "ratio") inner.push(binding.numerator, binding.denominator);
     if (binding.kind === "latest") inner.push(binding.series);
@@ -4170,10 +4209,14 @@
         for (const parameter of [step.percentile, step.from, step.to, step.threshold])
           if (typeof parameter === "object") inner.push(parameter);
     }
-    if ("computed" in binding) {
-      for (const column of binding.computed ?? []) inner.push(column?.value);
-    }
-    return [binding, ...inner.filter((nested) => !!nested).flatMap(withNested)];
+    return inner.filter(isWrittenOut);
+  }
+  function columnsOf(binding) {
+    if (!("computed" in binding)) return [];
+    return (binding.computed ?? []).map((column) => column?.value).filter(isWrittenOut);
+  }
+  function withNested(binding) {
+    return [binding, ...[...partsOf(binding), ...columnsOf(binding)].flatMap(withNested)];
   }
   var REQUIRED_PARTS = {
     funnel: ["stages"],
@@ -4222,17 +4265,20 @@
   function bindingsOf(widget) {
     return slotsOf(widget).flatMap(withNested);
   }
-  function cardBindings(card) {
+  function slotsOfCard(card) {
     if (!card) return [];
     const figures = [card.detail, card.secondDetail].flatMap((detail) => detail?.figures ?? []);
-    return [card.reading, ...figures.map((figure) => figure?.value), card.tick, card.waiting].filter((binding) => !!binding).flatMap(withNested);
+    return bound([card.reading, ...figures.map((figure) => figure?.value), card.tick, card.waiting]);
+  }
+  function slotsOfSpecification(specification) {
+    return specification.sections.flatMap((section) => [
+      ...section.widgets.flatMap(slotsOf),
+      ...section.backdrop ? slotsOf(section.backdrop) : [],
+      ...slotsOfCard(section.card)
+    ]);
   }
   function specificationBindings(specification) {
-    return specification.sections.flatMap((section) => [
-      ...section.widgets.flatMap(bindingsOf),
-      ...section.backdrop ? bindingsOf(section.backdrop) : [],
-      ...cardBindings(section.card)
-    ]);
+    return slotsOfSpecification(specification).flatMap(withNested);
   }
   function detailWalks(relations) {
     if (!relations?.length) return [];
@@ -4244,10 +4290,25 @@
   }
   function bindingWalk(binding) {
     if (binding.kind === "origin") return [...binding.via ?? [], ...binding.source?.via ?? []];
-    return "via" in binding ? binding.via : void 0;
+    return "via" in binding && binding.via || [];
+  }
+  function walksWithin(binding, reachedBy) {
+    const startsAtAThingItNames = "thing" in binding && !!binding.thing && binding.thing !== SCOPE_REFERENCE;
+    const own = bindingWalk(binding);
+    const walk = [...startsAtAThingItNames ? [] : reachedBy, ...own];
+    return [
+      ...own.length > 0 ? [walk] : [],
+      ...partsOf(binding).flatMap((part) => walksWithin(part, reachedBy)),
+      ...columnsOf(binding).flatMap((column) => walksWithin(column, walk))
+    ];
+  }
+  function walksToTheRowsOfDetails(specification) {
+    const widgets = specification.sections.flatMap((section) => section.widgets).filter((widget) => missingPartsOf(widget).length === 0);
+    return new Map(widgets.flatMap((widget) => widget.type === "listDetail" ? widget.detail.flatMap((field) => "rows" in field ? [[field.rows, bindingWalk(widget.rows)]] : []) : []));
   }
   function specificationWalks(specification) {
-    const fromBindings = specificationBindings(specification).map(bindingWalk).filter((via) => !!via?.length);
+    const reachedBy = walksToTheRowsOfDetails(specification);
+    const fromBindings = slotsOfSpecification(specification).flatMap((slot) => walksWithin(slot, reachedBy.get(slot) ?? []));
     return [...fromBindings, ...detailWalks(specification.detail?.relations), ...walksFromChoicesToTheirStates(specification)];
   }
   function walksFromChoicesToTheirStates(specification) {
@@ -5484,6 +5545,13 @@
     return wording.replace(NAMED_PLACE, (_, name) => figures[name]);
   }
 
+  // vos.Tendril/src/wording/filledCell.ts
+  function filledCell(text, row, fill) {
+    const value = row[fill.key];
+    if (value !== null && value !== void 0 && String(value) !== "") return text.split(fill.words).join(String(value));
+    return text.split(` ${fill.words}`).join("").split(fill.words).join("");
+  }
+
   // vos.Tendril/src/wording/listedItems.ts
   function checkListItems(rows, widget, index, language) {
     return rows.filter((row) => widget.groups.includes(String(row[widget.groupKey]))).flatMap((row) => {
@@ -5503,7 +5571,9 @@
   }
   function checkListGroupName(group, index, language) {
     const thing = index.byId.get(group);
-    return thing ? rowLabel({ name: thing.Name, ...effectiveProperties(thing, index) }, "name", PROPERTY_NAME_WORDING, language) : group;
+    if (!thing) return group;
+    const { name = thing.Name, [PROPERTY_NAME_WORDING]: wording } = effectiveProperties(thing, index);
+    return rowLabel({ name, [PROPERTY_NAME_WORDING]: wording }, "name", PROPERTY_NAME_WORDING, language);
   }
   function criteriaInOrder(rows, widget) {
     const placeOf = (row) => (widget.orderKey === void 0 ? null : nullableNumber(row[widget.orderKey])) ?? Infinity;
@@ -5570,6 +5640,20 @@
       ...(widget.overlayTag ?? []).flatMap((sentence) => sentence.figures.map((figure) => figure.value))
     ]);
     return bindingsRead(slotsOf(widget).filter((binding) => !given.has(binding)), context);
+  }
+  function rowWithItsWordsFilled(row, columns) {
+    const filled = { ...row };
+    for (const { key, fill } of columns) {
+      const text = filled[key];
+      if (fill && typeof text === "string") filled[key] = filledCell(text, row, fill);
+    }
+    return filled;
+  }
+  async function slotsWithTheRowsFilled(widget, columns, read, context) {
+    const slots = await slotsBeside(widget, read, context);
+    const rows = await answerTo(widget.rows, context);
+    if (!columns.some(({ fill }) => fill)) return slots;
+    return slots.map((slot) => slot.result === rows ? { ...slot, result: asRows(rows).map((row) => rowWithItsWordsFilled(row, columns)) } : slot);
   }
   function periodFigures(answer, { scale, format }, language) {
     return asRows(scaledRows(answer, scale)).map((row) => {
@@ -5827,7 +5911,8 @@
       const sentence = field.wording && rows.some((row) => isShownOn(row, field)) ? figuresSentence(field.wording, words) : null;
       if (sentence !== null) sentences.push({ ...field.label ? { label: field.label } : {}, sentence });
     }
-    return { series, ...sentences.length > 0 ? { sentences } : {}, slots: await slotsBeside(widget, written, context) };
+    const columns = widget.detail.filter((field) => "key" in field);
+    return { series, ...sentences.length > 0 ? { sentences } : {}, slots: await slotsWithTheRowsFilled(widget, columns, written, context) };
   }
   async function readInputs(widget, context) {
     const language = languageOf(context);
@@ -6132,7 +6217,7 @@
     };
   }
   async function readTable(widget, context) {
-    return { ...widget.columns ? { columns: widget.columns } : {}, slots: await slotsBeside(widget, [], context) };
+    return { ...widget.columns ? { columns: widget.columns } : {}, slots: await slotsWithTheRowsFilled(widget, widget.columns ?? [], [], context) };
   }
   async function readAsAnswered(widget, context) {
     return { slots: await slotsBeside(widget, [], context) };
@@ -6227,13 +6312,14 @@
     if (!thing) throw new Error(`The model holds no Thing with the identifier ${thingId}.`);
     return thing;
   }
+  var rangesPath = (thingId) => `/api/things/${thingId}/ranges`;
   function readsAnsweredBy(host) {
     const got = async (path) => JSON.parse(await host.get(path));
     const posted = async (path, body) => JSON.parse(await host.post(path, JSON.stringify(body ?? {})));
     return {
       thingsInState: (state, narrowing) => got(thingsInStatePath(state, narrowing)),
       // A Thing whose ranges cannot be read still reads: a verdict it holds is shown without its target.
-      thingRanges: (thingId) => got(`/api/things/${thingId}/ranges`).catch(() => null),
+      thingRanges: (thingId) => got(rangesPath(thingId)).catch(() => null),
       aggregate: (query) => posted("/api/temporal/aggregate", query),
       reduce: (query) => posted("/api/temporal/reduce", query),
       changesSincePromotion: (request) => posted("/api/model/promote/changes", request),
@@ -6702,6 +6788,7 @@
     }
   }
   async function lookUpWhatIsDrawn(widget, context) {
+    if (!isShownOnlyInTheConsole(widget.type)) await readWidget(widget, context).catch(() => null);
     for (const binding of slotsDrawnInAChat(widget)) {
       const result = await resolveBinding(binding, context).catch(() => null);
       const cells = typeof result === "string" ? [result] : asRows(result).flatMap((row) => Object.values(row));
@@ -6710,24 +6797,157 @@
         if (thing) lookUpInputsOf(widget, thing, context.index);
       }
     }
+    if (widget.type === "listDetail" && missingPartsOf(widget).length === 0) await lookUpTheDetailsOfEachRow(widget, context);
   }
-  async function thingsUsedBy(index, page, scopeIds, language, host) {
+  async function lookUpTheDetailsOfEachRow(widget, context) {
+    const listed = widget.detail.flatMap((field) => "rows" in field ? [field.rows] : []);
+    if (listed.length === 0) return;
+    for (const row of asRows(await resolveBinding(widget.rows, context).catch(() => null))) {
+      for (const binding of listed) await resolveBinding(binding, { ...context, scopeId: String(row.id) }).catch(() => null);
+    }
+  }
+  var READ_OF_A_ROW_WITHOUT_THE_PAGE_NAMING_IT = ["wording", "key", "label", "value"];
+  function notePropertiesLookedUp(index) {
+    const namesOf = /* @__PURE__ */ new Map();
+    const note = (thingId, name) => {
+      const names = namesOf.get(thingId);
+      if (names) names.add(name);
+      else namesOf.set(thingId, /* @__PURE__ */ new Set([name]));
+    };
+    let written = "";
+    let isWritten3 = /* @__PURE__ */ new Map();
+    const isTakenOfARow = (name) => {
+      const known = isWritten3.get(name) ?? (READ_OF_A_ROW_WITHOUT_THE_PAGE_NAMING_IT.includes(name) || written.includes(name));
+      isWritten3.set(name, known);
+      return known;
+    };
+    tellOfPropertiesLookedUp(index, {
+      lookedUp: note,
+      madeARow: (thingId, names) => names.forEach((name) => {
+        if (isTakenOfARow(name)) note(thingId, name);
+      })
+    });
+    return {
+      namesOf,
+      drawing: (widget) => {
+        written = JSON.stringify(widget);
+        isWritten3 = /* @__PURE__ */ new Map();
+      }
+    };
+  }
+  function notingTheRangesRead(reads, { answers, statesAsked }) {
+    return {
+      ...reads,
+      thingsInState: (state, narrowing) => {
+        statesAsked.add(state);
+        return reads.thingsInState(state, narrowing);
+      },
+      thingRanges: async (thingId) => {
+        const ranges = await reads.thingRanges(thingId);
+        if (ranges) answers.set(rangesPath(thingId), ranges);
+        return ranges;
+      }
+    };
+  }
+  async function lookUpThePage(index, page, scopeIds, language, host) {
     const { sections, compare } = page.specification;
     const { noted, reachedAndNotHeld } = noteLookups(index);
+    const { namesOf, drawing } = notePropertiesLookedUp(index);
     const { listening, answered } = noteIdentifiersAnswered(host);
+    const ranges = { answers: /* @__PURE__ */ new Map(), statesAsked: /* @__PURE__ */ new Set() };
     for (const scopeId of scopeIds) {
-      const context = contextFor(index, scopeId, language, listening, compare?.archetype);
+      const asking = contextFor(index, scopeId, language, listening, compare?.archetype);
+      const context = { ...asking, reads: notingTheRangesRead(asking.reads, ranges) };
       if (scopeId === null) scopeEntities(page.specification, index);
       else index.byId.get(scopeId);
-      for (const widget of sections.flatMap((section) => section.widgets)) await lookUpWhatIsDrawn(widget, context);
+      for (const widget of sections.flatMap((section) => section.widgets)) {
+        drawing(widget);
+        await lookUpWhatIsDrawn(widget, context);
+      }
     }
+    namesOf.set(page.id, /* @__PURE__ */ new Set([...namesOf.get(page.id) ?? [], DASHBOARD_SPECIFICATION_PROPERTY]));
     const roles = [PAGE_ROLE_ID, PREDICATE_ROLE_ID];
     for (const role of roles) thingIdBoundBy(role, index);
     index.predicateNameToId.get(IS_PREDICATE);
     const listedAndNotHeld = [...reachedAndNotHeld].filter((id) => answered.has(id));
     const used = /* @__PURE__ */ new Set([page.id, ...roles, ...noted, ...listedAndNotHeld]);
     for (const id of used) for (const kind of index.isParents.get(id) ?? []) used.add(kind);
-    return [...used];
+    return { used, namesOf: withWhatTheKindsHold(namesOf, index), ranges };
+  }
+  function withWhatTheKindsHold(namesOf, index) {
+    const held2 = /* @__PURE__ */ new Map();
+    for (const [thingId, names] of namesOf) {
+      const holders = /* @__PURE__ */ new Set([thingId]);
+      for (const holder of holders) {
+        const heldHere = held2.get(holder) ?? /* @__PURE__ */ new Set();
+        held2.set(holder, heldHere);
+        names.forEach((name) => heldHere.add(name));
+        index.isParents.get(holder)?.forEach((kind) => holders.add(kind));
+      }
+    }
+    return held2;
+  }
+  var holdsAny = (held2) => held2 !== null && held2 !== void 0 && Object.keys(held2).length > 0;
+  var A_LANGUAGE_TAG = /^[a-z]{2,3}(-[a-z0-9]{2,8})*$/i;
+  function wordsInOneLanguage(text, language) {
+    const words = wordingIn(text);
+    if (!words || !Object.keys(words).every((tag2) => A_LANGUAGE_TAG.test(tag2))) return text;
+    const tag = [language, primarySubtag(language), BASE_LANGUAGE].find((candidate) => words[candidate] !== void 0);
+    return tag === void 0 ? text : JSON.stringify({ [tag]: words[tag] });
+  }
+  function descriptionInOneLanguage(text, language) {
+    const description = parseSpecification(text);
+    if (!description?.translations) return text;
+    const translations = Object.fromEntries(
+      Object.entries(description.translations).filter(([tag]) => tag === language || tag === primarySubtag(language))
+    );
+    return JSON.stringify({ ...description, translations });
+  }
+  function valueHanded(name, held2, language) {
+    if (typeof held2 === "string")
+      return name === DASHBOARD_SPECIFICATION_PROPERTY ? descriptionInOneLanguage(held2, language) : wordsInOneLanguage(held2, language);
+    if (held2 === null || typeof held2 !== "object" || !("value" in held2) || typeof held2.value !== "string") return held2;
+    return { ...held2, value: valueHanded(name, held2.value, language) };
+  }
+  function thingHanded(thing, names, language) {
+    const lookedUp = (held2) => Object.fromEntries(
+      Object.entries(held2).filter(([name]) => names.has(name)).map(([name, value]) => [name, valueHanded(name, value, language)])
+    );
+    const setsLookedUp = (sets) => Object.fromEntries(
+      Object.entries(sets).flatMap(([source, { SourceId, SourceName, ...set }]) => {
+        const Properties = lookedUp(set.Properties);
+        const Inherited = setsLookedUp(set.Inherited ?? {});
+        if (!holdsAny(Properties) && !holdsAny(Inherited)) return [];
+        return [[source, { SourceId, SourceName, Properties, ...holdsAny(Inherited) ? { Inherited } : {} }]];
+      })
+    );
+    const { Id, Name, IsArchetype } = thing;
+    const DerivedProperties = lookedUp(thing.DerivedProperties ?? {});
+    const InheritedOverrides = setsLookedUp(thing.InheritedOverrides ?? {});
+    return {
+      Id,
+      Name,
+      IsArchetype,
+      Properties: lookedUp(thing.Properties),
+      ...holdsAny(DerivedProperties) ? { DerivedProperties } : {},
+      ...holdsAny(InheritedOverrides) ? { InheritedOverrides } : {}
+    };
+  }
+  function relationshipHanded({ Id, Name, SubjectId, PredicateId, TargetId, Properties }) {
+    return { Id, ...Name ? { Name } : {}, SubjectId, PredicateId, TargetId, ...holdsAny(Properties) ? { Properties } : {} };
+  }
+  function rangesHanded(ranges, states, language) {
+    const asked = (all) => all.filter((range) => states.has(range.Name)).map((range) => range.Wording ? { ...range, Wording: wordsInOneLanguage(range.Wording, language) } : range);
+    const inherited = (sets) => sets.map((set) => ({ ...set, Ranges: asked(set.Ranges), Inherited: inherited(set.Inherited) }));
+    return { ...ranges, OwnRanges: asked(ranges.OwnRanges), InheritedRanges: inherited(ranges.InheritedRanges) };
+  }
+  var NO_NAMES = /* @__PURE__ */ new Set();
+  function handedToAView({ used, namesOf, ranges }, things, relationships, language) {
+    return {
+      things: things.filter((thing) => used.has(thing.Id)).map((thing) => thingHanded(thing, namesOf.get(thing.Id) ?? NO_NAMES, language)),
+      relationships: relationships.filter((one) => used.has(one.SubjectId) && used.has(one.PredicateId) && used.has(one.TargetId)).map(relationshipHanded),
+      ranges: Object.fromEntries([...ranges.answers].map(([path, answer]) => [path, JSON.stringify(rangesHanded(answer, ranges.statesAsked, language))]))
+    };
   }
   function comparedRows(readings) {
     const rows = [];
@@ -6826,7 +7046,7 @@
   }
   async function statesRead(kind, host) {
     try {
-      return statesOf(JSON.parse(await host.get(`/api/things/${kind.Id}/ranges`)));
+      return statesOf(JSON.parse(await host.get(rangesPath(kind.Id))));
     } catch {
       throw new Error(`The states of the kind ${quoted(kind.Name)} could not be read, so the description was not checked.`);
     }
@@ -6913,9 +7133,11 @@
       const page = pageOf(index, pageId);
       return JSON.stringify({ page: page.name, scopeId, language, sections: await sectionsRead(index, page, scopeId, language, host) });
     },
-    async thingsUsed(key, pageId, scopeIdsJson, language, host) {
+    /** The Things and relationships are given again as they were selected, because those held have lost how their values were written. */
+    async drawnFrom(key, pageId, scopeIdsJson, language, thingsJson, relationshipsJson, host) {
       const index = indexHeldAs(key);
-      return JSON.stringify(await thingsUsedBy(index, pageOf(index, pageId), JSON.parse(scopeIdsJson), language, host));
+      const lookups = await lookUpThePage(index, pageOf(index, pageId), JSON.parse(scopeIdsJson), language, host);
+      return JSON.stringify(handedToAView(lookups, JSON.parse(thingsJson), JSON.parse(relationshipsJson), language));
     },
     async comparePage(key, pageId, scopeIdsJson, language, host) {
       const index = indexHeldAs(key);
