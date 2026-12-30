@@ -10,10 +10,14 @@ public sealed record GroundRectangle(Point Middle, double WidthMetres, double De
     public Point At(double shareOfWidth, double shareOfDepth) =>
         StreetFrame.Straight(Middle, BearingDegrees).ToGround(new(shareOfWidth * WidthMetres, shareOfDepth * DepthMetres));
 
-    // Two rectangles are apart when they are apart along a side of either.
-    public bool Overlaps(GroundRectangle other) => !IsApartAlongASideOf(this, other) && !IsApartAlongASideOf(other, this);
+    // Two rectangles are apart when they are apart along a side of either. Most that are compared lie farther apart than their corners reach.
+    public bool Overlaps(GroundRectangle other) =>
+        Middle.DistanceTo(other.Middle) < HalfDiagonalMetres + other.HalfDiagonalMetres
+        && !IsApartAlongASideOf(this, other) && !IsApartAlongASideOf(other, this);
 
     public bool CanReachWithin(double metres, Point point) => Middle.DistanceTo(point) < WidthMetres / 2 + metres;
+
+    private double HalfDiagonalMetres => Math.Sqrt(WidthMetres * WidthMetres + DepthMetres * DepthMetres) / 2;
 
     private static bool IsApartAlongASideOf(GroundRectangle rectangle, GroundRectangle other)
     {
