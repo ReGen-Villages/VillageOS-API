@@ -1,0 +1,130 @@
+namespace vos.Service.Phyllotaxis.Placement;
+
+// NearService names the service whose block the land lies nearest to, or none for the middle of the village.
+public sealed record BesideWanted(ServiceWanted Wanted, string? NearService);
+
+// Services stand in the order in which they choose their place, and homes with the densest kind first.
+public sealed record VillageWanted(
+    IReadOnlyList<HomesWanted> Homes, IReadOnlyList<ServiceWanted> Services, IReadOnlyList<BesideWanted> Beside, int Neighbourhoods, IReadOnlyList<Point> Entrances);
+
+public sealed record LayoutAssumptions(
+    double SmallestBlockSideMetres,
+    double LongestBlockSideMetres,
+    double BlockSideStepMetres,
+    double LongestWalkMetres,
+    double StreetInsideBlocksMetres,
+    double StreetBetweenNeighbourhoodsMetres,
+    double LeastStreetAtAHomeMetres,
+    double DepthToWidthRatio,
+    double KeptClearCostFactor,
+    BlockAssumptions Block,
+    HomeAssumptions Home);
+
+public sealed record DrawnBlock(BlockSlot Slot, IReadOnlyList<Point> Outline, int Neighbourhood);
+
+public sealed record DrawnVillage(
+    double BlockSideMetres,
+    IReadOnlyList<DrawnBlock> Blocks,
+    IReadOnlyList<Street> Streets,
+    IReadOnlyList<ServicePlot> Services,
+    IReadOnlyList<HomePlot> Homes,
+    IReadOnlyList<ServiceWanted> ServicesNotPlaced,
+    IReadOnlyList<HomesMissing> HomesMissing,
+    IReadOnlyList<Point> EntrancesNotJoined);
+
+public sealed class VillageLayout
+{
+    private sealed record Trial(
+        BlockGrid Grid, IReadOnlyList<Block> Taken, Neighbourhoods Neighbourhoods, ServicePlacement Services, IReadOnlyList<GridStreet> Streets, HomePlacement Homes)
+    {
+        public int ServicesMissing => Services.NotPlaced.Count;
+        public int HomesMissing => Homes.Missing.Sum(missing => missing.Homes);
+        public bool HoldsAsMuchAs(Trial other) => ServicesMissing <= other.ServicesMissing && HomesMissing <= other.HomesMissing;
+        public double LandSquareMetres => Taken.Count * Math.Pow(Grid.SideMetres + Grid.StreetBetweenBlocksMetres, 2);
+    }
+
+    private readonly VillageGround _ground;
+    private readonly VillageWanted _wanted;
+    private readonly LayoutAssumptions _assumptions;
+
+    private VillageLayout(VillageGround ground, VillageWanted wanted, LayoutAssumptions assumptions)
+    {
+        _ground = ground;
+        _wanted = wanted;
+        _assumptions = assumptions;
+    }
+
+    public static DrawnVillage Draw(VillageGround ground, VillageWanted wanted, LayoutAssumptions assumptions)
+    {
+        var layout = new VillageLayout(ground, wanted, assumptions);
+        return layout.Finished(layout.Sides().Select(layout.SmallestWith)
+            .OrderBy(trial => trial.ServicesMissing).ThenBy(trial => trial.HomesMissing).ThenBy(trial => trial.LandSquareMetres).First());
+    }
+
+    private IEnumerable<double> Sides()
+    {
+        var steps = (int)Math.Floor((_assumptions.LongestBlockSideMetres - _assumptions.SmallestBlockSideMetres) / _assumptions.BlockSideStepMetres);
+        return Enumerable.Range(0, Math.Max(0, steps) + 1).Select(step => _assumptions.SmallestBlockSideMetres + step * _assumptions.BlockSideStepMetres);
+    }
+
+    private Trial SmallestWith(double sideMetres)
+    {
+        var betweenBlocks = _wanted.Neighbourhoods > 1 ? _assumptions.StreetBetweenNeighbourhoodsMetres : _assumptions.StreetInsideBlocksMetres;
+        var grid = new BlockGrid(_ground, sideMetres, betweenBlocks, _assumptions.LongestWalkMetres, _assumptions.Block);
+        var outward = grid.Outward().ToList();
+        var landWanted = _wanted.Services.Sum(service => service.SquareMetres)
+            + _wanted.Homes.Sum(homes => Math.Ceiling((double)homes.Homes / homes.HomesOnAPlot) * homes.PlotSquareMetres);
+
+        var onEveryBlock = With(grid, outward, outward.Count);
+        var blocks = Math.Clamp((int)Math.Ceiling(landWanted / (sideMetres * sideMetres)), 1, outward.Count);
+        var trial = With(grid, outward, blocks);
+        while (!trial.HoldsAsMuchAs(onEveryBlock) && blocks < outward.Count) trial = With(grid, outward, ++blocks);
+        while (blocks > 1 && With(grid, outward, blocks - 1) is var smaller && smaller.HoldsAsMuchAs(onEveryBlock))
+        {
+            trial = smaller;
+            blocks--;
+        }
+
+        return trial;
+    }
+
+    private Trial With(BlockGrid grid, IReadOnlyList<Block> outward, int blocks)
+    {
+        IReadOnlyList<Block> taken = [.. outward.Take(blocks)];
+        var neighbourhoods = grid.NeighbourhoodsOf(taken, _wanted.Neighbourhoods);
+        var inside = _assumptions.StreetInsideBlocksMetres;
+        var services = ServicePlots.Place(_ground, grid, taken, neighbourhoods.Centres, _wanted.Services, inside, _assumptions.DepthToWidthRatio);
+        var streets = VillageStreets.InTheGrid(_ground, grid, taken, services.Placed, inside);
+        var homes = HomePlots.Place(
+            _ground, grid, taken, services.Placed, streets, _wanted.Homes, inside, _assumptions.LeastStreetAtAHomeMetres, _assumptions.DepthToWidthRatio, _assumptions.Home);
+        return new Trial(grid, taken, neighbourhoods, services, streets, homes);
+    }
+
+    private DrawnVillage Finished(Trial trial)
+    {
+        var width = trial.Grid.StreetBetweenBlocksMetres;
+        var fromEntrances = _wanted.Entrances
+            .Select(entrance => (Entrance: entrance, Street: VillageStreets.FromAnEntrance(_ground, entrance, trial.Streets, width, _assumptions.KeptClearCostFactor)))
+            .ToList();
+        List<Street> outside =
+        [
+            .. fromEntrances.Select(joined => joined.Street).OfType<Street>(),
+            .. trial.Taken.Select(block => VillageStreets.ToABlockApart(_ground, trial.Grid, block, width, _assumptions.KeptClearCostFactor)).OfType<Street>(),
+        ];
+        var beside = BesideTheVillage.Place(
+            _ground, trial.Grid, trial.Taken, [.. _wanted.Beside.Select(land => (land.Wanted, BlockOf(land.NearService, trial)))], outside);
+
+        return new DrawnVillage(
+            trial.Grid.SideMetres,
+            [.. trial.Taken.Zip(trial.Neighbourhoods.NumberOfEachBlock, (block, number) => new DrawnBlock(block.Slot, trial.Grid.OutlineOf(block.Slot), number))],
+            [.. trial.Streets.Concat(trial.Homes.StreetsBehind).Select(street => street.OnTheGround(_ground.Frame)), .. outside],
+            [.. trial.Services.Placed, .. beside.Placed],
+            trial.Homes.Placed,
+            [.. trial.Services.NotPlaced, .. beside.NotPlaced],
+            trial.Homes.Missing,
+            [.. fromEntrances.Where(joined => joined.Street is null).Select(joined => joined.Entrance)]);
+    }
+
+    private static BlockSlot BlockOf(string? service, Trial trial) =>
+        trial.Services.Placed.FirstOrDefault(plot => plot.Wanted.Service == service)?.Block ?? BlockSlot.Middle;
+}

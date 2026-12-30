@@ -6,19 +6,19 @@ public static class BesideTheVillage
     private const double RoundingSquareMetres = 1e-6;
 
     public static ServicePlacement Place(
-        VillageGround ground, BlockGrid blocks, IReadOnlyList<Block> taken, IReadOnlyList<ServiceWanted> wanted, BlockSlot near, IReadOnlyList<Street> streetsOutside)
+        VillageGround ground, BlockGrid blocks, IReadOnlyList<Block> taken, IReadOnlyList<(ServiceWanted Service, BlockSlot Near)> wanted, IReadOnlyList<Street> streetsOutside)
     {
         var village = taken.Select(block => block.Slot).ToHashSet();
         var streets = streetsOutside.SelectMany(street => street.Pieces).ToList();
-        var free = blocks.FreeBeside(village).OrderBy(near.StepsSquaredTo).ToList();
+        var free = blocks.FreeBeside(village).ToList();
         List<ServicePlot> placed = [];
         List<ServiceWanted> notPlaced = [];
-        foreach (var service in wanted)
+        foreach (var (service, near) in wanted)
         {
             var missing = 0.0;
             foreach (var squareMetres in PartsOf(service.SquareMetres, blocks.SideMetres * blocks.SideMetres))
             {
-                var plot = free.SelectMany(slot => PlotsIn(slot, squareMetres, village, blocks).Select(inTheGrid =>
+                var plot = free.OrderBy(near.StepsSquaredTo).SelectMany(slot => PlotsIn(slot, squareMetres, village, blocks).Select(inTheGrid =>
                         new ServicePlot(service with { SquareMetres = squareMetres }, slot, inTheGrid, ground.OnTheGround(inTheGrid))))
                     .FirstOrDefault(candidate => ground.Allows(candidate.OnTheGround) && !streets.Any(candidate.OnTheGround.Overlaps));
                 if (plot is null)
