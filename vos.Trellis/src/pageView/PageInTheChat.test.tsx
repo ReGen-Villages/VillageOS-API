@@ -102,6 +102,21 @@ describe('a page drawn in the chat', () => {
       });
     });
 
+  it('handed only what its reading in German looked up, draws the same in German as from everything', async () => {
+    await drawnTheSameFromTheThingsUsed(handedForTheRecordedPage([firstScope.id], 'de'), (drawn) => {
+      expect(within(drawn).getByRole('heading', { level: 1, name: 'Einzugsgebiete' })).toBeInTheDocument();
+    });
+  });
+
+  it('is handed each site it compares with the properties it looked up and no other', async () => {
+    const handed = await handedWithOnlyWhatWasUsed(holdingOnly({
+      type: 'kpi', title: 'Area', value: { kind: 'property', thing: '$scope', property: 'areaHectares' },
+    }));
+
+    const catchment = handed.things.find((thing) => thing.Name === 'Catchment')!;
+    expect(Object.keys(catchment.Properties)).toEqual(['areaHectares']);
+  });
+
   it('handed a map of places, is given what its sentence says and not the places it does not draw', async () => {
     const used = await drawnTheSameFromTheThingsUsed(holdingOnly({
       type: 'placesMap',

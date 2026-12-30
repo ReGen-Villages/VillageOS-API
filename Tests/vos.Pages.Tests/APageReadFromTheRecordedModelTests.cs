@@ -42,7 +42,8 @@ public class APageReadFromTheRecordedModelTests
             {
                 var drawn = await reader.ReadPageToDrawAsync(page.Id, [scopeId], English, model, s_none);
                 AssertSameJson(page.AnswerFor(scopeId), Assert.Single(drawn.Readings));
-                Assert.Subset(drawn.ThingsUsed.ToHashSet(), new[] { page.Id, scopeId }.OfType<string>().ToHashSet());
+                var handed = drawn.From.Things.EnumerateArray().Select(thing => thing.GetProperty("Id").GetString()!).ToHashSet();
+                Assert.Subset(handed, new[] { page.Id, scopeId }.OfType<string>().ToHashSet());
             }
         }
     }
