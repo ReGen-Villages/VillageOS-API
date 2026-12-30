@@ -20,7 +20,6 @@ public sealed class MyceliumPageReads(MyceliumClient mycelium, PersonalDetails p
     private readonly ConcurrentDictionary<(HttpMethod Method, string Path, string? BodyJson), Lazy<Task<string>>> _answers = new();
 
     private readonly ConcurrentQueue<(RefusedRead Read, string Refusal)> _notSent = new();
-    private Task<SelectedThings>? _lastSelected;
 
     // The reader reads a binding it could not ask as nothing, so the tool says from here what was refused.
     public IReadOnlyList<string> Refused => _notSent.Select(each => each.Refusal).Distinct().ToList();
@@ -28,31 +27,23 @@ public sealed class MyceliumPageReads(MyceliumClient mycelium, PersonalDetails p
     public long? SequenceNumberLastRead { get; private set; }
 
     public Task<SelectedThings> SelectAsync(string selectorJson, CancellationToken cancellation) =>
-        _lastSelected = _selections.GetOrAdd(selectorJson, _ => new Lazy<Task<SelectedThings>>(() => SelectedAsync(selectorJson))).Value;
+        _selections.GetOrAdd(selectorJson, _ => new Lazy<Task<SelectedThings>>(() => SelectedAsync(selectorJson))).Value;
 
-    // The reader selects the listed pages before it selects what the page itself is read from, so only its last selection is handed over.
     // A question that failed without an answer from the platform is left out, and the view says that it was not read.
-    public async Task<HandedPage> HandedToAViewAsync(string pageId, IReadOnlyList<string?> scopeIds, string language, IReadOnlySet<string> thingsUsed)
+    public async Task<HandedPage> HandedToAViewAsync(string pageId, IReadOnlyList<string?> scopeIds, string language, DrawnFrom from)
     {
-        var selected = await (_lastSelected ?? throw new InvalidOperationException("A page is handed over after it was read."));
         var answers = new List<HandedAnswer>();
         var refused = _notSent.Select(each => each.Read).Distinct().ToList();
         foreach (var ((method, path, bodyJson), asked) in _answers)
         {
             if (asked.Value.IsCompletedSuccessfully)
-                answers.Add(new HandedAnswer(method.Method, path, bodyJson, await AnswerWithoutPersonalDetailsAsync(asked.Value)));
+                answers.Add(new HandedAnswer(
+                    method.Method, path, bodyJson, from.Ranges.GetValueOrDefault(path) ?? await AnswerWithoutPersonalDetailsAsync(asked.Value)));
             else if (asked.Value.Exception?.InnerException is RequestRefusedException)
                 refused.Add(new RefusedRead(method.Method, path, bodyJson));
         }
-        return new HandedPage(
-            pageId, scopeIds, language, NamingOnly(thingsUsed, selected.ThingsJson, "Id"),
-            NamingOnly(thingsUsed, selected.RelationshipsJson, "SubjectId", "PredicateId", "TargetId"), answers, refused);
+        return new HandedPage(pageId, scopeIds, language, from.Things, from.Relationships, answers, refused);
     }
-
-    private static IReadOnlyList<JsonElement> NamingOnly(IReadOnlySet<string> things, string listedJson, params string[] fieldsNamingAThing) =>
-        JsonElement.Parse(listedJson).EnumerateArray()
-            .Where(each => fieldsNamingAThing.All(field => things.Contains(each.GetProperty(field).GetString()!)))
-            .ToList();
 
     private async Task<SelectedThings> SelectedAsync(string selectorJson)
     {

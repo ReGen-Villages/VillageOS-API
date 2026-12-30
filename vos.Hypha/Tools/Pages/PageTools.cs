@@ -98,10 +98,10 @@ public sealed class PageTools(ModelClients clients, PageReader reader, DeclaredI
             if (!PageView.IsDrawnBy(connected, earlier))
                 return InText(Answered(Worded(await reader.ReadPageAsync(pageId, scopeIds, asked, reads, cancellation)), reads));
 
-            var (readings, thingsUsed) = await reader.ReadPageToDrawAsync(pageId, scopeIds, asked, reads, cancellation);
+            var (readings, from) = await reader.ReadPageToDrawAsync(pageId, scopeIds, asked, reads, cancellation);
             var answer = Worded(readings);
             var handed = JsonSerializer.SerializeToUtf8Bytes(
-                await reads.HandedToAViewAsync(pageId, scopeIds, asked, thingsUsed), ServerProgram.AnswersAsDescribed);
+                await reads.HandedToAViewAsync(pageId, scopeIds, asked, from), ServerProgram.AnswersAsDescribed);
             var most = await AssistantSettings.MostBytesHandedToAViewAsync(mycelium);
             if (handed.Length > most)
             {

@@ -270,8 +270,10 @@ answer to each read, with personal details left out. A relationship to a Thing t
 handed over only where one of those answers names that Thing. Any other application gets the words alone.
 
 For a page asked for by naming a Thing it compares, the other Things it compares and the model's other
-pages are not handed over, unless a widget lists them. So the size of one drawn page does not grow with
-the number of Things the page can be read for.
+pages are not handed over, unless a widget lists them. A Thing is handed over with only the properties the
+page looked up, a Thing's ranges with only those of the states the page asked for, and words in the language
+of the page alone. So the size of one drawn page does not grow with the number of Things the page can be read
+for, nor with the properties those Things hold that the page does not show.
 
 The application draws the page with the view Hypha serves at `ui://hypha/page`. The view is one HTML file
 built from the console's own components
