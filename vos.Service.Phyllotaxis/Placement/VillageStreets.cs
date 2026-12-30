@@ -4,6 +4,11 @@ public sealed record Street(IReadOnlyList<Point> Line, double WidthMetres, doubl
 {
     public double LengthMetres => LengthOf(Line);
 
+    public IEnumerable<GroundRectangle> Pieces =>
+        Line.Zip(Line.Skip(1), (from, to) => new GroundRectangle(
+            new((from.East + to.East) / 2, (from.North + to.North) / 2), from.DistanceTo(to), WidthMetres,
+            double.RadiansToDegrees(Math.Atan2(to.East - from.East, to.North - from.North))));
+
     public static Street Along(IReadOnlyList<Point> line, double widthMetres) => new(line, widthMetres, LengthOf(line) * widthMetres);
 
     private static double LengthOf(IReadOnlyList<Point> line) => line.Zip(line.Skip(1)).Sum(piece => piece.First.DistanceTo(piece.Second));

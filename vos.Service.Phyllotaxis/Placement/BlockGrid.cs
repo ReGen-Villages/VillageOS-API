@@ -99,6 +99,9 @@ public sealed class BlockGrid
         return new(centres, [.. blocks.Select(block => 1 + Enumerable.Range(0, centres.Count).MinBy(index => block.Slot.StepsSquaredTo(centres[index])))]);
     }
 
+    public IEnumerable<BlockSlot> FreeBeside(IReadOnlySet<BlockSlot> village) =>
+        NearestFirst(village.SelectMany(slot => slot.Beside).Distinct().Where(slot => !village.Contains(slot) && IsWithinTheWalk(slot)));
+
     // The part inside the border, on the ground.
     public IReadOnlyList<Point> OutlineOf(BlockSlot slot) => _ground.Frame.RingToGround(PartInside(slot));
 

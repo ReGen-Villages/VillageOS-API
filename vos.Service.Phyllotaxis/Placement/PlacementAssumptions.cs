@@ -57,3 +57,5 @@ public sealed record BlockAssumptions(double MostlyInsideShare, double LeastInsi
 
 // DenserNearerTheMiddle weighs a kind's density against the share of its homes still to place: 0 mixes the kinds alike in every block.
 public sealed record HomeAssumptions(double DenserNearerTheMiddle, double ShortestStreetBehindHomesMetres);
+
+public sealed record ParkAssumptions(double ParkShareInsideTheVillage, int PlaygroundsForEachNeighbourhood);
