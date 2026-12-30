@@ -5,6 +5,7 @@ import { chartWordsIn, filledIn } from '../i18n/chartWords';
 import { BASE_LANGUAGE } from '../i18n/languages';
 import { wordsInLanguage } from '../i18n/termWording';
 import type { Binding, BoxSeries, ListDetailColumnField, ListDetailField, NumberFormat, RangeSeries, TableColumn, Widget } from '../types/dashboard';
+import { propertyReference } from '../utils/propertyMapper';
 import { answeredRanges, groupsByKey, rowLabel, sharesOfClasses } from './chartGroups';
 import {
   countedClasses, densityCells, densityCellWidth, drawsARoseAMonth, percentKept, pieNotUsed, pieParts, rankedByScore, roseCellsById,
@@ -86,11 +87,15 @@ export function slotsBeside(widget: Widget, read: readonly (Binding | undefined)
 
 type FilledColumn = Pick<TableColumn, 'key' | 'fill'>;
 
+/** A row holds an inherited text twice, under its name and under its full path. */
 function rowWithItsWordsFilled(row: Row, columns: readonly FilledColumn[]): Row {
   const filled = { ...row };
   for (const { key, fill } of columns) {
-    const text = filled[key];
-    if (fill && typeof text === 'string') filled[key] = filledCell(text, row, fill);
+    if (!fill) continue;
+    const { name } = propertyReference(key);
+    for (const [reference, text] of Object.entries(row)) {
+      if (typeof text === 'string' && propertyReference(reference).name === name) filled[reference] = filledCell(text, row, fill);
+    }
   }
   return filled;
 }
