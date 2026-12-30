@@ -30,7 +30,8 @@ public sealed record ServiceCallsOnAThing(
 
 public static class ServiceCalls
 {
-    public static readonly Guid ConnectionRole = new("d5a3c29f-67c1-55a5-b0e4-9241378bd08d");
+    public const string ConnectionRoleIdentifier = "d5a3c29f-67c1-55a5-b0e4-9241378bd08d";
+    public static readonly Guid ConnectionRole = new(ConnectionRoleIdentifier);
     public static readonly Guid ServiceRole = new("768bb2e8-e738-5345-9126-c23ad1513197");
     public static readonly Guid CallRecordRole = new("dfe02bba-b36e-56ca-9dc3-58ca35c71940");
     public static readonly Guid NotifiedConnectionRole = new("8ac302e3-3de9-51db-8960-65f33396838e");

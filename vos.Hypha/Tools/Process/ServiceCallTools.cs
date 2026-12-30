@@ -38,7 +38,7 @@ public sealed class ServiceCallTools(ModelClients clients, TimeProvider? clock =
         + "The first read carries every relationship of the Thing, about 300 bytes each: a Thing with three thousand "
         + "relationships answers about 1 MB.")]
     [RequiresPolicy(MyceliumPolicy.ReadModel)]
-    [RequiresBoundRole("d5a3c29f-67c1-55a5-b0e4-9241378bd08d")]
+    [RequiresBoundRole(ServiceCalls.ConnectionRoleIdentifier)]
     [ReachesRoute("GET /api/models")]
     [ReachesRoute("GET /api/things")]
     [ReachesRoute("GET /api/things/{id:guid}")]

@@ -772,7 +772,7 @@ public sealed class MyceliumGateway : MyceliumClientBase, IMyceliumGateway, IAsy
     public async Task RelateStoppedByAsync(Guid runId, Guid stopRequestId, CancellationToken cancellationToken)
     {
         foreach (var (run, stoppedBy, request) in await RelatingIfBoundAsync(runId, PipelineRoles.StoppedBy, stopRequestId, cancellationToken))
-            await RelateAsync(run, stoppedBy, request, cancellationToken);
+            await WriteRelationshipAsync(run, stoppedBy, request, cancellationToken);
     }
 
     public async Task<RunSubject?> SubjectAsync(Guid thingId, CancellationToken cancellationToken)
@@ -1091,10 +1091,7 @@ public sealed class MyceliumGateway : MyceliumClientBase, IMyceliumGateway, IAsy
         return new Guid(System.Security.Cryptography.MD5.HashData(buffer));
     }
 
-    public Task WriteRelationshipAsync(Guid subjectId, Guid predicateId, Guid targetId, CancellationToken cancellationToken) =>
-        RelateAsync(subjectId, predicateId, targetId, cancellationToken);
-
-    private async Task RelateAsync(Guid subjectId, Guid predicateId, Guid targetId, CancellationToken cancellationToken)
+    public async Task WriteRelationshipAsync(Guid subjectId, Guid predicateId, Guid targetId, CancellationToken cancellationToken)
     {
         var client = await CreateAuthenticatedClientAsync(TimeSpan.FromSeconds(15));
         var response = await client.PostAsync($"{MyceliumUrl}/api/relationships",

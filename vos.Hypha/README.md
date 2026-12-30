@@ -341,14 +341,14 @@ public sealed class ModelTools(ModelClients clients)
 | The Mycelium policy it needs | `[RequiresPolicy]`, required on every tool |
 | A role the model must bind for it to be listed | `[RequiresBoundRole]` |
 | Any other condition for listing it | A class of your own deriving from `ListingConditionAttribute` |
-| Each Mycelium route it calls | `[ReachesRoute]`, at least one on every tool that calls the Mycelium |
+| Each Mycelium route it calls | `[ReachesRoute]` for one route, `[ReachesPageReadRoutes]` for the routes every read of a page reaches; at least one of them on every tool that calls the Mycelium |
 | That it calls the intake service instead of the Mycelium | `[AsksTheIntakeService]`. It is listed only where Hypha is given that service's address, and takes no `model` parameter |
 
 ### Keeping the lists of routes true
 
-Every route Mycelium answers is stated by a tool with `[ReachesRoute]`, or listed in
-`RoutesNoToolReaches.json` with the reason no tool reaches it. The platform's build starts Mycelium and
-fails for a route in neither place, and for a listed route Mycelium does not have.
+Every route Mycelium answers is stated by a tool with `[ReachesRoute]` or `[ReachesPageReadRoutes]`, or
+listed in `RoutesNoToolReaches.json` with the reason no tool reaches it. The platform's build starts
+Mycelium and fails for a route in neither place, and for a listed route Mycelium does not have.
 
 That build takes this repository at `develop`, so a route and its entry never arrive together. The entry
 is changed here first, with a mark that holds the number of the work item that changes Mycelium:
