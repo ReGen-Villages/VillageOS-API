@@ -37,4 +37,7 @@
     <None Include="Recorded\worldcover-N24E054-header.bin" CopyToOutputDirectory="PreserveNewest"/>
     <None Include="Recorded\worldcover-N24E054-block-774.bin" CopyToOutputDirectory="PreserveNewest"/>
   </ItemGroup>
+  <ItemGroup>
+    <None Include="ReferenceCases\*.json" CopyToOutputDirectory="PreserveNewest"/>
+  </ItemGroup>
 </Project>
