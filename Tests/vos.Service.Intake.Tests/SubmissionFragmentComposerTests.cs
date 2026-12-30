@@ -68,7 +68,7 @@ public class SubmissionFragmentComposerTests
         var composed = Compose(WillowBend.Submission());
 
         var project = Named(composed, "Willow Bend Regeneration");
-        var contact = Named(composed, "Ana Ferreira");
+        var contact = Named(composed, "Contact");
         Holds(composed, project.Id, contact.Id).Should().BeTrue();
         Holds(composed, composed.SiteId, contact.Id).Should().BeFalse(
             "a contact is reached through the project it can be asked about");
@@ -82,8 +82,20 @@ public class SubmissionFragmentComposerTests
 
         var project = Named(composed, "Willow Bend Regeneration");
         project.Properties.Should().ContainKeys("country", "nearestCity", "existingDataNotes");
-        Named(composed, "Ana Ferreira").Properties.Should()
-            .ContainKeys("relationshipToProject", "emailAddress", "phoneNumber");
+        Named(composed, "Contact").Properties.Should()
+            .ContainKeys("fullName", "relationshipToProject", "emailAddress", "phoneNumber");
+    }
+
+    // A Thing keeps the history of its own name, so a person's name there would outlast the clearing of the submission.
+    [Fact]
+    public void The_persons_name_is_written_as_a_property_and_names_no_Thing()
+    {
+        var contact = WillowBend.Submission().Contact! with { Name = "  Ana Ferreira  " };
+
+        var composed = Compose(WillowBend.Submission() with { Contact = contact });
+
+        Named(composed, "Contact").Properties["fullName"].Value.Should().Be("Ana Ferreira");
+        composed.Fragment.Things.Should().NotContain(thing => thing.Name.Contains("Ferreira"));
     }
 
     // A submission is reviewed and the decision has to reach whoever made it, so who to tell is not among
@@ -117,13 +129,16 @@ public class SubmissionFragmentComposerTests
             .Message.Should().Contain("contact.emailAddress");
     }
 
-    [Fact]
-    public void A_contact_carrying_no_name_is_refused()
+    [Theory]
+    [InlineData(null)]
+    [InlineData("  ")]
+    public void A_contact_carrying_no_name_is_taken_and_no_name_is_written(string? name)
     {
-        var unnamed = WillowBend.Submission().Contact! with { Name = null };
+        var unnamed = WillowBend.Submission().Contact! with { Name = name };
 
-        Assert.Throws<SubmissionError>(() => Compose(WillowBend.Submission() with { Contact = unnamed }))
-            .Message.Should().Contain("contact.name");
+        var composed = Compose(WillowBend.Submission() with { Contact = unnamed });
+
+        Named(composed, "Contact").Properties.Should().ContainKey("emailAddress").And.NotContainKey("fullName");
     }
 
     // A contact hangs off the project it can be asked about, so a submission carrying no project has
@@ -145,7 +160,7 @@ public class SubmissionFragmentComposerTests
 
         var composed = Compose(WillowBend.Submission() with { Contact = pasted });
 
-        Named(composed, "Ana Ferreira").Properties["emailAddress"].Value
+        Named(composed, "Contact").Properties["emailAddress"].Value
             .Should().Be("ana.ferreira@example.pt");
     }
 

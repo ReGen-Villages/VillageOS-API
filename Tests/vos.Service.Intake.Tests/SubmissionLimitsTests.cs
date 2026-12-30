@@ -86,6 +86,13 @@ public class SubmissionLimitsTests
         Refusing(shape.Replace("@@", overLong)).Message.Should().Contain(field);
     }
 
+    [Fact]
+    public void The_form_says_that_the_address_is_needed_and_the_name_is_not()
+    {
+        SubmissionLimits.Fields.Single(described => described.Field == "contact.emailAddress").Required.Should().BeTrue();
+        SubmissionLimits.Fields.Single(described => described.Field == "contact.name").Required.Should().BeFalse();
+    }
+
     // Whoever reviews a submission has to be able to tell the submitter what was decided, and the address
     // on the submission is the only way back to them. What the shape catches is a mistake in the typing;
     // that somebody reads what is sent there is what verification establishes, not this.
