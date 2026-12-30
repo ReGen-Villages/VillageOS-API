@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import type { Binding, RangeBand } from '../types/dashboard';
-import { answeredRanges, classHolding, groupsByKey } from './chartGroups';
+import { answeredRanges, classHolding, groupsByKey, rowsInStatedOrder } from './chartGroups';
 
 const written: Binding = { kind: 'property', thing: '$scope', property: 'written' };
 const answered = (value: number | null) => ({ value });
@@ -14,6 +14,18 @@ describe('the groups a history binding resolved to', () => {
   it('are none where the binding resolved to nothing or to a scalar', () => {
     expect(groupsByKey(null).size).toBe(0);
     expect(groupsByKey(42).size).toBe(0);
+  });
+});
+
+describe('rows put in the order they state', () => {
+  const rows = [{ id: 'unplaced', order: null }, { id: 'second', order: 2 }, { id: 'also second', order: 2 }, { id: 'unstated' }, { id: 'first', order: 1 }];
+
+  it('go by their number, those without one last, and equal ones as they came', () => {
+    expect(rowsInStatedOrder(rows, 'order').map(({ id }) => id)).toEqual(['first', 'second', 'also second', 'unplaced', 'unstated']);
+  });
+
+  it('stay as they came where no order is named', () => {
+    expect(rowsInStatedOrder(rows, undefined)).toEqual(rows);
   });
 });
 

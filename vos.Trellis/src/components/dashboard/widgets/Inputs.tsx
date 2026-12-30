@@ -2,7 +2,7 @@ import { useId, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { InputField, InputsWidget, ResolveContext, Row, StudyInput, VosThing } from '@tendril-ui/tendril';
 import {
-  asRows, choiceOn, inputName, inputOn, inputText, nullableNumber, rowLabel, thingOfField, useBindings, wordsInLanguage,
+  asRows, choiceOn, inputName, inputOn, inputText, rowLabel, rowsInStatedOrder, thingOfField, useBindings, wordsInLanguage,
 } from '@tendril-ui/tendril';
 import { useStudyEditing } from '../../../study/studyEditing';
 import { CONTROL_CLASSES, InputControl, Refusal, UnsourcedMark } from './InputControl';
@@ -77,7 +77,7 @@ function Choice({ field, thing, rows, context }: { field: ChoiceField; thing: Vo
   );
   const refusal = editing?.refusal(thing.Id, inputId);
   const labelOf = (row: Row) => rowLabel(row, 'name', 'wording', i18n.language);
-  const choices = field.orderKey === undefined ? rows : inOrderOf(field.orderKey, rows);
+  const choices = rowsInStatedOrder(rows, field.orderKey);
   if (!isEditable) {
     const held = rows.find((row) => row.id === chosen);
     return <Labelled name={field.label}><span>{held ? labelOf(held) : '—'}</span>{modelsChoice}</Labelled>;
@@ -109,9 +109,4 @@ function Labelled({ name, mark, children }: { name: string; mark?: ReactNode; ch
       {children}
     </div>
   );
-}
-
-function inOrderOf(key: string, rows: Row[]): Row[] {
-  const placeOf = (row: Row) => nullableNumber(row[key]) ?? Infinity;
-  return [...rows].sort((one, other) => (placeOf(one) === placeOf(other) ? 0 : placeOf(one) - placeOf(other)));
 }

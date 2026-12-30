@@ -1,13 +1,15 @@
-import { nullableNumber, type Row } from '../api/dashboardApi';
-import type { Binding, LeaderMetric, PieWidget, PolarSharesWidget, StackedSharesCounted } from '../types/dashboard';
-import { rowLabel } from './chartGroups';
+import { nullableNumber, type ModelIndex, type Row } from '../api/dashboardApi';
+import { inputOn, type StudyInput } from '../api/studyInputs';
+import type {
+  Binding, DepthProfileWidget, LeaderMetric, PieWidget, PolarSharesWidget, ShareBoxesWidget, StackedSharesCounted,
+} from '../types/dashboard';
+import { rowLabel, rowsInStatedOrder } from './chartGroups';
 
 export const shareOfHundred = (percent: number | null): number | null => (percent === null ? null : percent / 100);
 
 export interface DensityCell {
   across: number;
   up: number;
-  count: number;
   share: number;
 }
 
@@ -18,7 +20,7 @@ export function densityCells(groups: ReadonlyMap<string, number>): DensityCell[]
   for (const [key, count] of groups) {
     const parts = key.split(',').map(Number);
     if (parts.length !== 2 || parts.some(Number.isNaN)) continue;
-    cells.push({ across: parts[0], up: parts[1], count, share: total > 0 ? count / total : 0 });
+    cells.push({ across: parts[0], up: parts[1], share: total > 0 ? count / total : 0 });
   }
   return cells;
 }
@@ -33,7 +35,6 @@ export interface PiePart {
   id: string;
   label: string;
   colour: string;
-  order: number;
   percent: number | null;
   laidOver: boolean;
   amount: number | null;
@@ -43,21 +44,18 @@ export interface PiePart {
 export type PieSlice = PiePart & { percent: number; start: number };
 
 export function pieParts(rows: readonly Row[], widget: PieWidget, language: string): PiePart[] {
-  return rows
-    .map((row) => {
-      const numberAt = (key: string | undefined) => (key === undefined ? null : nullableNumber(row[key]));
-      return {
-        id: String(row.id),
-        label: rowLabel(row, widget.labelKey, widget.wordingKey, language),
-        colour: String(row[widget.colourKey] ?? ''),
-        order: numberAt(widget.orderKey) ?? Infinity,
-        percent: numberAt(widget.shareKey),
-        laidOver: (numberAt(widget.laidOverKey) ?? 0) > 0,
-        amount: numberAt(widget.amountKey),
-        whole: numberAt(widget.wholeKey),
-      };
-    })
-    .sort((one, other) => (one.order === other.order ? 0 : one.order - other.order));
+  return rowsInStatedOrder(rows, widget.orderKey).map((row) => {
+    const numberAt = (key: string | undefined) => (key === undefined ? null : nullableNumber(row[key]));
+    return {
+      id: String(row.id),
+      label: rowLabel(row, widget.labelKey, widget.wordingKey, language),
+      colour: String(row[widget.colourKey] ?? ''),
+      percent: numberAt(widget.shareKey),
+      laidOver: (numberAt(widget.laidOverKey) ?? 0) > 0,
+      amount: numberAt(widget.amountKey),
+      whole: numberAt(widget.wholeKey),
+    };
+  });
 }
 
 export function pieSlices(parts: readonly PiePart[]): PieSlice[] {
@@ -78,10 +76,52 @@ export function pieNotUsed(parts: readonly PiePart[]): number {
   return Math.max(0, Math.round((100 - drawn) * 10) / 10);
 }
 
+export interface ShareBoxPart {
+  row: Row;
+  input: StudyInput;
+  id: string;
+  label: string;
+  percent: number | null;
+  amount: number | null;
+}
+
+export function shareBoxParts(rows: readonly Row[], widget: ShareBoxesWidget, index: ModelIndex, language: string): ShareBoxPart[] {
+  return rowsInStatedOrder(rows, widget.orderKey).flatMap((row) => {
+    const thing = index.byId.get(String(row.id));
+    if (!thing) return [];
+    const input = inputOn(thing, widget.property, index);
+    return [{
+      row,
+      input,
+      id: thing.Id,
+      label: rowLabel(row, widget.labelKey, widget.wordingKey, language),
+      percent: nullableNumber(input.inForce),
+      amount: widget.amountKey === undefined ? null : nullableNumber(row[widget.amountKey]),
+    }];
+  });
+}
+
+export interface DepthLayer {
+  id: string;
+  label: string;
+  /** One for each of the widget's parts, in their order. */
+  values: (number | null)[];
+}
+
+export function depthLayers(rows: readonly Row[], widget: DepthProfileWidget, language: string): DepthLayer[] {
+  return rowsInStatedOrder(rows, widget.orderKey)
+    .map((row) => ({
+      id: String(row.id),
+      label: rowLabel(row, widget.labelKey, widget.wordingKey, language),
+      values: widget.parts.map((part) => nullableNumber(row[part.key])),
+    }))
+    .filter((layer) => layer.values.some((value) => value !== null));
+}
+
 export type RoseClass = { order: number; label: string; colour: string };
 export type RoseCell = { bearing: number; speed: RoseClass };
 export type RoseHours = { key: string; total: number; hours: Map<number, Map<number, number>> };
-export type RoseShare = RoseClass & { id: string; bearing: number | null; percent: number | null };
+export type RoseShare = Omit<RoseClass, 'order'> & { id: string; bearing: number | null; percent: number | null };
 
 export function roseCellsById(rows: readonly Row[], widget: PolarSharesWidget, language: string): Map<string, RoseCell> {
   const cells = new Map<string, RoseCell>();
@@ -130,16 +170,13 @@ export const shareInRose = (rose: RoseHours, bearing: number, order: number): nu
   (rose.hours.get(bearing)?.get(order) ?? 0) / (rose.total || 1);
 
 export function roseShares(rows: readonly Row[], widget: PolarSharesWidget, shareKey: string, language: string): RoseShare[] {
-  return rows
-    .map((row) => ({
-      id: String(row.id),
-      order: nullableNumber(row[widget.classOrderKey]) ?? Infinity,
-      label: rowLabel(row, widget.classLabelKey, widget.classWordingKey, language),
-      colour: String(row[widget.classColourKey] ?? ''),
-      bearing: nullableNumber(row[widget.bearingKey]),
-      percent: nullableNumber(row[shareKey]),
-    }))
-    .sort((one, other) => (one.order === other.order ? 0 : one.order - other.order));
+  return rowsInStatedOrder(rows, widget.classOrderKey).map((row) => ({
+    id: String(row.id),
+    label: rowLabel(row, widget.classLabelKey, widget.classWordingKey, language),
+    colour: String(row[widget.classColourKey] ?? ''),
+    bearing: nullableNumber(row[widget.bearingKey]),
+    percent: nullableNumber(row[shareKey]),
+  }));
 }
 
 export type StackedClass = { label: string; colour: string; groups: Map<string, number>; annual: number | undefined };
@@ -149,15 +186,13 @@ export type StackedClass = { label: string; colour: string; groups: Map<string, 
 export function countedClasses(
   counted: StackedSharesCounted, rows: readonly Row[], byMonth: ReadonlyMap<string, number>, wholeWindow: ReadonlyMap<string, number>, language: string,
 ): StackedClass[] {
-  const groups = rows
+  const groups = rowsInStatedOrder(rows, counted.orderKey)
     .map((row) => ({
       id: typeof row.id === 'string' ? row.id.toLowerCase() : '',
-      order: nullableNumber(row[counted.orderKey]) ?? Infinity,
       label: rowLabel(row, counted.labelKey, counted.wordingKey, language),
       colour: String(row[counted.colourKey] ?? ''),
     }))
-    .filter((group) => group.id !== '')
-    .sort((one, other) => one.order - other.order);
+    .filter((group) => group.id !== '');
   const declared = new Set(groups.map((group) => group.id));
   const monthTotals = new Map<string, number>();
   const hours = new Map<string, Map<string, number>>();

@@ -1,14 +1,14 @@
 import { useTranslation } from 'react-i18next';
 import type { CriteriaListWidget, ResolveContext } from '@tendril-ui/tendril';
 import {
-  answersTo, asRows, criteriaInOrder, reasonsOn, rowLabel, statesAnswering, useBindings, verdictReadings,
+  answersTo, asRows, reasonsOn, rowLabel, rowsInStatedOrder, statesAnswering, useBindings, verdictReadings,
 } from '@tendril-ui/tendril';
 import { WidgetCard } from './WidgetCard';
 
 export function CriteriaList({ widget, context }: { widget: CriteriaListWidget; context: ResolveContext }) {
   const { i18n } = useTranslation();
   const [rows, judged] = useBindings([widget.rows, widget.judged], context);
-  const criteria = criteriaInOrder(asRows(rows.value), widget);
+  const criteria = rowsInStatedOrder(asRows(rows.value), widget.orderKey);
   const verdicts = reasonsOn(String(judged.value), statesAnswering(criteria, widget));
   const [held] = useBindings([judged.value === null ? undefined : verdicts], context);
   const reasons = new Map(

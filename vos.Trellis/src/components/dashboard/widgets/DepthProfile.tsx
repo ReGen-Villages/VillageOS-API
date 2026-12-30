@@ -1,8 +1,7 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import type { DepthProfileWidget } from '@tendril-ui/tendril';
-import type { ResolveContext } from '@tendril-ui/tendril';
-import { asRows, nullableNumber, rowLabel } from '@tendril-ui/tendril';
+import type { DepthLayer, DepthProfileWidget, ResolveContext } from '@tendril-ui/tendril';
+import { asRows, depthLayers } from '@tendril-ui/tendril';
 import { useChartBindings } from './useChartBindings';
 import { useReportDrawsNothing } from './smallPicture';
 import { useElementWidth } from '../../../hooks/useElementWidth';
@@ -22,22 +21,13 @@ const TICK_COUNT = 5;
 /** A thin ring in the surface colour is the gap between stacked segments. */
 const SURFACE_GAP = 1;
 
-type Layer = { label: string; order: number; values: (number | null)[] };
-
 export function DepthProfile({ widget, context }: { widget: DepthProfileWidget; context: ResolveContext }) {
   const [measure, measuredWidth] = useElementWidth();
   const [active, setActive] = useState<string | null>(null);
   const [rows] = useChartBindings([widget.rows], context);
   const { i18n } = useTranslation();
 
-  const layers: Layer[] = asRows(rows.value)
-    .map((row, at) => ({
-      label: rowLabel(row, widget.labelKey, widget.wordingKey, i18n.language),
-      order: widget.orderKey ? (nullableNumber(row[widget.orderKey]) ?? Infinity) : at,
-      values: widget.parts.map((part) => nullableNumber(row[part.key])),
-    }))
-    .filter((layer) => layer.values.some((value) => value !== null))
-    .sort((one, other) => one.order - other.order);
+  const layers = depthLayers(asRows(rows.value), widget, i18n.language);
   useReportDrawsNothing(layers.length === 0);
 
   const single = widget.parts.length === 1;
@@ -50,7 +40,7 @@ export function DepthProfile({ widget, context }: { widget: DepthProfileWidget; 
   const ticks = niceTicks(floor, ceiling, TICK_COUNT).filter((tick) => tick >= floor && tick <= ceiling);
   const figure = (value: number | null) =>
     value === null ? '—' : `${formatNumber(value, widget.format)}${widget.unit ? ` ${widget.unit}` : ''}`;
-  const readOut = (layer: Layer) =>
+  const readOut = (layer: DepthLayer) =>
     `${layer.label}: ${widget.parts.map((part, at) => `${part.label} ${figure(layer.values[at])}`).join(', ')}`;
   const shownAt = layers.findIndex((layer) => layer.label === active);
   const rowTop = (at: number) => TOP_GUTTER + at * (ROW_HEIGHT + ROW_GAP);

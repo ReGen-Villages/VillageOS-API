@@ -7,7 +7,8 @@ import { MOST_CELLS_A_MAP_DRAWS, cellsIn, gridOf } from '../utils/gridValue';
 import {
   answerTo, periodFigures, periodSeries, readBoxPlot, readBullet, readCheckList, readColumns, readCriteriaList, readDensityGrid, readDepthProfile,
   readDivergingBar, readFunnel, readHeatmap, readInputs, readLeaderboard, readLineSeries, readListDetail, readPie, readPolarShares, readRangeBar,
-  readShareBoxes, readSmallMultiples, readStackedShares, slotsBeside, slotsWithTheRowsFilled, type DrawnSeries, type ReadingContext, type Slot,
+  readShareBoxes, readSmallMultiples, readStackedShares, slotsBeside, slotsWithTheRowsFilled, type Drawn, type DrawnSeries, type ReadingContext,
+  type Slot,
 } from './drawnFigures';
 import { figureText, originLines, leverSentence, verdictReadings, workingRuns } from './figureReadings';
 import { formatNumberIn } from './formatNumber';
@@ -15,8 +16,6 @@ import { cellCountWords, cellWords, gridLegend, raisedSurfaceRange } from './gri
 import { placesMapReading } from './placesMap';
 import { profileFigures, profilePoints, profileSpanOf, profileWords } from './profileReading';
 import { widgetWordBindings, widgetWords } from './widgetWords';
-
-type Drawn<Kind extends Widget['type']> = Extract<Widget, { type: Kind }>;
 
 async function readKpi(widget: Drawn<'kpi'>, context: ReadingContext, language: string) {
   const value = await answerTo(widget.value, context);

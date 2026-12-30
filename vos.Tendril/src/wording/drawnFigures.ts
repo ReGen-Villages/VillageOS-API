@@ -6,17 +6,17 @@ import { BASE_LANGUAGE } from '../i18n/languages';
 import { wordsInLanguage } from '../i18n/termWording';
 import type { Binding, BoxSeries, ListDetailColumnField, ListDetailField, NumberFormat, RangeSeries, TableColumn, Widget } from '../types/dashboard';
 import { propertyReference } from '../utils/propertyMapper';
-import { answeredRanges, groupsByKey, rowLabel, sharesOfClasses } from './chartGroups';
+import { answeredRanges, groupsByKey, rowLabel, rowsInStatedOrder, sharesOfClasses } from './chartGroups';
 import {
-  countedClasses, densityCells, densityCellWidth, drawsARoseAMonth, percentKept, pieNotUsed, pieParts, rankedByScore, roseCellsById,
-  roseClasses, roseHours, roseShares, shareInRose, shareOfHundred,
+  countedClasses, densityCells, densityCellWidth, depthLayers, drawsARoseAMonth, percentKept, pieNotUsed, pieParts, rankedByScore, roseCellsById,
+  roseClasses, roseHours, roseShares, shareBoxParts, shareInRose, shareOfHundred,
 } from './chartShares';
 import { answerWords, verdictReadings } from './figureReadings';
 import { figuresSentence } from './figuresSentence';
 import { filledCell } from './filledCell';
 import { formatNumberIn } from './formatNumber';
 import {
-  answersTo, checkListGroupName, checkListItems, criteriaInOrder, inputName, inputText, statesAnswering,
+  answersTo, checkListGroupName, checkListItems, inputName, inputText, isShownOn, statesAnswering,
 } from './listedItems';
 
 /** `value` is the number `worded` is written from, so 25% has the value 0.25. */
@@ -40,7 +40,7 @@ export interface ReadingContext extends ResolveContext {
   answers: Map<Binding, Promise<BindingResult>>;
 }
 
-type Drawn<Kind extends Widget['type']> = Extract<Widget, { type: Kind }>;
+export type Drawn<Kind extends Widget['type']> = Extract<Widget, { type: Kind }>;
 type Written = { label: string; format?: NumberFormat; unit?: string };
 type PeriodSeries = Written & { value: Binding | undefined; annual?: Binding; scale?: number };
 
@@ -273,23 +273,11 @@ export async function readPie(widget: Drawn<'pie'>, context: ReadingContext) {
 
 export async function readShareBoxes(widget: Drawn<'shareBoxes'>, context: ReadingContext) {
   const language = languageOf(context);
-  const { amountKey, orderKey } = widget;
-  const placeOf = (row: Row) => (orderKey === undefined ? null : nullableNumber(row[orderKey])) ?? Infinity;
-  const boxes = asRows(await answerTo(widget.rows, context))
-    .flatMap((row) => {
-      const thing = context.index.byId.get(String(row.id));
-      if (!thing) return [];
-      return [{
-        id: thing.Id, label: rowLabel(row, widget.labelKey, widget.wordingKey, language), place: placeOf(row),
-        percent: nullableNumber(inputOn(thing, widget.property, context.index).inForce),
-        amount: amountKey === undefined ? null : nullableNumber(row[amountKey]),
-      }];
-    })
-    .sort((one, other) => (one.place === other.place ? 0 : one.place - other.place));
+  const boxes = shareBoxParts(asRows(await answerTo(widget.rows, context)), widget, context.index, language);
   return {
     series: [
       drawnSeries({ label: chartWordsIn(language).share }, boxes.map((box) => figureOf(box, shareOfHundred(box.percent), 'percent1', language))),
-      ...(amountKey === undefined ? [] : [drawnSeries({ label: 'amount', unit: widget.unit }, boxes.map((box) => figureOf(box, box.amount, widget.format, language)))]),
+      ...(widget.amountKey === undefined ? [] : [drawnSeries({ label: 'amount', unit: widget.unit }, boxes.map((box) => figureOf(box, box.amount, widget.format, language)))]),
     ],
     slots: await slotsBeside(widget, [], context),
   };
@@ -297,17 +285,10 @@ export async function readShareBoxes(widget: Drawn<'shareBoxes'>, context: Readi
 
 export async function readDepthProfile(widget: Drawn<'depthProfile'>, context: ReadingContext) {
   const language = languageOf(context);
-  const { orderKey } = widget;
-  const layers = asRows(await answerTo(widget.rows, context))
-    .filter((row) => widget.parts.some((part) => nullableNumber(row[part.key]) !== null))
-    .map((row, at) => ({
-      row, id: String(row.id), label: rowLabel(row, widget.labelKey, widget.wordingKey, language),
-      place: orderKey === undefined ? at : nullableNumber(row[orderKey]) ?? Infinity,
-    }))
-    .sort((one, other) => (one.place === other.place ? 0 : one.place - other.place));
+  const layers = depthLayers(asRows(await answerTo(widget.rows, context)), widget, language);
   return {
-    series: widget.parts.map((part) => drawnSeries(
-      { label: part.label, unit: widget.unit }, layers.map((layer) => figureOf(layer, nullableNumber(layer.row[part.key]), widget.format, language)))),
+    series: widget.parts.map((part, at) => drawnSeries(
+      { label: part.label, unit: widget.unit }, layers.map((layer) => figureOf(layer, layer.values[at], widget.format, language)))),
     slots: await slotsBeside(widget, [], context),
   };
 }
@@ -357,7 +338,6 @@ export async function readLeaderboard(widget: Drawn<'leaderboard'>, context: Rea
   };
 }
 
-const isShownOn = (row: Row, { shownWhere }: ListDetailField): boolean => !shownWhere || row[shownWhere.key] === shownWhere.equals;
 const isWrittenInItsFormat = (field: ListDetailField): field is ListDetailColumnField =>
   'key' in field && (field.numeric === true || field.render === 'agebar');
 
@@ -429,7 +409,7 @@ export async function readCheckList(widget: Drawn<'checkList'>, context: Reading
 
 export async function readCriteriaList(widget: Drawn<'criteriaList'>, context: ReadingContext) {
   const language = languageOf(context);
-  const inOrder = criteriaInOrder(asRows(await answerTo(widget.rows, context)), widget);
+  const inOrder = rowsInStatedOrder(asRows(await answerTo(widget.rows, context)), widget.orderKey);
   const judged = await answerTo(widget.judged, context);
   const held = judged === null ? [] : await reasonsHeld(String(judged), statesAnswering(inOrder, widget), widget.format, context);
   const reasons = new Map(held.map(({ state, sentence }) => [state, sentence]));

@@ -2,7 +2,7 @@ import { asRows, nullableNumber, type BindingResult, type ModelIndex, type Row }
 import { PROPERTY_NAME_WORDING } from '../api/propertyNames';
 import { inputOn, type StudyInput } from '../api/studyInputs';
 import { wordsInLanguage } from '../i18n/termWording';
-import type { CheckListWidget, CriteriaListWidget, NumberFormat } from '../types/dashboard';
+import type { CheckListWidget, CriteriaListWidget, ListDetailField, NumberFormat } from '../types/dashboard';
 import { effectiveProperties } from '../utils/propertyMapper';
 import { chartWordsIn } from '../i18n/chartWords';
 import { rowLabel } from './chartGroups';
@@ -44,10 +44,7 @@ export function checkListGroupName(group: string, index: ModelIndex, language: s
   return rowLabel({ name, [PROPERTY_NAME_WORDING]: wording }, 'name', PROPERTY_NAME_WORDING, language);
 }
 
-export function criteriaInOrder(rows: readonly Row[], widget: CriteriaListWidget): Row[] {
-  const placeOf = (row: Row) => (widget.orderKey === undefined ? null : nullableNumber(row[widget.orderKey])) ?? Infinity;
-  return [...rows].sort((one, other) => (placeOf(one) === placeOf(other) ? 0 : placeOf(one) - placeOf(other)));
-}
+export const isShownOn = (row: Row, { shownWhere }: ListDetailField): boolean => !shownWhere || row[shownWhere.key] === shownWhere.equals;
 
 export function answersTo(criterion: Row, widget: CriteriaListWidget): Row[] {
   return asRows((criterion[widget.answersKey] ?? null) as BindingResult);

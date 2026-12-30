@@ -1,16 +1,14 @@
 import { useMemo, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import type {
-  ListDetailColumnField, ListDetailField, ListDetailFiguresField, ListDetailLine, ListDetailThingsField, ListDetailWidget,
-  ResolveContext, Row,
+  ListDetailColumnField, ListDetailFiguresField, ListDetailLine, ListDetailThingsField, ListDetailWidget, ResolveContext, Row,
 } from '@tendril-ui/tendril';
-import { answerWords, asRows, figuresSentence, rowLabel, useBinding, useBindings } from '@tendril-ui/tendril';
+import { answerWords, asRows, figuresSentence, isShownOn, rowLabel, useBinding, useBindings } from '@tendril-ui/tendril';
 import { TableCell } from './DataTable';
 import { badgeTone } from './format';
 import { WidgetCard } from './WidgetCard';
 
 const isHeld = (cell: unknown) => cell !== undefined && cell !== null && cell !== '';
-const isShownOn = (row: Row, field: ListDetailField) => !field.shownWhere || row[field.shownWhere.key] === field.shownWhere.equals;
 
 export function ListDetail({ widget, context }: { widget: ListDetailWidget; context: ResolveContext }) {
   const { t, i18n } = useTranslation();

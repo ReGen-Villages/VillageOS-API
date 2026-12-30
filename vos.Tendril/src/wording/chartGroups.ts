@@ -18,6 +18,12 @@ export function rowLabel(row: Row, labelKey: string, wordingKey: string | undefi
   return wordsInLanguage(words, language) ?? String(row[labelKey] ?? '');
 }
 
+/** A row that states no number comes last, and rows that state the same one keep the order they came in. */
+export function rowsInStatedOrder(rows: readonly Row[], orderKey: string | undefined): Row[] {
+  const placeOf = (row: Row) => (orderKey === undefined ? null : nullableNumber(row[orderKey])) ?? Infinity;
+  return [...rows].sort((one, other) => (placeOf(one) === placeOf(other) ? 0 : placeOf(one) - placeOf(other)));
+}
+
 export type DrawnClass = { label: string; colour: string; from: number | null; to: number | null };
 
 /** The bands or classes a chart draws, where `bounds` holds each one's `from` then `to` in the written order.
