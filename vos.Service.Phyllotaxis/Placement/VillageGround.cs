@@ -32,14 +32,15 @@ public sealed record VillageGround(StreetFrame Frame, Border Border, TerrainGrid
     public GroundRectangle OnTheGround(StreetRectangle rectangle) =>
         new(Frame.ToGround(rectangle.Middle), rectangle.LengthAlong, rectangle.LengthAcross, Frame.BearingAt(rectangle.Middle));
 
-    public bool Allows(GroundRectangle rectangle)
+    public bool Allows(GroundRectangle rectangle, bool mayFlood = false)
     {
         var alongWidth = Shares(rectangle.WidthMetres);
         var alongDepth = Shares(rectangle.DepthMetres);
-        return alongWidth.All(width => alongDepth.All(depth => Allows(rectangle.At(width, depth))));
+        return alongWidth.All(width => alongDepth.All(depth => Allows(rectangle.At(width, depth), mayFlood)));
     }
 
-    public bool Allows(Point point) => Border.Holds(point) && !Grid.IsKeptClear(point);
+    public bool Allows(Point point, bool mayFlood = false) =>
+        Border.Holds(point) && (!Grid.IsKeptClear(point) || mayFlood && Grid.GroundAt(point) == Ground.Floods);
 
     private IReadOnlyList<double> Shares(double lengthMetres)
     {

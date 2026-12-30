@@ -75,7 +75,9 @@ public sealed class TerrainGrid
         return Inside[index] && Ground[index] == Placement.Ground.Buildable;
     }
 
-    public bool IsKeptClear(Point point) => Ground[IndexOf(NearestCell(point))] != Placement.Ground.Buildable;
+    public Ground GroundAt(Point point) => Ground[IndexOf(NearestCell(point))];
+
+    public bool IsKeptClear(Point point) => GroundAt(point) != Placement.Ground.Buildable;
 
     public double HeightAt(Point point)
     {

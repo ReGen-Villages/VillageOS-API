@@ -50,6 +50,12 @@ public class AccessLanesTests
         Reach(Plot, standing: new GroundRectangle(new Point(540, 500), 200, 20, 0)).Should().BeNull();
     }
 
+    [Fact]
+    public void No_lane_runs_along_a_side_that_does_not_face_the_street()
+    {
+        Reach(Plot, standing: new GroundRectangle(new Point(540, 500), 39, 20, 0)).Should().BeNull();
+    }
+
     // Column 18 lies 540 m east.
     [Fact]
     public void No_lane_crosses_ground_kept_clear()
