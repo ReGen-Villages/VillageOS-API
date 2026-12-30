@@ -45,6 +45,7 @@ const PLOTS_SOURCE_ID = 'plots';
 const PLOTS_FILL_LAYER_ID = `${PLOTS_SOURCE_ID}-fill`;
 const PLOT_OUTLINE_COLOUR = '#f5f5f4';
 const LAYER_FEATURES_SOURCE_ID = 'layer-features';
+const LAYER_FEATURES_FILL_LAYER_ID = `${LAYER_FEATURES_SOURCE_ID}-fill`;
 const LAYER_FEATURE_COLOUR = '#0e7490';
 
 export interface BorderColours {
@@ -141,6 +142,8 @@ export interface DrawnLayerFeature {
   /** Null where the model gives the feature's kind no colour. */
   readonly colour: string | null;
   readonly highlighted: boolean;
+  /** Shown where the reader points at the feature's area or presses it. */
+  readonly name?: string;
 }
 
 /** Knows nothing about the page showing it: each caller supplies its own position and passes the model's
@@ -286,6 +289,36 @@ export function MapView({
 
   const drawnLayerFeatures = useMemo(() => layerFeatureCollection(layerFeatures), [layerFeatures]);
   useOverlay(map, mapGeneration, LAYER_FEATURES_SOURCE_ID, drawnLayerFeatures, LAYER_FEATURES_LAYERS);
+
+  const featuresAreNamed = layerFeatures?.some((feature) => feature.name) ?? false;
+  useEffect(() => {
+    const current = map.current;
+    if (!current || !featuresAreNamed) return;
+    const element = document.createElement('div');
+    element.className = 'pointer-events-none rounded bg-white/90 px-1 text-xs font-semibold text-zinc-900 shadow';
+    let shown: Marker | null = null;
+    const hide = () => {
+      shown?.remove();
+      shown = null;
+    };
+    const showNameAt = (event: MapLayerMouseEvent) => {
+      const name = event.features?.map((feature) => feature.properties?.name).find((held) => typeof held === 'string');
+      if (name === undefined) return hide();
+      element.textContent = name;
+      const position: [number, number] = [event.lngLat.lng, event.lngLat.lat];
+      if (shown) shown.setLngLat(position);
+      else shown = new Marker({ element, anchor: 'bottom', offset: [0, -8] }).setLngLat(position).addTo(current);
+    };
+    current.on('mousemove', LAYER_FEATURES_FILL_LAYER_ID, showNameAt);
+    current.on('click', LAYER_FEATURES_FILL_LAYER_ID, showNameAt);
+    current.on('mouseleave', LAYER_FEATURES_FILL_LAYER_ID, hide);
+    return () => {
+      hide();
+      current.off('mousemove', LAYER_FEATURES_FILL_LAYER_ID, showNameAt);
+      current.off('click', LAYER_FEATURES_FILL_LAYER_ID, showNameAt);
+      current.off('mouseleave', LAYER_FEATURES_FILL_LAYER_ID, hide);
+    };
+  }, [featuresAreNamed, mapGeneration]);
 
   useEffect(() => {
     const current = map.current;
@@ -671,7 +704,7 @@ function approximateAreaLayers(colours: BorderColours): AddLayerObject[] {
 
 const LAYER_FEATURES_LAYERS: readonly AddLayerObject[] = [
   {
-    id: `${LAYER_FEATURES_SOURCE_ID}-fill`,
+    id: LAYER_FEATURES_FILL_LAYER_ID,
     type: 'fill',
     source: LAYER_FEATURES_SOURCE_ID,
     filter: ['match', ['geometry-type'], ['Polygon', 'MultiPolygon'], true, false],
@@ -700,7 +733,7 @@ function layerFeatureCollection(features: readonly DrawnLayerFeature[] | undefin
         features: features.map((feature) => ({
           type: 'Feature' as const,
           geometry: feature.geometry,
-          properties: { colour: feature.colour ?? LAYER_FEATURE_COLOUR, highlighted: feature.highlighted },
+          properties: { colour: feature.colour ?? LAYER_FEATURE_COLOUR, highlighted: feature.highlighted, name: feature.name },
         })),
       }
     : null;

@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeAll, beforeEach } from 'vitest';
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import type { Polygon } from 'geojson';
 import type { Binding, BindingResult, PlacesMapWidget, ResolveContext } from '@tendril-ui/tendril';
 
@@ -173,6 +173,35 @@ describe('a map of places', () => {
     expect(metresFromSouthToNorth[0]).toBeCloseTo(30, 1);
     expect(metresFromSouthToNorth[1]).toBeCloseTo(20, 1);
     expect(screen.getAllByRole('listitem').map((entry) => entry.textContent)).toEqual(['Built land', 'Field', 'Channel', 'Panel']);
+    expect(layerFeatures.map(({ name }) => name)).toEqual(['Field', 'Channel', 'Panel', 'Panel', undefined]);
+  });
+
+  it.each([
+    ['takes the focus', fireEvent.focus, fireEvent.blur],
+    ['is pointed at', fireEvent.mouseEnter, fireEvent.mouseLeave],
+    ['is pressed', fireEvent.click, fireEvent.blur],
+  ])('marks the shapes of a legend entry while it %s', async (_, start, end) => {
+    await drawnMap({
+      ...holding(border(0.005), null),
+      plots: ['Panel', 'Pump'].map((label) => ({
+        label, colour: '#a16207', latitudeKey: 'latitude', longitudeKey: 'longitude', widthKey: 'width', depthKey: 'depth', bearingKey: 'bearing',
+        rows: bound({ kind: 'thingList', archetype: label }, [{ id: label, name: label, latitude: 25, longitude: 55, width: 20, depth: 10, bearing: 0 }]),
+      })),
+    });
+    const marked = () => (maps[maps.length - 1] as MapDrawn).layerFeatures.filter(({ highlighted }) => highlighted).map(({ name }) => name);
+    expect(marked()).toEqual([]);
+
+    start(screen.getByRole('button', { name: 'Pump' }));
+    expect(marked()).toEqual(['Pump']);
+
+    end(screen.getByRole('button', { name: 'Pump' }));
+    expect(marked()).toEqual([]);
+  });
+
+  it('gives the focus only to a legend entry that has shapes to mark', async () => {
+    await drawnMap(holding(border(0.005)));
+
+    expect(screen.getAllByRole('button').map((entry) => entry.textContent)).toEqual(['Built land']);
   });
 
   it('says that there is no border, and draws no map, where the model holds none', () => {

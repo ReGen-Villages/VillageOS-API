@@ -1,5 +1,6 @@
-import { lazy, Suspense, useContext, useMemo } from 'react';
+import { lazy, Suspense, useContext, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import type { Polygon } from 'geojson';
 import type { GroundPosition, PlaceOnTheGround, PlacesMapReading, PlacesMapWidget, ResolveContext } from '@tendril-ui/tendril';
 import { placesMapReading, slotsOf } from '@tendril-ui/tendril';
 import { useElementWidth } from '../../../hooks/useElementWidth';
@@ -72,17 +73,24 @@ export function PlacesMap({ widget, context }: { widget: PlacesMapWidget; contex
   const border = useMemo(
     () => (outerRingsOf(outline)[0] ?? []).map(pointHeld),
     [outline]);
-  const layerFeatures = useMemo(
+  const areas = useMemo(
     () => [
-      ...reading.outlines.map(({ colour, corners }) => areaDrawn(colour, corners.map(pointHeld))),
-      ...reading.lines.flatMap(({ colour, line, widthMetres }) => {
-        const ground = groundAlong(line.map(pointHeld), widthMetres);
-        return enclosesLand(ground) ? [areaDrawn(colour, ground)] : [];
+      ...reading.outlines.map((area) => ({ ...area, name: area.label, corners: area.corners.map(pointHeld) })),
+      ...reading.lines.flatMap((area) => {
+        const corners = groundAlong(area.line.map(pointHeld), area.widthMetres);
+        return enclosesLand(corners) ? [{ ...area, name: area.label, corners }] : [];
       }),
-      ...reading.plots.map((plot) => areaDrawn(plot.colour, rectangleAround(plot, plot.widthMetres, plot.depthMetres, plot.bearingDegrees))),
-      ...reading.circles.map((circle) => areaDrawn(circle.colour, circleOfRadiusAround(circle, circle.radiusMetres))),
+      ...reading.plots.map((plot) => ({
+        ...plot, name: plot.label, corners: rectangleAround(plot, plot.widthMetres, plot.depthMetres, plot.bearingDegrees),
+      })),
+      // A circle lies over everything else, so its name would show wherever the reader points.
+      ...reading.circles.map((circle) => ({ ...circle, name: undefined, corners: circleOfRadiusAround(circle, circle.radiusMetres) })),
     ],
     [reading]);
+  const [markedLabel, setMarkedLabel] = useState<string | null>(null);
+  const layerFeatures = useMemo<DrawnLayerFeature[]>(
+    () => areas.map(({ label, name, colour, corners }) => ({ geometry: polygonAround(corners), colour, name, highlighted: label === markedLabel })),
+    [areas, markedLabel]);
   const markers = useMemo(() => {
     const { places, arrow } = reading;
     const drawn = places.map(placeMarker);
@@ -101,6 +109,7 @@ export function PlacesMap({ widget, context }: { widget: PlacesMapWidget; contex
 
   const middle = middleOfExtent(border);
   const named = new Map([...reading.circles, ...reading.places, ...reading.outlines, ...reading.lines, ...reading.plots].map(({ label, colour }) => [label, colour]));
+  const labelsWithAreas = new Set(areas.map(({ label }) => label));
   return (
     <WidgetCard title={widget.title} hint={widget.hint}>
       <div
@@ -127,7 +136,18 @@ export function PlacesMap({ widget, context }: { widget: PlacesMapWidget; contex
         {[...named].map(([label, colour]) => (
           <li key={label} className="inline-flex items-center gap-1.5">
             <i className="inline-block h-2.5 w-2.5 rounded-full" style={{ background: colour }} aria-hidden="true" />
-            {label}
+            {labelsWithAreas.has(label) ? (
+              <button
+                type="button"
+                onFocus={() => setMarkedLabel(label)}
+                onMouseEnter={() => setMarkedLabel(label)}
+                onClick={() => setMarkedLabel(label)}
+                onBlur={() => setMarkedLabel(null)}
+                onMouseLeave={() => setMarkedLabel(null)}
+              >
+                {label}
+              </button>
+            ) : label}
           </li>
         ))}
         {reading.arrow && (
@@ -145,7 +165,7 @@ function pointHeld([longitude, latitude]: GroundPosition): BoundaryPoint {
   return { latitude, longitude };
 }
 
-function areaDrawn(colour: string, corners: readonly BoundaryPoint[]): DrawnLayerFeature {
+function polygonAround(corners: readonly BoundaryPoint[]): Polygon {
   const closedRing = [...corners, corners[0]].map((corner) => [corner.longitude, corner.latitude]);
-  return { geometry: { type: 'Polygon', coordinates: [closedRing] }, colour, highlighted: false };
+  return { type: 'Polygon', coordinates: [closedRing] };
 }

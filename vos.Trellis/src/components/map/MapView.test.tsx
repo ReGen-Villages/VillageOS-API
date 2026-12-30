@@ -888,6 +888,50 @@ describe("the site's layer features", () => {
 
     expect(maps[0].sources.has('layer-features')).toBe(false);
   });
+
+  describe('that carry a name', () => {
+    const named = [
+      { geometry: AREA, colour: '#2F80ED', highlighted: false, name: 'Orchard' },
+      { geometry: AREA, colour: '#64748b', highlighted: false },
+    ];
+    const at = (...names: (string | undefined)[]) => ({
+      lngLat: { lng: -70.6395, lat: 41.3805 },
+      features: names.map((name) => ({ properties: name === undefined ? {} : { name } })),
+    });
+    const nameShown = () => markers.filter((marker) => onTheMap(marker)
+      && (marker.options.element as HTMLElement | undefined)?.textContent === 'Orchard');
+
+    it.each(['mousemove', 'click'])('show it where the reader points or presses, under one that has none (%s)', (event) => {
+      render(<MapView {...POSITION} sources={[STREETS]} layerFeatures={named} />);
+      theStyleArrives();
+      expect(drawnFeatures().features.map(({ properties }) => (properties as { name?: string }).name)).toEqual(['Orchard', undefined]);
+
+      act(() => maps[0].fire(`${event}@layer-features-fill`, at(undefined, 'Orchard')));
+
+      expect(nameShown()).toHaveLength(1);
+      expect(nameShown()[0].position).toEqual([-70.6395, 41.3805]);
+    });
+
+    it.each([
+      ['mouseleave', undefined],
+      ['mousemove', at(undefined)],
+    ])('hide it when the reader points elsewhere (%s)', (event, payload) => {
+      render(<MapView {...POSITION} sources={[STREETS]} layerFeatures={named} />);
+      theStyleArrives();
+      act(() => maps[0].fire('mousemove@layer-features-fill', at('Orchard')));
+      expect(nameShown()).toHaveLength(1);
+
+      act(() => maps[0].fire(`${event}@layer-features-fill`, payload));
+
+      expect(nameShown()).toHaveLength(0);
+    });
+
+    it('are not listened for where no feature has a name', () => {
+      render(<MapView {...POSITION} sources={[STREETS]} layerFeatures={[named[1]]} />);
+
+      expect(maps[0].handlers.has('mousemove@layer-features-fill')).toBe(false);
+    });
+  });
 });
 
 describe('the markers a page gives', () => {
