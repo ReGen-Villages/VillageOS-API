@@ -201,6 +201,18 @@ public class VillageStepTests
     }
 
     [Fact]
+    public async Task A_service_with_more_plots_than_there_are_neighbourhoods_still_gets_them_all()
+    {
+        var model = AVillage(townhomes: 150);
+        model.Inputs["neighbourhoods"] = 2;
+        var market = model.AddService("NeighbourhoodMarket", PhyllotaxisRoles.InTheCore, 3, 1500, PhyllotaxisRoles.PerNeighbourhood);
+
+        await RunAsync(model);
+
+        PlotsFor(model, PhyllotaxisRoles.ServicePlot, market).Should().HaveCount(3);
+    }
+
+    [Fact]
     public async Task Sport_stands_outside_the_villages_blocks()
     {
         var model = AVillage();
@@ -286,6 +298,18 @@ public class VillageStepTests
         model.Thing(model.Study).Properties[LayoutStamp].Value.ValueKind.Should().Be(JsonValueKind.Null);
         model.Thing(model.Study).Properties[Overlapping].Value.ValueKind.Should().Be(JsonValueKind.Null);
         model.Places(PhyllotaxisRoles.VillageCore).Should().ContainSingle();
+    }
+
+    [Fact]
+    public async Task Homes_without_a_plot_to_stand_on_draw_no_village()
+    {
+        var model = AVillage();
+        model.AddHomes("ApartmentBuilding", homes: 24, plots: 0, plotSquareMetres: 800);
+
+        await RunAsync(model);
+
+        PhyllotaxisRoles.Drawn.Should().OnlyContain(kind => model.Held(kind).Count == 0);
+        model.Words(PhyllotaxisRoles.FoundNoPlaceBecause).Should().Equal("villageSizeNotKnown");
     }
 
     [Fact]
