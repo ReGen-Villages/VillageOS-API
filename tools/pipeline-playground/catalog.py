@@ -9,7 +9,7 @@ A port's `type` says which wires it accepts: an empty type or "any" accepts ever
 """
 
 # Each service becomes a palette entry: a PlatformServiceConnection (carrying the Subdomain a run calls
-# to) bound to a Service that declares the ports. Echo, Water Reserve, Energy Balance and Model Bridge can run from the
+# to) bound to a Service that declares the ports. Echo, Water Reserve and Model Bridge can run from the
 # stand-alone seed, which states the `port` the broker starts each on and the `program` it starts, so a pipeline of
 # these alone, such as Boundary I/O Echo, runs with real output. The other services, and all of them in a model the
 # playground is merged into, are stand-ins for the editor, and a run that reaches one fails there.
@@ -89,18 +89,6 @@ SERVICES = [
                _in("domesticWaterLitresPerResidentPerDay", "number", required=True),
                _in("storageCapacityM3", "number", required=True),
                _out("daysOfSupply", "number")]},
-    {"key": "energy-balance", "name": "energyBalance", "subdomain": "energy-balance", "rehearses": False,
-     "port": 7413, "program": _program("vos.Service.EnergyBalance"),
-     "label": _words("Energy Balance", "Energiebilanz", "Balance energético", "Bilan énergétique",
-                     "Bilancio energetico", "Energiebalans", "ميزان الطاقة"),
-     "ports": [_in("solarPvAreaM2", "number", required=True),
-               _in("solarResourceKwhPerM2PerYear", "number", required=True),
-               _in("moduleEfficiency", "number", required=True),
-               _in("performanceRatio", "number", required=True),
-               _in("solarSoilingLoss", "number", required=True),
-               _in("otherGenerationMwhPerYear", "number", required=True),
-               _in("annualConsumptionMwhPerYear", "number", required=True),
-               _out("percentOfConsumption", "number")]},
     {"key": "metabolism", "name": "metabolism", "subdomain": "metabolism", "rehearses": False,
      "label": _words("Metabolism", "Stoffwechsel", "Metabolismo", "Métabolisme", "Metabolismo", "Metabolisme",
                      "الأيض"),
@@ -340,21 +328,15 @@ PIPELINES = [
         "wires": [{"from": "water", "fromPort": "daysOfSupply", "to": "out", "toPort": "daysOfSupply"}],
     },
 
-    # 9. Energy self-sufficiency: every input param-bound.
+    # 9. Food self-sufficiency: every input param-bound.
     {
-        "name": "Energy Self-Sufficiency",
+        "name": "Food Self-Sufficiency",
         "nodes": [
-            {"key": "energy", "service": "energy-balance", "at": col(0),
-             "params": {"solarPvAreaM2": "solarPvAreaM2",
-                        "solarResourceKwhPerM2PerYear": "solarResourceKwhPerM2PerYear",
-                        "moduleEfficiency": "moduleEfficiency",
-                        "performanceRatio": "performanceRatio",
-                        "solarSoilingLoss": "solarSoilingLoss",
-                        "otherGenerationMwhPerYear": "otherGenerationMwhPerYear",
-                        "annualConsumptionMwhPerYear": "annualConsumptionMwhPerYear"}},
-            {"key": "out", "output": [("percentOfConsumption", "number", True)], "at": col(1)},
+            {"key": "food", "service": "metabolism", "at": col(0),
+             "params": {"intakeKcal": "intakeKcal", "populationCount": "populationCount"}},
+            {"key": "out", "output": [("balanceKcal", "number", True)], "at": col(1)},
         ],
-        "wires": [{"from": "energy", "fromPort": "percentOfConsumption", "to": "out", "toPort": "percentOfConsumption"}],
+        "wires": [{"from": "food", "fromPort": "balanceKcal", "to": "out", "toPort": "balanceKcal"}],
     },
 
     # 10. Capstone: a source supplies one wired input, two others are param-bound, two analyses run in parallel,
@@ -366,14 +348,8 @@ PIPELINES = [
             {"key": "water", "service": "water-reserve", "at": col(1, 0),
              "params": {"domesticWaterLitresPerResidentPerDay": "domesticWaterLitresPerResidentPerDay",
                         "storageCapacityM3": "storageCapacityM3"}},
-            {"key": "energy", "service": "energy-balance", "at": col(1, 2),
-             "params": {"solarPvAreaM2": "solarPvAreaM2",
-                        "solarResourceKwhPerM2PerYear": "solarResourceKwhPerM2PerYear",
-                        "moduleEfficiency": "moduleEfficiency",
-                        "performanceRatio": "performanceRatio",
-                        "solarSoilingLoss": "solarSoilingLoss",
-                        "otherGenerationMwhPerYear": "otherGenerationMwhPerYear",
-                        "annualConsumptionMwhPerYear": "annualConsumptionMwhPerYear"}},
+            {"key": "food", "service": "metabolism", "at": col(1, 2),
+             "params": {"intakeKcal": "intakeKcal", "populationCount": "populationCount"}},
             {"key": "merge", "service": "merge", "at": col(2, 1)},
             {"key": "report", "service": "format-report", "at": col(3, 1)},
             {"key": "publish", "service": "publish", "at": col(4, 1)},
@@ -382,7 +358,7 @@ PIPELINES = [
         "wires": [
             {"from": "site", "fromPort": "population", "to": "water", "toPort": "population"},
             {"from": "water", "fromPort": "daysOfSupply", "to": "merge", "toPort": "in", "toPath": "water.daysOfSupply"},
-            {"from": "energy", "fromPort": "percentOfConsumption", "to": "merge", "toPort": "in", "toPath": "energy.percentOfConsumption"},
+            {"from": "food", "fromPort": "balanceKcal", "to": "merge", "toPort": "in", "toPath": "food.balanceKcal"},
             {"from": "merge", "fromPort": "out", "to": "report", "toPort": "data"},
             {"from": "report", "fromPort": "text", "to": "publish", "toPort": "payload"},
             {"from": "publish", "fromPort": "published", "to": "out", "toPort": "published"},

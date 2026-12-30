@@ -1226,7 +1226,7 @@ class TheProgramsTheBrokerStartsTests(unittest.TestCase):
     """Read from the files the tool writes."""
 
     RUNNABLE = {"echo": "vos.Service.CSharp.Echo", "waterReserve": "vos.Service.WaterReserve",
-                "energyBalance": "vos.Service.EnergyBalance", "modelBridge": "vos.Service.ModelBridge"}
+                "modelBridge": "vos.Service.ModelBridge"}
 
     def written(self, way, *arguments):
         import os, subprocess, sys, tempfile
