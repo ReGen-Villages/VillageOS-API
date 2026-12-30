@@ -317,6 +317,48 @@ describe('subscriptionForSpec', () => {
     expect(subscriptionForSpecification(walked, null).typeIds).toContain(identifierOf('Parcel'));
   });
 
+  it('follows the walk of a column only after the walk that reaches the rows it is worked out for', () => {
+    const springsWithTheirCatchment = specificationDrawing({
+      type: 'table',
+      columns: [],
+      rows: {
+        kind: 'thingList',
+        archetype: identifierOf('Spring'),
+        via: [{ predicate: identifierOf('studies'), direction: 'in' }, { predicate: identifierOf('has') }],
+        computed: [
+          { key: 'catchment', value: { kind: 'related', via: [{ predicate: identifierOf('drains') }], property: 'name' } },
+          {
+            key: 'share',
+            value: {
+              kind: 'ratio',
+              numerator: { kind: 'property', thing: SCOPE_ID, property: 'flow' },
+              denominator: { kind: 'related', via: [{ predicate: identifierOf('feeds') }], property: 'flow' },
+            },
+          },
+        ],
+      },
+    });
+
+    expect(subscriptionForSpecification(springsWithTheirCatchment, SCOPE_ID).traverse!.map((rule) => rule.predicate))
+      .toEqual(['studies', 'has', 'drains', 'feeds'].map(identifierOf));
+  });
+
+  it('follows the walk of a column that names its own Thing from that Thing', () => {
+    const springsBesideOneReservoir = specificationDrawing({
+      type: 'table',
+      columns: [],
+      rows: {
+        kind: 'thingList',
+        archetype: identifierOf('Spring'),
+        via: [{ predicate: identifierOf('has') }],
+        computed: [{ key: 'reservoir', value: { kind: 'related', thing: identifierOf('reservoir'), via: [{ predicate: identifierOf('feeds') }] } }],
+      },
+    });
+
+    expect(subscriptionForSpecification(springsBesideOneReservoir, SCOPE_ID).traverse!.map((rule) => rule.predicate))
+      .toEqual(['has', 'feeds'].map(identifierOf));
+  });
+
   // With no entity selected the binding does run over every member of the type, so the page holds
   // them all — the same answer the resolver gives.
   it('asks for a scoped binding\'s type while every entity is being shown', () => {

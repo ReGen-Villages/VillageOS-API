@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { buildModelIndex, type ResolveContext } from '../api/dashboardApi';
 import type { ModelReads } from '../api/modelReads';
-import type { Binding, Widget } from '../types/dashboard';
+import type { Binding, TableColumn, Widget } from '../types/dashboard';
 import type { VosRelationship, VosThing } from '../types/vos';
 import { readWidget } from './readWidget';
 
@@ -25,6 +25,10 @@ const members = {
     thing('calm', 'Calm', { order: 2, share: 87.5, colour: '#ccc' }),
   ],
   criterion: [thing('enough-water', 'Enough water', { order: 1 }), thing('good-access', 'Good access', { order: 2 })],
+  spring: [
+    thing('dry', 'Dry spring', { advice: 'In name of location water is scarce' }),
+    thing('fern', 'Fern spring', { advice: 'In name of location water is scarce', district: 'Hillside' }),
+  ],
   answer: [thing('covered-state', 'Covered', { result: 'OK' })],
   gate: [gate('north-gate', 'North gate', true), gate('south-gate', 'South gate', false), gate('west-gate', 'West gate', null)],
   reservoir: [
@@ -416,6 +420,23 @@ describe('the figures of a chart, read out for a reader with no screen as the pa
       series: [{ label: 'Filled', figures: [{ key: 'lower', label: 'Lower reservoir', value: 0.31, worded: '31%' }, { key: 'upper', label: 'Upper reservoir', value: 0.62, worded: '62%' }] }],
       sentences: [{ label: 'Together', sentence: 'Together 62% full' }],
     });
+  });
+
+  it.each([
+    ['a table', (advice: TableColumn): Widget => ({ type: 'table', rows: listOf('spring'), columns: [advice] })],
+    ['a list and its details', (advice: TableColumn): Widget => ({ type: 'listDetail', rows: listOf('spring'), label: { key: 'name' }, detail: [advice] })],
+  ])('puts the place into the words of %s that stand for it, as the page does', async (_kind, drawing) => {
+    const widget = drawing({ key: 'advice', label: 'Advice', fill: { words: 'name of location', key: 'district' } });
+
+    const { slots } = await readWidget(widget, contextWith());
+
+    expect(slots).toEqual([{
+      kind: 'thingList',
+      result: [
+        expect.objectContaining({ id: 'dry', advice: 'In water is scarce' }),
+        expect.objectContaining({ id: 'fern', district: 'Hillside', advice: 'In Hillside water is scarce' }),
+      ],
+    }]);
   });
 
   it('reads a funnel as the count of each stage and the share kept from the stage before', async () => {
