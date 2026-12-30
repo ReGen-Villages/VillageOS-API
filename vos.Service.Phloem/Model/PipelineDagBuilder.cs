@@ -155,7 +155,7 @@ public static class PipelineDagBuilder
         if (graph.IsOf(nodeThing, PipelineRoles.PipelineWait))
             return BuildOrchestratorNode(graph, nodeThing, DagNodeKind.Wait, errorPort, problems);
         if (graph.IsOf(nodeThing, PipelineRoles.PipelineRelate))
-            return BuildRelateNode(graph, nodeThing, errorPort, problems);
+            return BuildOrchestratorNode(graph, nodeThing, DagNodeKind.Relate, errorPort, problems);
 
         var connection = graph.OutgoingAlong(nodeThing, PipelineRoles.CallsThrough)
             .FirstOrDefault(t => graph.IsOf(t, PipelineRoles.Connection))
@@ -326,47 +326,41 @@ public static class PipelineDagBuilder
     }
 
     // Its own ports, as a boundary node declares them, and the error port, so a fail it answers can be carried on.
-    private static DagNode BuildOrchestratorNode(PipelineGraph graph, GraphThing nodeThing, DagNodeKind kind, DagPort errorPort, List<string> problems) => new()
+    private static DagNode BuildOrchestratorNode(PipelineGraph graph, GraphThing nodeThing, DagNodeKind kind, DagPort errorPort, List<string> problems)
     {
-        NodeId = nodeThing.Id,
-        Name = nodeThing.Name,
-        Kind = kind,
-        Subdomain = string.Empty,
-        Params = new Dictionary<string, JsonElement>(nodeThing.Properties, StringComparer.Ordinal),
-        Ports = [.. ResolvePortThings(graph, nodeThing).Select(ToPort), errorPort],
-        ParameterBindings = ParseParameterBindings(nodeThing),
-        Tells = kind == DagNodeKind.Tell
-            ? Judged(problems, () => TellingOf(graph, nodeThing)
-                ?? throw new PipelineModelException($"Node '{nodeThing.Name}' is a tell node but stands for no external system."), null)
-            : null,
-        Starts = kind == DagNodeKind.FollowOn
-            ? Judged(problems, () => PipelineReachedAlong(graph, nodeThing, PipelineRoles.StandsFor, "stands for")
-                ?? throw new PipelineModelException($"Node '{nodeThing.Name}' is a follow-on node but stands for no pipeline."), null)
-            : null,
-        Waits = kind == DagNodeKind.Wait
-            ? Judged(problems, () => WaitOf(graph, nodeThing, ResolvePortThings(graph, nodeThing).Select(portThing => (portThing, ToPort(portThing))).ToList())
-                ?? throw new PipelineModelException($"Node '{nodeThing.Name}' is a wait node but names no state to wait for and no in port whose Thing must enter it."), null)
-            : null,
-        Follows = kind == DagNodeKind.Wait ? Judged(problems, () => FollowedBy(graph, nodeThing), null) : null,
-    };
+        IReadOnlyList<DagPort> ports = [.. ResolvePortThings(graph, nodeThing).Select(ToPort), errorPort];
+        var parameterBindings = ParseParameterBindings(nodeThing);
+        var relating = kind == DagNodeKind.Relate ? Judged(problems, () => RelatingOf(graph, nodeThing), null) : null;
+        return new DagNode
+        {
+            NodeId = nodeThing.Id,
+            Name = nodeThing.Name,
+            Kind = kind,
+            Subdomain = string.Empty,
+            Params = new Dictionary<string, JsonElement>(nodeThing.Properties, StringComparer.Ordinal),
+            Ports = ports,
+            ParameterBindings = parameterBindings,
+            Tells = kind == DagNodeKind.Tell
+                ? Judged(problems, () => TellingOf(graph, nodeThing)
+                    ?? throw new PipelineModelException($"Node '{nodeThing.Name}' is a tell node but stands for no external system."), null)
+                : null,
+            Starts = kind == DagNodeKind.FollowOn
+                ? Judged(problems, () => PipelineReachedAlong(graph, nodeThing, PipelineRoles.StandsFor, "stands for")
+                    ?? throw new PipelineModelException($"Node '{nodeThing.Name}' is a follow-on node but stands for no pipeline."), null)
+                : null,
+            Waits = kind == DagNodeKind.Wait
+                ? Judged(problems, () => WaitOf(graph, nodeThing, ResolvePortThings(graph, nodeThing).Select(portThing => (portThing, ToPort(portThing))).ToList())
+                    ?? throw new PipelineModelException($"Node '{nodeThing.Name}' is a wait node but names no state to wait for and no in port whose Thing must enter it."), null)
+                : relating?.Proof,
+            Follows = kind == DagNodeKind.Wait ? Judged(problems, () => FollowedBy(graph, nodeThing), null) : null,
+            Relates = relating?.Relates,
+            MayBeCalledAgain = relating is not null,
+        };
+    }
 
     // The state waited for is the one the connection is proven by, so the broker and every pipeline judge the work done
     // by one declaration.
-    private static DagNode BuildRelateNode(PipelineGraph graph, GraphThing nodeThing, DagPort errorPort, List<string> problems)
-    {
-        var node = BuildOrchestratorNode(graph, nodeThing, DagNodeKind.Relate, errorPort, problems);
-        var read = Judged(problems, () => RelatingOf(graph, nodeThing), ((Relating, DagWait)?)null);
-        return read is { } relating
-            ? new DagNode
-            {
-                NodeId = node.NodeId, Name = node.Name, Kind = node.Kind, Subdomain = node.Subdomain, Params = node.Params,
-                Ports = node.Ports, ParameterBindings = node.ParameterBindings, Relates = relating.Item1, Waits = relating.Item2,
-                MayBeCalledAgain = true,
-            }
-            : node;
-    }
-
-    private static (Relating, DagWait)? RelatingOf(PipelineGraph graph, GraphThing nodeThing)
+    private static (Relating Relates, DagWait Proof)? RelatingOf(PipelineGraph graph, GraphThing nodeThing)
     {
         var predicate = graph.OutgoingAlong(nodeThing, PipelineRoles.StandsFor).FirstOrDefault()
             ?? throw new PipelineModelException($"Node '{nodeThing.Name}' is a relate node but stands for no predicate.");
