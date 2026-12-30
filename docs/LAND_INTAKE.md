@@ -1428,7 +1428,9 @@ needs the service started with `--pathPrefix=/intake`; it answers with and witho
 **A person marks the village's entrances on the border of the site.** `POST /submissions/entrances`, under the
 ticket, takes the `submissionId`, the `emailAddress` and one `entrance`; `POST /sites/{site}/entrances` takes the
 console sign-in and one `entrance`. A `latitude` and a `longitude` mark a new one, with a `number` they move the
-entrance of that number, and a `number` with `remove` removes it. The entrance is stored at the nearest point of the
+entrance of that number, and a `number` with `remove` removes it. `mobilityHub`, true or false, says whether a mobility
+hub is drawn beside the entrance; it goes with a position, or with a `number` alone. A new entrance has one unless the
+request says no, and a move leaves it as it is. The entrance is stored at the nearest point of the
 border, and a new one takes the lowest free number. A position within a metre of an entrance already marked adds none.
 The answer is the `entrance` as it is stored, or null after a removal, and `returnedToReview`, because marking an
 entrance is a change to the study by the rules above. A site without a border is refused with `noBorder`,
@@ -1436,7 +1438,8 @@ and an entrance past the most a study takes with `entrancesTooMany`. The Layout 
 marks, moves and removes the entrances on its map, and the layout is worked out again after each change.
 
 The entrance is a Thing of the kind the `VillageEntrance` role binds, held by the study. Removing one takes it out of
-the study and leaves the Thing in the model, where the next entrance of that number uses it again.
+the study and leaves the Thing in the model, where the next entrance of that number uses it again. Its `mobilityHubs` is
+1 or 0, and the kind's value counts for an entrance that states none.
 
 **The Layout page asks for a study's places with a request of its own.** `POST /submissions/layout-request`, under
 the ticket, takes the `submissionId` and the `emailAddress`. `POST /sites/{site}/layout-request` takes the console
