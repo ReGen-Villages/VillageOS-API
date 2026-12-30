@@ -14,6 +14,7 @@ public sealed class PlacesFragment
     public const string Stamp = "placesWorkedOutAt";
     public const string LayoutStamp = "layoutWorkedOutAt";
     public const string OverlappingPlots = "overlappingPlots";
+    public const string VillageSquareMetres = "drawnVillageSquareMetres";
 
     private const string NumberProperty = "number";
 
@@ -105,11 +106,14 @@ public sealed class PlacesFragment
             properties[LayoutStamp] = new { typeInfo = "vos.DateTime", value = now };
             if (_reading.Study.StatedWholeNumber(OverlappingPlots) != layout.OverlappingPlots)
                 properties[OverlappingPlots] = new { typeInfo = "vos.LongInteger", value = layout.OverlappingPlots };
+            if (_reading.Study.StatedNumber(VillageSquareMetres) != layout.LandSquareMetres)
+                properties[VillageSquareMetres] = new { typeInfo = "vos.Double", value = layout.LandSquareMetres };
         }
         else if (_reading.Study.StatedValue(LayoutStamp) is { Value.ValueKind: not JsonValueKind.Null })
         {
             properties[LayoutStamp] = new { typeInfo = "vos.DateTime", value = (DateTime?)null };
             properties[OverlappingPlots] = new { typeInfo = "vos.LongInteger", value = (long?)null };
+            properties[VillageSquareMetres] = new { typeInfo = "vos.Double", value = (double?)null };
         }
 
         return properties;

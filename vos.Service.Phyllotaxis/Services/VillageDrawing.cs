@@ -4,7 +4,7 @@ using vos.Service.Shared.Roles;
 
 namespace vos.Service.Phyllotaxis.Services;
 
-public sealed record DrawnLayout(IReadOnlyList<DrawnThing> Things, int OverlappingPlots);
+public sealed record DrawnLayout(IReadOnlyList<DrawnThing> Things, int OverlappingPlots, double LandSquareMetres);
 
 public sealed record VillageDrawing(DrawnLayout? Layout, IReadOnlyList<Role> FoundNoPlaceBecause)
 {
@@ -32,7 +32,8 @@ public sealed record VillageDrawing(DrawnLayout? Layout, IReadOnlyList<Role> Fou
         return new VillageDrawing(
             new DrawnLayout(
                 DrawnThings.Of(village, ground.Frame, request.Elements),
-                PlotOverlaps.Count([.. village.Homes.Select(home => home.OnTheGround), .. village.Services.Select(service => service.OnTheGround)])),
+                PlotOverlaps.Count([.. village.Homes.Select(home => home.OnTheGround), .. village.Services.Select(service => service.OnTheGround)]),
+                VillageLand.SquareMetresOf(village)),
             because);
     }
 
