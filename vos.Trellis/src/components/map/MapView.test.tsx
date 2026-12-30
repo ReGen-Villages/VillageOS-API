@@ -881,39 +881,84 @@ describe("the site's layer features", () => {
     expect(drawnFeatures().features[1].properties.colour).toMatch(/^#[0-9a-f]{6}$/i);
   });
 
-  it('fills a solid feature fully with a thin white edge, and gives a marked one a thick dark edge', () => {
+  function paintedAt(zoom: number, layer: string, property: string) {
+    const paint = maps[0].addedLayers.find(({ id }) => id === `layer-features-${layer}`)!.paint as Record<string, unknown>;
+    return drawnFeatures().features.map(({ properties }) => valueOf(paint[property], properties, zoom));
+  }
+
+  it('fills a solid feature fully, keeps the colour of a marked one, and fades another with its edge', () => {
     render(
       <MapView
         {...POSITION}
         sources={[STREETS]}
         layerFeatures={[
-          { geometry: AREA, colour: '#2F80ED', highlighted: false, solid: true },
-          { geometry: AREA, colour: '#2F80ED', highlighted: true, solid: true },
+          { geometry: AREA, colour: '#2F80ED', highlighted: false, solidAcrossMetres: 10 },
+          { geometry: AREA, colour: '#2F80ED', highlighted: true, solidAcrossMetres: 10 },
+          { geometry: AREA, colour: '#2F80ED', highlighted: false, solidAcrossMetres: 10, faded: true },
           { geometry: AREA, colour: '#2F80ED', highlighted: false },
+          { geometry: AREA, colour: '#2F80ED', highlighted: true },
         ]}
       />,
     );
     theStyleArrives();
-    const painted = (layer: string, property: string) => {
-      const paint = maps[0].addedLayers.find(({ id }) => id === `layer-features-${layer}`)!.paint as Record<string, unknown>;
-      return drawnFeatures().features.map(({ properties }) => valueOf(paint[property], properties));
-    };
 
-    expect(painted('fill', 'fill-opacity')).toEqual([1, 1, 0.25]);
-    expect(painted('line', 'line-color')).toEqual(['#ffffff', '#0f172a', '#2F80ED']);
-    expect(painted('line', 'line-width')).toEqual([1, 4, 2]);
+    expect(paintedAt(16, 'fill', 'fill-color')).toEqual(Array(5).fill('#2F80ED'));
+    expect(paintedAt(16, 'fill', 'fill-opacity')).toEqual([1, 1, 0.25, 0.25, 0.55]);
+    expect(paintedAt(16, 'line', 'line-color')).toEqual(['#ffffff', '#0f172a', '#ffffff', '#2F80ED', '#2F80ED']);
+    expect(paintedAt(16, 'line', 'line-opacity')).toEqual([1, 1, 0.25, 1, 1]);
   });
 
-  function valueOf(expression: unknown, properties: Record<string, unknown>): unknown {
+  it.each([
+    ['none where it is less than 4 pixels across', 14, 0],
+    ['a twelfth of it', 16, 0.93],
+    ['a twelfth of it between two whole zooms', 15.5, 0.66],
+    ['no more than a pixel', 20, 1],
+  ])('gives a solid feature an edge of %s, marked or not, and leaves the lines of the others', (_, zoom, edge) => {
+    render(
+      <MapView
+        {...POSITION}
+        sources={[STREETS]}
+        layerFeatures={[
+          { geometry: AREA, colour: '#2F80ED', highlighted: false, solidAcrossMetres: 10 },
+          { geometry: AREA, colour: '#2F80ED', highlighted: true, solidAcrossMetres: 10 },
+          { geometry: AREA, colour: '#2F80ED', highlighted: false },
+          { geometry: AREA, colour: '#2F80ED', highlighted: true },
+        ]}
+      />,
+    );
+    theStyleArrives();
+
+    const widths = paintedAt(zoom, 'line', 'line-width') as number[];
+    expect(widths[0]).toBeCloseTo(edge, 2);
+    expect(widths[1]).toBe(widths[0]);
+    expect(widths.slice(2)).toEqual([2, 4]);
+  });
+
+  function valueOf(expression: unknown, properties: Record<string, unknown>, zoom: number): unknown {
     if (!Array.isArray(expression)) return expression;
     const [operator, ...parts] = expression as [string, ...unknown[]];
-    if (operator === 'get') return properties[parts[0] as string];
-    if (operator === '!') return !valueOf(parts[0], properties);
-    if (operator !== 'case') throw new Error(`no reading of '${operator}'`);
-    for (let at = 0; at + 1 < parts.length; at += 2) {
-      if (valueOf(parts[at], properties)) return valueOf(parts[at + 1], properties);
+    const read = (part: unknown) => valueOf(part, properties, zoom);
+    const numbers = () => parts.map((part) => read(part) as number);
+    switch (operator) {
+      case 'get': return properties[parts[0] as string];
+      case '!': return !read(parts[0]);
+      case '<': return numbers()[0] < numbers()[1];
+      case '*': return numbers().reduce((product, factor) => product * factor, 1);
+      case 'min': return Math.min(...numbers());
+      case 'case': {
+        for (let at = 0; at + 1 < parts.length; at += 2) if (read(parts[at])) return read(parts[at + 1]);
+        return read(parts[parts.length - 1]);
+      }
+      case 'interpolate': {
+        const [[, base], , ...stops] = parts as [[string, number], unknown, ...unknown[]];
+        let above = 2;
+        while (above + 2 < stops.length && (stops[above] as number) < zoom) above += 2;
+        const [from, to] = [stops[above - 2] as number, stops[above] as number];
+        const [low, high] = [read(stops[above - 1]) as number, read(stops[above + 1]) as number];
+        return low + ((high - low) * (base ** (zoom - from) - 1)) / (base ** (to - from) - 1);
+      }
+      default: throw new Error(`no reading of '${operator}'`);
     }
-    return valueOf(parts[parts.length - 1], properties);
   }
 
   it('takes the features off when the page shows none', () => {

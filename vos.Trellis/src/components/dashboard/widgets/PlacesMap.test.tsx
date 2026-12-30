@@ -170,7 +170,7 @@ describe('a map of places', () => {
     });
 
     expect(layerFeatures.map(({ colour }) => colour)).toEqual(['#78716c', '#94a3b8', '#64748b', '#a16207', '#a16207']);
-    expect(layerFeatures.map(({ solid }) => solid)).toEqual([false, false, false, true, true]);
+    expect(layerFeatures.map(({ solidAcrossMetres }) => solidAcrossMetres)).toEqual([undefined, undefined, undefined, 10, 10]);
     const metresFromSouthToNorth = layerFeatures.slice(2, 4).map(({ geometry }) => {
       const latitudes = (geometry as Polygon).coordinates[0].map(([, latitude]) => latitude);
       return (Math.max(...latitudes) - Math.min(...latitudes)) * METRES_PER_DEGREE_OF_LATITUDE;
@@ -188,7 +188,7 @@ describe('a map of places', () => {
     ['takes the focus', fireEvent.focus, fireEvent.blur],
     ['is pointed at', fireEvent.mouseEnter, fireEvent.mouseLeave],
     ['is pressed', fireEvent.click, fireEvent.blur],
-  ])('marks the shapes of a legend entry while it %s', async (_, start, end) => {
+  ])('marks the shapes of a legend entry and fades the other plots while it %s', async (_, start, end) => {
     await drawnMap({
       ...holding(border(0.005), null),
       plots: ['Panel', 'Pump'].map((label) => ({
@@ -196,14 +196,24 @@ describe('a map of places', () => {
         rows: bound({ kind: 'thingList', archetype: label }, [{ id: label, name: label, latitude: 25, longitude: 55, width: 20, depth: 10, bearing: 0 }]),
       })),
     });
-    const marked = () => (maps[maps.length - 1] as MapDrawn).layerFeatures.filter(({ highlighted }) => highlighted).map(({ name }) => name);
-    expect(marked()).toEqual([]);
+    const named = (has: (feature: DrawnLayerFeature) => boolean | undefined) =>
+      (maps[maps.length - 1] as MapDrawn).layerFeatures.filter(has).map(({ name }) => name);
+    const marked = () => named(({ highlighted }) => highlighted);
+    const faded = () => named((feature) => feature.faded);
+    const pressed = () => screen.getAllByRole('button', { pressed: true }).map((entry) => entry.textContent);
+    expect([marked(), faded()]).toEqual([[], []]);
+    expect(screen.queryAllByRole('button', { pressed: true })).toEqual([]);
 
     start(screen.getByRole('button', { name: 'Pump' }));
-    expect(marked()).toEqual(['Pump']);
-
+    expect([marked(), faded(), pressed()]).toEqual([['Pump'], ['Panel'], ['Pump']]);
     end(screen.getByRole('button', { name: 'Pump' }));
-    expect(marked()).toEqual([]);
+
+    start(screen.getByRole('button', { name: 'Built land' }));
+    expect([marked(), faded(), pressed()]).toEqual([['Built land'], ['Panel', 'Pump'], ['Built land']]);
+    end(screen.getByRole('button', { name: 'Built land' }));
+
+    expect([marked(), faded()]).toEqual([[], []]);
+    expect(screen.queryAllByRole('button', { pressed: true })).toEqual([]);
   });
 
   it('gives the focus only to a legend entry that has shapes to mark', async () => {
