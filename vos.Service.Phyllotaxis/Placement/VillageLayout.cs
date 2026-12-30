@@ -39,6 +39,7 @@ public sealed class VillageLayout
     {
         public int ServicesMissing => Services.NotPlaced.Count;
         public int HomesMissing => Homes.Missing.Sum(missing => missing.Homes);
+        public bool HoldsAll => ServicesMissing == 0 && HomesMissing == 0;
         public bool HoldsAsMuchAs(Trial other) => ServicesMissing <= other.ServicesMissing && HomesMissing <= other.HomesMissing;
         public double LandSquareMetres => Taken.Count * Math.Pow(Grid.SideMetres + Grid.StreetBetweenBlocksMetres, 2);
     }
@@ -75,14 +76,22 @@ public sealed class VillageLayout
         var landWanted = _wanted.Services.Sum(service => service.SquareMetres)
             + _wanted.Homes.Sum(homes => Math.Ceiling((double)homes.Homes / homes.HomesOnAPlot) * homes.PlotSquareMetres);
 
-        var onEveryBlock = With(grid, outward, outward.Count);
-        var blocks = Math.Clamp((int)Math.Ceiling(landWanted / (sideMetres * sideMetres)), 1, outward.Count);
-        var trial = With(grid, outward, blocks);
-        while (!trial.HoldsAsMuchAs(onEveryBlock) && blocks < outward.Count) trial = With(grid, outward, ++blocks);
-        while (blocks > 1 && With(grid, outward, blocks - 1) is var smaller && smaller.HoldsAsMuchAs(onEveryBlock))
+        var (tooFew, enough) = (0, Math.Clamp((int)Math.Ceiling(landWanted / (sideMetres * sideMetres)), 1, outward.Count));
+        var trial = With(grid, outward, enough);
+        while (!trial.HoldsAll && enough < outward.Count)
         {
-            trial = smaller;
-            blocks--;
+            tooFew = enough;
+            enough = Math.Min(outward.Count, enough * 5 / 4 + 1);
+            trial = With(grid, outward, enough);
+        }
+
+        var most = trial;
+        if (!most.HoldsAll) tooFew = 0;
+        while (enough - tooFew > 1)
+        {
+            var between = (tooFew + enough) / 2;
+            if (With(grid, outward, between) is var smaller && smaller.HoldsAsMuchAs(most)) (trial, enough) = (smaller, between);
+            else tooFew = between;
         }
 
         return trial;

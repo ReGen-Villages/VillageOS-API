@@ -20,9 +20,13 @@ public sealed class StreetFrame
     private StreetFrame(Point middle, double bearingDegrees, ContourBend? bend)
     {
         _middle = middle;
+        BearingBeforeTheBendDegrees = bearingDegrees;
         (_eastPerMetreAlong, _northPerMetreAlong) = Math.SinCos(double.DegreesToRadians(bearingDegrees));
         _bend = bend;
     }
+
+    // The bend moves points across the grid only, so the streets that run across it stay straight and square to this bearing.
+    public double BearingBeforeTheBendDegrees { get; }
 
     public static StreetFrame Straight(Point middle, double bearingDegrees) => new(middle, bearingDegrees, null);
 
