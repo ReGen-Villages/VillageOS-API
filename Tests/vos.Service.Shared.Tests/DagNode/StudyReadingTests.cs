@@ -90,11 +90,12 @@ public class StudyReadingTests
     [Fact]
     public void The_selector_asks_for_each_role_once_and_carries_the_relationships_named()
     {
-        var selector = StudyReading.Selector(_model.Study, [.. Roles, PlatformRoles.Holding], [OfSpecies, PlatformRoles.Holding]);
+        var selector = StudyReading.Selector(_model.Study, [.. Roles, PlatformRoles.Holding], [OfSpecies, PlatformRoles.Holding], [OfSpecies]);
 
         selector.Ids.Should().OnlyHaveUniqueItems().And.Contain([_model.Study, Tree.Id, LandIntakeRoles.StudiedSite.Id]);
         selector.Relationships!.Select(rule => rule.PredicateRole).OfType<Guid>().Should()
             .BeEquivalentTo([LandIntakeRoles.StudiedSite.Id, PlatformRoles.Holding.Id, OfSpecies.Id]);
+        selector.Traverse!.Select(rule => rule.PredicateRole).Should().Equal(LandIntakeRoles.StudiedSite.Id, PlatformRoles.Holding.Id, null, OfSpecies.Id);
     }
 
     private StudyReading Read() => StudyReading.Of(_model.Document(), _model.Study, Roles, "the trees");

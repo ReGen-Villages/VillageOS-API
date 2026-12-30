@@ -6,30 +6,47 @@ public sealed record HydrantPlaces(IReadOnlyList<PlanePoint> Hydrants, double? L
 {
     private const double OnTheStreetWithinMetres = 1;
 
-    // One at every spacing along the streets, then one more before the plot that is farthest from any, until each plot is near enough.
+    // One at every spacing along the streets wide enough for one, then one more at the nearest such place to the plot that is farthest from any, until each plot is near enough.
     public static HydrantPlaces Of(
-        IReadOnlyList<Street> streets, IReadOnlyList<PlanePoint> plots, double farthestPlotFromAStreetMetres, HydrantSpacingStep rule)
+        IReadOnlyList<Street> streets, IReadOnlyList<PlanePoint> plots, double farthestPlotFromAStreetMetres, double narrowestStreetWithAHydrantMetres,
+        HydrantSpacingStep rule)
     {
-        var alongTheStreets = AlongTheStreets(streets, rule.SpacingMetres);
+        var wideStreets = streets.Where(street => street.WidthMetres >= narrowestStreetWithAHydrantMetres).ToList();
         var network = StreetNetwork.Of(
             streets,
             [
                 .. plots.Select(plot => (plot, farthestPlotFromAStreetMetres)),
-                .. alongTheStreets.Select(hydrant => (hydrant, OnTheStreetWithinMetres)),
+                .. AlongTheStreets(wideStreets, rule.SpacingMetres).Select(hydrant => (hydrant, OnTheStreetWithinMetres)),
             ]);
         var fronts = network.Places.Take(plots.Count).OfType<PlaceInTheNetwork>().Select(place => place.Node).Distinct().ToList();
         var hydrants = network.Places.Skip(plots.Count).OfType<PlaceInTheNetwork>().Select(place => place.Node).Distinct().ToList();
-        if (fronts.Count == 0) return new([.. hydrants.Select(hydrant => network.Nodes[hydrant])], null);
 
-        while (true)
+        var wideLines = wideStreets.Select(street => new StreetLine(street)).Where(line => line.LengthMetres > 0).ToList();
+        var whereOneMayStand = Enumerable.Range(0, network.Nodes.Count)
+            .Where(node => wideLines.Any(line => line.NearestTo(network.Nodes[node]).MetresAway <= OnTheStreetWithinMetres)).ToList();
+        Ways WaysFrom(IEnumerable<int> starts) => network.CheapestWaysFrom(starts, piece => network.Pieces[piece].LengthMetres);
+
+        var ways = WaysFrom(hydrants);
+        var toServe = fronts.ToList();
+        while (toServe.Count > 0)
         {
-            var ways = network.CheapestWaysFrom(hydrants, piece => network.Pieces[piece].LengthMetres);
-            var farthest = fronts.MaxBy(front => ways.Costs[front]);
-            var metres = ways.Costs[farthest];
-            if (metres == 0 || (metres <= rule.LongestDistanceMetres && hydrants.Count >= rule.LeastHydrants))
-                return new([.. hydrants.Select(hydrant => network.Nodes[hydrant])], metres);
-            hydrants.Add(farthest);
+            var farthest = toServe.MaxBy(front => ways.Costs[front]);
+            if (ways.Costs[farthest] <= rule.LongestDistanceMetres && hydrants.Count >= rule.LeastHydrants) break;
+
+            var fromThePlot = WaysFrom([farthest]);
+            var nearest = whereOneMayStand.Where(fromThePlot.Reach).Select(node => (int?)node).MinBy(node => fromThePlot.Costs[node!.Value]);
+            if (nearest is not { } place || hydrants.Contains(place))
+            {
+                toServe.Remove(farthest);
+                continue;
+            }
+
+            hydrants.Add(place);
+            ways = WaysFrom(hydrants);
         }
+
+        var longest = fronts.Select(front => (double?)ways.Costs[front]).Max();
+        return new([.. hydrants.Select(hydrant => network.Nodes[hydrant])], longest is { } metres && double.IsFinite(metres) ? metres : null);
     }
 
     private static List<PlanePoint> AlongTheStreets(IReadOnlyList<Street> streets, double spacingMetres)

@@ -85,9 +85,7 @@ public sealed record RunoffReading(IReadOnlyList<RunoffClassRule> Classes, IRead
     private static SnapshotThing? TableNearest(
         Guid site, double longitude, Guid? isIn, Guid? appliesIn, IReadOnlyList<SnapshotThing> tables, Func<Guid, Guid?, IEnumerable<Guid>> along)
     {
-        var seen = new HashSet<Guid> { site };
-        var places = along(site, isIn).Where(seen.Add).ToList();
-        while (places.Count > 0)
+        foreach (var places in PlacesAround.NearestFirst(site, place => along(place, isIn)))
         {
             var applying = tables.Where(table => along(table.Id, appliesIn).Any(places.Contains)).ToList();
             if (applying.Count > 0)
@@ -95,7 +93,6 @@ public sealed record RunoffReading(IReadOnlyList<RunoffClassRule> Classes, IRead
                     .Where(table => table.StatedNumber(AppliesEastOfLongitude) is { } east && east < longitude)
                     .MaxBy(table => table.StatedNumber(AppliesEastOfLongitude))
                     ?? applying.Where(table => table.StatedNumber(AppliesEastOfLongitude) is null).MinBy(table => table.Name, StringComparer.Ordinal);
-            places = [.. places.SelectMany(place => along(place, isIn)).Where(seen.Add)];
         }
         return null;
     }

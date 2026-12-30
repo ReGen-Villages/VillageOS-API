@@ -22,7 +22,7 @@ public class FireWaterTests
     private static Street Straight(double fromX, double toX, double y = 0) => new([new(fromX, y), new(toX, y)], 8);
 
     private static HydrantPlaces Places(HydrantSpacingStep rule, IReadOnlyList<Street> streets, params PlanePoint[] plots) =>
-        HydrantPlaces.Of(streets, plots, 40, rule);
+        HydrantPlaces.Of(streets, plots, 40, 8, rule);
 
     [Theory]
     [InlineData(300, 50, 1)]
@@ -114,6 +114,23 @@ public class FireWaterTests
     {
         Places(Near, [Straight(0, 50), Straight(0, 50, y: 500)], new PlanePoint(20, 10), new PlanePoint(20, 510))
             .Hydrants.Should().BeEquivalentTo([new PlanePoint(20, 0), new PlanePoint(20, 500)]);
+    }
+
+    [Fact]
+    public void No_hydrant_stands_on_a_street_too_narrow_for_one_and_its_homes_are_served_from_the_street_it_meets()
+    {
+        var narrow = new Street([new(100, 0), new(100, 150)], 6);
+
+        var places = Places(Near with { SpacingMetres = 500 }, [Straight(0, 200), narrow], new PlanePoint(110, 60), new PlanePoint(110, 140));
+
+        places.Hydrants.Should().Equal(new PlanePoint(100, 0));
+        places.LongestDistanceMetres.Should().BeApproximately(140, 1e-6);
+    }
+
+    [Fact]
+    public void Where_no_street_is_wide_enough_there_is_no_hydrant_and_the_distance_is_unknown()
+    {
+        Places(Near, [new Street([new(0, 0), new(200, 0)], 6)], new PlanePoint(20, 10)).Should().BeEquivalentTo(new HydrantPlaces([], null));
     }
 
     [Fact]

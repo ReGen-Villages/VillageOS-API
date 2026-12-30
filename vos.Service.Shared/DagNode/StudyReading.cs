@@ -45,7 +45,9 @@ public sealed class StudyReading
         new(snapshot, studyId, roles, whatIsWorkedOut);
 
     // The bindings are followed after what the study and its site hold, so that walk does not spread from the kinds the roles bind.
-    public static SubscriptionSelector Selector(Guid studyId, IReadOnlyList<Role> roles, IReadOnlyList<Role> relationships) => new()
+    // A predicate that stands on a kind is followed after the bindings.
+    public static SubscriptionSelector Selector(
+        Guid studyId, IReadOnlyList<Role> roles, IReadOnlyList<Role> relationships, IReadOnlyList<Role> followedFromTheKinds) => new()
     {
         Ids = [studyId, .. RoleBindings.Identifiers(RolesOfEveryReading.Concat(roles).Distinct())],
         Names = [RoleBindings.BindsPredicateName, PlatformPredicates.Is],
@@ -54,6 +56,7 @@ public sealed class StudyReading
             new TraverseRule { PredicateRole = LandIntakeRoles.StudiedSite.Id },
             new TraverseRule { PredicateRole = PlatformRoles.Holding.Id },
             RoleBindings.FollowBindings,
+            .. followedFromTheKinds.Select(role => new TraverseRule { PredicateRole = role.Id }),
         ],
         Relationships =
         [
