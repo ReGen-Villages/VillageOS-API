@@ -999,24 +999,14 @@ public partial class MyceliumClient
 
     public virtual async Task<JsonElement> GetModelAtTimeAsync(DateTime? timestamp = null)
     {
-        var url = $"{_myceliumUrl}/api/model";
-        if (timestamp.HasValue)
-        {
-            url += $"?timestamp={timestamp.Value:O}";
-        }
-        var response = await _httpClient.GetAsync(url);
+        var response = await _httpClient.GetAsync($"{_myceliumUrl}/api/model{Query(("timestamp", timestamp?.ToString("O")))}");
         await EnsureSuccessCarryingTheReasonAsync(response);
         return await response.Content.ReadFromJsonAsync<JsonElement>();
     }
 
     public virtual async Task<JsonElement?> GetThingAtTimeAsync(Guid id, DateTime? timestamp = null)
     {
-        var url = $"{_myceliumUrl}/api/things/{id}";
-        if (timestamp.HasValue)
-        {
-            url += $"?timestamp={timestamp.Value:O}";
-        }
-        var response = await _httpClient.GetAsync(url);
+        var response = await _httpClient.GetAsync($"{_myceliumUrl}/api/things/{id}{Query(("timestamp", timestamp?.ToString("O")))}");
         if (response.StatusCode == System.Net.HttpStatusCode.NotFound)
             return null;
         await EnsureSuccessCarryingTheReasonAsync(response);
