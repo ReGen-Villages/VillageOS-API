@@ -61,6 +61,8 @@ public sealed class TerrainGrid
 
     public Point Middle => new((Columns - 1) / 2.0 * CellMetres, (Rows - 1) / 2.0 * CellMetres);
 
+    public double LongestDistanceMetres => CentreOf(new(0, 0)).DistanceTo(CentreOf(new(Columns - 1, Rows - 1)));
+
     public int IndexOf(Cell cell) => cell.Row * Columns + cell.Column;
 
     public Cell CellAt(int index) => new(index % Columns, index / Columns);
