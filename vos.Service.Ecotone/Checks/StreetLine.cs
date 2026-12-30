@@ -28,7 +28,11 @@ public sealed class StreetLine
 
     public IReadOnlyList<double> MetresAlongAtCorners => _metresAlongAtCorner;
 
-    public static double Distance(PlanePoint one, PlanePoint other) => Math.Hypot(one.X - other.X, one.Y - other.Y);
+    public static double Distance(PlanePoint one, PlanePoint other)
+    {
+        var (x, y) = (one.X - other.X, one.Y - other.Y);
+        return Math.Sqrt(x * x + y * y);
+    }
 
     public PlanePoint PointAt(double metresAlong)
     {

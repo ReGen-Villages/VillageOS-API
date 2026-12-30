@@ -72,7 +72,15 @@ public class FireWaterTests
     [InlineData(999, 100)]
     public void The_spacing_follows_the_flow(double flow, double spacing)
     {
-        FireWater.SpacingFor(flow, [new(150, 2, 120, 60), new(100, 1, 160, 80), new(300, 5, 100, 50)]).SpacingMetres.Should().Be(spacing);
+        FireWater.SpacingFor(flow, [new(150, 2, 120, 60), new(100, 1, 160, 80), new(300, 5, 100, 50)])!.Value.SpacingMetres.Should().Be(spacing);
+    }
+
+    [Fact]
+    public void Without_a_table_neither_the_flow_nor_the_spacing_is_known()
+    {
+        FireWater.Of([Home(200), Service(null)], null).Should().Be(new FireWater(null, null, 1));
+        FireWater.SpacingFor(100, []).Should().BeNull();
+        FireWater.SpacingFor(null, [Near]).Should().BeNull();
     }
 
     [Fact]

@@ -13,20 +13,25 @@ public sealed record FireFlowRules(
 
 public sealed record FireWater(double? LitresPerSecond, double? Hours, int BuildingsWithoutAKnownArea)
 {
-    // The building that asks for the highest flow decides, and among equals the one that asks for it longest.
-    public static FireWater Of(IReadOnlyList<BuildingToProtect> buildings, FireFlowRules rules)
+    // The building that asks for the highest flow decides, and among equals the one that asks for it longest. Without a table no flow is known.
+    public static FireWater Of(IReadOnlyList<BuildingToProtect> buildings, FireFlowRules? rules)
     {
+        var unknown = buildings.Count(building => building.AreaSquareMetres is null);
+        if (rules is null) return new(null, null, unknown);
+
         var needs = buildings.Where(building => building.AreaSquareMetres is not null)
             .Select(building => NeedOf(building.IsAHome, building.AreaSquareMetres!.Value, rules))
             .OrderByDescending(need => need.LitresPerSecond).ThenByDescending(need => need.Hours).ToList();
         return new(
             needs.Count > 0 ? needs[0].LitresPerSecond : null,
             needs.Count > 0 ? needs[0].Hours : null,
-            buildings.Count(building => building.AreaSquareMetres is null));
+            unknown);
     }
 
-    public static HydrantSpacingStep SpacingFor(double litresPerSecond, IReadOnlyList<HydrantSpacingStep> steps)
+    public static HydrantSpacingStep? SpacingFor(double? litresPerSecond, IReadOnlyList<HydrantSpacingStep> steps)
     {
+        if (litresPerSecond is null || steps.Count == 0) return null;
+
         var ordered = steps.OrderBy(step => step.FlowUpToLitresPerSecond).ToList();
         return ordered[FirstOrLast(ordered, step => litresPerSecond <= step.FlowUpToLitresPerSecond)];
     }
