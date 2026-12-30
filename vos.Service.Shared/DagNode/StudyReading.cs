@@ -1,0 +1,94 @@
+using vos.Service.Shared.Roles;
+using vos.Service.Shared.Subscriptions;
+
+namespace vos.Service.Shared.DagNode;
+
+// What a snapshot holds about one study, asked for by role.
+public sealed class StudyReading
+{
+    private static readonly IReadOnlyList<Role> RolesOfEveryReading = [LandIntakeRoles.SiteStudy, LandIntakeRoles.StudiedSite, PlatformRoles.Holding];
+
+    private readonly IReadOnlyDictionary<Guid, SnapshotThing> _things;
+    private readonly IReadOnlyDictionary<Role, Guid> _bound;
+    private readonly ILookup<(Guid Subject, Guid Predicate), Guid> _targets;
+
+    private StudyReading(SnapshotDocument snapshot, Guid studyId, IReadOnlyList<Role> roles, string whatIsWorkedOut)
+    {
+        _things = snapshot.Things.DistinctBy(thing => thing.Id).ToDictionary(thing => thing.Id);
+        Study = _things.GetValueOrDefault(studyId)
+            ?? throw new NodeFailedException($"The model holds no study {studyId}, so {whatIsWorkedOut} cannot be worked out.");
+
+        var bound = RolesOfEveryReading.Concat(roles).Distinct()
+            .ToDictionary(role => role, role => snapshot.Bound(role) is [var thing] ? thing.Id : (Guid?)null);
+        var isPredicate = snapshot.Things.FirstOrDefault(thing => thing.Name == PlatformPredicates.Is)?.Id;
+        var missing = bound.Where(role => role.Value is null).Select(role => role.Key.Word)
+            .Concat(isPredicate is null ? [PlatformPredicates.Is] : []).ToList();
+        if (missing.Count > 0)
+            throw new NodeFailedException($"The model declares no {string.Join(", ", missing)}, so {whatIsWorkedOut} cannot be worked out.");
+        _bound = bound.ToDictionary(role => role.Key, role => role.Value!.Value);
+        Is = isPredicate!.Value;
+
+        Relationships = RelationshipEnds.HeldIn(snapshot);
+        _targets = Relationships.ToLookup(edge => (edge.Subject, edge.Predicate), edge => edge.Target);
+        Site = Along(Study, LandIntakeRoles.StudiedSite).FirstOrDefault();
+    }
+
+    public SnapshotThing Study { get; }
+
+    public SnapshotThing? Site { get; }
+
+    public IReadOnlySet<RelationshipEnds> Relationships { get; }
+
+    public Guid Is { get; }
+
+    public static StudyReading Of(SnapshotDocument snapshot, Guid studyId, IReadOnlyList<Role> roles, string whatIsWorkedOut) =>
+        new(snapshot, studyId, roles, whatIsWorkedOut);
+
+    // The bindings are followed after what the study and its site hold, so that walk does not spread from the kinds the roles bind.
+    public static SubscriptionSelector Selector(Guid studyId, IReadOnlyList<Role> roles, IReadOnlyList<Role> relationships) => new()
+    {
+        Ids = [studyId, .. RoleBindings.Identifiers(RolesOfEveryReading.Concat(roles).Distinct())],
+        Names = [RoleBindings.BindsPredicateName, PlatformPredicates.Is],
+        Traverse =
+        [
+            new TraverseRule { PredicateRole = LandIntakeRoles.StudiedSite.Id },
+            new TraverseRule { PredicateRole = PlatformRoles.Holding.Id },
+            RoleBindings.FollowBindings,
+        ],
+        Relationships =
+        [
+            RoleBindings.CarryBindings,
+            new RelationshipRule { Predicate = PlatformPredicates.Is },
+            .. new[] { LandIntakeRoles.StudiedSite, PlatformRoles.Holding }.Concat(relationships).Distinct()
+                .Select(role => new RelationshipRule { PredicateRole = role.Id }),
+        ],
+    };
+
+    public Guid Bound(Role role) => _bound[role];
+
+    public IEnumerable<Guid> TargetsOf(Guid subject, Role predicate) => _targets[(subject, _bound[predicate])];
+
+    public IEnumerable<SnapshotThing> Along(SnapshotThing subject, Role predicate) =>
+        TargetsOf(subject.Id, predicate).Select(id => _things.GetValueOrDefault(id)).OfType<SnapshotThing>();
+
+    // Of the kind itself or of any kind under it.
+    public IEnumerable<SnapshotThing> HeldBy(SnapshotThing? holder, Role kind) =>
+        holder is null ? [] : Along(holder, PlatformRoles.Holding).Where(thing => IsOfKind(thing.Id, kind));
+
+    public bool IsOfKind(Guid thing, Role kind) => KindsOf(thing).Contains(_bound[kind]);
+
+    // The nearest kinds first.
+    public IReadOnlyList<Guid> KindsOf(Guid thing)
+    {
+        List<Guid> kinds = [];
+        var waiting = new Queue<Guid>([thing]);
+        while (waiting.TryDequeue(out var below))
+            foreach (var above in _targets[(below, Is)].Where(above => !kinds.Contains(above)))
+            {
+                kinds.Add(above);
+                waiting.Enqueue(above);
+            }
+
+        return kinds;
+    }
+}
