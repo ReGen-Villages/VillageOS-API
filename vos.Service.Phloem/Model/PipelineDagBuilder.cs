@@ -183,7 +183,7 @@ public static class PipelineDagBuilder
             DecisionPaths = Judged(problems, () => DecisionPathsOf(graph, nodeThing), []),
             Waits = Judged(problems, () => WaitOf(graph, nodeThing, ports), null),
             Retries = Judged(problems, () => RetryPolicyOf(nodeThing), null),
-            ItemsAtOnce = Judged(problems, () => ItemsAtOnceOf(nodeThing), null),
+            ItemsAtOnce = Judged(problems, () => AtLeastOneOf(nodeThing, ModelNames.ItemsAtOnce, "holds", "items at once"), null),
             Rehearses = UpTheIsChain(graph, service).Any(kind => kind.CarriesFlag(ModelNames.Rehearses)),
             MayBeCalledAgain = UpTheIsChain(graph, service).Any(kind => kind.CarriesFlag(ModelNames.MayBeCalledAgain)),
             OnItemError = string.Equals(nodeThing.PropertyString(ModelNames.OnItemError), ModelNames.OnItemErrorContinue, StringComparison.OrdinalIgnoreCase)
@@ -244,16 +244,15 @@ public static class PipelineDagBuilder
         graph.OutgoingAlong(nodeThing, PipelineRoles.HoldsPath)
             .Where(held => graph.IsOf(held, PipelineRoles.DecisionPath))
             .DistinctBy(path => path.Id)
-            .Select(path => new DagDecisionPath(path.Id, path.Name, RuleOf(nodeThing, path), JsonSerializer.SerializeToElement(
+            .Select(path => new DagDecisionPath(path.Id, path.Name, RuleOf(path, $"'{nodeThing.Name}' has the choice '{path.Name}', whose rule"), JsonSerializer.SerializeToElement(
                 graph.OutgoingAlong(path, PipelineRoles.ComparesWith).Select(compared => new { id = compared.Id, name = compared.Name }))))
             .ToList();
 
-    private static JsonataTransform? RuleOf(GraphThing nodeThing, GraphThing path)
+    private static JsonataTransform? RuleOf(GraphThing holder, string whoseRule)
     {
-        var when = path.PropertyString(ModelNames.When);
-        if (string.IsNullOrWhiteSpace(when)) return null;
+        if (Written(holder, ModelNames.When) is not { } when) return null;
         if (JsonataTransform.Validate(when) is { } error)
-            throw new PipelineModelException($"'{nodeThing.Name}' has the choice '{path.Name}', whose rule does not compile: {error}");
+            throw new PipelineModelException($"{whoseRule} does not compile: {error}");
         return new JsonataTransform(when);
     }
 
@@ -298,17 +297,10 @@ public static class PipelineDagBuilder
             Params = new Dictionary<string, JsonElement>(nodeThing.Properties, StringComparer.Ordinal),
             Ports = ResolvePortThings(graph, nodeThing).Select(ToPort).ToList(),
             ParameterBindings = ParseParameterBindings(nodeThing),
-            PassesWhen = kind == DagNodeKind.Output ? Judged(problems, () => OutputRuleOf(nodeThing), null) : null,
+            PassesWhen = kind == DagNodeKind.Output
+                ? Judged(problems, () => RuleOf(nodeThing, $"'{nodeThing.Name}' is the Output node, and its rule"), null)
+                : null,
         };
-    }
-
-    private static JsonataTransform? OutputRuleOf(GraphThing output)
-    {
-        var when = output.PropertyString(ModelNames.When);
-        if (string.IsNullOrWhiteSpace(when)) return null;
-        if (JsonataTransform.Validate(when) is { } error)
-            throw new PipelineModelException($"'{output.Name}' is the Output node, and its rule does not compile: {error}");
-        return new JsonataTransform(when);
     }
 
     private static bool RefuseAnOutputNodeStandingForAnything(PipelineGraph graph, GraphThing output)
@@ -437,12 +429,7 @@ public static class PipelineDagBuilder
     // pause that neither grows nor spreads and a trying time of one day, so a node needs only the count.
     private static RetryPolicy? RetryPolicyOf(GraphThing nodeThing)
     {
-        if (Written(nodeThing, ModelNames.Attempts) is not { } writtenAttempts) return null;
-        var attempts = WholeNumber(writtenAttempts)
-            ?? throw new PipelineModelException(
-                $"Node '{nodeThing.Name}' allows '{writtenAttempts}' attempts, which is not a whole number of at least one.");
-        if (attempts < 1)
-            throw new PipelineModelException($"Node '{nodeThing.Name}' allows {attempts} attempts; a node that runs allows at least one.");
+        if (AtLeastOneOf(nodeThing, ModelNames.Attempts, "allows", "attempts") is not { } attempts) return null;
 
         double Number(string name, double fallback)
         {
@@ -458,22 +445,19 @@ public static class PipelineDagBuilder
         return policy;
     }
 
-    private static int? ItemsAtOnceOf(GraphThing nodeThing)
+    private static int? AtLeastOneOf(GraphThing nodeThing, string name, string verb, string counted)
     {
-        if (Written(nodeThing, ModelNames.ItemsAtOnce) is not { } written) return null;
-        var itemsAtOnce = WholeNumber(written)
-            ?? throw new PipelineModelException(
-                $"Node '{nodeThing.Name}' holds '{written}' items at once, which is not a whole number of at least one.");
-        if (itemsAtOnce < 1)
-            throw new PipelineModelException($"Node '{nodeThing.Name}' holds {itemsAtOnce} items at once; a node that runs holds at least one.");
-        return itemsAtOnce;
+        if (Written(nodeThing, name) is not { } written) return null;
+        if (!int.TryParse(written, NumberStyles.Integer, CultureInfo.InvariantCulture, out var number))
+            throw new PipelineModelException(
+                $"Node '{nodeThing.Name}' {verb} '{written}' {counted}, which is not a whole number of at least one.");
+        if (number < 1)
+            throw new PipelineModelException($"Node '{nodeThing.Name}' {verb} {number} {counted}; a node that runs {verb} at least one.");
+        return number;
     }
 
-    private static string? Written(GraphThing nodeThing, string name) =>
-        nodeThing.PropertyString(name) is { } written && !string.IsNullOrWhiteSpace(written) ? written : null;
-
-    private static int? WholeNumber(string written) =>
-        int.TryParse(written, NumberStyles.Integer, CultureInfo.InvariantCulture, out var number) ? number : null;
+    private static string? Written(GraphThing holder, string name) =>
+        holder.PropertyString(name) is { } written && !string.IsNullOrWhiteSpace(written) ? written : null;
 
     private static int? RunsAtOnceOf(GraphThing pipeline)
     {
