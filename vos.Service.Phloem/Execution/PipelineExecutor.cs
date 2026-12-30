@@ -1349,15 +1349,7 @@ public sealed class PipelineExecutor
         PipelineDag dag, DagNode node, Guid runId,
         IReadOnlyDictionary<DagWire, WireDelivery> deliveries, JsonElement runParams, CancellationToken cancellationToken)
     {
-        Dictionary<string, JsonElement> inputs;
-        try
-        {
-            inputs = AssembleInputs(dag, node, deliveries, runParams);
-        }
-        catch (Exception ex)
-        {
-            return Failure(node, $"What reaches '{node.Name}' could not be put together: {ex.Message}");
-        }
+        if (FailureToAssemble(dag, node, deliveries, runParams, out var inputs) is { } failure) return failure;
 
         List<JsonElement> given = !inputs.TryGetValue(ModelNames.Things, out var things) ? []
             : things.ValueKind == JsonValueKind.Array ? things.EnumerateArray().ToList()
@@ -1392,15 +1384,7 @@ public sealed class PipelineExecutor
 
     private NodeRunResult WaitFor(PipelineDag dag, DagNode node, IReadOnlyDictionary<DagWire, WireDelivery> deliveries, JsonElement runParams)
     {
-        Dictionary<string, JsonElement> reached;
-        try
-        {
-            reached = AssembleInputs(dag, node, deliveries, runParams);
-        }
-        catch (Exception ex)
-        {
-            return Failure(node, $"What reaches '{node.Name}' could not be put together: {ex.Message}");
-        }
+        if (FailureToAssemble(dag, node, deliveries, runParams, out var reached) is { } failure) return failure;
 
         var wait = node.Waits!;
         return reached.TryGetValue(wait.PortName, out var reaching) && ThingNamedBy(reaching) is { } awaited
@@ -1411,15 +1395,7 @@ public sealed class PipelineExecutor
     private async Task<NodeRunResult> RelateAsync(PipelineDag dag, DagNode node, Relating relating,
         IReadOnlyDictionary<DagWire, WireDelivery> deliveries, JsonElement runParams, CancellationToken cancellationToken)
     {
-        Dictionary<string, JsonElement> reached;
-        try
-        {
-            reached = AssembleInputs(dag, node, deliveries, runParams);
-        }
-        catch (Exception ex)
-        {
-            return Failure(node, $"What reaches '{node.Name}' could not be put together: {ex.Message}");
-        }
+        if (FailureToAssemble(dag, node, deliveries, runParams, out var reached) is { } failure) return failure;
         if (!reached.TryGetValue(ModelNames.Thing, out var reaching) || ThingNamedBy(reaching) is not { } thing)
             return Failure(node, $"'{node.Name}' relates the Thing reaching its port '{ModelNames.Thing}', but what reached it names no Thing.");
 
@@ -1463,14 +1439,22 @@ public sealed class PipelineExecutor
     // What would have been sent, started, stopped or waited for is kept as the node's outputs, so the page can show it; nothing is
     // written but the record.
     private NodeRunResult Rehearse(
-        PipelineDag dag, DagNode node, IReadOnlyDictionary<DagWire, WireDelivery> deliveries, JsonElement runParams)
+        PipelineDag dag, DagNode node, IReadOnlyDictionary<DagWire, WireDelivery> deliveries, JsonElement runParams) =>
+        FailureToAssemble(dag, node, deliveries, runParams, out var inputs)
+            ?? new NodeRunResult(node.NodeId, node.Name, RunStatus.Rehearsed, inputs, null);
+
+    private NodeRunResult? FailureToAssemble(
+        PipelineDag dag, DagNode node, IReadOnlyDictionary<DagWire, WireDelivery> deliveries, JsonElement runParams,
+        out Dictionary<string, JsonElement> inputs)
     {
         try
         {
-            return new NodeRunResult(node.NodeId, node.Name, RunStatus.Rehearsed, AssembleInputs(dag, node, deliveries, runParams), null);
+            inputs = AssembleInputs(dag, node, deliveries, runParams);
+            return null;
         }
         catch (Exception ex)
         {
+            inputs = [];
             return Failure(node, $"What reaches '{node.Name}' could not be put together: {ex.Message}");
         }
     }
