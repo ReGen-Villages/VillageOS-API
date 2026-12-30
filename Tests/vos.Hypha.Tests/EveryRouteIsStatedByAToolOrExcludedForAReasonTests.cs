@@ -183,6 +183,12 @@ public class EveryRouteIsStatedByAToolOrExcludedForAReasonTests
             .Select(listed => (listed.Route, listed.NotOnMyceliumYet, listed.LeavingMycelium))
             .Should().Equal(("GET /api/weather", 1234, null), ("GET /api/time", null, 1235));
 
+    [Fact]
+    public void Routes_a_tool_states_together_are_read_with_their_marks_beside_those_it_states_alone() =>
+        StatedBy(McpServerTool.Create(Weather))
+            .Select(stated => (stated.Route, stated.NotOnMyceliumYet, stated.LeavingMycelium))
+            .Should().BeEquivalentTo(new[] { ("GET /api/weather", 1234, 0), ("GET /api/forecast", 0, 1235), ("GET /api/time", 0, 0) });
+
     private static IEnumerable<string> BrokenBy(params RouteExclusion[] exclusions) =>
         RouteCoverage.BrokenExclusions(exclusions, OneToolReadingAThing);
 
@@ -213,6 +219,19 @@ public class EveryRouteIsStatedByAToolOrExcludedForAReasonTests
             .Services.BuildServiceProvider();
         return services.GetServices<McpServerTool>()
             .Where(tool => !tool.Metadata.OfType<AsksTheIntakeServiceAttribute>().Any())
-            .ToDictionary(tool => tool.ProtocolTool.Name, tool => tool.Metadata.OfType<ReachesRouteAttribute>().ToList());
+            .ToDictionary(tool => tool.ProtocolTool.Name, StatedBy);
     }
+
+    private static List<ReachesRouteAttribute> StatedBy(McpServerTool tool) =>
+        [.. tool.Metadata.OfType<StatesRoutesAttribute>().SelectMany(statement => statement.Routes)];
+
+    private sealed class ReachesTheWeatherRoutesAttribute : StatesRoutesAttribute
+    {
+        public override IReadOnlyList<ReachesRouteAttribute> Routes =>
+            [new("GET /api/weather") { NotOnMyceliumYet = 1234 }, new("GET /api/forecast") { LeavingMycelium = 1235 }];
+    }
+
+    [ReachesTheWeatherRoutes]
+    [ReachesRoute("GET /api/time")]
+    private static string Weather() => "";
 }
