@@ -170,6 +170,28 @@ public class HomePlotsTests
     }
 
     [Fact]
+    public void On_bent_streets_the_middle_of_every_homes_front_lies_at_its_street()
+    {
+        var village = Build(
+            [Apartments, Townhomes(100), Villas], blocks: 9,
+            height: (column, row) => 0.1 * column * 30 + 0.02 * row * 30 + 5 * Math.Sin(row / 4.0),
+            frame: grid => StreetFrame.AlongContours(grid, Middle, 0, 480, DemoAssumptions.ContourStreet));
+
+        double FromItsStreet(HomePlot home) => new[] { (-0.5, 0.0), (0.5, 0.0), (0.0, -0.5), (0.0, 0.5) }.Min(side =>
+        {
+            var plot = home.InTheGrid;
+            var edge = new StreetPoint(plot.Middle.Along + side.Item1 * plot.LengthAlong, plot.Middle.Across + side.Item2 * plot.LengthAcross);
+            var isAtAStreet = village.AllStreets.Any(street => Fronts(plot, street) && street.RunsAlong == (side.Item1 == 0)
+                && (street.RunsAlong ? Same(edge.Across, street.Strip.Across) || Same(edge.Across, street.Strip.EndAcross)
+                    : Same(edge.Along, street.Strip.Along) || Same(edge.Along, street.Strip.EndAlong)));
+            return isAtAStreet ? village.Ground.Frame.ToGround(edge).DistanceTo(home.OnTheGround.At(side.Item1, side.Item2)) : double.MaxValue;
+        });
+
+        village.Homes.Placed.Should().NotBeEmpty();
+        village.Homes.Placed.Max(FromItsStreet).Should().BeLessThan(0.01);
+    }
+
+    [Fact]
     public void The_same_village_is_drawn_twice()
     {
         HomePlacement Drawn() => Build([Apartments, Townhomes(100), Villas], blocks: 9).Homes;

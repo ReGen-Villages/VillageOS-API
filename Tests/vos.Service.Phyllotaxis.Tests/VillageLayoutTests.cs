@@ -53,6 +53,27 @@ public class VillageLayoutTests
         Draw(Wanted(60, Hotel), longestSideMetres: 100).Blocks.Should().HaveCount(3);
     }
 
+    // The land of the hotel and 45 homes is 1.9 ha, but beside the hotel's block one more holds only 40 of them.
+    [Fact]
+    public void A_block_is_added_when_the_land_is_enough_but_the_homes_do_not_fit()
+    {
+        var village = Draw(Wanted(45, Hotel), longestSideMetres: 100);
+
+        village.Blocks.Should().HaveCount(3);
+        village.HomesMissing.Should().BeEmpty();
+    }
+
+    [Fact]
+    public void No_blocks_are_taken_for_a_service_that_fits_in_none()
+    {
+        var tooLarge = Hotel with { SquareMetres = 20_000 };
+
+        var village = Draw(Wanted(4, tooLarge), longestSideMetres: 100);
+
+        village.Blocks.Should().ContainSingle();
+        village.ServicesNotPlaced.Should().Equal(tooLarge);
+    }
+
     [Fact]
     public void A_village_the_site_cannot_hold_is_drawn_as_far_as_it_fits()
     {
