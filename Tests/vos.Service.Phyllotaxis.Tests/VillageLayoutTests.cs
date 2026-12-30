@@ -120,7 +120,8 @@ public class VillageLayoutTests
         var site = new VillageGround(
             StreetFrame.AlongContours(grid, middle, 0, 1500, DemoAssumptions.ContourStreet), Grids.Rectangle(10, 10, 2990, 2990), grid);
         var wanted = new VillageWanted(
-            [new("apartments", 127, 1200, 30), new("tiny", 18, 100, 1), new("townhomes", 73, 200, 1), new("single", 55, 450, 1), new("villas", 36, 700, 1)],
+            [new("apartments", 127, 1200, 30), new("tiny", 18, 100, 1), new("townhomes", 73, 200, 1), new("courtyard", 36, 250, 1),
+             new("semi-detached", 55, 300, 1), new("single", 55, 450, 1), new("villas", 36, 700, 1)],
             [new("square", 1800, VillageZone.InTheCore, null), new("community", 4500, VillageZone.InTheCore, null),
              .. ParksAndPlaygrounds.InsideTheVillage(8000, 2000, 1, DemoAssumptions.Park)],
             [new(ParksAndPlaygrounds.BesideTheVillage(8000, DemoAssumptions.Park), null), new(new("sport", 10_000, VillageZone.OutsideTheCore, null), null)],
