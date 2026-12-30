@@ -3,10 +3,13 @@ using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
 using FluentAssertions;
+using vos.Service.Intake.Helpers;
 using vos.Service.Intake.Services;
+using vos.Service.Shared;
 using vos.Service.Shared.Roles;
 using Xunit;
 using static vos.Service.Intake.Tests.StudyChangeModel;
+using EntranceChange = vos.Service.Intake.Models.EntranceChange;
 using RefusalCode = vos.Service.Intake.Models.RefusalCode;
 
 namespace vos.Service.Intake.Tests;
@@ -240,7 +243,8 @@ public class VillageEntranceTests : SignedInStudyTests
     [Fact]
     public void The_entrances_are_asked_for_by_identifier_and_nothing_else_the_study_has()
     {
-        var selector = VillageEntrances.Selector(WillowBend.SubmissionId, StudyChangeReader.ReadInputs(new StudyChangeModel().Build()));
+        var selector = new EntranceEdit(new EntranceChange(null, 10, 20))
+            .Selector(WillowBend.SubmissionId, StudyChangeReader.ReadInputs(new StudyChangeModel().Build()));
 
         selector.Ids.Should().Contain([Site, Study, Submission, Entrance(1), Entrance(SubmissionLimits.MostEntrances), LandIntakeRoles.VillageEntrance.Id]);
         selector.Traverse.Should().NotContain(rule => rule.Predicate == SubmissionFragmentComposer.HasPredicateName && rule.Direction != "incoming");
