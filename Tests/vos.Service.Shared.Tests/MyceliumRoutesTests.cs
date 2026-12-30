@@ -16,6 +16,14 @@ public class MyceliumRoutesTests
     }
 
     [Fact]
+    public void The_properties_of_many_things_are_read_in_one_request()
+    {
+        var other = Guid.Parse("66666666-7777-8888-9999-aaaaaaaaaaaa");
+
+        MyceliumRoutes.PropertiesOfThings([Thing, other]).Should().Be($"/api/things/properties?ids={Thing},{other}");
+    }
+
+    [Fact]
     public void A_fact_is_posted_under_the_property_it_asserts()
     {
         MyceliumRoutes.ThingPropertyFacts(Thing, "peopleFed")
