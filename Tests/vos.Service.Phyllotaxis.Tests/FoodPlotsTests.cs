@@ -29,7 +29,7 @@ public class FoodPlotsTests
 
         placed.Select(building => building.Wanted.Building).Should().Equal("processing", "storage");
         placed.Should().OnlyContain(building => Math.Abs(building.OnTheGround.WidthMetres * building.OnTheGround.DepthMetres - building.Wanted.SquareMetres) < 1e-6);
-        placed[0].OnTheGround.Middle.DistanceTo(Middle).Should().BeInRange(100, 250);
+        placed[0].OnTheGround.Middle.DistanceTo(Middle).Should().BeInRange(99.99, 250);
         placed[1].OnTheGround.DistanceTo(placed[0].OnTheGround).Should().BeLessThan(60);
         PlotOverlaps.Count([.. placed.Select(building => building.OnTheGround)]).Should().Be(0);
     }

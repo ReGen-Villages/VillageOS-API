@@ -56,6 +56,27 @@ public class AccessLanesTests
         Reach(Plot, standing: new GroundRectangle(new Point(540, 500), 39, 20, 0)).Should().BeNull();
     }
 
+    [Theory]
+    [InlineData(20)]
+    [InlineData(45)]
+    [InlineData(70)]
+    public void The_lane_of_a_plot_turned_against_its_street_touches_the_plot_and_shares_no_ground_with_it(double bearingDegrees)
+    {
+        var plot = Plot with { BearingDegrees = bearingDegrees };
+
+        var lane = Reach(plot)!.Lane!.Pieces.Should().ContainSingle().Subject;
+
+        PlotOverlaps.SharedSquareMetres(plot, lane).Should().BeLessThan(1e-6);
+        plot.DistanceTo(lane).Should().BeLessThan(0.01);
+    }
+
+    // Its corner lies half a metre from the street, and a lane that clears the plot would begin beyond the street's edge.
+    [Fact]
+    public void A_turned_plot_with_its_corner_at_a_street_needs_no_lane()
+    {
+        Reach(new GroundRectangle(new Point(505 + 14.2 + 0.5, 500), 20, 20, 45)).Should().Be(new Access(null));
+    }
+
     // Column 18 lies 540 m east.
     [Fact]
     public void No_lane_crosses_ground_kept_clear()
