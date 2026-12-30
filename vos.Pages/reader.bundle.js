@@ -5365,6 +5365,10 @@
     const words = wordingKey === void 0 ? void 0 : wordingIn(row[wordingKey]) ?? void 0;
     return wordsInLanguage(words, language) ?? String(row[labelKey] ?? "");
   }
+  function rowsInStatedOrder(rows, orderKey) {
+    const placeOf = (row) => (orderKey === void 0 ? null : nullableNumber(row[orderKey])) ?? Infinity;
+    return [...rows].sort((one, other) => placeOf(one) === placeOf(other) ? 0 : placeOf(one) - placeOf(other));
+  }
   function answeredRanges(stated, bounds) {
     return (stated ?? []).map((entry, at) => ({
       entry,
@@ -5395,7 +5399,7 @@
     for (const [key, count] of groups) {
       const parts = key.split(",").map(Number);
       if (parts.length !== 2 || parts.some(Number.isNaN)) continue;
-      cells.push({ across: parts[0], up: parts[1], count, share: total > 0 ? count / total : 0 });
+      cells.push({ across: parts[0], up: parts[1], share: total > 0 ? count / total : 0 });
     }
     return cells;
   }
@@ -5405,19 +5409,18 @@
     return width && width > 0 ? width : 1;
   }
   function pieParts(rows, widget, language) {
-    return rows.map((row) => {
+    return rowsInStatedOrder(rows, widget.orderKey).map((row) => {
       const numberAt = (key) => key === void 0 ? null : nullableNumber(row[key]);
       return {
         id: String(row.id),
         label: rowLabel(row, widget.labelKey, widget.wordingKey, language),
         colour: String(row[widget.colourKey] ?? ""),
-        order: numberAt(widget.orderKey) ?? Infinity,
         percent: numberAt(widget.shareKey),
         laidOver: (numberAt(widget.laidOverKey) ?? 0) > 0,
         amount: numberAt(widget.amountKey),
         whole: numberAt(widget.wholeKey)
       };
-    }).sort((one, other) => one.order === other.order ? 0 : one.order - other.order);
+    });
   }
   function pieSlices(parts) {
     let start = 0;
@@ -5433,6 +5436,28 @@
     if (!everyShareKnown || parts.length === 0) return 0;
     const drawn = pieSlices(parts).reduce((sum, slice) => sum + slice.percent, 0);
     return Math.max(0, Math.round((100 - drawn) * 10) / 10);
+  }
+  function shareBoxParts(rows, widget, index, language) {
+    return rowsInStatedOrder(rows, widget.orderKey).flatMap((row) => {
+      const thing = index.byId.get(String(row.id));
+      if (!thing) return [];
+      const input = inputOn(thing, widget.property, index);
+      return [{
+        row,
+        input,
+        id: thing.Id,
+        label: rowLabel(row, widget.labelKey, widget.wordingKey, language),
+        percent: nullableNumber(input.inForce),
+        amount: widget.amountKey === void 0 ? null : nullableNumber(row[widget.amountKey])
+      }];
+    });
+  }
+  function depthLayers(rows, widget, language) {
+    return rowsInStatedOrder(rows, widget.orderKey).map((row) => ({
+      id: String(row.id),
+      label: rowLabel(row, widget.labelKey, widget.wordingKey, language),
+      values: widget.parts.map((part) => nullableNumber(row[part.key]))
+    })).filter((layer) => layer.values.some((value) => value !== null));
   }
   function roseCellsById(rows, widget, language) {
     const cells = /* @__PURE__ */ new Map();
@@ -5472,22 +5497,20 @@
   }
   var shareInRose = (rose, bearing, order) => (rose.hours.get(bearing)?.get(order) ?? 0) / (rose.total || 1);
   function roseShares(rows, widget, shareKey, language) {
-    return rows.map((row) => ({
+    return rowsInStatedOrder(rows, widget.classOrderKey).map((row) => ({
       id: String(row.id),
-      order: nullableNumber(row[widget.classOrderKey]) ?? Infinity,
       label: rowLabel(row, widget.classLabelKey, widget.classWordingKey, language),
       colour: String(row[widget.classColourKey] ?? ""),
       bearing: nullableNumber(row[widget.bearingKey]),
       percent: nullableNumber(row[shareKey])
-    })).sort((one, other) => one.order === other.order ? 0 : one.order - other.order);
+    }));
   }
   function countedClasses(counted, rows, byMonth, wholeWindow, language) {
-    const groups = rows.map((row) => ({
+    const groups = rowsInStatedOrder(rows, counted.orderKey).map((row) => ({
       id: typeof row.id === "string" ? row.id.toLowerCase() : "",
-      order: nullableNumber(row[counted.orderKey]) ?? Infinity,
       label: rowLabel(row, counted.labelKey, counted.wordingKey, language),
       colour: String(row[counted.colourKey] ?? "")
-    })).filter((group) => group.id !== "").sort((one, other) => one.order - other.order);
+    })).filter((group) => group.id !== "");
     const declared = new Set(groups.map((group) => group.id));
     const monthTotals = /* @__PURE__ */ new Map();
     const hours = /* @__PURE__ */ new Map();
@@ -5575,10 +5598,7 @@
     const { name = thing.Name, [PROPERTY_NAME_WORDING]: wording } = effectiveProperties(thing, index);
     return rowLabel({ name, [PROPERTY_NAME_WORDING]: wording }, "name", PROPERTY_NAME_WORDING, language);
   }
-  function criteriaInOrder(rows, widget) {
-    const placeOf = (row) => (widget.orderKey === void 0 ? null : nullableNumber(row[widget.orderKey])) ?? Infinity;
-    return [...rows].sort((one, other) => placeOf(one) === placeOf(other) ? 0 : placeOf(one) - placeOf(other));
-  }
+  var isShownOn = (row, { shownWhere }) => !shownWhere || row[shownWhere.key] === shownWhere.equals;
   function answersTo(criterion, widget) {
     return asRows(criterion[widget.answersKey] ?? null);
   }
@@ -5810,40 +5830,22 @@
   }
   async function readShareBoxes(widget, context) {
     const language = languageOf(context);
-    const { amountKey, orderKey } = widget;
-    const placeOf = (row) => (orderKey === void 0 ? null : nullableNumber(row[orderKey])) ?? Infinity;
-    const boxes = asRows(await answerTo(widget.rows, context)).flatMap((row) => {
-      const thing = context.index.byId.get(String(row.id));
-      if (!thing) return [];
-      return [{
-        id: thing.Id,
-        label: rowLabel(row, widget.labelKey, widget.wordingKey, language),
-        place: placeOf(row),
-        percent: nullableNumber(inputOn(thing, widget.property, context.index).inForce),
-        amount: amountKey === void 0 ? null : nullableNumber(row[amountKey])
-      }];
-    }).sort((one, other) => one.place === other.place ? 0 : one.place - other.place);
+    const boxes = shareBoxParts(asRows(await answerTo(widget.rows, context)), widget, context.index, language);
     return {
       series: [
         drawnSeries({ label: chartWordsIn(language).share }, boxes.map((box) => figureOf(box, shareOfHundred(box.percent), "percent1", language))),
-        ...amountKey === void 0 ? [] : [drawnSeries({ label: "amount", unit: widget.unit }, boxes.map((box) => figureOf(box, box.amount, widget.format, language)))]
+        ...widget.amountKey === void 0 ? [] : [drawnSeries({ label: "amount", unit: widget.unit }, boxes.map((box) => figureOf(box, box.amount, widget.format, language)))]
       ],
       slots: await slotsBeside(widget, [], context)
     };
   }
   async function readDepthProfile(widget, context) {
     const language = languageOf(context);
-    const { orderKey } = widget;
-    const layers = asRows(await answerTo(widget.rows, context)).filter((row) => widget.parts.some((part) => nullableNumber(row[part.key]) !== null)).map((row, at) => ({
-      row,
-      id: String(row.id),
-      label: rowLabel(row, widget.labelKey, widget.wordingKey, language),
-      place: orderKey === void 0 ? at : nullableNumber(row[orderKey]) ?? Infinity
-    })).sort((one, other) => one.place === other.place ? 0 : one.place - other.place);
+    const layers = depthLayers(asRows(await answerTo(widget.rows, context)), widget, language);
     return {
-      series: widget.parts.map((part) => drawnSeries(
+      series: widget.parts.map((part, at) => drawnSeries(
         { label: part.label, unit: widget.unit },
-        layers.map((layer) => figureOf(layer, nullableNumber(layer.row[part.key]), widget.format, language))
+        layers.map((layer) => figureOf(layer, layer.values[at], widget.format, language))
       )),
       slots: await slotsBeside(widget, [], context)
     };
@@ -5888,7 +5890,6 @@
       slots: await slotsBeside(widget, [], context)
     };
   }
-  var isShownOn = (row, { shownWhere }) => !shownWhere || row[shownWhere.key] === shownWhere.equals;
   var isWrittenInItsFormat = (field) => "key" in field && (field.numeric === true || field.render === "agebar");
   async function readListDetail(widget, context) {
     const language = languageOf(context);
@@ -5966,7 +5967,7 @@
   }
   async function readCriteriaList(widget, context) {
     const language = languageOf(context);
-    const inOrder = criteriaInOrder(asRows(await answerTo(widget.rows, context)), widget);
+    const inOrder = rowsInStatedOrder(asRows(await answerTo(widget.rows, context)), widget.orderKey);
     const judged = await answerTo(widget.judged, context);
     const held2 = judged === null ? [] : await reasonsHeld(String(judged), statesAnswering(inOrder, widget), widget.format, context);
     const reasons = new Map(held2.map(({ state, sentence }) => [state, sentence]));
