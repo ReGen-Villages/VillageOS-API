@@ -71,6 +71,25 @@ public class VillageFacilitiesTests
     }
 
     [Fact]
+    public void Nothing_stands_on_ground_kept_free()
+    {
+        var plant = Draw(Facilities).Facilities!.Technical.Placed.Single(plot => plot.Wanted.Facility == "digester").OnTheGround;
+
+        var village = Draw(Facilities with { KeptFree = [plant] });
+
+        PlotsOf(village.Facilities!).Where(plant.Overlaps).Should().BeEmpty();
+        village.Facilities!.Technical.Placed.Should().HaveCount(2);
+    }
+
+    [Fact]
+    public void A_lane_is_one_of_the_villages_streets()
+    {
+        var village = Draw(Facilities);
+
+        village.Facilities!.Lanes.Should().NotBeEmpty().And.BeSubsetOf(village.Streets);
+    }
+
+    [Fact]
     public void The_village_itself_is_the_same_with_and_without_them()
     {
         var (with, without) = (Draw(Facilities), Draw(null));

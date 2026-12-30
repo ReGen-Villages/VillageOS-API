@@ -57,6 +57,10 @@ public sealed class ModelOfAStudy
 
         foreach (var service in new[] { PhyllotaxisRoles.Park, PhyllotaxisRoles.Playground, PhyllotaxisRoles.School })
             Relate(Bound(service), Is, Bound(PhyllotaxisRoles.ServiceElement));
+        foreach (var plot in new[] { PhyllotaxisRoles.WasteSortingYardPlot, PhyllotaxisRoles.UtilitiesPlot, PhyllotaxisRoles.StormWaterBasinPlot })
+            Relate(Bound(plot), Is, Bound(PhyllotaxisRoles.TechnicalPlot));
+        Relate(Bound(PhyllotaxisRoles.WasteSortingYardPlot), Is, Bound(PhyllotaxisRoles.OdorousFacility));
+        Write(Bound(LandIntakeRoles.VillageEntrance), LandIntakeRoles.VillageEntrance.Word, "mobilityHubs", 1);
         Relate(Bound(LandIntakeRoles.SiteStudy), Bound(PhyllotaxisRoles.HasStreetLayout), Bound(PhyllotaxisRoles.GridOfBlocks));
 
         Study = Put(Guid.NewGuid(), "Willow Bend Site Study");
@@ -160,6 +164,17 @@ public sealed class ModelOfAStudy
         ["contourStreetSampleStepMetres"] = 30,
         ["contourStreetSmoothingPasses"] = 6,
         ["contourStreetEaseOutMetres"] = 160,
+        ["mobilityHubParkingLevels"] = 3,
+        ["mobilityHubLandSquareMetres"] = 1000,
+        ["mobilityHubFarthestFromItsEntranceMetres"] = 320,
+        ["mobilityHubLongestSideMetres"] = 130,
+        ["accessLaneWidthMetres"] = 8,
+        ["technicalPlotFarthestFromTheVillageMetres"] = 900,
+        ["stormWaterBasinFarthestFromTheVillageMetres"] = 400,
+        ["foodBuildingLargestPlotHectares"] = 2,
+        ["greenhouseBayWidthMetres"] = 32,
+        ["greenhouseBayLengthMetres"] = 96,
+        ["greenhouseLandUnderBaysShare"] = 0.75,
     };
 
     // What the study answers for each of its elements, as the server works it out.
@@ -207,6 +222,30 @@ public sealed class ModelOfAStudy
     public Guid MarkAnEntrance(long number, double east, double north) => Hold(
         Study, LandIntakeRoles.VillageEntrance,
         Put(Guid.NewGuid(), $"entrance {number}", ("number", number), ("longitude", At(east, north)[0]), ("latitude", At(east, north)[1])));
+
+    public void SwitchOffTheHubAt(Guid entrance) => Write(entrance, _things[entrance].Name!, "mobilityHubs", 0);
+
+    public Guid AddTechnical(string kind, double? landSquareMetres, Role? alsoOfKind = null)
+    {
+        var element = AddElement(kind, PhyllotaxisRoles.TechnicalElement);
+        if (alsoOfKind is not null) Relate(_relationships.Single(edge => edge.Subject == element && edge.Predicate == Is).Target, Is, Bound(alsoOfKind));
+        Figures[element] = new() { ["landHectares"] = landSquareMetres / 10_000 };
+        return element;
+    }
+
+    public Guid AddFoodBuilding(string kind, double landSquareMetres)
+    {
+        var element = AddElement(kind, PhyllotaxisRoles.FoodBuildingElement);
+        Figures[element] = new() { ["landHectares"] = landSquareMetres / 10_000 };
+        return element;
+    }
+
+    public Guid AddGreenhouses(string kind, double bays)
+    {
+        var element = AddElement(kind, PhyllotaxisRoles.CooledGreenhouseFarmingType);
+        Figures[element] = new() { ["greenhouseBays"] = bays };
+        return element;
+    }
 
     public void Choose(Role streetLayout) => Relate(Study, Bound(PhyllotaxisRoles.HasStreetLayout), Bound(streetLayout));
 

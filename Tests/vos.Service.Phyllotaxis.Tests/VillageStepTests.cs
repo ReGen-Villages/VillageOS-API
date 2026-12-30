@@ -328,7 +328,7 @@ public class VillageStepTests
         model.Thing(model.Study).Properties.Should().NotContainKey(LayoutStamp);
     }
 
-    private static async Task RunAsync(ModelOfAStudy model)
+    internal static async Task RunAsync(ModelOfAStudy model)
     {
         var node = new PhyllotaxisNode(
             new PerCallHttpClientFactory(new MockHttpMessageHandler(model.Answer)), NullLogger<PhyllotaxisNode>.Instance,
