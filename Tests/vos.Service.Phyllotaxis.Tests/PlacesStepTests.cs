@@ -229,7 +229,8 @@ public class PlacesStepTests
             unknown.Places(kind).Select(place => (place.EastMetres, place.NorthMetres)).Should().NotBeEmpty()
                 .And.Equal(dry.Places(kind).Select(place => (place.EastMetres, place.NorthMetres)));
         unknown.Words(PhyllotaxisRoles.FoundNoPlaceBecause).Should().BeEmpty();
-        unknown.Words(PhyllotaxisRoles.DidNotLookAt).Should().BeEquivalentTo([.. notLookedAt, "unstableGround", "zonesProtectedAreasAndBrooks"]);
+        unknown.Words(PhyllotaxisRoles.DidNotLookAt).Should().BeEquivalentTo(
+            [.. notLookedAt, "brooks", "groundwaterProtectionZones", "protectedAreas", "unstableGround"]);
     }
 
     [Theory]
@@ -296,6 +297,19 @@ public class PlacesStepTests
     }
 
     [Fact]
+    public async Task A_shape_of_an_area_and_a_line_keeps_both_the_ground_inside_and_the_ground_beside_clear()
+    {
+        var model = new ModelOfAStudy();
+        model.ShareALayer(model.Brook, ModelOfAStudy.Collection(ModelOfAStudy.Polygon(-25, -25, 160, 1025), ModelOfAStudy.Line(1005, -25, 1005, 1025)));
+
+        await RunAsync(model);
+
+        model.Places(PhyllotaxisRoles.ReservoirPlace).Should().HaveCount(3).And.OnlyContain(place => place.EastMetres >= 150 + 40 - Close);
+        model.Places(PhyllotaxisRoles.WindTurbinePlace).Should().NotBeEmpty().And.OnlyContain(place => Math.Abs(place.EastMetres - 900) < Close);
+        model.Words(PhyllotaxisRoles.DidNotLookAt).Should().NotContain("sharedShapeNotRead");
+    }
+
+    [Fact]
     public async Task A_layer_of_a_kind_the_study_does_not_keep_off_changes_no_place()
     {
         var (without, with) = (new ModelOfAStudy(), new ModelOfAStudy());
@@ -322,17 +336,44 @@ public class PlacesStepTests
             with.Places(kind).Select(place => (place.EastMetres, place.NorthMetres)).Should().Equal(without.Places(kind).Select(place => (place.EastMetres, place.NorthMetres)));
     }
 
-    [Fact]
-    public async Task Unstable_ground_was_never_looked_at_and_zones_and_brooks_only_where_a_layer_was_shared()
+    public static readonly TheoryData<Func<ModelOfAStudy, Guid>, string[]> StillNotKnownOnceShared = new()
+    {
+        { model => model.SewerLine, ["brooks", "groundwaterProtectionZones", "protectedAreas", "unstableGround"] },
+        { model => model.Brook, ["groundwaterProtectionZones", "protectedAreas", "unstableGround"] },
+        { model => model.ProtectedArea, ["brooks", "groundwaterProtectionZones", "unstableGround"] },
+        { model => model.GroundwaterZoneA, ["brooks", "protectedAreas", "unstableGround"] },
+        { model => model.GroundwaterZoneB, ["brooks", "protectedAreas", "unstableGround"] },
+    };
+
+    [Theory]
+    [MemberData(nameof(StillNotKnownOnceShared))]
+    public async Task Zones_protected_areas_and_brooks_are_each_not_known_until_a_layer_of_that_kind_is_shared(
+        Func<ModelOfAStudy, Guid> kind, string[] stillNotKnown)
     {
         var model = new ModelOfAStudy();
-
         await RunAsync(model);
-        model.Words(PhyllotaxisRoles.DidNotLookAt).Should().Equal("unstableGround", "zonesProtectedAreasAndBrooks");
+        model.Words(PhyllotaxisRoles.DidNotLookAt).Should().Equal("brooks", "groundwaterProtectionZones", "protectedAreas", "unstableGround");
 
-        model.ShareALayer(model.ProtectedArea, ModelOfAStudy.Polygon(0, 0, 10, 10));
+        model.ShareALayer(kind(model), ModelOfAStudy.Polygon(0, 0, 10, 10));
         await RunAsync(model);
-        model.Words(PhyllotaxisRoles.DidNotLookAt).Should().Equal("unstableGround");
+
+        model.Words(PhyllotaxisRoles.DidNotLookAt).Should().Equal(stillNotKnown);
+    }
+
+    [Fact]
+    public async Task A_shared_shape_that_cannot_be_read_is_said_only_where_the_study_keeps_off_its_kind()
+    {
+        var unreadable = new { type = "Point", coordinates = new[] { 0.0, 0.0 } };
+        var (keptOff, notKeptOff) = (new ModelOfAStudy(), new ModelOfAStudy());
+        keptOff.ShareALayer(keptOff.ProtectedArea, unreadable);
+        keptOff.ShareALayer(keptOff.ProtectedArea, ModelOfAStudy.Polygon(0, 0, 10, 10));
+        notKeptOff.ShareALayer(notKeptOff.SewerLine, unreadable);
+
+        await RunAsync(keptOff);
+        await RunAsync(notKeptOff);
+
+        keptOff.Words(PhyllotaxisRoles.DidNotLookAt).Should().Contain("sharedShapeNotRead").And.NotContain("protectedAreas");
+        notKeptOff.Words(PhyllotaxisRoles.DidNotLookAt).Should().NotContain("sharedShapeNotRead");
     }
 
     [Fact]

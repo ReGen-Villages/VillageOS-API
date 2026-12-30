@@ -95,6 +95,18 @@ describe('the Location page rows grouped by kind', () => {
     expect(group.features[0].geometry).toBeNull();
   });
 
+  it('hands the map both parts of a shape that holds an area and a line', () => {
+    const both = { type: 'GeometryCollection', geometries: [AREA, LINE] };
+    const grouped = featuresByKind([{ id: 'a', name: 'North spring', kind: 'spring', geometry: JSON.stringify(both) }], COLUMNS);
+
+    expect(featuresShown(grouped, [SPRING], new Set(), null)).toEqual([{ geometry: both, colour: '#2F80ED', highlighted: false }]);
+  });
+
+  it('draws no shape for a collection that holds no list of shapes', () => {
+    const [group] = featuresByKind([{ id: 'a', name: 'Spring', kind: 'spring', geometry: { type: 'GeometryCollection' } }], COLUMNS);
+    expect(group.features[0].geometry).toBeNull();
+  });
+
   it("draws the features of each kind still ticked, in its kind's colour, and marks the hovered kind's", () => {
     const grouped = featuresByKind(
       [

@@ -83,9 +83,26 @@ public class LayerGeometryTests
             .Lines.Select(line => line.Points.Count).Should().Equal(2, 3);
     }
 
+    public static string CollectionOf(params string[] geometries) => $$"""{"type":"GeometryCollection","geometries":[{{string.Join(',', geometries)}}]}""";
+
+    [Fact]
+    public void A_collection_is_every_area_and_every_line_it_holds_at_any_depth()
+    {
+        var area = GeoJson("Polygon", new[] { Square });
+        var line = GeoJson("LineString", new[] { At(0, 0), At(30, 40) });
+        var lines = GeoJson("MultiLineString", new[] { new[] { At(0, 0), At(10, 0), At(20, 0) } });
+
+        var layer = Read(CollectionOf(line, CollectionOf(area, lines)))!;
+
+        layer.Shape!.AreaSquareMetres.Should().BeApproximately(10000, 1e-6);
+        layer.Lines.Select(held => held.Points.Count).Should().Equal(2, 3);
+    }
+
     [Theory]
     [InlineData("""{"type":"Point","coordinates":[-30,40]}""")]
     [InlineData("""{"type":"GeometryCollection","geometries":[]}""")]
+    [InlineData("""{"type":"GeometryCollection"}""")]
+    [InlineData("""{"type":"GeometryCollection","geometries":[{"type":"LineString","coordinates":[[-30,40],[-29.9,40]]},{"type":"Point","coordinates":[-30,40]}]}""")]
     [InlineData("""{"coordinates":[[[-30,40],[-29.9,40],[-29.9,40.1],[-30,40]]]}""")]
     [InlineData("""{"type":"Polygon","coordinates":[[[-30,40],[-29.9,40],[-30,40]]]}""")]
     [InlineData("""{"type":"Polygon","coordinates":[]}""")]

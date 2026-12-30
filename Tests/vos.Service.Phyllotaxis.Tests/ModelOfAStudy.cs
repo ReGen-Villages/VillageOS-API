@@ -46,10 +46,13 @@ public sealed class ModelOfAStudy
         }
 
         FlowPath = Put(Guid.NewGuid(), "FlowPath", ("gridCode", 2));
-        ProtectedArea = Put(Guid.NewGuid(), "ProtectedOrSensitiveArea");
         SewerLine = Put(Guid.NewGuid(), "SewerLine");
         Relate(Bound(LandIntakeRoles.SiteStudy), Bound(PhyllotaxisRoles.KeepsOffGroundOf), FlowPath);
-        Relate(Bound(LandIntakeRoles.SiteStudy), Bound(PhyllotaxisRoles.KeepsOffGroundOf), ProtectedArea);
+        var zones = Put(Guid.NewGuid(), "groundwaterProtectionZones");
+        GroundwaterZoneA = LayerKindKeptOff("GroundwaterZoneA", zones);
+        GroundwaterZoneB = LayerKindKeptOff("GroundwaterZoneB", zones);
+        ProtectedArea = LayerKindKeptOff("ProtectedOrSensitiveArea", Put(Guid.NewGuid(), "protectedAreas"));
+        Brook = LayerKindKeptOff("BrookOrWadi", Put(Guid.NewGuid(), "brooks"));
 
         Study = Put(Guid.NewGuid(), "Willow Bend Site Study");
         Site = Put(Guid.NewGuid(), "Willow Bend");
@@ -68,7 +71,10 @@ public sealed class ModelOfAStudy
     public Guid Study { get; }
     public Guid Site { get; }
     public Guid FlowPath { get; }
+    public Guid GroundwaterZoneA { get; }
+    public Guid GroundwaterZoneB { get; }
     public Guid ProtectedArea { get; }
+    public Guid Brook { get; }
     public Guid SewerLine { get; }
     public IReadOnlyList<Guid> Reservoirs { get; }
 
@@ -167,6 +173,8 @@ public sealed class ModelOfAStudy
     public static object Line(double fromEast, double fromNorth, double toEast, double toNorth) =>
         new { type = "LineString", coordinates = new[] { At(fromEast, fromNorth), At(toEast, toNorth) } };
 
+    public static object Collection(params object[] geometries) => new { type = "GeometryCollection", geometries };
+
     public void GiveEveryPlaceANewIdentifierAsAPromotionDoes()
     {
         foreach (var old in PhyllotaxisRoles.Places.SelectMany(kind => Places(kind)).Select(place => place.Id))
@@ -228,6 +236,14 @@ public sealed class ModelOfAStudy
     {
         if (!_things.ContainsKey(id)) Put(id, name);
         _things[id].Properties[property] = new SnapshotProperty(JsonSerializer.SerializeToElement(value), null, null);
+    }
+
+    private Guid LayerKindKeptOff(string name, Guid unknownUntilShared)
+    {
+        var kind = Put(Guid.NewGuid(), name);
+        Relate(Bound(LandIntakeRoles.SiteStudy), Bound(PhyllotaxisRoles.KeepsOffGroundOf), kind);
+        Relate(kind, Bound(PhyllotaxisRoles.LeavesUnknownUntilShared), unknownUntilShared);
+        return kind;
     }
 
     private Guid Hold(Guid holder, Role kind, Guid held)
