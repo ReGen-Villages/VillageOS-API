@@ -27,7 +27,7 @@ public sealed class PhyllotaxisNode(
         var reading = PlacementReading.Of(await ReadAsync(PlacementReading.Selector(studyId), cancellationToken), studyId);
         var inputs = PlacementInputs.Read(await InputsOfAsync(studyId, ServiceName, cancellationToken), reading.Reservoirs.Count);
 
-        var (ground, notLookedAt) =SiteGround.Of(reading, inputs.WaterDeeperThanMetres, inputs.WatercourseSetbackMetres, Logger);
+        var (ground, notLookedAt) = SiteGround.Of(reading, inputs.WaterDeeperThanMetres, inputs.WatercourseSetbackMetres, Logger);
         List<Role> notKnown = [];
         if (ground is null) notKnown.Add(PhyllotaxisRoles.GroundNotKnown);
         if (inputs.Village is null) notKnown.Add(PhyllotaxisRoles.VillageSizeNotKnown);
