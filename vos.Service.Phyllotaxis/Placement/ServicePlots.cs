@@ -58,7 +58,7 @@ public sealed class ServicePlots
 
     private static IEnumerable<BlockSlot> InOrderFor(ServiceWanted service, IReadOnlyList<Block> taken, IReadOnlyList<BlockSlot> neighbourhoodCentres)
     {
-        var centre = service.Neighbourhood is { } number && number <= neighbourhoodCentres.Count ? neighbourhoodCentres[number - 1] : BlockSlot.Middle;
+        var centre = service.Neighbourhood is { } number && number >= 1 && number <= neighbourhoodCentres.Count ? neighbourhoodCentres[number - 1] : BlockSlot.Middle;
         var nearestFirst = taken.Select(block => block.Slot).OrderBy(centre.StepsSquaredTo).ThenBy(slot => slot.StepsSquared);
         return service.Zone switch
         {

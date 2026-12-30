@@ -20,7 +20,7 @@ public sealed record VillageRequest(VillageWanted Wanted, IReadOnlyDictionary<st
 
     public bool AsksForNothing => Wanted.Homes.Count == 0 && Wanted.Services.Count == 0 && Wanted.Beside.Count == 0;
 
-    // Null while a figure of an element is unknown.
+    // Null while a figure of an element is unknown, or while homes have no plot to stand on.
     public static VillageRequest? Of(
         PlacementReading reading, IReadOnlyDictionary<Guid, StudyInputs> figures, StudyInputs study, ParkAssumptions parks, IReadOnlyList<Point> entrances)
     {
@@ -32,7 +32,8 @@ public sealed record VillageRequest(VillageWanted Wanted, IReadOnlyDictionary<st
         {
             if (figures[element.Id].NumberIfKnown("homes") is not { } wanted) return null;
             if (wanted <= 0) continue;
-            if (figures[element.Id].NumberIfKnown("plots") is not { } plots || figures[element.Id].NumberIfKnown("plotSquareMetres") is not { } plotSquareMetres)
+            if (figures[element.Id].NumberIfKnown("plots") is not { } plots || plots <= 0
+                || figures[element.Id].NumberIfKnown("plotSquareMetres") is not { } plotSquareMetres)
                 return null;
             homes.Add(new(KeyOf(element), wanted, plots, plotSquareMetres));
         }
