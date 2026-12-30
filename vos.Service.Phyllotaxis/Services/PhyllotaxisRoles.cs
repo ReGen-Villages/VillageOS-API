@@ -9,6 +9,11 @@ public static class PhyllotaxisRoles
     public static readonly Role WastePlantPlace = Named("wastePlantPlace");
     public static readonly Role VillageCore = Named("villageCore");
 
+    public static readonly Role VillageBlock = Named("villageBlock");
+    public static readonly Role VillageStreet = Named("villageStreet");
+    public static readonly Role HomePlot = Named("homePlot");
+    public static readonly Role ServicePlot = Named("servicePlot");
+
     public static readonly Role StandsOn = Named("standsOn");
     public static readonly Role FoundNoPlaceBecause = Named("foundNoPlaceBecause");
     public static readonly Role KeepsOffGroundOf = Named("keepsOffGroundOf");
