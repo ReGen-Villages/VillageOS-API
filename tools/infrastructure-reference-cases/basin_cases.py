@@ -3,7 +3,7 @@ import json
 import pathlib
 import tempfile
 
-from pyswmm import Nodes, Simulation
+from storm_water_model import MADE_WITH, volumes_in_basin
 
 OUTPUT = pathlib.Path(__file__).resolve().parents[2] / "Tests/vos.Service.Watershed.Tests/ReferenceCases/basins.json"
 
@@ -73,15 +73,12 @@ def clock(minutes):
 def most_water(folder, hectares, paved_share, outflow, minutes, millimetres_per_hour):
     end = minutes + 60
     rain = [f"storm {clock(at)} {millimetres_per_hour if at < minutes else 0}" for at in range(0, minutes + 1, RAIN_STEP_MINUTES)]
-    path = folder / "basin.inp"
-    path.write_text(MODEL.format(
+    model = MODEL.format(
         end_day=1 + end // 1440, end_time=f"{end % 1440 // 60:02}:{end % 60:02}:00",
         paved=hectares * paved_share, planted=hectares * (1 - paved_share), width=hectares * 10_000,
         paved_runs_off=ROOF_AND_PAVING_COEFFICIENT * 100, planted_runs_off=PLANTED_GROUND_COEFFICIENT * 100,
-        basin=BASIN_SQUARE_METRES, outflow=outflow, rain="\n".join(rain)))
-    with Simulation(str(path)) as simulation:
-        basin = Nodes(simulation)["basin"]
-        return max(basin.volume for _ in simulation)
+        basin=BASIN_SQUARE_METRES, outflow=outflow, rain="\n".join(rain))
+    return max(volumes_in_basin(folder, model, "basin"))
 
 
 def main():
@@ -99,7 +96,7 @@ def main():
                     "storageCubicMetres": round(storage, 2), "decidingStormMinutes": minutes,
                 })
     OUTPUT.parent.mkdir(exist_ok=True)
-    OUTPUT.write_text(json.dumps(cases, indent=2) + "\n", encoding="utf-8")
+    OUTPUT.write_text(json.dumps({"madeWith": MADE_WITH, "basins": cases}, indent=2) + "\n", encoding="utf-8")
     print(f"{len(cases)} cases written to {OUTPUT}")
 
 

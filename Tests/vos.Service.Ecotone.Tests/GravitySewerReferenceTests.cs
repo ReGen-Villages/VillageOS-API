@@ -36,8 +36,10 @@ public class GravitySewerReferenceTests
             [new([new(0, 0), new(100, 0)], 8)], [new(new(100, 0), 1, litresPerSecond)], new(0, 0), point => point.X * fallOfTheGround, [size], Assumptions)!
             .Pipes.Should().ContainSingle().Subject;
 
-    private static Pipe[] Read() => JsonSerializer.Deserialize<Pipe[]>(
-        File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "ReferenceCases", "pipes.json")), JsonSerializerOptions.Web)!;
+    private static Pipe[] Read() => JsonSerializer.Deserialize<Cases>(
+        File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "ReferenceCases", "pipes.json")), JsonSerializerOptions.Web)!.Pipes;
+
+    private sealed record Cases(Pipe[] Pipes);
 
     private sealed record Flow(double GradientPercent, double LitresPerSecond);
 

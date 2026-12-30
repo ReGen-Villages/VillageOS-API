@@ -6,7 +6,7 @@ published programs.
 | Script | Program | What it calculates |
 | --- | --- | --- |
 | `route_cases.py` | [NetworkX](https://networkx.org), a library for networks | routes from the entrances, homes that one blocked street or entrance cuts off, dead ends |
-| `sewer_cases.py` | [EPA SWMM](https://www.epa.gov/water-research/storm-water-management-model-swmm), through its Python package | the flow in a pipe filled to three quarters, and the fall at which it flows at the greatest velocity |
+| `sewer_cases.py` | [EPA SWMM](https://www.epa.gov/water-research/storm-water-management-model-swmm), through the `swmm-toolkit` package | the flow in a pipe filled to three quarters, and the fall at which it flows at the greatest velocity |
 | `basin_cases.py` | EPA SWMM | the most water a basin holds in storms of each length |
 
 The cases are kept in the `ReferenceCases` folder of each test project, so a test run needs neither program. Run a script again only when

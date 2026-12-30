@@ -147,7 +147,9 @@ def main():
             "expected": expected(streets, lines, plots, entrances, wet),
         })
     OUTPUT.parent.mkdir(exist_ok=True)
-    OUTPUT.write_text("[\n" + ",\n".join(json.dumps(case) for case in cases) + "\n]\n", encoding="utf-8")
+    made_with = json.dumps(f"NetworkX {nx.__version__}")
+    villages = ",\n".join(json.dumps(case) for case in cases)
+    OUTPUT.write_text(f'{{"madeWith": {made_with}, "villages": [\n{villages}\n]}}\n', encoding="utf-8")
     print(f"{len(cases)} cases written to {OUTPUT}")
 
 

@@ -4,7 +4,7 @@ import math
 import pathlib
 import tempfile
 
-from pyswmm import Links, Simulation
+from storm_water_model import MADE_WITH, depths_in_pipe
 
 OUTPUT = pathlib.Path(__file__).resolve().parents[2] / "Tests/vos.Service.Ecotone.Tests/ReferenceCases/pipes.json"
 
@@ -46,14 +46,9 @@ start FLOW "" FLOW 1.0 1.0 {flow}
 
 
 def filling_share(folder, diameter_metres, gradient, flow):
-    path = folder / "pipe.inp"
-    path.write_text(MODEL.format(
-        start_level=gradient * LENGTH_METRES, length=LENGTH_METRES, roughness=ROUGHNESS, diameter=diameter_metres, flow=flow))
-    with Simulation(str(path)) as simulation:
-        pipe = Links(simulation)["pipe"]
-        for _ in simulation:
-            depth = pipe.depth
-    return depth / diameter_metres
+    model = MODEL.format(
+        start_level=gradient * LENGTH_METRES, length=LENGTH_METRES, roughness=ROUGHNESS, diameter=diameter_metres, flow=flow)
+    return list(depths_in_pipe(folder, model, "pipe"))[-1] / diameter_metres
 
 
 def halve(low, high, is_too_much):
@@ -89,7 +84,7 @@ def main():
             for diameter in DIAMETERS_MILLIMETRES
         ]
     OUTPUT.parent.mkdir(exist_ok=True)
-    OUTPUT.write_text(json.dumps(cases, indent=2) + "\n", encoding="utf-8")
+    OUTPUT.write_text(json.dumps({"madeWith": MADE_WITH, "pipes": cases}, indent=2) + "\n", encoding="utf-8")
     print(f"{len(cases)} pipes written to {OUTPUT}")
 
 

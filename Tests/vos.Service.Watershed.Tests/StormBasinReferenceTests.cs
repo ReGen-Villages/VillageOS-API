@@ -29,12 +29,14 @@ public class StormBasinReferenceTests
     public static TheoryData<string, double, double, double, double, double> Basins()
     {
         var basins = new TheoryData<string, double, double, double, double, double>();
-        foreach (var basin in JsonSerializer.Deserialize<Basin[]>(
-                     File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "ReferenceCases", "basins.json")), JsonSerializerOptions.Web)!)
+        foreach (var basin in JsonSerializer.Deserialize<Cases>(
+                     File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "ReferenceCases", "basins.json")), JsonSerializerOptions.Web)!.Basins)
             basins.Add(
                 basin.Storm, basin.Hectares, basin.RoofAndPavingShare, basin.LargestOutflowCubicMetresPerSecond, basin.StorageCubicMetres, basin.DecidingStormMinutes);
         return basins;
     }
+
+    private sealed record Cases(Basin[] Basins);
 
     private sealed record Basin(
         string Storm, double Hectares, double RoofAndPavingShare, double LargestOutflowCubicMetresPerSecond, double StorageCubicMetres, double DecidingStormMinutes);

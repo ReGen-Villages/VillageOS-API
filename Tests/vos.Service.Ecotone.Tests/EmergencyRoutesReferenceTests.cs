@@ -43,8 +43,10 @@ public class EmergencyRoutesReferenceTests
 
     private static PlanePoint PointOf(double[] point) => new(point[0], point[1]);
 
-    private static Village[] Read() => JsonSerializer.Deserialize<Village[]>(
-        File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "ReferenceCases", "routes.json")), JsonSerializerOptions.Web)!;
+    private static Village[] Read() => JsonSerializer.Deserialize<Cases>(
+        File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "ReferenceCases", "routes.json")), JsonSerializerOptions.Web)!.Villages;
+
+    private sealed record Cases(Village[] Villages);
 
     private sealed record Plot(double[] Point, int Homes);
 
