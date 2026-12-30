@@ -13,6 +13,7 @@ internal sealed class ReadsAnsweredFromMemory(SelectedThings? model = null) : IP
     public ConcurrentQueue<(string Path, string BodyJson)> Posted { get; } = new();
     public int ReservoirsRunningLow { get; init; } = 2;
     public string[] ReservoirsListedAsRunningLow { get; init; } = [];
+    public Dictionary<string, string> GetAnswers { get; init; } = [];
     public Dictionary<string, string> PostAnswers { get; init; } = [];
     public Task EachReadWaitsFor { get; init; } = Task.CompletedTask;
 
@@ -26,6 +27,7 @@ internal sealed class ReadsAnsweredFromMemory(SelectedThings? model = null) : IP
     {
         Got.Enqueue(path);
         await EachReadWaitsFor;
+        if (GetAnswers.TryGetValue(path, out var answer)) return answer;
         if (path.StartsWith($"/api/states/{HandBuiltModel.RunningLow}/things", StringComparison.Ordinal))
             return path.Contains("countOnly=true", StringComparison.Ordinal)
                 ? JsonSerializer.Serialize(new { StateName = HandBuiltModel.RunningLow, Count = ReservoirsRunningLow })

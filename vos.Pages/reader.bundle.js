@@ -2378,6 +2378,33 @@
   var sourcedCache = perModelCache();
   var effectiveCache = perModelCache();
   var byReferenceCache = perModelCache();
+  var lookupsTold = /* @__PURE__ */ new WeakMap();
+  function tellOfPropertiesLookedUp(lookup, told) {
+    lookupsTold.set(lookup, told);
+  }
+  function tellOf(name, thing, lookup) {
+    if (thing.Id !== void 0) lookupsTold.get(lookup)?.lookedUp(thing.Id, name);
+  }
+  function tellingOfEachName(view, thing, lookup) {
+    if (!lookupsTold.has(lookup)) return view;
+    const tell = (name) => {
+      if (typeof name === "string") tellOf(name, thing, lookup);
+    };
+    return new Proxy(view, {
+      get(held2, name) {
+        tell(name);
+        return Reflect.get(held2, name);
+      },
+      has(held2, name) {
+        tell(name);
+        return Reflect.has(held2, name);
+      },
+      getOwnPropertyDescriptor(held2, name) {
+        tell(name);
+        return Reflect.getOwnPropertyDescriptor(held2, name);
+      }
+    });
+  }
   function propertyReference(reference) {
     const path = /^\{([^}]+)\}\.(.+)$/.exec(reference);
     return path ? { source: path[1], name: path[2] } : { name: reference };
@@ -2403,7 +2430,7 @@
     return stated;
   }
   function effectiveProperties(thing, lookup) {
-    return effectiveWith(thing, lookup, /* @__PURE__ */ new Set());
+    return tellingOfEachName(effectiveWith(thing, lookup, /* @__PURE__ */ new Set()), thing, lookup);
   }
   function effectiveWith(thing, lookup, visiting) {
     return effectiveCache(lookup, thing, () => {
@@ -2460,8 +2487,15 @@
     for (const set of sets) Object.assign(view, set.Properties);
   }
   function propertiesByReference(thing, lookup) {
+    const row = everyValueByReference(thing, lookup);
+    if (thing.Id !== void 0) {
+      lookupsTold.get(lookup)?.madeARow(thing.Id, new Set(Object.keys(row).map((reference) => propertyReference(reference).name)));
+    }
+    return row;
+  }
+  function everyValueByReference(thing, lookup) {
     return byReferenceCache(lookup, thing, () => {
-      const view = { ...effectiveProperties(thing, lookup) };
+      const view = { ...effectiveWith(thing, lookup, /* @__PURE__ */ new Set()) };
       const parents = parentsOf(thing, lookup);
       if (!parents && !thing.InheritedOverrides) return Object.freeze(view);
       const kind = theOneKindItAgreesWith(thing, parents, lookup, /* @__PURE__ */ new Set());
@@ -2483,15 +2517,18 @@
   function propertyValue(thing, reference, lookup) {
     const { source, name } = propertyReference(reference);
     if (source === void 0) return effectiveProperties(thing, lookup)[name];
-    return sourcedValues(thing, lookup, /* @__PURE__ */ new Set()).get(name)?.get(source)?.value;
+    return sourcedValue(thing, source, name, lookup)?.value;
   }
   function sourcedValue(thing, source, name, lookup) {
+    tellOf(name, thing, lookup);
     return sourcedValues(thing, lookup, /* @__PURE__ */ new Set()).get(name)?.get(source);
   }
   function sourcesOf(thing, name, lookup) {
+    tellOf(name, thing, lookup);
     return [...sourcedValues(thing, lookup, /* @__PURE__ */ new Set()).get(name)?.keys() ?? []].sort();
   }
   function pathsOfName(thing, name, lookup) {
+    tellOf(name, thing, lookup);
     if (Object.hasOwn(thing.Properties ?? {}, name)) return [];
     return sourcesOf(thing, name, lookup).map((source) => fullPath(source, name));
   }
@@ -2566,7 +2603,8 @@
   }
   function effectivePropertyTypes(thing, lookup) {
     const types = resolveTypes(thing, lookup, /* @__PURE__ */ new Set());
-    return Object.fromEntries(Object.entries(types).filter((entry) => entry[1] !== null));
+    const known = Object.fromEntries(Object.entries(types).filter((entry) => entry[1] !== null));
+    return tellingOfEachName(known, thing, lookup);
   }
   function resolveTypes(thing, lookup, visiting) {
     const merged = {};
@@ -2586,7 +2624,7 @@
     visiting.delete(thing.Id);
   }
   function effectiveDerivedDefinitions(thing, lookup) {
-    return resolveDefinitions(thing, lookup, /* @__PURE__ */ new Set());
+    return tellingOfEachName(resolveDefinitions(thing, lookup, /* @__PURE__ */ new Set()), thing, lookup);
   }
   function resolveDefinitions(thing, lookup, visiting) {
     const merged = {};
@@ -4161,7 +4199,8 @@
   function reasonsOn(thing, states = []) {
     return { kind: "verdict", thing, states: states.map((state) => ({ state })) };
   }
-  function withNested(binding) {
+  var isWrittenOut = (nested) => !!nested;
+  function partsOf(binding) {
     const inner = [];
     if (binding.kind === "ratio") inner.push(binding.numerator, binding.denominator);
     if (binding.kind === "latest") inner.push(binding.series);
@@ -4170,10 +4209,14 @@
         for (const parameter of [step.percentile, step.from, step.to, step.threshold])
           if (typeof parameter === "object") inner.push(parameter);
     }
-    if ("computed" in binding) {
-      for (const column of binding.computed ?? []) inner.push(column?.value);
-    }
-    return [binding, ...inner.filter((nested) => !!nested).flatMap(withNested)];
+    return inner.filter(isWrittenOut);
+  }
+  function columnsOf(binding) {
+    if (!("computed" in binding)) return [];
+    return (binding.computed ?? []).map((column) => column?.value).filter(isWrittenOut);
+  }
+  function withNested(binding) {
+    return [binding, ...[...partsOf(binding), ...columnsOf(binding)].flatMap(withNested)];
   }
   var REQUIRED_PARTS = {
     funnel: ["stages"],
@@ -4222,16 +4265,20 @@
   function bindingsOf(widget) {
     return slotsOf(widget).flatMap(withNested);
   }
-  function cardBindings(card) {
+  function slotsOfCard(card) {
     if (!card) return [];
-    return [card.reading, ...(card.detail?.figures ?? []).map((figure) => figure?.value), card.tick, card.waiting].filter((binding) => !!binding).flatMap(withNested);
+    const figures = [card.detail, card.secondDetail].flatMap((detail) => detail?.figures ?? []);
+    return bound([card.reading, ...figures.map((figure) => figure?.value), card.tick, card.waiting]);
+  }
+  function slotsOfSpecification(specification) {
+    return specification.sections.flatMap((section) => [
+      ...section.widgets.flatMap(slotsOf),
+      ...section.backdrop ? slotsOf(section.backdrop) : [],
+      ...slotsOfCard(section.card)
+    ]);
   }
   function specificationBindings(specification) {
-    return specification.sections.flatMap((section) => [
-      ...section.widgets.flatMap(bindingsOf),
-      ...section.backdrop ? bindingsOf(section.backdrop) : [],
-      ...cardBindings(section.card)
-    ]);
+    return slotsOfSpecification(specification).flatMap(withNested);
   }
   function detailWalks(relations) {
     if (!relations?.length) return [];
@@ -4243,10 +4290,25 @@
   }
   function bindingWalk(binding) {
     if (binding.kind === "origin") return [...binding.via ?? [], ...binding.source?.via ?? []];
-    return "via" in binding ? binding.via : void 0;
+    return "via" in binding && binding.via || [];
+  }
+  function walksWithin(binding, reachedBy) {
+    const startsAtAThingItNames = "thing" in binding && !!binding.thing && binding.thing !== SCOPE_REFERENCE;
+    const own = bindingWalk(binding);
+    const walk = [...startsAtAThingItNames ? [] : reachedBy, ...own];
+    return [
+      ...own.length > 0 ? [walk] : [],
+      ...partsOf(binding).flatMap((part) => walksWithin(part, reachedBy)),
+      ...columnsOf(binding).flatMap((column) => walksWithin(column, walk))
+    ];
+  }
+  function walksToTheRowsOfDetails(specification) {
+    const widgets = specification.sections.flatMap((section) => section.widgets).filter((widget) => missingPartsOf(widget).length === 0);
+    return new Map(widgets.flatMap((widget) => widget.type === "listDetail" ? widget.detail.flatMap((field) => "rows" in field ? [[field.rows, bindingWalk(widget.rows)]] : []) : []));
   }
   function specificationWalks(specification) {
-    const fromBindings = specificationBindings(specification).map(bindingWalk).filter((via) => !!via?.length);
+    const reachedBy = walksToTheRowsOfDetails(specification);
+    const fromBindings = slotsOfSpecification(specification).flatMap((slot) => walksWithin(slot, reachedBy.get(slot) ?? []));
     return [...fromBindings, ...detailWalks(specification.detail?.relations), ...walksFromChoicesToTheirStates(specification)];
   }
   function walksFromChoicesToTheirStates(specification) {
@@ -5095,6 +5157,10 @@
     if (typeof value === "string" && value !== "") return value;
     return formatNumberIn(typeof value === "number" ? value : null, format, language);
   }
+  function answerWords(value, format, language) {
+    if (typeof value === "number") return formatNumberIn(value, format, language);
+    return typeof value === "string" && value !== "" ? value : null;
+  }
   function originLines(rows) {
     return rows.filter((row) => ORIGIN_KINDS.includes(row.origin) && typeof row.reads === "string").map((row) => ({
       origin: row.origin,
@@ -5176,6 +5242,747 @@
     return { lowest: worded(figures.lowest), highest: worded(figures.highest), difference: worded(figures.difference) };
   }
 
+  // vos.Tendril/src/i18n/chartWords.ts
+  var en2 = {
+    monthSpan: "{{first}} to {{last}}",
+    kept: "{{percent}}% kept",
+    above: "above {{threshold}}",
+    below: "below {{threshold}}",
+    yes: "Yes",
+    no: "No",
+    share: "Share",
+    notUsed: "Not used",
+    laidOver: "{{part}}, laid over the others",
+    score: "Score",
+    rangeBar: { recordedHigh: "Recorded high", designHigh: "Design high", averageHigh: "Average high", mean: "Mean", averageLow: "Average low", designLow: "Design low", recordedLow: "Recorded low" },
+    boxPlot: { whiskerLow: "Line bottom", boxLow: "Box bottom", median: "Median", boxHigh: "Box top", whiskerHigh: "Line top", percentile: "Percentile {{value}}" }
+  };
+  var CHART_WORDS = {
+    en: en2,
+    de: {
+      monthSpan: "{{first}} bis {{last}}",
+      kept: "{{percent}} % verbleiben",
+      above: "über {{threshold}}",
+      below: "unter {{threshold}}",
+      yes: "Ja",
+      no: "Nein",
+      share: "Anteil",
+      notUsed: "Nicht genutzt",
+      laidOver: "{{part}}, liegt über den anderen",
+      score: "Punktzahl",
+      rangeBar: { recordedHigh: "Höchstwert", designHigh: "Auslegungshoch", averageHigh: "Mittleres Hoch", mean: "Mittel", averageLow: "Mittleres Tief", designLow: "Auslegungstief", recordedLow: "Tiefstwert" },
+      boxPlot: { whiskerLow: "Linie unten", boxLow: "Box unten", median: "Median", boxHigh: "Box oben", whiskerHigh: "Linie oben", percentile: "Perzentil {{value}}" }
+    },
+    es: {
+      monthSpan: "de {{first}} a {{last}}",
+      kept: "{{percent}} % se mantiene",
+      above: "por encima de {{threshold}}",
+      below: "por debajo de {{threshold}}",
+      yes: "Sí",
+      no: "No",
+      share: "Proporción",
+      notUsed: "Sin usar",
+      laidOver: "{{part}}, superpuesto a los demás",
+      score: "Puntuación",
+      rangeBar: { recordedHigh: "Máxima registrada", designHigh: "Máxima de diseño", averageHigh: "Máxima media", mean: "Media", averageLow: "Mínima media", designLow: "Mínima de diseño", recordedLow: "Mínima registrada" },
+      boxPlot: { whiskerLow: "Línea abajo", boxLow: "Caja abajo", median: "Mediana", boxHigh: "Caja arriba", whiskerHigh: "Línea arriba", percentile: "Percentil {{value}}" }
+    },
+    fr: {
+      monthSpan: "de {{first}} à {{last}}",
+      kept: "{{percent}} % conservés",
+      above: "au-dessus de {{threshold}}",
+      below: "en dessous de {{threshold}}",
+      yes: "Oui",
+      no: "Non",
+      share: "Part",
+      notUsed: "Non utilisé",
+      laidOver: "{{part}}, superposé aux autres",
+      score: "Score",
+      rangeBar: { recordedHigh: "Maximum enregistré", designHigh: "Maximum de conception", averageHigh: "Maximum moyen", mean: "Moyenne", averageLow: "Minimum moyen", designLow: "Minimum de conception", recordedLow: "Minimum enregistré" },
+      boxPlot: { whiskerLow: "Bas du trait", boxLow: "Bas de la boîte", median: "Médiane", boxHigh: "Haut de la boîte", whiskerHigh: "Haut du trait", percentile: "Centile {{value}}" }
+    },
+    it: {
+      monthSpan: "da {{first}} a {{last}}",
+      kept: "{{percent}}% mantenuto",
+      above: "sopra {{threshold}}",
+      below: "sotto {{threshold}}",
+      yes: "Sì",
+      no: "No",
+      share: "Quota",
+      notUsed: "Non utilizzato",
+      laidOver: "{{part}}, sovrapposto agli altri",
+      score: "Punteggio",
+      rangeBar: { recordedHigh: "Massima registrata", designHigh: "Massima di progetto", averageHigh: "Massima media", mean: "Media", averageLow: "Minima media", designLow: "Minima di progetto", recordedLow: "Minima registrata" },
+      boxPlot: { whiskerLow: "Linea in basso", boxLow: "Scatola in basso", median: "Mediana", boxHigh: "Scatola in alto", whiskerHigh: "Linea in alto", percentile: "Percentile {{value}}" }
+    },
+    nl: {
+      monthSpan: "{{first}} tot en met {{last}}",
+      kept: "{{percent}}% behouden",
+      above: "boven {{threshold}}",
+      below: "onder {{threshold}}",
+      yes: "Ja",
+      no: "Nee",
+      share: "Aandeel",
+      notUsed: "Niet gebruikt",
+      laidOver: "{{part}}, ligt over de andere heen",
+      score: "Score",
+      rangeBar: { recordedHigh: "Hoogste meting", designHigh: "Ontwerpmaximum", averageHigh: "Gemiddeld maximum", mean: "Gemiddelde", averageLow: "Gemiddeld minimum", designLow: "Ontwerpminimum", recordedLow: "Laagste meting" },
+      boxPlot: { whiskerLow: "Lijn onder", boxLow: "Doos onder", median: "Mediaan", boxHigh: "Doos boven", whiskerHigh: "Lijn boven", percentile: "Percentiel {{value}}" }
+    },
+    ar: {
+      monthSpan: "من {{first}} إلى {{last}}",
+      kept: "يبقى {{percent}}٪",
+      above: "فوق {{threshold}}",
+      below: "تحت {{threshold}}",
+      yes: "نعم",
+      no: "لا",
+      share: "الحصة",
+      notUsed: "غير مستخدم",
+      laidOver: "{{part}}، فوق الاستخدامات الأخرى",
+      score: "النتيجة",
+      rangeBar: { recordedHigh: "أعلى قيمة مسجّلة", designHigh: "الحد الأعلى التصميمي", averageHigh: "متوسط الحد الأعلى", mean: "المتوسط", averageLow: "متوسط الحد الأدنى", designLow: "الحد الأدنى التصميمي", recordedLow: "أدنى قيمة مسجّلة" },
+      boxPlot: { whiskerLow: "أسفل الخط", boxLow: "أسفل الصندوق", median: "الوسيط", boxHigh: "أعلى الصندوق", whiskerHigh: "أعلى الخط", percentile: "المئين {{value}}" }
+    }
+  };
+  function chartWordsIn(language) {
+    const byLanguage = CHART_WORDS;
+    return byLanguage[language] ?? byLanguage[primarySubtag(language)] ?? en2;
+  }
+  function filledIn(words, values) {
+    return words.replace(/\{\{(\w+)\}\}/g, (place, name) => name in values ? String(values[name]) : place);
+  }
+
+  // vos.Tendril/src/wording/chartGroups.ts
+  function groupsByKey(result) {
+    const groups = /* @__PURE__ */ new Map();
+    for (const row of asRows(result)) {
+      const value = nullableNumber(row.value);
+      if (typeof row.key === "string" && value !== null) groups.set(row.key, value);
+    }
+    return groups;
+  }
+  function rowLabel(row, labelKey, wordingKey, language) {
+    const words = wordingKey === void 0 ? void 0 : wordingIn(row[wordingKey]) ?? void 0;
+    return wordsInLanguage(words, language) ?? String(row[labelKey] ?? "");
+  }
+  function answeredRanges(stated, bounds) {
+    return (stated ?? []).map((entry, at) => ({
+      entry,
+      from: entry.from ? asNumber(bounds[at * 2]?.value ?? null) : null,
+      to: entry.to ? asNumber(bounds[at * 2 + 1]?.value ?? null) : null
+    })).filter(({ entry, from, to }) => (!entry.from || from !== null) && (!entry.to || to !== null)).map(({ entry, from, to }) => ({ label: entry.label, colour: entry.colour, from, to }));
+  }
+  function classHolding(classes, value) {
+    return classes.find((entry) => (entry.from === null || value >= entry.from) && (entry.to === null || value < entry.to));
+  }
+  function sharesOfClasses(classes, values) {
+    const counts = /* @__PURE__ */ new Map();
+    let answered = 0;
+    for (const value of values) {
+      answered += 1;
+      const holding = classHolding(classes, value);
+      if (holding) counts.set(holding, (counts.get(holding) ?? 0) + 1);
+    }
+    return classes.map((entry) => ({ ...entry, share: answered === 0 ? 0 : (counts.get(entry) ?? 0) / answered }));
+  }
+
+  // vos.Tendril/src/wording/chartShares.ts
+  var shareOfHundred = (percent) => percent === null ? null : percent / 100;
+  function densityCells(groups) {
+    let total = 0;
+    for (const count of groups.values()) total += count;
+    const cells = [];
+    for (const [key, count] of groups) {
+      const parts = key.split(",").map(Number);
+      if (parts.length !== 2 || parts.some(Number.isNaN)) continue;
+      cells.push({ across: parts[0], up: parts[1], count, share: total > 0 ? count / total : 0 });
+    }
+    return cells;
+  }
+  function densityCellWidth(binding, axis) {
+    if (binding.kind !== "history") return 1;
+    const width = axis === "across" ? binding.bins?.width : binding.pairedWith?.bins.width;
+    return width && width > 0 ? width : 1;
+  }
+  function pieParts(rows, widget, language) {
+    return rows.map((row) => {
+      const numberAt = (key) => key === void 0 ? null : nullableNumber(row[key]);
+      return {
+        id: String(row.id),
+        label: rowLabel(row, widget.labelKey, widget.wordingKey, language),
+        colour: String(row[widget.colourKey] ?? ""),
+        order: numberAt(widget.orderKey) ?? Infinity,
+        percent: numberAt(widget.shareKey),
+        laidOver: (numberAt(widget.laidOverKey) ?? 0) > 0,
+        amount: numberAt(widget.amountKey),
+        whole: numberAt(widget.wholeKey)
+      };
+    }).sort((one, other) => one.order === other.order ? 0 : one.order - other.order);
+  }
+  function pieSlices(parts) {
+    let start = 0;
+    return parts.flatMap(({ percent, ...part }) => {
+      if (part.laidOver || percent === null || percent <= 0) return [];
+      const slice = { ...part, percent, start };
+      start += percent;
+      return [slice];
+    });
+  }
+  function pieNotUsed(parts) {
+    const everyShareKnown = parts.every((part) => part.laidOver || part.percent !== null);
+    if (!everyShareKnown || parts.length === 0) return 0;
+    const drawn = pieSlices(parts).reduce((sum, slice) => sum + slice.percent, 0);
+    return Math.max(0, Math.round((100 - drawn) * 10) / 10);
+  }
+  function roseCellsById(rows, widget, language) {
+    const cells = /* @__PURE__ */ new Map();
+    for (const row of rows) {
+      const bearing = nullableNumber(row[widget.bearingKey]);
+      const order = nullableNumber(row[widget.classOrderKey]);
+      if (typeof row.id !== "string" || bearing === null || order === null) continue;
+      cells.set(row.id.toLowerCase(), {
+        bearing,
+        speed: {
+          order,
+          label: rowLabel(row, widget.classLabelKey, widget.classWordingKey, language),
+          colour: String(row[widget.classColourKey] ?? "")
+        }
+      });
+    }
+    return cells;
+  }
+  function roseClasses(cells) {
+    return [...new Map([...cells.values()].map((cell) => [cell.speed.order, cell.speed])).values()].sort((one, other) => one.order - other.order);
+  }
+  var drawsARoseAMonth = (counts) => counts?.kind === "history" && counts.steps[0]?.fold === "monthOfYear,value";
+  function roseHours(counts, cells, byMonth) {
+    const roses = /* @__PURE__ */ new Map();
+    for (const [key, hours] of counts) {
+      const [month, cellId] = byMonth ? [key.slice(0, key.indexOf(",")), key.slice(key.indexOf(",") + 1)] : ["all", key];
+      const cell = cells.get(cellId.toLowerCase());
+      if (!cell) continue;
+      const rose = roses.get(month) ?? { key: month, total: 0, hours: /* @__PURE__ */ new Map() };
+      roses.set(month, rose);
+      const sector = rose.hours.get(cell.bearing) ?? /* @__PURE__ */ new Map();
+      rose.hours.set(cell.bearing, sector);
+      sector.set(cell.speed.order, (sector.get(cell.speed.order) ?? 0) + hours);
+      rose.total += hours;
+    }
+    return [...roses.values()].sort((one, other) => Number(one.key) - Number(other.key));
+  }
+  var shareInRose = (rose, bearing, order) => (rose.hours.get(bearing)?.get(order) ?? 0) / (rose.total || 1);
+  function roseShares(rows, widget, shareKey, language) {
+    return rows.map((row) => ({
+      id: String(row.id),
+      order: nullableNumber(row[widget.classOrderKey]) ?? Infinity,
+      label: rowLabel(row, widget.classLabelKey, widget.classWordingKey, language),
+      colour: String(row[widget.classColourKey] ?? ""),
+      bearing: nullableNumber(row[widget.bearingKey]),
+      percent: nullableNumber(row[shareKey])
+    })).sort((one, other) => one.order === other.order ? 0 : one.order - other.order);
+  }
+  function countedClasses(counted, rows, byMonth, wholeWindow, language) {
+    const groups = rows.map((row) => ({
+      id: typeof row.id === "string" ? row.id.toLowerCase() : "",
+      order: nullableNumber(row[counted.orderKey]) ?? Infinity,
+      label: rowLabel(row, counted.labelKey, counted.wordingKey, language),
+      colour: String(row[counted.colourKey] ?? "")
+    })).filter((group) => group.id !== "").sort((one, other) => one.order - other.order);
+    const declared = new Set(groups.map((group) => group.id));
+    const monthTotals = /* @__PURE__ */ new Map();
+    const hours = /* @__PURE__ */ new Map();
+    for (const [key, count] of byMonth) {
+      const month = key.slice(0, key.indexOf(","));
+      const group = key.slice(key.indexOf(",") + 1).toLowerCase();
+      if (!declared.has(group)) continue;
+      monthTotals.set(month, (monthTotals.get(month) ?? 0) + count);
+      const ofGroup = hours.get(group) ?? /* @__PURE__ */ new Map();
+      hours.set(group, ofGroup.set(month, count));
+    }
+    const wholeTotal = [...wholeWindow].reduce((sum, [key, count]) => sum + (declared.has(key.toLowerCase()) ? count : 0), 0);
+    const wholeOf = (id) => [...wholeWindow].find(([key]) => key.toLowerCase() === id)?.[1];
+    return groups.filter((group) => hours.has(group.id)).map((group) => {
+      const whole = wholeOf(group.id);
+      return {
+        label: group.label,
+        colour: group.colour,
+        groups: new Map([...hours.get(group.id)].map(([month, count]) => [month, count / monthTotals.get(month)])),
+        annual: whole === void 0 || wholeTotal === 0 ? void 0 : whole / wholeTotal
+      };
+    });
+  }
+  var percentKept = (count, before) => count === null || before === null || before === 0 ? null : Math.round(count / before * 100);
+  function normalised(value, metric) {
+    const lowIsGood = metric.direction === "down-good";
+    const best = metric.best ?? (lowIsGood ? 0 : 100);
+    const worst = metric.worst ?? (lowIsGood ? 100 : 0);
+    const span = best - worst || 1;
+    return Math.max(0, Math.min(1, (value - worst) / span));
+  }
+  function scoreOf(row, metrics) {
+    let total = 0;
+    let weights = 0;
+    for (const metric of metrics) {
+      if (!metric.weight) continue;
+      const value = nullableNumber(row[metric.key]);
+      if (value === null) return null;
+      total += normalised(value, metric) * metric.weight;
+      weights += metric.weight;
+    }
+    return weights ? Math.round(total / weights * 1e3) / 10 : 0;
+  }
+  function rankedByScore(rows, metrics) {
+    const scored = rows.map((row) => ({ row, score: scoreOf(row, metrics) }));
+    const placeOf = (score) => score ?? -1;
+    return scored.sort((one, other) => placeOf(other.score) - placeOf(one.score));
+  }
+
+  // vos.Tendril/src/wording/figuresSentence.ts
+  var NAMED_PLACE = /\{(\w+)\}/g;
+  function figuresSentence(wording, figures) {
+    const named = [...wording.matchAll(NAMED_PLACE)].map(([, name]) => name);
+    if (named.some((name) => figures[name] == null)) return null;
+    return wording.replace(NAMED_PLACE, (_, name) => figures[name]);
+  }
+
+  // vos.Tendril/src/wording/filledCell.ts
+  function filledCell(text, row, fill) {
+    const value = row[fill.key];
+    if (value !== null && value !== void 0 && String(value) !== "") return text.split(fill.words).join(String(value));
+    return text.split(` ${fill.words}`).join("").split(fill.words).join("");
+  }
+
+  // vos.Tendril/src/wording/listedItems.ts
+  function checkListItems(rows, widget, index, language) {
+    return rows.filter((row) => widget.groups.includes(String(row[widget.groupKey]))).flatMap((row) => {
+      const thing = index.byId.get(String(row.id));
+      if (!thing) return [];
+      const input = inputOn(thing, widget.property, index);
+      const inForce = nullableNumber(row[widget.inForceKey]);
+      const available = widget.availableKey === void 0 ? null : nullableNumber(row[widget.availableKey]);
+      return [{
+        input,
+        label: rowLabel(row, widget.labelKey, widget.wordingKey, language),
+        group: String(row[widget.groupKey]),
+        isIncluded: typeof input.value === "boolean" ? input.value : inForce === null ? null : inForce > 0,
+        isAvailable: available !== 0
+      }];
+    }).sort((one, other) => one.label.localeCompare(other.label, language));
+  }
+  function checkListGroupName(group, index, language) {
+    const thing = index.byId.get(group);
+    if (!thing) return group;
+    const { name = thing.Name, [PROPERTY_NAME_WORDING]: wording } = effectiveProperties(thing, index);
+    return rowLabel({ name, [PROPERTY_NAME_WORDING]: wording }, "name", PROPERTY_NAME_WORDING, language);
+  }
+  function criteriaInOrder(rows, widget) {
+    const placeOf = (row) => (widget.orderKey === void 0 ? null : nullableNumber(row[widget.orderKey])) ?? Infinity;
+    return [...rows].sort((one, other) => placeOf(one) === placeOf(other) ? 0 : placeOf(one) - placeOf(other));
+  }
+  function answersTo(criterion, widget) {
+    return asRows(criterion[widget.answersKey] ?? null);
+  }
+  function statesAnswering(criteria, widget) {
+    return [...new Set(criteria.flatMap((criterion) => answersTo(criterion, widget)).map(({ name }) => String(name)))];
+  }
+  function writtenToItsStep(value, step) {
+    if (value === null) return "";
+    if (step === void 0) return String(value);
+    const places = String(step).split(".")[1]?.length ?? 0;
+    return String(Number(value.toFixed(places)));
+  }
+  function inputName(input, property, language) {
+    return wordsInLanguage(input.words, language) ?? property;
+  }
+  function inputText(input, format, language) {
+    if (input.isYesOrNo) {
+      const words = chartWordsIn(language);
+      return input.value === null ? "—" : input.value === true ? words.yes : words.no;
+    }
+    const value = nullableNumber(input.value);
+    if (value === null || format !== void 0) return formatNumberIn(value, format, language);
+    return writtenToItsStep(value, input.step);
+  }
+
+  // vos.Tendril/src/wording/drawnFigures.ts
+  var BOX_PLOT_PARTS = ["whiskerLow", "boxLow", "median", "boxHigh", "whiskerHigh"];
+  var RANGE_BAR_STATISTICS = [
+    "recordedHigh",
+    "designHigh",
+    "averageHigh",
+    "mean",
+    "averageLow",
+    "designLow",
+    "recordedLow"
+  ];
+  var BULLET_FORMAT = "percent";
+  function percentileOf(binding) {
+    if (binding?.kind !== "history") return null;
+    const last = binding.steps.at(-1);
+    return last?.function === "Percentile" && typeof last.percentile === "number" ? last.percentile : null;
+  }
+  var languageOf = (context) => context.language ?? BASE_LANGUAGE;
+  async function answerTo(binding, context) {
+    if (!binding) return null;
+    const answer = context.answers.get(binding) ?? resolveBinding(binding, context);
+    context.answers.set(binding, answer);
+    return answer;
+  }
+  async function bindingsRead(bindings, context) {
+    const slots = [];
+    for (const binding of bindings) slots.push({ kind: binding.kind, result: await answerTo(binding, context) });
+    return slots;
+  }
+  function slotsBeside(widget, read, context) {
+    const given = /* @__PURE__ */ new Set([
+      ...read,
+      ...(widget.figures ?? []).flatMap((figure) => [figure.value, figure.months?.atOrAbove, figure.months?.below]),
+      ...(widget.overlayTag ?? []).flatMap((sentence) => sentence.figures.map((figure) => figure.value))
+    ]);
+    return bindingsRead(slotsOf(widget).filter((binding) => !given.has(binding)), context);
+  }
+  function rowWithItsWordsFilled(row, columns) {
+    const filled = { ...row };
+    for (const { key, fill } of columns) {
+      if (!fill) continue;
+      const { name } = propertyReference(key);
+      for (const [reference, text] of Object.entries(row)) {
+        if (typeof text === "string" && propertyReference(reference).name === name) filled[reference] = filledCell(text, row, fill);
+      }
+    }
+    return filled;
+  }
+  async function slotsWithTheRowsFilled(widget, columns, read, context) {
+    const slots = await slotsBeside(widget, read, context);
+    const rows = await answerTo(widget.rows, context);
+    if (!columns.some(({ fill }) => fill)) return slots;
+    return slots.map((slot) => slot.result === rows ? { ...slot, result: asRows(rows).map((row) => rowWithItsWordsFilled(row, columns)) } : slot);
+  }
+  function periodFigures(answer, { scale, format }, language) {
+    return asRows(scaledRows(answer, scale)).map((row) => {
+      const value = nullableNumber(row.value);
+      return { key: String(row.key), value, worded: formatNumberIn(value, format, language) };
+    });
+  }
+  var drawnSeries = ({ label, unit }, figures) => ({ label, ...unit ? { unit } : {}, figures });
+  async function periodSeries(parts, context) {
+    const language = languageOf(context);
+    const series = [];
+    for (const part of parts) {
+      const figures = periodFigures(await answerTo(part.value, context), part, language);
+      const [annual] = groupsByKey(scaledRows(await answerTo(part.annual, context), part.scale)).values();
+      if (annual !== void 0) figures.push({ key: "annual", value: annual, worded: formatNumberIn(annual, part.format, language) });
+      if (figures.length > 0) series.push(drawnSeries(part, figures));
+    }
+    return series;
+  }
+  async function periodChart(widget, parts, context) {
+    return {
+      series: await periodSeries(parts, context),
+      slots: await slotsBeside(widget, parts.flatMap((part) => [part.value, part.annual]), context)
+    };
+  }
+  var readLineSeries = (widget, context) => periodChart(widget, widget.series.map((entry) => ({ ...entry, format: widget.format, unit: widget.unit })), context);
+  var readColumns = (widget, context) => periodChart(widget, widget.series.map(({ label, value }) => ({ label, value, format: widget.format, unit: widget.unit })), context);
+  var readSmallMultiples = (widget, context) => periodChart(widget, [widget.bars, widget.line], context);
+  function readRangeBar(widget, context) {
+    const words = chartWordsIn(languageOf(context)).rangeBar;
+    return periodChart(widget, RANGE_BAR_STATISTICS.map((statistic) => ({
+      label: words[statistic],
+      value: widget.months?.[statistic],
+      annual: widget.annual?.[statistic],
+      format: widget.format,
+      unit: widget.unit
+    })), context);
+  }
+  function readBoxPlot(widget, context) {
+    const words = chartWordsIn(languageOf(context)).boxPlot;
+    return periodChart(widget, BOX_PLOT_PARTS.map((part) => {
+      const value = widget.months?.[part];
+      const percentile = percentileOf(value);
+      return {
+        label: percentile === null ? words[part] : filledIn(words.percentile, { value: percentile }),
+        value,
+        annual: widget.annual?.[part],
+        format: widget.format,
+        unit: widget.unit
+      };
+    }), context);
+  }
+  async function readDivergingBar(widget, context) {
+    const language = languageOf(context);
+    const words = chartWordsIn(language);
+    const parts = [];
+    for (const [side, beyond] of [[widget.up, words.above], [widget.down, words.below]]) {
+      const threshold = asNumber(await answerTo(side.threshold, context));
+      parts.push({
+        label: threshold === null ? side.label : `${side.label} · ${filledIn(beyond, { threshold: formatNumberIn(threshold, void 0, language) })}`,
+        value: side.value,
+        format: widget.format,
+        unit: widget.unit
+      });
+    }
+    return {
+      series: await periodSeries(parts, context),
+      slots: await slotsBeside(widget, [widget.up.value, widget.up.threshold, widget.down.value, widget.down.threshold], context)
+    };
+  }
+  async function readStackedShares(widget, context) {
+    const { counted } = widget;
+    if (!counted)
+      return periodChart(widget, widget.classes.map(({ label, share, annual }) => ({ label, value: share, annual, format: "percent" })), context);
+    const language = languageOf(context);
+    const classes = countedClasses(
+      counted,
+      asRows(await answerTo(counted.groups, context)),
+      groupsByKey(await answerTo(counted.counts, context)),
+      groupsByKey(await answerTo(counted.annual, context)),
+      language
+    );
+    const figure = (key, share) => ({ key, value: share, worded: formatNumberIn(share, "percent", language) });
+    return {
+      series: classes.map(({ label, groups, annual }) => drawnSeries({ label }, [
+        ...[...groups].map(([month, share]) => figure(month, share)),
+        ...annual === void 0 ? [] : [figure("annual", annual)]
+      ])),
+      slots: await slotsBeside(widget, [counted.counts, counted.annual], context)
+    };
+  }
+  async function readHeatmap(widget, context) {
+    const language = languageOf(context);
+    const answer = await answerTo(widget.value, context);
+    const bounds = [];
+    for (const bound2 of (widget.classes ?? []).flatMap((entry) => [entry.from, entry.to])) bounds.push({ value: await answerTo(bound2, context) });
+    const shares = sharesOfClasses(answeredRanges(widget.classes, bounds), groupsByKey(answer).values()).map(({ label, share }) => ({ key: label, value: share, worded: formatNumberIn(share, "percent", language) }));
+    return {
+      ...widget.unit ? { unit: widget.unit } : {},
+      cells: asRows(answer),
+      ...shares.length > 0 ? { series: [drawnSeries({ label: chartWordsIn(language).share }, shares)] } : {},
+      slots: await slotsBeside(widget, [widget.value], context)
+    };
+  }
+  async function readDensityGrid(widget, context) {
+    const cells = densityCells(groupsByKey(await answerTo(widget.cells, context)));
+    if (cells.length === 0) return { slots: await slotsBeside(widget, [], context) };
+    return {
+      grid: {
+        across: { ...widget.across, cellWidth: densityCellWidth(widget.cells, "across") },
+        up: { ...widget.up, cellWidth: densityCellWidth(widget.cells, "up") },
+        unit: "%",
+        cells: cells.map(({ across, up, share }) => ({ across, up, value: Math.round(share * 1e4) / 100 }))
+      },
+      slots: await slotsBeside(widget, [widget.cells], context)
+    };
+  }
+  function figureOf({ id, label }, value, format, language) {
+    return { key: id, label, value, worded: formatNumberIn(value, format, language) };
+  }
+  async function readPolarShares(widget, context) {
+    const language = languageOf(context);
+    const rows = asRows(await answerTo(widget.cells, context));
+    if (widget.shareKey) {
+      const figures = roseShares(rows, widget, widget.shareKey, language).map((share) => figureOf(share, shareOfHundred(share.percent), "percent1", language));
+      return { series: [drawnSeries({ label: chartWordsIn(language).share }, figures)], slots: await slotsBeside(widget, [], context) };
+    }
+    const cells = roseCellsById(rows, widget, language);
+    const byMonth = drawsARoseAMonth(widget.counts);
+    const roses = roseHours(groupsByKey(await answerTo(widget.counts, context)), cells, byMonth);
+    const series = roseClasses(cells).map(({ label, order }) => drawnSeries({ label }, roses.flatMap((rose) => [...rose.hours.keys()].filter((bearing) => rose.hours.get(bearing)?.has(order)).sort((one, other) => one - other).map((bearing) => figureOf({ id: byMonth ? `${rose.key},${bearing}` : String(bearing), label: `${bearing}°` }, shareInRose(rose, bearing, order), "percent", language)))));
+    return { series: series.filter(({ figures }) => figures.length > 0), slots: await slotsBeside(widget, [widget.counts], context) };
+  }
+  async function readPie(widget, context) {
+    const language = languageOf(context);
+    const words = chartWordsIn(language);
+    const parts = pieParts(asRows(await answerTo(widget.rows, context)), widget, language);
+    const notUsed = pieNotUsed(parts);
+    const shares = parts.map((part) => figureOf(
+      { id: part.id, label: part.laidOver ? filledIn(words.laidOver, { part: part.label }) : part.label },
+      shareOfHundred(part.percent),
+      "percent1",
+      language
+    ));
+    if (notUsed > 0) shares.push(figureOf({ id: "notUsed", label: words.notUsed }, shareOfHundred(notUsed), "percent1", language));
+    const measured = (label) => drawnSeries({ label, unit: widget.unit }, parts.map((part) => figureOf(part, part[label], widget.format, language)));
+    return {
+      series: [drawnSeries({ label: words.share }, shares), ...widget.amountKey ? [measured("amount")] : [], ...widget.wholeKey ? [measured("whole")] : []],
+      slots: await slotsBeside(widget, [], context)
+    };
+  }
+  async function readShareBoxes(widget, context) {
+    const language = languageOf(context);
+    const { amountKey, orderKey } = widget;
+    const placeOf = (row) => (orderKey === void 0 ? null : nullableNumber(row[orderKey])) ?? Infinity;
+    const boxes = asRows(await answerTo(widget.rows, context)).flatMap((row) => {
+      const thing = context.index.byId.get(String(row.id));
+      if (!thing) return [];
+      return [{
+        id: thing.Id,
+        label: rowLabel(row, widget.labelKey, widget.wordingKey, language),
+        place: placeOf(row),
+        percent: nullableNumber(inputOn(thing, widget.property, context.index).inForce),
+        amount: amountKey === void 0 ? null : nullableNumber(row[amountKey])
+      }];
+    }).sort((one, other) => one.place === other.place ? 0 : one.place - other.place);
+    return {
+      series: [
+        drawnSeries({ label: chartWordsIn(language).share }, boxes.map((box) => figureOf(box, shareOfHundred(box.percent), "percent1", language))),
+        ...amountKey === void 0 ? [] : [drawnSeries({ label: "amount", unit: widget.unit }, boxes.map((box) => figureOf(box, box.amount, widget.format, language)))]
+      ],
+      slots: await slotsBeside(widget, [], context)
+    };
+  }
+  async function readDepthProfile(widget, context) {
+    const language = languageOf(context);
+    const { orderKey } = widget;
+    const layers = asRows(await answerTo(widget.rows, context)).filter((row) => widget.parts.some((part) => nullableNumber(row[part.key]) !== null)).map((row, at) => ({
+      row,
+      id: String(row.id),
+      label: rowLabel(row, widget.labelKey, widget.wordingKey, language),
+      place: orderKey === void 0 ? at : nullableNumber(row[orderKey]) ?? Infinity
+    })).sort((one, other) => one.place === other.place ? 0 : one.place - other.place);
+    return {
+      series: widget.parts.map((part) => drawnSeries(
+        { label: part.label, unit: widget.unit },
+        layers.map((layer) => figureOf(layer, nullableNumber(layer.row[part.key]), widget.format, language))
+      )),
+      slots: await slotsBeside(widget, [], context)
+    };
+  }
+  async function readBullet(widget, context) {
+    const language = languageOf(context);
+    const series = [];
+    for (const { label, value, format } of widget.rows) {
+      const figure = asNumber(await answerTo(value, context));
+      series.push(drawnSeries({ label }, [{ key: "value", value: figure, worded: formatNumberIn(figure, format ?? BULLET_FORMAT, language) }]));
+    }
+    return { series, slots: await slotsBeside(widget, widget.rows.map((row) => row.value), context) };
+  }
+  async function readFunnel(widget, context) {
+    const language = languageOf(context);
+    const words = chartWordsIn(language);
+    const counts = [];
+    const kept = [];
+    let before = null;
+    for (const [at, { label, count }] of widget.stages.entries()) {
+      const value = asNumber(await answerTo(count, context));
+      counts.push({ key: label, value, worded: formatNumberIn(value, "integer", language) });
+      if (at > 0) {
+        const percent = percentKept(value, before);
+        kept.push({ key: label, value: shareOfHundred(percent), worded: percent === null ? "—" : filledIn(words.kept, { percent }) });
+      }
+      before = value;
+    }
+    return {
+      series: [drawnSeries({ label: "count" }, counts), ...kept.length > 0 ? [drawnSeries({ label: "kept" }, kept)] : []],
+      slots: await slotsBeside(widget, widget.stages.map((stage) => stage.count), context)
+    };
+  }
+  async function readLeaderboard(widget, context) {
+    const language = languageOf(context);
+    const ranked = rankedByScore(asRows(await answerTo(widget.entities, context)), widget.metrics).map(({ row, score }) => ({ row, score, id: String(row.id), label: String(row[widget.labelKey ?? "name"] ?? row.name ?? "") }));
+    return {
+      series: [
+        ...widget.metrics.map(({ key, label, format }) => drawnSeries({ label }, ranked.map((entity) => figureOf(entity, nullableNumber(entity.row[key]), format, language)))),
+        drawnSeries({ label: chartWordsIn(language).score }, ranked.map((entity) => figureOf(entity, entity.score, "decimal1", language)))
+      ],
+      slots: await slotsBeside(widget, [], context)
+    };
+  }
+  var isShownOn = (row, { shownWhere }) => !shownWhere || row[shownWhere.key] === shownWhere.equals;
+  var isWrittenInItsFormat = (field) => "key" in field && (field.numeric === true || field.render === "agebar");
+  async function readListDetail(widget, context) {
+    const language = languageOf(context);
+    const rows = asRows(await answerTo(widget.rows, context));
+    const series = widget.detail.filter(isWrittenInItsFormat).map((field) => drawnSeries(
+      { label: field.label ?? field.key, unit: field.unit },
+      rows.filter((row) => isShownOn(row, field) && nullableNumber(row[field.key]) !== null).map((row) => figureOf(
+        { id: String(row.id), label: rowLabel(row, widget.label.key, widget.label.wordingKey, language) },
+        nullableNumber(row[field.key]),
+        field.format,
+        language
+      ))
+    ));
+    const sentences = [];
+    const written = [];
+    for (const field of widget.detail) {
+      if (!("figures" in field)) continue;
+      const words = {};
+      for (const [name, binding] of Object.entries(field.figures)) {
+        written.push(binding);
+        words[name] = answerWords(await answerTo(binding, context), field.format, language);
+      }
+      const sentence = field.wording && rows.some((row) => isShownOn(row, field)) ? figuresSentence(field.wording, words) : null;
+      if (sentence !== null) sentences.push({ ...field.label ? { label: field.label } : {}, sentence });
+    }
+    const columns = widget.detail.filter((field) => "key" in field);
+    return { series, ...sentences.length > 0 ? { sentences } : {}, slots: await slotsWithTheRowsFilled(widget, columns, written, context) };
+  }
+  async function readInputs(widget, context) {
+    const language = languageOf(context);
+    const series = [];
+    for (const field of widget.fields) {
+      const thing = context.index.byId.get(String(await answerTo(thingOfField(field), context)));
+      if (!thing) continue;
+      if ("predicate" in field) {
+        const { chosenId } = choiceOn(thing, field.predicate, context.index);
+        const held2 = asRows(await answerTo(field.choicesFrom, context)).find((row) => row.id === chosenId);
+        series.push(drawnSeries({ label: field.label }, [{
+          key: thing.Id,
+          value: held2 ? String(held2.id) : null,
+          worded: held2 ? rowLabel(held2, "name", "wording", language) : "—"
+        }]));
+        continue;
+      }
+      const input = inputOn(thing, field.property, context.index);
+      series.push(drawnSeries({ label: inputName(input, field.property, language), unit: wordsInLanguage(input.unit, language) }, [{
+        key: thing.Id,
+        value: typeof input.value === "boolean" ? input.value : nullableNumber(input.value),
+        worded: inputText(input, field.format, language)
+      }]));
+    }
+    return { series, slots: await slotsBeside(widget, [], context) };
+  }
+  async function reasonsHeld(thingId, states, format, context) {
+    const verdicts = reasonsOn(thingId, states);
+    return verdictReadings({ label: "", verdicts, format }, asRows(await answerTo(verdicts, context)), languageOf(context));
+  }
+  async function readCheckList(widget, context) {
+    const language = languageOf(context);
+    const drawn = checkListItems(asRows(await answerTo(widget.rows, context)), widget, context.index, language);
+    const items = [];
+    for (const group of widget.groups) {
+      for (const { input, label, isIncluded } of drawn.filter((item) => item.group === group)) {
+        const reasons = await reasonsHeld(input.thingId, widget.reasons, widget.format, context);
+        items.push({
+          key: input.thingId,
+          label,
+          group: checkListGroupName(group, context.index, language),
+          included: isIncluded,
+          reasons: reasons.map(({ sentence }) => sentence)
+        });
+      }
+    }
+    return { items, slots: await bindingsRead([widget.rows], context) };
+  }
+  async function readCriteriaList(widget, context) {
+    const language = languageOf(context);
+    const inOrder = criteriaInOrder(asRows(await answerTo(widget.rows, context)), widget);
+    const judged = await answerTo(widget.judged, context);
+    const held2 = judged === null ? [] : await reasonsHeld(String(judged), statesAnswering(inOrder, widget), widget.format, context);
+    const reasons = new Map(held2.map(({ state, sentence }) => [state, sentence]));
+    return {
+      criteria: inOrder.map((criterion) => ({
+        key: String(criterion.id),
+        label: rowLabel(criterion, widget.labelKey, widget.wordingKey, language),
+        answers: answersTo(criterion, widget).flatMap((answer) => {
+          const reason = reasons.get(String(answer.name));
+          return reason === void 0 ? [] : [{ result: rowLabel(answer, widget.resultKey, widget.resultKey, language), reason }];
+        })
+      })),
+      slots: await slotsBeside(widget, [], context)
+    };
+  }
+
   // vos.Tendril/src/wording/gridReading.ts
   function hasTwoRowsAndColumns(grid) {
     return grid.rows >= 2 && grid.columns >= 2;
@@ -5227,128 +6034,262 @@
     };
   }
 
-  // vos.Tendril/src/wording/readWidget.ts
-  async function bindingsRead(bindings, context) {
-    const slots = [];
-    for (const binding of bindings) slots.push({ kind: binding.kind, result: await resolveBinding(binding, context) });
-    return slots;
+  // vos.Tendril/src/wording/monthStripWords.ts
+  var NAMED_PLACE2 = /\{(\w+)\}/g;
+  function monthsCrossing(drawn, line, side) {
+    if (line === null) return null;
+    return drawn.flatMap((value, at) => value !== null && (side === "atOrAbove" ? value >= line : value < line) ? [at + 1] : []);
   }
-  var slotsRead = (widget, context) => bindingsRead(slotsOf(widget), context);
-  async function periodColumn({ label, value, format, unit, scale }, context) {
-    const periods = asRows(scaledRows(await resolveBinding(value, context), scale)).map((row) => {
-      const figure = nullableNumber(row.value);
-      return { key: String(row.key), value: figure, worded: formatNumberIn(figure, format, context.language ?? BASE_LANGUAGE) };
-    });
-    return { label, ...unit ? { unit } : {}, periods };
-  }
-  async function readWidget(widget, context) {
-    const language = context.language ?? BASE_LANGUAGE;
-    const titled = widget.title !== void 0 ? { title: widget.title } : {};
-    const missingParts = missingPartsOf(widget);
-    if (missingParts.length > 0) return { ...titled, type: widget.type, slots: [], missingParts };
-    switch (widget.type) {
-      case "kpi": {
-        const value = await resolveBinding(widget.value, context);
-        const origin = widget.origin ? asRows(await resolveBinding(widget.origin, context)) : [];
-        const isAWord = typeof value === "string" && value !== "";
-        return {
-          ...titled,
-          type: "kpi",
-          value,
-          worded: figureText(value, widget.format, language),
-          ...widget.unit && !isAWord ? { unit: widget.unit } : {},
-          origin: originLines(origin)
-        };
-      }
-      case "verdict": {
-        const rows = [];
-        for (const row of widget.rows) {
-          const verdicts = verdictReadings(row, asRows(await resolveBinding(row.verdicts, context)), language);
-          rows.push({
-            label: row.label,
-            verdicts: verdicts.map((verdict) => ({ state: verdict.state, sentence: verdict.sentence, levers: verdict.levers.map(leverSentence) }))
-          });
-        }
-        return { ...titled, type: "verdict", rows };
-      }
-      case "working": {
-        const rows = [];
-        for (const row of widget.rows) {
-          const value = asNumber(await resolveBinding(row.value, context));
-          rows.push({
-            label: row.label,
-            value,
-            worded: formatNumberIn(value, row.format, language),
-            ...row.unit ? { unit: row.unit } : {},
-            runs: workingRuns(asRows(await resolveBinding(row.working, context)), language)
-          });
-        }
-        return { ...titled, type: "working", rows };
-      }
-      case "historyTable": {
-        const columns = [];
-        for (const series of widget.series) columns.push(await periodColumn(series, context));
-        return { ...titled, type: "historyTable", columns };
-      }
-      case "monthStrip": {
-        const { value, low, note, format, unit, scale } = widget;
-        const columns = [await periodColumn({ label: "value", value, format, unit, scale }, context)];
-        if (low) columns.push(await periodColumn({ label: "low", value: low, format, unit, scale }, context));
-        if (note) columns.push(await periodColumn({ label: "note", ...note }, context));
-        const worded = [value, low, note?.value];
-        return { ...titled, type: "monthStrip", columns, slots: await bindingsRead(slotsOf(widget).filter((binding) => !worded.includes(binding)), context) };
-      }
-      case "profileLine": {
-        const points = profilePoints(await resolveBinding(widget.profile, context));
-        const span = widget.span ? profileSpanOf(await resolveBinding(widget.span.from, context), await resolveBinding(widget.span.to, context)) : null;
-        const figures = points ? profileFigures(points, span) : null;
-        return {
-          ...titled,
-          type: "profileLine",
-          span,
-          figures,
-          worded: figures ? profileWords(figures, widget.format, widget.unit, language) : null
-        };
-      }
-      case "gridMap": {
-        const slots = await slotsRead(widget, context);
-        const grid = gridOf(slots[0]?.result);
-        const legend = grid ? gridLegend(grid, widget) : null;
-        const worded = (value) => cellWords(value, widget.format, widget.unit, language);
-        return {
-          ...titled,
-          type: "gridMap",
-          slots,
-          cells: grid ? cellsIn(grid) : null,
-          drawn: grid !== null && cellsIn(grid) <= MOST_CELLS_A_MAP_DRAWS,
-          legend,
-          worded: grid ? { ...cellCountWords(grid, language), legend: legend ? { floor: worded(legend.floor), ceiling: worded(legend.ceiling) } : null } : null
-        };
-      }
-      case "placesMap": {
-        const slots = await slotsRead(widget, context);
-        return { ...titled, type: "placesMap", slots, ...placesMapReading(widget, slots.map((slot) => slot.result)) };
-      }
-      case "raisedSurface": {
-        const slots = await slotsRead(widget, context);
-        const grid = gridOf(slots[0]?.result);
-        const range = grid ? raisedSurfaceRange(grid) : null;
-        const worded = (value) => cellWords(value, widget.format, widget.unit, language);
-        return {
-          ...titled,
-          type: "raisedSurface",
-          slots,
-          cells: grid ? cellsIn(grid) : null,
-          tabled: grid !== null && cellsIn(grid) <= MOST_CELLS_A_MAP_DRAWS,
-          range,
-          worded: grid ? { ...cellCountWords(grid, language), range: range ? { lowest: worded(range.lowest), highest: worded(range.highest) } : null } : null
-        };
-      }
-      default: {
-        const slots = await slotsRead(widget, context);
-        return { ...titled, type: widget.type, ..."columns" in widget && widget.columns ? { columns: widget.columns } : {}, slots };
-      }
+  function monthSpans(months, monthName, language, spanWords) {
+    const listed = new Set(months);
+    const after = (month) => month % 12 + 1;
+    const before = (month) => (month + 10) % 12 + 1;
+    const firsts = listed.size === 12 ? [1] : [...listed].filter((month) => !listed.has(before(month))).sort((a, b) => a - b);
+    const spans = [];
+    for (const first of firsts) {
+      let last = first;
+      while (listed.has(after(last)) && after(last) !== first) last = after(last);
+      const firstWords = monthName(first);
+      const lastWords = monthName(last);
+      if (firstWords === void 0 || lastWords === void 0) return null;
+      spans.push(first === last ? firstWords : spanWords(firstWords, lastWords));
     }
+    return new Intl.ListFormat(language, { style: "long", type: "conjunction" }).format(spans);
+  }
+  function wordedText(text, figures) {
+    if (text === void 0) return null;
+    const words = Object.fromEntries([...figures].map(([key, figure]) => [key, figure && "words" in figure ? figure.words : null]));
+    return figuresSentence(text, words);
+  }
+  function widgetSentences(says, figures) {
+    return (says ?? []).flatMap((sentence) => {
+      const namesAnEmptyList = [...sentence.reads.matchAll(NAMED_PLACE2)].some(([, key]) => {
+        const figure = figures.get(key);
+        return figure !== null && figure !== void 0 && "emptyList" in figure;
+      });
+      if (namesAnEmptyList) return sentence.whenEmpty === void 0 ? [] : [sentence.whenEmpty];
+      const filled = wordedText(sentence.reads, figures);
+      return filled === null ? [] : [filled];
+    });
+  }
+
+  // vos.Tendril/src/wording/widgetWords.ts
+  function figureBinding(figure) {
+    return figure.value ?? figure.months?.atOrAbove ?? figure.months?.below;
+  }
+  function widgetWordBindings(widget) {
+    const strip = widget.type === "monthStrip" && (widget.figures ?? []).some((figure) => figure.months !== void 0) ? widget : void 0;
+    return [strip?.value, strip?.monthWords?.rows, ...(widget.figures ?? []).map(figureBinding)];
+  }
+  function widgetWords(widget, results, language, spanWords) {
+    const [drawnResult, monthWordRows, ...answers] = results;
+    const scale = widget.type === "monthStrip" ? widget.scale ?? 1 : 1;
+    const drawnByMonth = groupsByKey(drawnResult ?? null);
+    const drawn = Array.from({ length: 12 }, (_, at) => {
+      const value = drawnByMonth.get(String(at + 1));
+      return value === void 0 ? null : value * scale;
+    });
+    const monthName = monthNamer(widget, monthWordRows ?? null, language);
+    const figures = /* @__PURE__ */ new Map();
+    for (const [at, figure] of (widget.figures ?? []).entries()) {
+      const answer = answers[at] ?? null;
+      figures.set(figure.key, figure.months !== void 0 ? monthsFigure(figure, answer, drawn, monthName, language, spanWords) : valueFigure(figure, answer, language));
+    }
+    return {
+      title: wordedText(widget.title, figures),
+      hint: wordedText("hint" in widget ? widget.hint : void 0, figures),
+      says: widgetSentences(widget.says, figures)
+    };
+  }
+  function valueFigure(figure, answer, language) {
+    if (figure.value?.kind === "verdict") {
+      const held2 = asRows(answer)[0];
+      if (held2 === void 0 || typeof held2.reads !== "string") return null;
+      const numberOrNone2 = (stated) => typeof stated === "number" ? stated : null;
+      const words = verdictSentence(held2.reads, { value: numberOrNone2(held2.value), target: numberOrNone2(held2.target) }, language, figure.format, figure.unit);
+      return words === "" ? null : { words };
+    }
+    const number2 = asNumber(answer);
+    if (number2 === null) return null;
+    return { words: `${formatNumberIn(number2, figure.format, language)}${figure.unit ? ` ${figure.unit}` : ""}` };
+  }
+  function monthsFigure(figure, answer, drawn, monthName, language, spanWords) {
+    const months = monthsCrossing(drawn, asNumber(answer), figure.months?.atOrAbove !== void 0 ? "atOrAbove" : "below");
+    if (months === null) return null;
+    if (months.length === 0) return { emptyList: true };
+    const words = monthSpans(months, monthName, language, spanWords);
+    return words === null ? null : { words };
+  }
+  function monthNamer(widget, rows, language) {
+    if (widget.type !== "monthStrip" || widget.monthWords === void 0) {
+      const format = new Intl.DateTimeFormat(language, { month: "long", timeZone: "UTC" });
+      return (month) => format.format(new Date(Date.UTC(2001, month - 1, 1)));
+    }
+    return modelMonthNamer(widget.monthWords, rows, language);
+  }
+  function modelMonthNamer({ orderKey, wordingKey }, rows, language) {
+    const byOrder = new Map(asRows(rows).map((row) => [Number(row[orderKey]), wordsInLanguage(wordingIn(row[wordingKey]) ?? void 0, language)]));
+    return (month) => byOrder.get(month);
+  }
+
+  // vos.Tendril/src/wording/readWidget.ts
+  async function readKpi(widget, context, language) {
+    const value = await answerTo(widget.value, context);
+    const isAWord = typeof value === "string" && value !== "";
+    return {
+      value,
+      worded: figureText(value, widget.format, language),
+      ...widget.unit && !isAWord ? { unit: widget.unit } : {},
+      origin: originLines(asRows(await answerTo(widget.origin, context)))
+    };
+  }
+  async function readVerdict(widget, context, language) {
+    const rows = [];
+    for (const row of widget.rows) {
+      const verdicts = verdictReadings(row, asRows(await answerTo(row.verdicts, context)), language);
+      rows.push({
+        label: row.label,
+        verdicts: verdicts.map((verdict) => ({ state: verdict.state, sentence: verdict.sentence, levers: verdict.levers.map(leverSentence) }))
+      });
+    }
+    return { rows };
+  }
+  async function readWorking(widget, context, language) {
+    const rows = [];
+    for (const row of widget.rows) {
+      const value = asNumber(await answerTo(row.value, context));
+      rows.push({
+        label: row.label,
+        value,
+        worded: formatNumberIn(value, row.format, language),
+        ...row.unit ? { unit: row.unit } : {},
+        runs: workingRuns(asRows(await answerTo(row.working, context)), language)
+      });
+    }
+    return { rows };
+  }
+  async function periodColumn({ label, value, format, unit, scale }, context, language) {
+    return { label, ...unit ? { unit } : {}, periods: periodFigures(await answerTo(value, context), { scale, format }, language) };
+  }
+  async function readHistoryTable(widget, context, language) {
+    const columns = [];
+    for (const series of widget.series) columns.push(await periodColumn(series, context, language));
+    return { columns };
+  }
+  async function readMonthStrip(widget, context, language) {
+    const { value, low, note, format, unit, scale } = widget;
+    const columns = [await periodColumn({ label: "value", value, format, unit, scale }, context, language)];
+    if (low) columns.push(await periodColumn({ label: "low", value: low, format, unit, scale }, context, language));
+    if (note) columns.push(await periodColumn({ label: "note", ...note }, context, language));
+    return { columns, slots: await slotsBeside(widget, [value, low, note?.value], context) };
+  }
+  async function readProfileLine(widget, context, language) {
+    const points = profilePoints(await answerTo(widget.profile, context));
+    const span = widget.span ? profileSpanOf(await answerTo(widget.span.from, context), await answerTo(widget.span.to, context)) : null;
+    const figures = points ? profileFigures(points, span) : null;
+    return { span, figures, worded: figures ? profileWords(figures, widget.format, widget.unit, language) : null };
+  }
+  async function readGridMap(widget, context, language) {
+    const slots = await slotsBeside(widget, [], context);
+    const grid = gridOf(slots[0]?.result);
+    const legend = grid ? gridLegend(grid, widget) : null;
+    const worded = (value) => cellWords(value, widget.format, widget.unit, language);
+    return {
+      slots,
+      cells: grid ? cellsIn(grid) : null,
+      drawn: grid !== null && cellsIn(grid) <= MOST_CELLS_A_MAP_DRAWS,
+      legend,
+      worded: grid ? { ...cellCountWords(grid, language), legend: legend ? { floor: worded(legend.floor), ceiling: worded(legend.ceiling) } : null } : null
+    };
+  }
+  async function readPlacesMap(widget, context) {
+    const slots = await slotsBeside(widget, [], context);
+    return { slots, ...placesMapReading(widget, slots.map((slot) => slot.result)) };
+  }
+  async function readRaisedSurface(widget, context, language) {
+    const slots = await slotsBeside(widget, [], context);
+    const grid = gridOf(slots[0]?.result);
+    const range = grid ? raisedSurfaceRange(grid) : null;
+    const worded = (value) => cellWords(value, widget.format, widget.unit, language);
+    return {
+      slots,
+      cells: grid ? cellsIn(grid) : null,
+      tabled: grid !== null && cellsIn(grid) <= MOST_CELLS_A_MAP_DRAWS,
+      range,
+      worded: grid ? { ...cellCountWords(grid, language), range: range ? { lowest: worded(range.lowest), highest: worded(range.highest) } : null } : null
+    };
+  }
+  async function readTable(widget, context) {
+    return { ...widget.columns ? { columns: widget.columns } : {}, slots: await slotsWithTheRowsFilled(widget, widget.columns ?? [], [], context) };
+  }
+  async function readAsAnswered(widget, context) {
+    return { slots: await slotsBeside(widget, [], context) };
+  }
+  var READINGS = {
+    kpi: readKpi,
+    funnel: readFunnel,
+    bullet: readBullet,
+    table: readTable,
+    listDetail: readListDetail,
+    gantt: readAsAnswered,
+    leaderboard: readLeaderboard,
+    verdict: readVerdict,
+    working: readWorking,
+    exceptionBar: readAsAnswered,
+    rangeBar: readRangeBar,
+    boxPlot: readBoxPlot,
+    depthProfile: readDepthProfile,
+    polarShares: readPolarShares,
+    pie: readPie,
+    inputs: readInputs,
+    shareBoxes: readShareBoxes,
+    checkList: readCheckList,
+    criteriaList: readCriteriaList,
+    densityGrid: readDensityGrid,
+    gridMap: readGridMap,
+    placesMap: readPlacesMap,
+    profileLine: readProfileLine,
+    raisedSurface: readRaisedSurface,
+    lineSeries: readLineSeries,
+    columns: readColumns,
+    historyTable: readHistoryTable,
+    monthStrip: readMonthStrip,
+    overlayMap: readAsAnswered,
+    heatmap: readHeatmap,
+    stackedShares: readStackedShares,
+    divergingBar: readDivergingBar,
+    smallMultiples: readSmallMultiples,
+    action: readAsAnswered,
+    form: readAsAnswered
+  };
+  async function titleAndSentences(widget, context, language) {
+    if (widget.figures === void 0 && widget.says === void 0) return widget.title !== void 0 ? { title: widget.title } : {};
+    const answers = [];
+    for (const binding of widgetWordBindings(widget)) answers.push(await answerTo(binding, context));
+    const { title, says } = widgetWords(widget, answers, language, (first, last) => filledIn(chartWordsIn(language).monthSpan, { first, last }));
+    return { ...title !== null ? { title } : {}, ...says.length > 0 ? { says } : {} };
+  }
+  async function tagRead(widget, context) {
+    if (!widget.overlayTag) return {};
+    const tag = [];
+    for (const { wordingKey, figures } of widget.overlayTag)
+      tag.push({ reads: wordingKey, series: await periodSeries(figures.map(({ key, ...figure }) => ({ label: key, ...figure })), context) });
+    return { tag };
+  }
+  async function readWidget(widget, pageContext) {
+    const { type } = widget;
+    const language = pageContext.language ?? BASE_LANGUAGE;
+    const missingParts = missingPartsOf(widget);
+    if (missingParts.length > 0) return { ...widget.title !== void 0 ? { title: widget.title } : {}, type, slots: [], missingParts };
+    const context = { ...pageContext, answers: /* @__PURE__ */ new Map() };
+    const readings = READINGS;
+    const read = readings[type] ?? readAsAnswered;
+    return {
+      ...await titleAndSentences(widget, context, language),
+      ...await tagRead(widget, context),
+      type,
+      ...await read(widget, context, language)
+    };
   }
 
   // vos.Pages/bundle/readerHost.ts
@@ -5374,13 +6315,14 @@
     if (!thing) throw new Error(`The model holds no Thing with the identifier ${thingId}.`);
     return thing;
   }
+  var rangesPath = (thingId) => `/api/things/${thingId}/ranges`;
   function readsAnsweredBy(host) {
     const got = async (path) => JSON.parse(await host.get(path));
     const posted = async (path, body) => JSON.parse(await host.post(path, JSON.stringify(body ?? {})));
     return {
       thingsInState: (state, narrowing) => got(thingsInStatePath(state, narrowing)),
       // A Thing whose ranges cannot be read still reads: a verdict it holds is shown without its target.
-      thingRanges: (thingId) => got(`/api/things/${thingId}/ranges`).catch(() => null),
+      thingRanges: (thingId) => got(rangesPath(thingId)).catch(() => null),
       aggregate: (query) => posted("/api/temporal/aggregate", query),
       reduce: (query) => posted("/api/temporal/reduce", query),
       changesSincePromotion: (request) => posted("/api/model/promote/changes", request),
@@ -5849,6 +6791,7 @@
     }
   }
   async function lookUpWhatIsDrawn(widget, context) {
+    if (!isShownOnlyInTheConsole(widget.type)) await readWidget(widget, context).catch(() => null);
     for (const binding of slotsDrawnInAChat(widget)) {
       const result = await resolveBinding(binding, context).catch(() => null);
       const cells = typeof result === "string" ? [result] : asRows(result).flatMap((row) => Object.values(row));
@@ -5857,24 +6800,157 @@
         if (thing) lookUpInputsOf(widget, thing, context.index);
       }
     }
+    if (widget.type === "listDetail" && missingPartsOf(widget).length === 0) await lookUpTheDetailsOfEachRow(widget, context);
   }
-  async function thingsUsedBy(index, page, scopeIds, language, host) {
+  async function lookUpTheDetailsOfEachRow(widget, context) {
+    const listed = widget.detail.flatMap((field) => "rows" in field ? [field.rows] : []);
+    if (listed.length === 0) return;
+    for (const row of asRows(await resolveBinding(widget.rows, context).catch(() => null))) {
+      for (const binding of listed) await resolveBinding(binding, { ...context, scopeId: String(row.id) }).catch(() => null);
+    }
+  }
+  var READ_OF_A_ROW_WITHOUT_THE_PAGE_NAMING_IT = ["wording", "key", "label", "value"];
+  function notePropertiesLookedUp(index) {
+    const namesOf = /* @__PURE__ */ new Map();
+    const note = (thingId, name) => {
+      const names = namesOf.get(thingId);
+      if (names) names.add(name);
+      else namesOf.set(thingId, /* @__PURE__ */ new Set([name]));
+    };
+    let written = "";
+    let isWritten3 = /* @__PURE__ */ new Map();
+    const isTakenOfARow = (name) => {
+      const known = isWritten3.get(name) ?? (READ_OF_A_ROW_WITHOUT_THE_PAGE_NAMING_IT.includes(name) || written.includes(name));
+      isWritten3.set(name, known);
+      return known;
+    };
+    tellOfPropertiesLookedUp(index, {
+      lookedUp: note,
+      madeARow: (thingId, names) => names.forEach((name) => {
+        if (isTakenOfARow(name)) note(thingId, name);
+      })
+    });
+    return {
+      namesOf,
+      drawing: (widget) => {
+        written = JSON.stringify(widget);
+        isWritten3 = /* @__PURE__ */ new Map();
+      }
+    };
+  }
+  function notingTheRangesRead(reads, { answers, statesAsked }) {
+    return {
+      ...reads,
+      thingsInState: (state, narrowing) => {
+        statesAsked.add(state);
+        return reads.thingsInState(state, narrowing);
+      },
+      thingRanges: async (thingId) => {
+        const ranges = await reads.thingRanges(thingId);
+        if (ranges) answers.set(rangesPath(thingId), ranges);
+        return ranges;
+      }
+    };
+  }
+  async function lookUpThePage(index, page, scopeIds, language, host) {
     const { sections, compare } = page.specification;
     const { noted, reachedAndNotHeld } = noteLookups(index);
+    const { namesOf, drawing } = notePropertiesLookedUp(index);
     const { listening, answered } = noteIdentifiersAnswered(host);
+    const ranges = { answers: /* @__PURE__ */ new Map(), statesAsked: /* @__PURE__ */ new Set() };
     for (const scopeId of scopeIds) {
-      const context = contextFor(index, scopeId, language, listening, compare?.archetype);
+      const asking = contextFor(index, scopeId, language, listening, compare?.archetype);
+      const context = { ...asking, reads: notingTheRangesRead(asking.reads, ranges) };
       if (scopeId === null) scopeEntities(page.specification, index);
       else index.byId.get(scopeId);
-      for (const widget of sections.flatMap((section) => section.widgets)) await lookUpWhatIsDrawn(widget, context);
+      for (const widget of sections.flatMap((section) => section.widgets)) {
+        drawing(widget);
+        await lookUpWhatIsDrawn(widget, context);
+      }
     }
+    namesOf.set(page.id, /* @__PURE__ */ new Set([...namesOf.get(page.id) ?? [], DASHBOARD_SPECIFICATION_PROPERTY]));
     const roles = [PAGE_ROLE_ID, PREDICATE_ROLE_ID];
     for (const role of roles) thingIdBoundBy(role, index);
     index.predicateNameToId.get(IS_PREDICATE);
     const listedAndNotHeld = [...reachedAndNotHeld].filter((id) => answered.has(id));
     const used = /* @__PURE__ */ new Set([page.id, ...roles, ...noted, ...listedAndNotHeld]);
     for (const id of used) for (const kind of index.isParents.get(id) ?? []) used.add(kind);
-    return [...used];
+    return { used, namesOf: withWhatTheKindsHold(namesOf, index), ranges };
+  }
+  function withWhatTheKindsHold(namesOf, index) {
+    const held2 = /* @__PURE__ */ new Map();
+    for (const [thingId, names] of namesOf) {
+      const holders = /* @__PURE__ */ new Set([thingId]);
+      for (const holder of holders) {
+        const heldHere = held2.get(holder) ?? /* @__PURE__ */ new Set();
+        held2.set(holder, heldHere);
+        names.forEach((name) => heldHere.add(name));
+        index.isParents.get(holder)?.forEach((kind) => holders.add(kind));
+      }
+    }
+    return held2;
+  }
+  var holdsAny = (held2) => held2 !== null && held2 !== void 0 && Object.keys(held2).length > 0;
+  var A_LANGUAGE_TAG = /^[a-z]{2,3}(-[a-z0-9]{2,8})*$/i;
+  function wordsInOneLanguage(text, language) {
+    const words = wordingIn(text);
+    if (!words || !Object.keys(words).every((tag2) => A_LANGUAGE_TAG.test(tag2))) return text;
+    const tag = [language, primarySubtag(language), BASE_LANGUAGE].find((candidate) => words[candidate] !== void 0);
+    return tag === void 0 ? text : JSON.stringify({ [tag]: words[tag] });
+  }
+  function descriptionInOneLanguage(text, language) {
+    const description = parseSpecification(text);
+    if (!description?.translations) return text;
+    const translations = Object.fromEntries(
+      Object.entries(description.translations).filter(([tag]) => tag === language || tag === primarySubtag(language))
+    );
+    return JSON.stringify({ ...description, translations });
+  }
+  function valueHanded(name, held2, language) {
+    if (typeof held2 === "string")
+      return name === DASHBOARD_SPECIFICATION_PROPERTY ? descriptionInOneLanguage(held2, language) : wordsInOneLanguage(held2, language);
+    if (held2 === null || typeof held2 !== "object" || !("value" in held2) || typeof held2.value !== "string") return held2;
+    return { ...held2, value: valueHanded(name, held2.value, language) };
+  }
+  function thingHanded(thing, names, language) {
+    const lookedUp = (held2) => Object.fromEntries(
+      Object.entries(held2).filter(([name]) => names.has(name)).map(([name, value]) => [name, valueHanded(name, value, language)])
+    );
+    const setsLookedUp = (sets) => Object.fromEntries(
+      Object.entries(sets).flatMap(([source, { SourceId, SourceName, ...set }]) => {
+        const Properties = lookedUp(set.Properties);
+        const Inherited = setsLookedUp(set.Inherited ?? {});
+        if (!holdsAny(Properties) && !holdsAny(Inherited)) return [];
+        return [[source, { SourceId, SourceName, Properties, ...holdsAny(Inherited) ? { Inherited } : {} }]];
+      })
+    );
+    const { Id, Name, IsArchetype } = thing;
+    const DerivedProperties = lookedUp(thing.DerivedProperties ?? {});
+    const InheritedOverrides = setsLookedUp(thing.InheritedOverrides ?? {});
+    return {
+      Id,
+      Name,
+      IsArchetype,
+      Properties: lookedUp(thing.Properties),
+      ...holdsAny(DerivedProperties) ? { DerivedProperties } : {},
+      ...holdsAny(InheritedOverrides) ? { InheritedOverrides } : {}
+    };
+  }
+  function relationshipHanded({ Id, Name, SubjectId, PredicateId, TargetId, Properties }) {
+    return { Id, ...Name ? { Name } : {}, SubjectId, PredicateId, TargetId, ...holdsAny(Properties) ? { Properties } : {} };
+  }
+  function rangesHanded(ranges, states, language) {
+    const asked = (all) => all.filter((range) => states.has(range.Name)).map((range) => range.Wording ? { ...range, Wording: wordsInOneLanguage(range.Wording, language) } : range);
+    const inherited = (sets) => sets.map((set) => ({ ...set, Ranges: asked(set.Ranges), Inherited: inherited(set.Inherited) }));
+    return { ...ranges, OwnRanges: asked(ranges.OwnRanges), InheritedRanges: inherited(ranges.InheritedRanges) };
+  }
+  var NO_NAMES = /* @__PURE__ */ new Set();
+  function handedToAView({ used, namesOf, ranges }, things, relationships, language) {
+    return {
+      things: things.filter((thing) => used.has(thing.Id)).map((thing) => thingHanded(thing, namesOf.get(thing.Id) ?? NO_NAMES, language)),
+      relationships: relationships.filter((one) => used.has(one.SubjectId) && used.has(one.PredicateId) && used.has(one.TargetId)).map(relationshipHanded),
+      ranges: Object.fromEntries([...ranges.answers].map(([path, answer]) => [path, JSON.stringify(rangesHanded(answer, ranges.statesAsked, language))]))
+    };
   }
   function comparedRows(readings) {
     const rows = [];
@@ -5973,7 +7049,7 @@
   }
   async function statesRead(kind, host) {
     try {
-      return statesOf(JSON.parse(await host.get(`/api/things/${kind.Id}/ranges`)));
+      return statesOf(JSON.parse(await host.get(rangesPath(kind.Id))));
     } catch {
       throw new Error(`The states of the kind ${quoted(kind.Name)} could not be read, so the description was not checked.`);
     }
@@ -6060,9 +7136,11 @@
       const page = pageOf(index, pageId);
       return JSON.stringify({ page: page.name, scopeId, language, sections: await sectionsRead(index, page, scopeId, language, host) });
     },
-    async thingsUsed(key, pageId, scopeIdsJson, language, host) {
+    /** The Things and relationships are given again as they were selected, because those held have lost how their values were written. */
+    async drawnFrom(key, pageId, scopeIdsJson, language, thingsJson, relationshipsJson, host) {
       const index = indexHeldAs(key);
-      return JSON.stringify(await thingsUsedBy(index, pageOf(index, pageId), JSON.parse(scopeIdsJson), language, host));
+      const lookups = await lookUpThePage(index, pageOf(index, pageId), JSON.parse(scopeIdsJson), language, host);
+      return JSON.stringify(handedToAView(lookups, JSON.parse(thingsJson), JSON.parse(relationshipsJson), language));
     },
     async comparePage(key, pageId, scopeIdsJson, language, host) {
       const index = indexHeldAs(key);

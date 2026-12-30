@@ -55,8 +55,8 @@ export function handedForTheRecordedPage(scopeIds: (string | null)[], language =
 interface PageReader {
   hold(key: string, thingsJson: string, relationshipsJson: string): void;
   release(key: string): void;
-  thingsUsed(
-    key: string, pageId: string, scopeIdsJson: string, language: string,
+  drawnFrom(
+    key: string, pageId: string, scopeIdsJson: string, language: string, thingsJson: string, relationshipsJson: string,
     host: { get(path: string): Promise<string>; post(path: string, body: string): Promise<string> },
   ): Promise<string>;
 }
@@ -64,22 +64,23 @@ interface PageReader {
 runInThisContext(readFileSync(join(repository, 'vos.Pages/reader.bundle.js'), 'utf8'));
 const { pageReader } = globalThis as unknown as { pageReader: PageReader };
 
-/** Narrowed as vos.Hypha/Tools/Pages/MyceliumPageReads.cs narrows it, which no compiler checks against this file. */
 export async function handedWithOnlyWhatWasUsed(whole: HandedPage): Promise<HandedPage> {
   const answerTo = async (method: string, path: string, body: string | null) => {
     const read = whole.answers.find((one) => one.method === method && one.path === path && one.body === body);
     if (!read) throw new Error(`No answer to ${method} ${path}`);
     return read.answer;
   };
-  pageReader.hold('whole', JSON.stringify(whole.things), JSON.stringify(whole.relationships));
-  const used = new Set(JSON.parse(await pageReader.thingsUsed('whole', whole.pageId, JSON.stringify(whole.scopeIds), whole.language, {
+  const [things, relationships] = [JSON.stringify(whole.things), JSON.stringify(whole.relationships)];
+  pageReader.hold('whole', things, relationships);
+  const from = JSON.parse(await pageReader.drawnFrom('whole', whole.pageId, JSON.stringify(whole.scopeIds), whole.language, things, relationships, {
     get: (path) => answerTo('GET', path, null),
     post: (path, body) => answerTo('POST', path, body),
-  })) as string[]);
+  })) as Pick<HandedPage, 'things' | 'relationships'> & { ranges: Record<string, string> };
   pageReader.release('whole');
   return {
     ...whole,
-    things: whole.things.filter((thing) => used.has(thing.Id)),
-    relationships: whole.relationships.filter((one) => used.has(one.SubjectId) && used.has(one.PredicateId) && used.has(one.TargetId)),
+    things: from.things,
+    relationships: from.relationships,
+    answers: whole.answers.map((read) => ({ ...read, answer: from.ranges[read.path] ?? read.answer })),
   };
 }

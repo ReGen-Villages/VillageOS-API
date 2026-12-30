@@ -1,10 +1,21 @@
 import { describe, it, expect } from 'vitest';
-import type { Binding, BindingState, RangeBand } from '@tendril-ui/tendril';
-
-import { answeredRanges, classHolding } from './chartClasses';
+import type { Binding, RangeBand } from '../types/dashboard';
+import { answeredRanges, classHolding, groupsByKey } from './chartGroups';
 
 const written: Binding = { kind: 'property', thing: '$scope', property: 'written' };
-const answered = (value: number | null): BindingState => ({ loading: false, error: false, value });
+const answered = (value: number | null) => ({ value });
+
+describe('the groups a history binding resolved to', () => {
+  it('are read by key, skipping a row that carries no number', () => {
+    const groups = groupsByKey([{ key: '1', value: 27.4 }, { key: '2', value: null }, { key: '3', value: 26.1 }]);
+    expect([...groups.entries()]).toEqual([['1', 27.4], ['3', 26.1]]);
+  });
+
+  it('are none where the binding resolved to nothing or to a scalar', () => {
+    expect(groupsByKey(null).size).toBe(0);
+    expect(groupsByKey(42).size).toBe(0);
+  });
+});
 
 describe('the bands and classes a chart draws', () => {
   it('keeps a range whose every written bound has an answer, with its numbers', () => {

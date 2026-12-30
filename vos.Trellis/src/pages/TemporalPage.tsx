@@ -5,6 +5,7 @@ import { modelApi } from '../api/modelApi';
 import { thingApi } from '../api/thingApi';
 import { relationshipApi } from '../api/relationshipApi';
 import { toast } from '../components/common/toastStore';
+import { HistoryHolder } from '../components/common/HistoryHolder';
 import { ImageryTimeline } from '../components/assets/ImageryTimeline';
 import type { ModelMutations, MutationDto, PropertyVersionsResponse, VosThing, VosRelationship, TemporalSnapshot } from '@tendril-ui/tendril';
 import { stateApi } from '../api/stateApi';
@@ -496,6 +497,7 @@ function PropertyHistoryPanel() {
             {' — '}
             {t('temporal.versionCount', { count: versions.Versions.length })}
           </div>
+          <HistoryHolder versions={versions} />
           <ImageryTimeline
             key={`${versions.ObjectId}:${versions.PropertyName}`}
             versions={versions.Versions}

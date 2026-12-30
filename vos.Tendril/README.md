@@ -23,7 +23,12 @@ copy of its own.**
   line saying where a value came from, and what a figure was worked out from. The console's figure
   card, verdict list and working list take their text from these, and `readWidget` reads a whole
   widget out for a program with no screen. A widget written without a part its kind requires is
-  read out with no slots and a `missingParts` list naming the parts. It reads a profile line as its
+  read out with no slots and a `missingParts` list naming the parts. `READINGS` in
+  `src/wording/readWidget.ts` names what each kind of widget draws, and a kind left out of it does
+  not compile. A chart is read as its series, each with its name, its unit and its figures as the
+  page writes them. A share, a score or a class that a chart works out is worked out here, and the
+  words beside a chart's figures stand in `src/i18n/chartWords.ts`, so the console and the reading
+  give the same ones. It reads a profile line as its
   span, its lowest, highest and difference, and those in words, from the same function the chart
   uses. It reads a grid map as how many cells it holds, whether it is drawn and its legend's ends,
   and a raised surface as how many cells it holds and its lowest and highest values, each in words,

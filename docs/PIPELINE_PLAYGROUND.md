@@ -25,7 +25,7 @@ Beside the examples, `declare_service.py` declares one service of your own in a 
 
 ## Load them
 
-Open the console and click **Switch Model** in the sidebar footer to open the seed picker, then choose
+Open the console as an administrator and click **Load a Seed** in the sidebar footer, then choose
 **PipelinePlayground** (or the site seed you merged into). Mycelium replaces the current model with the
 seed and re-scopes your session to it.
 

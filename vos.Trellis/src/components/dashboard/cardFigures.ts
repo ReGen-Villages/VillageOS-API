@@ -1,11 +1,11 @@
-import { asNumber, asRows, formatNumberIn } from '@tendril-ui/tendril';
-import type { Binding, BindingResult, BindingState, CardDetailFigure, SectionCard } from '@tendril-ui/tendril';
-import { rowLabel } from './widgets/rowLabel';
+import { asNumber, asRows, formatNumberIn, rowLabel } from '@tendril-ui/tendril';
+import type { Binding, BindingResult, BindingState, CardDetail, CardDetailFigure, SectionCard } from '@tendril-ui/tendril';
 
 export interface CardFigures {
   reading: string | null;
   unit: string | undefined;
   detail: string | null;
+  secondDetail: string | null;
   ticked: boolean;
   tickWords: string;
   waiting: boolean;
@@ -15,9 +15,14 @@ export function cardBindings(card: SectionCard | undefined): (Binding | undefine
   return [
     card?.reading,
     card?.tick,
-    ...(card?.detail?.figures ?? []).map((figure) => figure.value),
+    ...figuresOf(card?.detail).map((figure) => figure.value),
+    ...figuresOf(card?.secondDetail).map((figure) => figure.value),
     ...(card?.waiting === undefined ? [] : [card.waiting]),
   ];
+}
+
+function figuresOf(detail: CardDetail | undefined): CardDetailFigure[] {
+  return detail?.figures ?? [];
 }
 
 /** Nothing while any answer is awaited, so a card does not read "not assessed" before the model has answered. */
@@ -33,23 +38,24 @@ export function cardFigures(
   language: string,
 ): CardFigures {
   const [reading, tick, ...rest] = results;
-  const figureCount = card?.detail?.figures?.length ?? 0;
-  const figures = rest.slice(0, figureCount);
+  const secondFrom = figuresOf(card?.detail).length;
+  const waitingAt = secondFrom + figuresOf(card?.secondDetail).length;
   const answered = asNumber(reading ?? null);
   const held = asRows(tick ?? null);
   const words = held[0]?.reads;
   return {
     reading: answered === null ? null : formatNumberIn(answered, card?.format, language),
     unit: answered === null || card?.unit === undefined ? undefined : translate(card.unit),
-    detail: answered === null ? null : detailLine(card?.detail, figures, translate, language),
+    detail: answered === null ? null : detailLine(card?.detail, rest.slice(0, secondFrom), translate, language),
+    secondDetail: answered === null ? null : detailLine(card?.secondDetail, rest.slice(secondFrom, waitingAt), translate, language),
     ticked: held.length > 0,
     tickWords: typeof words === 'string' ? translate(words) : '',
-    waiting: card?.waiting !== undefined && asRows(rest[figureCount]).length > 0,
+    waiting: card?.waiting !== undefined && asRows(rest[waitingAt]).length > 0,
   };
 }
 
 function detailLine(
-  detail: SectionCard['detail'],
+  detail: CardDetail | undefined,
   results: readonly BindingResult[],
   translate: (text: string) => string,
   language: string,

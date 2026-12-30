@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import type { Binding, BoxPlotWidget, BoxSeries } from '@tendril-ui/tendril';
+import type { BoxPlotWidget } from '@tendril-ui/tendril';
 import type { ResolveContext } from '@tendril-ui/tendril';
+import { BOX_PLOT_PARTS, percentileOf } from '@tendril-ui/tendril';
 import { useElementWidth } from '../../../hooks/useElementWidth';
 import { WidgetCard } from './WidgetCard';
 import { AxisUnit, ChartBands, ChartLegend, ChartTooltip, HistoryWindow, MonthColumn, SeriesTable, ValueGridlines } from './chartChrome';
@@ -10,26 +11,17 @@ import { monthSlots } from './chartScale';
 import { formatNumber } from './format';
 import { useMonthlyFigures, type Period } from './useMonthlyFigures';
 
-/** The five figures from the bottom up, the order the table reads them in. */
-export const PARTS = ['whiskerLow', 'boxLow', 'median', 'boxHigh', 'whiskerHigh'] as const satisfies readonly (keyof BoxSeries)[];
-type Part = (typeof PARTS)[number];
+type Part = (typeof BOX_PLOT_PARTS)[number];
 
 const WIDEST_BOX = 24;
 const CAP_SHARE = 0.5;
-
-/** The percentile a part's binding asks for, where its last step states one as a number. */
-function percentileOf(binding: Binding | undefined): number | null {
-  if (binding?.kind !== 'history') return null;
-  const last = binding.steps.at(-1);
-  return last?.function === 'Percentile' && typeof last.percentile === 'number' ? last.percentile : null;
-}
 
 export function BoxPlot({ widget, context }: { widget: BoxPlotWidget; context: ResolveContext }) {
   const { t } = useTranslation();
   const [measure, measuredWidth] = useElementWidth();
   const [active, setActive] = useState<number | null>(null);
 
-  const { periods, bands, domain } = useMonthlyFigures(PARTS, widget, context);
+  const { periods, bands, domain } = useMonthlyFigures(BOX_PLOT_PARTS, widget, context);
   const { width, height, plotTop, plotBottom, plotLeft, plotRight, y, ticks } = frameOf(measuredWidth, domain);
   const { slotWidth, centreOf } = monthSlots(plotLeft, plotRight, !!widget.annual);
   const boxWidth = Math.min(WIDEST_BOX, slotWidth * 0.6);
@@ -39,7 +31,7 @@ export function BoxPlot({ widget, context }: { widget: BoxPlotWidget; context: R
     const percentile = percentileOf(widget.months[part]);
     return percentile === null ? t(`widgets.boxPlot.${part}`) : t('widgets.boxPlot.percentile', { value: percentile });
   };
-  const topDown = [...PARTS].reverse();
+  const topDown = [...BOX_PLOT_PARTS].reverse();
   const readOut = (period: Period<Part>) =>
     `${period.name}: ${topDown.filter((part) => period.figures[part] !== undefined)
       .map((part) => `${label(part)} ${figure(period.figures[part])}`).join(', ')}`;
@@ -140,8 +132,8 @@ export function BoxPlot({ widget, context }: { widget: BoxPlotWidget; context: R
       </ChartLegend>
       <SeriesTable
         caption={widget.title ?? ''}
-        columns={PARTS.map(label)}
-        rows={periods.map((period) => ({ name: period.name, cells: PARTS.map((part) => figure(period.figures[part])) }))}
+        columns={BOX_PLOT_PARTS.map(label)}
+        rows={periods.map((period) => ({ name: period.name, cells: BOX_PLOT_PARTS.map((part) => figure(period.figures[part])) }))}
       />
     </WidgetCard>
   );

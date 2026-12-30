@@ -2,14 +2,13 @@ import { useState, type KeyboardEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { SmallMultiplesWidget } from '@tendril-ui/tendril';
 import type { ResolveContext } from '@tendril-ui/tendril';
-import { useBindings } from '@tendril-ui/tendril';
+import { answeredRanges, groupsByKey, useBindings } from '@tendril-ui/tendril';
 import { useElementWidth } from '../../../hooks/useElementWidth';
 import { WidgetCard } from './WidgetCard';
 import { ChartTooltip, HistoryWindow, SeriesTable } from './chartChrome';
-import { answeredRanges } from './chartClasses';
 import { FALLBACK_WIDTH } from './chartFrame';
 import { linearScale, paddedDomain } from './chartScale';
-import { groupsByKey, monthNames } from './historySeries';
+import { monthNames } from './historySeries';
 import { formatNumber } from './format';
 
 const HOURS = 24;

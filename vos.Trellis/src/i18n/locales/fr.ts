@@ -1,3 +1,4 @@
+import { CHART_WORDS } from '@tendril-ui/tendril';
 import type { PartialResources } from './types';
 
 /**
@@ -337,7 +338,14 @@ export const fr: PartialResources = {
     librarySeedsFailed: "Impossible de lister les seeds de la bibliothèque.",
     loadSeedFailed: "Impossible de charger le seed.",
     saveSeedFailed: "Impossible d’enregistrer le seed.",
+    runningModelsFailed: 'Impossible de lister les modèles en cours d’exécution.',
+    switchModelFailed: 'Impossible de passer à ce modèle.',
+    chooseModel: 'Choisir un modèle',
+    searchModels: 'Rechercher des modèles…',
+    noModelMatches: 'Aucun modèle ne correspond à votre recherche',
+    modelCount: '{{shown}} sur {{total}} modèles',
     loadSeed: 'Charger un seed',
+    loadSeedReplaces: 'Charger un seed remplace le modèle où vous êtes, pour tous ceux qui l’utilisent. Pour conserver ce modèle, enregistrez-le d’abord ci-dessous.',
     searchSeeds: 'Rechercher des seeds…',
     columnName: 'Nom',
     columnSize: 'Taille',
@@ -362,7 +370,7 @@ export const fr: PartialResources = {
   widgets: {
     chooseOneEntity: "Affiché pour une seule option de « {{label}} » à la fois : choisissez-en une ci-dessus.",
     historyTable: { notRead: 'Certains de ces chiffres n’ont pas pu être lus.' },
-    monthStrip: { span:"de {{first}} à {{last}}", low: 'Minimum', note: 'Note' },
+    monthStrip: { span: CHART_WORDS.fr.monthSpan, low: 'Minimum', note: 'Note' },
     bulletin: { page: 'Page {{page}} sur {{total}}', previous: 'Page précédente', next: 'Page suivante', play: 'Lecture', pause: 'Pause' },
     funnel: {
       rows: "lignes",
@@ -370,7 +378,7 @@ export const fr: PartialResources = {
       thing: "Chose",
       searchStage: "Rechercher dans {{stage}}…",
       searchAll: "Rechercher parmi tous : {{noun}}…",
-      kept: "{{percent}} % conservés",
+      kept: CHART_WORDS.fr.kept,
       entry: "entrée",
       allMatching: "Tous : {{noun}} correspondant à « {{query}} »",
     },
@@ -388,8 +396,8 @@ export const fr: PartialResources = {
       annual: 'Annuel',
     },
     divergingBar: {
-      above: 'au-dessus de {{threshold}}',
-      below: 'en dessous de {{threshold}}',
+      above: CHART_WORDS.fr.above,
+      below: CHART_WORDS.fr.below,
     },
     heatmap: {
       sunrise: 'Lever du soleil',
@@ -425,14 +433,12 @@ export const fr: PartialResources = {
     },
     inputs: {
       outside: 'Choisissez une valeur de {{lowest}} à {{highest}}.',
-      yes: 'Oui',
-      no: 'Non',
       modelsChoice: 'Le modèle utilise cette option tant que personne n’en choisit une.',
     },
     pie: {
-      share: 'Part',
-      notUsed: 'Non utilisé',
-      laidOver: '{{part}}, superposé aux autres',
+      share: CHART_WORDS.fr.share,
+      notUsed: CHART_WORDS.fr.notUsed,
+      laidOver: CHART_WORDS.fr.laidOver,
       amountOfWhole: '{{amount}} sur {{whole}} ({{share}})',
     },
     shareBoxes: {
@@ -441,31 +447,16 @@ export const fr: PartialResources = {
       most: 'Le maximum possible est de {{share}}.',
     },
     polarShares: {
-      share: 'Part',
+      share: CHART_WORDS.fr.share,
     },
-    rangeBar: {
-      recordedHigh: 'Maximum enregistré',
-      designHigh: 'Maximum de conception',
-      averageHigh: 'Maximum moyen',
-      mean: 'Moyenne',
-      averageLow: 'Minimum moyen',
-      designLow: 'Minimum de conception',
-      recordedLow: 'Minimum enregistré',
-    },
-    boxPlot: {
-      whiskerLow: 'Bas du trait',
-      boxLow: 'Bas de la boîte',
-      median: 'Médiane',
-      boxHigh: 'Haut de la boîte',
-      whiskerHigh: 'Haut du trait',
-      percentile: 'Centile {{value}}',
-    },
+    rangeBar: CHART_WORDS.fr.rangeBar,
+    boxPlot: CHART_WORDS.fr.boxPlot,
     bullet: { target: 'objectif', healthyBand: 'plage saine', warning: 'avertissement', critical: 'critique' },
     kpi: { onTarget: 'dans l’objectif', watch: 'à surveiller', peak: 'pic', trough: 'creux' },
     working: { notDerived: 'cette valeur est fournie au modèle et non calculée par lui' },
     leaderboard: {
       entity: "Entité",
-      score: "Score",
+      score: CHART_WORDS.fr.score,
       none: "Aucune entité à comparer.",
     },
     table: {
@@ -590,6 +581,7 @@ export const fr: PartialResources = {
     property: "Propriété",
     selectProperty: "Sélectionner une propriété…",
     on: "sur",
+    historyOfTheKind: "Historique du type {{kind}}",
     noVersions: "Aucune version dans cette plage de temps.",
     stateQueryIntro: "Trouvez tous les objets correspondant actuellement à un état précis. Les états sont déterminés par des évaluations de plage — un objet est « dans » un état lorsque ses critères de plage sont évalués comme actifs.",
     stateName: "Nom de l'état",
