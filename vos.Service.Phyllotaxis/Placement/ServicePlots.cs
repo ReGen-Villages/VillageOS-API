@@ -146,7 +146,7 @@ public sealed class ServicePlots
         where part.Holds(plot) && !standing.Any(plot.Overlaps)
         select (front, plot);
 
-    // From the proportions wanted to as much wider than deep.
+    // The depth wanted comes first, or the deepest the part has room for, then shallower ones until the ratio of depth to width is reversed.
     private IEnumerable<double> DepthsOf(double squareMetres, StreetRectangle part)
     {
         var deepest = Math.Min(Math.Sqrt(squareMetres * _depthToWidthRatio), Math.Min(part.LengthAlong, part.LengthAcross));
