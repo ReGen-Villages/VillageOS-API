@@ -41,6 +41,12 @@ public sealed class StreetFrame
             _middle.North + point.Along * _northPerMetreAlong - across * _eastPerMetreAlong);
     }
 
+    public double BearingAt(StreetPoint point)
+    {
+        var (before, after) = (ToGround(point with { Along = point.Along - 1 }), ToGround(point with { Along = point.Along + 1 }));
+        return double.RadiansToDegrees(Math.Atan2(after.East - before.East, after.North - before.North));
+    }
+
     public StreetPoint FromGround(Point ground)
     {
         var (east, north) = (ground.East - _middle.East, ground.North - _middle.North);
