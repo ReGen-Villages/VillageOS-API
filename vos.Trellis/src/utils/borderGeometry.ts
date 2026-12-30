@@ -10,10 +10,15 @@ export interface BoundaryPoint {
 const EARTH_RADIUS_METRES = 6371008.8;
 const SQUARE_METRES_PER_HECTARE = 10_000;
 const METRES_PER_DEGREE = (EARTH_RADIUS_METRES * Math.PI) / 180;
+export const PIXELS_ROUND_THE_WORLD_AT_ZOOM_NOUGHT = 512;
 
 /** How far apart drawn and stated may sit and still read as the same area: loose enough for
  *  hand-drawing, tight enough to catch a wrong unit. */
 export const AREA_MATCH_TOLERANCE = 0.08;
+
+export function pixelsAtZoomNought(metres: number, latitude: number): number {
+  return (metres * PIXELS_ROUND_THE_WORLD_AT_ZOOM_NOUGHT) / (360 * METRES_PER_DEGREE * Math.cos(toRadians(latitude)));
+}
 
 /** Fewer than three corners describe no land, which is also why their area is nought and a submission
  *  carrying them is refused. */

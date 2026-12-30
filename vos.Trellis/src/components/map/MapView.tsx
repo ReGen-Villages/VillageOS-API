@@ -5,6 +5,7 @@ import {
   Marker,
   config as maplibreConfiguration,
   type AddLayerObject,
+  type ExpressionSpecification,
   type GeoJSONSource,
   type MapLayerMouseEvent,
   type MapMouseEvent,
@@ -20,7 +21,7 @@ import { styleForSource } from '../../utils/basemapSources';
 import { useMapStore, resolveSelectedSource } from '../../stores/mapStore';
 import type { BasemapSource, RaisedGround } from '../../types/basemap';
 import type { ViewBox } from '../../api/intakeApi';
-import { circleOfAreaAround, enclosesLand, middleOfExtent, type BoundaryPoint } from '../../utils/borderGeometry';
+import { circleOfAreaAround, enclosesLand, middleOfExtent, pixelsAtZoomNought, type BoundaryPoint } from '../../utils/borderGeometry';
 import { sideMidpoints, type BorderEdit } from './borderEdit';
 
 // Naming the worker is what makes the bundler emit it: maplibre's own address for it is computed at
@@ -49,6 +50,7 @@ const LAYER_FEATURES_FILL_LAYER_ID = `${LAYER_FEATURES_SOURCE_ID}-fill`;
 const LAYER_FEATURE_COLOUR = '#0e7490';
 const SOLID_EDGE_COLOUR = '#ffffff';
 const MARKED_EDGE_COLOUR = '#0f172a';
+const FADED_OPACITY = 0.25;
 
 export interface BorderColours {
   readonly outline: string;
@@ -150,8 +152,11 @@ export interface DrawnLayerFeature {
   readonly highlighted: boolean;
   /** Shown where the reader points at the feature's area or presses it. */
   readonly name?: string;
-  /** Filled at full strength, because colours that tell kinds apart look alike once the ground shows through. */
-  readonly solid?: boolean;
+  /** Fills the area at full strength, because colours that tell kinds apart look alike once the ground shows through. Holds
+   *  the length of the area's shorter side, which its edge follows, so that no edge hides the colour of a small area. */
+  readonly solidAcrossMetres?: number;
+  /** Lets the ground show through a solid area while others are marked. */
+  readonly faded?: boolean;
 }
 
 /** Knows nothing about the page showing it: each caller supplies its own position and passes the model's
@@ -296,7 +301,7 @@ export function MapView({
   const plotLayers = useMemo(() => plotsLayers(borderColours), [borderColours]);
   useOverlay(map, mapGeneration, PLOTS_SOURCE_ID, plotOutlines, plotLayers);
 
-  const drawnLayerFeatures = useMemo(() => layerFeatureCollection(layerFeatures), [layerFeatures]);
+  const drawnLayerFeatures = useMemo(() => layerFeatureCollection(layerFeatures, latitude), [layerFeatures, latitude]);
   useOverlay(map, mapGeneration, LAYER_FEATURES_SOURCE_ID, drawnLayerFeatures, LAYER_FEATURES_LAYERS);
 
   const featuresAreNamed = layerFeatures?.some((feature) => feature.name) ?? false;
@@ -738,13 +743,34 @@ function approximateAreaLayers(colours: BorderColours): AddLayerObject[] {
   ];
 }
 
+const EDGE_SHARE_OF_A_SOLID_AREA = 1 / 12;
+const WIDEST_EDGE_OF_A_SOLID_AREA_PIXELS = 1;
+const SMALLEST_SOLID_AREA_WITH_AN_EDGE_PIXELS = 4;
+const WHOLE_ZOOMS = Array.from({ length: 23 }, (_, zoom) => zoom);
+
+function lineWidthAt(zoom: number): ExpressionSpecification {
+  const pixelsAcross: ExpressionSpecification = ['*', ['get', 'pixelsAcrossAtZoomNought'], 2 ** zoom];
+  return [
+    'case',
+    ['!', ['get', 'solid']], ['case', ['get', 'highlighted'], 4, 2],
+    ['<', pixelsAcross, SMALLEST_SOLID_AREA_WITH_AN_EDGE_PIXELS], 0,
+    ['min', WIDEST_EDGE_OF_A_SOLID_AREA_PIXELS, ['*', pixelsAcross, EDGE_SHARE_OF_A_SOLID_AREA]],
+  ];
+}
+
+// The map library accepts the zoom only as the input of an interpolation, so the width is worked out at each whole zoom.
+const LINE_WIDTH = ['interpolate', ['exponential', 2], ['zoom'], ...WHOLE_ZOOMS.flatMap((zoom) => [zoom, lineWidthAt(zoom)])] as ExpressionSpecification;
+
 const LAYER_FEATURES_LAYERS: readonly AddLayerObject[] = [
   {
     id: LAYER_FEATURES_FILL_LAYER_ID,
     type: 'fill',
     source: LAYER_FEATURES_SOURCE_ID,
     filter: ['match', ['geometry-type'], ['Polygon', 'MultiPolygon'], true, false],
-    paint: { 'fill-color': ['get', 'colour'], 'fill-opacity': ['case', ['get', 'solid'], 1, ['get', 'highlighted'], 0.55, 0.25] },
+    paint: {
+      'fill-color': ['get', 'colour'],
+      'fill-opacity': ['case', ['get', 'faded'], FADED_OPACITY, ['get', 'solid'], 1, ['get', 'highlighted'], 0.55, 0.25],
+    },
   },
   {
     id: `${LAYER_FEATURES_SOURCE_ID}-line`,
@@ -753,7 +779,8 @@ const LAYER_FEATURES_LAYERS: readonly AddLayerObject[] = [
     filter: ['match', ['geometry-type'], ['Point', 'MultiPoint'], false, true],
     paint: {
       'line-color': ['case', ['!', ['get', 'solid']], ['get', 'colour'], ['get', 'highlighted'], MARKED_EDGE_COLOUR, SOLID_EDGE_COLOUR],
-      'line-width': ['case', ['get', 'highlighted'], 4, ['get', 'solid'], 1, 2],
+      'line-width': LINE_WIDTH,
+      'line-opacity': ['case', ['get', 'faded'], FADED_OPACITY, 1],
     },
   },
   {
@@ -765,7 +792,7 @@ const LAYER_FEATURES_LAYERS: readonly AddLayerObject[] = [
   },
 ];
 
-function layerFeatureCollection(features: readonly DrawnLayerFeature[] | undefined): FeatureCollection | null {
+function layerFeatureCollection(features: readonly DrawnLayerFeature[] | undefined, latitude: number): FeatureCollection | null {
   return features?.length
     ? {
         type: 'FeatureCollection',
@@ -773,7 +800,12 @@ function layerFeatureCollection(features: readonly DrawnLayerFeature[] | undefin
           type: 'Feature' as const,
           geometry: feature.geometry,
           properties: {
-            colour: feature.colour ?? LAYER_FEATURE_COLOUR, highlighted: feature.highlighted, name: feature.name, solid: feature.solid ?? false,
+            colour: feature.colour ?? LAYER_FEATURE_COLOUR,
+            highlighted: feature.highlighted,
+            name: feature.name,
+            faded: feature.faded ?? false,
+            solid: feature.solidAcrossMetres !== undefined,
+            pixelsAcrossAtZoomNought: pixelsAtZoomNought(feature.solidAcrossMetres ?? 0, latitude),
           },
         })),
       }

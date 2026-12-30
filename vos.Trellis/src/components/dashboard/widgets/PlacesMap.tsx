@@ -5,7 +5,7 @@ import type { GroundPosition, PlaceOnTheGround, PlacesMapReading, PlacesMapWidge
 import { placesMapReading, slotsOf } from '@tendril-ui/tendril';
 import { useElementWidth } from '../../../hooks/useElementWidth';
 import {
-  circleOfRadiusAround, enclosesLand, groundAlong, middleOfExtent, rectangleAround, type BoundaryPoint,
+  circleOfRadiusAround, enclosesLand, groundAlong, middleOfExtent, PIXELS_ROUND_THE_WORLD_AT_ZOOM_NOUGHT, rectangleAround, type BoundaryPoint,
 } from '../../../utils/borderGeometry';
 import type { DrawnLayerFeature, DrawnMarker } from '../../map/MapView';
 import { FALLBACK_WIDTH } from './chartFrame';
@@ -20,7 +20,6 @@ const MapView = lazy(() => import('../../map/MapView').then((module) => ({ defau
 
 const MAP_HEIGHT = 440;
 const SHARE_THE_SITE_FILLS = 0.8;
-const PIXELS_ROUND_THE_WORLD_AT_ZOOM_NOUGHT = 512;
 const CLOSEST_OPENING_ZOOM = 17;
 const MARKER_CLASSES = 'grid h-6 w-6 place-items-center rounded-full border-2 text-xs font-semibold shadow';
 const ARROW_COLOUR = '#0f172a';
@@ -80,20 +79,29 @@ export function PlacesMap({ widget, context }: { widget: PlacesMapWidget; contex
   const areas = useMemo(
     () => [
       // First, because whatever is drawn under a circle takes on its colour.
-      ...reading.circles.map((circle) => ({ ...circle, solid: false, corners: circleOfRadiusAround(circle, circle.radiusMetres) })),
-      ...reading.outlines.map((area) => ({ ...area, solid: false, corners: area.corners.map(pointHeld) })),
+      ...reading.circles.map((circle) => ({ ...circle, solidAcrossMetres: undefined, corners: circleOfRadiusAround(circle, circle.radiusMetres) })),
+      ...reading.outlines.map((area) => ({ ...area, solidAcrossMetres: undefined, corners: area.corners.map(pointHeld) })),
       ...reading.lines.flatMap((area) => {
         const corners = groundAlong(area.line.map(pointHeld), area.widthMetres);
-        return enclosesLand(corners) ? [{ ...area, solid: false, corners }] : [];
+        return enclosesLand(corners) ? [{ ...area, solidAcrossMetres: undefined, corners }] : [];
       }),
       ...reading.plots.map((plot) => ({
-        ...plot, solid: true, corners: rectangleAround(plot, plot.widthMetres, plot.depthMetres, plot.bearingDegrees),
+        ...plot,
+        solidAcrossMetres: Math.min(plot.widthMetres, plot.depthMetres),
+        corners: rectangleAround(plot, plot.widthMetres, plot.depthMetres, plot.bearingDegrees),
       })),
     ],
     [reading]);
   const [markedLabel, setMarkedLabel] = useState<string | null>(null);
   const layerFeatures = useMemo<DrawnLayerFeature[]>(
-    () => areas.map(({ label, colour, solid, corners }) => ({ geometry: polygonAround(corners), colour, name: label, solid, highlighted: label === markedLabel })),
+    () => areas.map(({ label, colour, solidAcrossMetres, corners }) => ({
+      geometry: polygonAround(corners),
+      colour,
+      name: label,
+      solidAcrossMetres,
+      highlighted: label === markedLabel,
+      faded: solidAcrossMetres !== undefined && markedLabel !== null && label !== markedLabel,
+    })),
     [areas, markedLabel]);
   const marking = useEntranceMarking();
   const { move } = marking;
@@ -162,6 +170,8 @@ export function PlacesMap({ widget, context }: { widget: PlacesMapWidget; contex
             {labelsWithAreas.has(label) ? (
               <button
                 type="button"
+                aria-pressed={label === markedLabel}
+                className="aria-pressed:text-zinc-900 aria-pressed:underline dark:aria-pressed:text-zinc-100"
                 onFocus={() => setMarkedLabel(label)}
                 onMouseEnter={() => setMarkedLabel(label)}
                 onClick={() => setMarkedLabel(label)}
