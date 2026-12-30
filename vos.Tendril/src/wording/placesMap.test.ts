@@ -58,6 +58,21 @@ describe('what a map of places shows', () => {
     ]);
   });
 
+  it('says of each entrance whether it has a mobility hub, and nothing where the model holds no answer', () => {
+    const entrance = (number: number, hubs: number | null) => ({ id: `${number}`, name: 'Entrance', latitude: 25.2, longitude: 55.1, number, hubs });
+    const map: PlacesMapWidget = {
+      type: 'placesMap', outline,
+      places: [{
+        label: 'Entrance', colour: '#0f172a', rows: rows('Entrance'), latitudeKey: 'latitude', longitudeKey: 'longitude', numberKey: 'number',
+        markedAsEntrances: true, mobilityHubKey: 'hubs', mobilityHubLabel: 'Mobility hub here',
+      }],
+    };
+
+    const { places } = readingOf(map, [null, [entrance(1, 1), entrance(2, 0), entrance(3, null)]]);
+
+    expect(places.map(({ number, hasMobilityHub }) => [number, hasMobilityHub])).toEqual([[1, true], [2, false], [3, undefined]]);
+  });
+
   it.each([[330, 150], [90, 270], [180, 0], [0, 180]])('points the arrow away from where %d degrees comes from', (from, towards) => {
     expect(readingOf(widget, answered({ wind: from })).arrow).toEqual({ label: 'Wind', towardsDegrees: towards });
   });

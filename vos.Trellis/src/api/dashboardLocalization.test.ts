@@ -573,7 +573,9 @@ describe('localizeSpecification over a placesMap widget', () => {
     const written: PlacesMapWidget = {
       type: 'placesMap', title: 'Places', hint: 'filled is used', outline: { kind: 'value', property: 'boundary' },
       circles: [{ label: 'core', colour: '#b45309', rows, latitudeKey: 'latitude', longitudeKey: 'longitude', radiusKey: 'radius' }],
-      places: [{ label: 'spring', colour: '#2563eb', rows, latitudeKey: 'latitude', longitudeKey: 'longitude' }],
+      places: [{
+        label: 'spring', colour: '#2563eb', rows, latitudeKey: 'latitude', longitudeKey: 'longitude', mobilityHubKey: 'hubs', mobilityHubLabel: 'hub here',
+      }],
       outlines: [{ label: 'field', colour: '#94a3b8', rows, shapeKey: 'boundary' }],
       lines: [{ label: 'channel', colour: '#64748b', rows, lineKey: 'line', widthKey: 'width' }],
       plots: [{
@@ -584,7 +586,7 @@ describe('localizeSpecification over a placesMap widget', () => {
     };
     const words = {
       Places: 'Lugares', 'filled is used': 'lleno en uso', core: 'centro', spring: 'manantial',
-      field: 'campo', channel: 'canal', panel: 'módulo', wind: 'viento',
+      field: 'campo', channel: 'canal', panel: 'módulo', wind: 'viento', 'hub here': 'centro de movilidad aquí',
     };
 
     const localized = localizeSpecification(
@@ -592,7 +594,7 @@ describe('localizeSpecification over a placesMap widget', () => {
 
     const { circles, places, outlines, lines, plots } = localized;
     const named = [circles, places, outlines, lines, plots].map((drawn) => drawn?.[0].label);
-    expect([localized.title, localized.hint, ...named, localized.arrow?.label]).toEqual(Object.values(words));
+    expect([localized.title, localized.hint, ...named, localized.arrow?.label, places?.[0].mobilityHubLabel]).toEqual(Object.values(words));
   });
 });
 

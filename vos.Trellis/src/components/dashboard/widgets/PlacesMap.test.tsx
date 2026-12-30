@@ -364,6 +364,64 @@ describe('a map of places', () => {
       expect(markerNamed('Entrance 1').onDragged).toBeUndefined();
       expect(markerNamed('Entrance 2').onDragged).toBeUndefined();
     });
+
+    describe('with a mobility hub that is switched on and off', () => {
+      const withHubs = (...hubs: (number | null)[]): PlacesMapWidget => {
+        const widget = entrances();
+        const rows = bound({ kind: 'thingList', archetype: 'Entrance' },
+          hubs.map((hub, at) => ({ id: `entrance-${at + 1}`, name: 'Entrance', latitude: 24.995, longitude: 55, number: at + 1, hubs: hub })));
+        return {
+          ...widget,
+          places: widget.places!.map((entry) => (entry.markedAsEntrances ? { ...entry, rows, mobilityHubKey: 'hubs', mobilityHubLabel: 'Mobility hub here' } : entry)),
+        };
+      };
+      const hubAt = (number: number) => screen.getByRole('switch', { name: `Mobility hub here: Entrance ${number}` });
+
+      it('shows a switch for each entrance, on where the model holds a hub', async () => {
+        await drawEditable(withHubs(1, 0));
+
+        expect(hubAt(1)).toBeChecked();
+        expect(hubAt(2)).not.toBeChecked();
+      });
+
+      it.each([[1, false], [0, true]])('asks for the other answer by the number of the entrance alone, where %d is held', async (held, asked) => {
+        change.mockResolvedValue({ number: 1, latitude: 24.995, longitude: 55 });
+        await drawEditable(withHubs(held));
+
+        await act(async () => fireEvent.click(hubAt(1)));
+
+        expect(change).toHaveBeenCalledExactlyOnceWith({ number: 1, mobilityHub: asked });
+        expect(screen.getByRole('status')).toHaveTextContent('Entrance 1 is changed.');
+      });
+
+      it('shows what the model holds until the change is answered, and takes no other one', async () => {
+        change.mockReturnValue(new Promise(() => {}));
+        await drawEditable(withHubs(1));
+
+        await act(async () => fireEvent.click(hubAt(1)));
+        await act(async () => fireEvent.click(hubAt(1)));
+
+        expect(change).toHaveBeenCalledTimes(1);
+        expect(hubAt(1)).toBeChecked();
+        expect(hubAt(1)).toHaveAttribute('aria-disabled', 'true');
+      });
+
+      it.each<[string, () => PlacesMapWidget]>([
+        ['the model holds no answer', () => withHubs(null)],
+        ['the page names no column for it', () => entrances(1)],
+      ])('offers no switch where %s', async (_, widget) => {
+        await drawEditable(widget());
+
+        expect(screen.getByRole('button', { name: 'Remove Entrance 1' })).toBeInTheDocument();
+        expect(screen.queryByRole('switch')).toBeNull();
+      });
+
+      it('offers no switch on a page that takes no edits', async () => {
+        await drawnMap(withHubs(1));
+
+        expect(screen.queryByRole('switch')).toBeNull();
+      });
+    });
   });
 
   it('says that there is no border, and draws no map, where the model holds none', () => {
