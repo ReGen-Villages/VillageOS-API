@@ -42,9 +42,13 @@ public abstract class StudyStepService : DagNodeService
     protected async Task<StudyInputs> InputsOfAsync(Guid thingId, string serviceName, CancellationToken cancellationToken) =>
         new(await GetAsync(MyceliumRoutes.ThingProperties(thingId), cancellationToken) ?? Empty, serviceName);
 
-    protected async Task<IReadOnlyList<Reading>> SeriesAsync(Guid siteId, string series, CancellationToken cancellationToken)
+    protected Task<IReadOnlyList<Reading>> SeriesAsync(Guid siteId, string series, CancellationToken cancellationToken) =>
+        SeriesAsync(siteId, series, since: null, cancellationToken);
+
+    protected async Task<IReadOnlyList<Reading>> SeriesAsync(Guid siteId, string series, DateTime? since, CancellationToken cancellationToken)
     {
-        var answer = await GetAsync($"/api/things/{siteId}/properties/{Uri.EscapeDataString(series)}/observations", cancellationToken);
+        var from = since is { } start ? $"?from={start:s}Z" : "";
+        var answer = await GetAsync($"/api/things/{siteId}/properties/{Uri.EscapeDataString(series)}/observations{from}", cancellationToken);
         if (answer is not { } observations || !observations.TryGetProperty("samples", out var samples)) return [];
         return
         [

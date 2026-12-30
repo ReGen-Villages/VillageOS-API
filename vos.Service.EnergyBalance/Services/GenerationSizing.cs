@@ -4,11 +4,13 @@ public sealed record SizingInputs
 {
     public required double DemandKilowattHoursPerYear { get; init; }
     public required double WindShare { get; init; }
-    public required double RooftopShareOfSolar { get; init; }
+    public required double RooftopPartOfSolar { get; init; }
+    public required double CropsPartOfSolar { get; init; }
     public required double RoofForPanelsSquareMetres { get; init; }
     public required double PanelKilowatts { get; init; }
     public required double PanelSquareMetres { get; init; }
-    public required double PanelGroundCoverShare { get; init; }
+    public required double RooftopCoverShare { get; init; }
+    public required double CropsCoverShare { get; init; }
     public required double SolarPerformanceShare { get; init; }
     public required double TurbineKilowatts { get; init; }
     public required double TurbineSpacingMetres { get; init; }
@@ -129,14 +131,14 @@ public sealed class GenerationSizing
         var wind = Math.Min(windWanted, windPossible);
 
         var solar = generatedKilowattHoursPerYear - wind;
-        var solarHoursPerYear = _inputs.RooftopShareOfSolar * _rooftopHoursPerYear + (1 - _inputs.RooftopShareOfSolar) * _cropsHoursPerYear;
+        var solarHoursPerYear = _inputs.RooftopPartOfSolar * _rooftopHoursPerYear + _inputs.CropsPartOfSolar * _cropsHoursPerYear;
         var solarKilowatts = solarHoursPerYear > 0 ? solar / solarHoursPerYear : 0;
         var roofsCarryKilowatts =
-            _inputs.RoofForPanelsSquareMetres * _inputs.PanelGroundCoverShare / _inputs.PanelSquareMetres * _inputs.PanelKilowatts;
+            _inputs.RoofForPanelsSquareMetres * _inputs.RooftopCoverShare / _inputs.PanelSquareMetres * _inputs.PanelKilowatts;
 
         return new Built(
-            Math.Min(solarKilowatts * _inputs.RooftopShareOfSolar, roofsCarryKilowatts),
-            solarKilowatts * (1 - _inputs.RooftopShareOfSolar),
+            Math.Min(solarKilowatts * _inputs.RooftopPartOfSolar, roofsCarryKilowatts),
+            solarKilowatts * _inputs.CropsPartOfSolar,
             _windHoursPerYear > 0 ? wind / _windHoursPerYear : 0,
             WindCapped: windPossible < windWanted);
     }
@@ -153,8 +155,8 @@ public sealed class GenerationSizing
         overbuild,
         targetReached,
         _storageLossShare,
-        Panels(built.RooftopKilowatts, _rooftopHoursPerYear),
-        Panels(built.CropsKilowatts, _cropsHoursPerYear),
+        Panels(built.RooftopKilowatts, _rooftopHoursPerYear, _inputs.RooftopCoverShare),
+        Panels(built.CropsKilowatts, _cropsHoursPerYear, _inputs.CropsCoverShare),
         built.WindKilowatts,
         built.WindKilowatts * _windHoursPerYear,
         built.WindCapped,
@@ -163,10 +165,12 @@ public sealed class GenerationSizing
         _battery.PowerKilowatts,
         balance);
 
-    private SizedPanels Panels(double kilowatts, double hoursPerYear)
+    private SizedPanels Panels(double kilowatts, double hoursPerYear, double coverShare)
     {
+        if (kilowatts <= 0) return new SizedPanels(0, 0, 0, 0);
+
         var panels = kilowatts / _inputs.PanelKilowatts;
-        return new SizedPanels(kilowatts, panels, panels * _inputs.PanelSquareMetres / _inputs.PanelGroundCoverShare, kilowatts * hoursPerYear);
+        return new SizedPanels(kilowatts, panels, panels * _inputs.PanelSquareMetres / coverShare, kilowatts * hoursPerYear);
     }
 
     private double HoursPerYearAtFullPower(Func<ClimateHour, double> shareOfPeak) =>

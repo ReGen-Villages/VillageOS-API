@@ -17,11 +17,13 @@ public class GenerationSizingTests
     {
         DemandKilowattHoursPerYear = 8760,
         WindShare = 0.5,
-        RooftopShareOfSolar = 1,
+        RooftopPartOfSolar = 1,
+        CropsPartOfSolar = 0,
         RoofForPanelsSquareMetres = 1000,
         PanelKilowatts = 0.4,
         PanelSquareMetres = 2,
-        PanelGroundCoverShare = 0.45,
+        RooftopCoverShare = 0.45,
+        CropsCoverShare = 0.35,
         SolarPerformanceShare = 1,
         TurbineKilowatts = 1000,
         TurbineSpacingMetres = 100,
@@ -104,10 +106,38 @@ public class GenerationSizingTests
     [Fact]
     public void Panels_stand_over_the_crops_in_the_share_a_person_asked_for()
     {
-        var sized = GenerationSizing.Of(SteadyYear, Flat, Village with { WindShare = 0, RooftopShareOfSolar = 0.4 });
+        var sized = GenerationSizing.Of(SteadyYear, Flat, Village with { WindShare = 0, RooftopPartOfSolar = 0.4, CropsPartOfSolar = 0.6 });
 
         sized.Rooftop.PeakKilowatts.Should().BeApproximately(0.4 * 9855 / 8760, 1e-9);
         sized.Crops.PeakKilowatts.Should().BeApproximately(0.6 * 9855 / 8760, 1e-9);
+    }
+
+    // 0.675 kW over the crops are 1.6875 panels of 2 m2, which cover 0.35 of their ground.
+    [Fact]
+    public void Rows_over_the_crops_stand_further_apart_than_panels_on_a_roof()
+    {
+        var sized = GenerationSizing.Of(SteadyYear, Flat, Village with { WindShare = 0, RooftopPartOfSolar = 0.4, CropsPartOfSolar = 0.6 });
+
+        sized.Rooftop.GroundSquareMetres.Should().BeApproximately(1.125 * 2 / 0.45, 1e-9);
+        sized.Crops.GroundSquareMetres.Should().BeApproximately(1.6875 * 2 / 0.35, 1e-9);
+    }
+
+    [Fact]
+    public void Where_one_of_the_two_places_is_left_out_the_other_takes_all_the_panels()
+    {
+        var sized = GenerationSizing.Of(SteadyYear, Flat, Village with { WindShare = 0, RooftopPartOfSolar = 0.4, CropsPartOfSolar = 0 });
+
+        sized.Rooftop.PeakKilowatts.Should().BeApproximately(9855.0 / 8760, 1e-9);
+        sized.Crops.PeakKilowatts.Should().Be(0);
+    }
+
+    [Fact]
+    public void A_village_that_wants_neither_panels_nor_turbines_has_none()
+    {
+        var sized = GenerationSizing.Of(SteadyYear, Flat, Village with { WindShare = 0, RooftopPartOfSolar = 0, CropsPartOfSolar = 0 });
+
+        sized.Balance.GeneratedKilowattHoursPerYear.Should().Be(0);
+        sized.UnservedTargetReached.Should().BeFalse();
     }
 
     [Fact]
