@@ -78,6 +78,19 @@ public class InfrastructureStepTests
         _model.Figure("longestDistanceToAHydrantMetres").Should().BeApproximately(250, ToTheCentimetre);
     }
 
+    [Theory]
+    [InlineData("streetInsideBlocksWidthMetres")]
+    [InlineData("narrowestFireLaneAtHydrantsMetres")]
+    public async Task No_hydrant_stands_where_every_street_is_narrower_than_a_street_inside_blocks_or_the_lane_beside_a_hydrant(string width)
+    {
+        _model.Inputs[width] = 12;
+
+        await RunAsync();
+
+        _model.Held(EcotoneRoles.FireHydrant).Should().BeEmpty();
+        _model.Figure("hydrantSpacingMetres").Should().Be(500);
+    }
+
     [Fact]
     public async Task A_plant_counts_as_a_building_and_the_storm_water_basin_does_not()
     {
