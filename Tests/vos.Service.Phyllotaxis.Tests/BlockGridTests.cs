@@ -11,7 +11,9 @@ public class BlockGridTests
     private static readonly Point Middle = new(510, 510);
 
     private static BlockGrid Laid(Border border, double longestWalkMetres = 1600, Func<int, int, Ground>? ground = null) =>
-        new(StreetFrame.Straight(Middle, 0), border, Grids.Build(35, 35, 30, (_, _) => 0, ground: ground), 100, 10, longestWalkMetres, DemoAssumptions.Block);
+        new(
+            new VillageGround(StreetFrame.Straight(Middle, 0), border, Grids.Build(35, 35, 30, (_, _) => 0, ground: ground)),
+            100, 10, longestWalkMetres, DemoAssumptions.Block);
 
     private static Border FromTheMiddle(double west, double south, double east, double north) =>
         Grids.Rectangle(Middle.East - west, Middle.North - south, Middle.East + east, Middle.North + north);
@@ -101,7 +103,7 @@ public class BlockGridTests
     {
         var grid = Laid(FromTheMiddle(165, 165, 165, 165));
 
-        grid.NeighbourhoodNumbers([.. grid.Outward()], 1).Should().OnlyContain(number => number == 1);
+        grid.NeighbourhoodsOf([.. grid.Outward()], 1).NumberOfEachBlock.Should().OnlyContain(number => number == 1);
     }
 
     [Fact]
@@ -111,7 +113,9 @@ public class BlockGridTests
         var blocks = grid.Outward().ToList();
 
         SlotsOf(blocks).Should().Equal(new BlockSlot(0, 0), new BlockSlot(0, 1), new BlockSlot(0, 2), new BlockSlot(0, 3));
-        grid.NeighbourhoodNumbers(blocks, 2).Should().Equal(1, 1, 2, 2);
+        var neighbourhoods = grid.NeighbourhoodsOf(blocks, 2);
+        neighbourhoods.Centres.Should().Equal(new BlockSlot(0, 0), new BlockSlot(0, 3));
+        neighbourhoods.NumberOfEachBlock.Should().Equal(1, 1, 2, 2);
     }
 
     // Five blocks in a row. The middle of the last one, 440 m east, floods, so the fourth is the centre and takes the third with it.
@@ -119,7 +123,7 @@ public class BlockGridTests
     public void A_neighbourhood_does_not_centre_on_a_block_with_ground_kept_clear_in_its_middle()
     {
         var border = FromTheMiddle(55, 55, 495, 55);
-        IReadOnlyList<int> Numbers(BlockGrid grid) => grid.NeighbourhoodNumbers([.. grid.Outward()], 2);
+        IReadOnlyList<int> Numbers(BlockGrid grid) => grid.NeighbourhoodsOf([.. grid.Outward()], 2).NumberOfEachBlock;
 
         Numbers(Laid(border)).Should().Equal(1, 1, 1, 2, 2);
         Numbers(Laid(border, ground: (column, row) => (column, row) == (32, 17) ? Ground.Floods : Ground.Buildable)).Should().Equal(1, 1, 2, 2, 2);
@@ -130,6 +134,6 @@ public class BlockGridTests
     {
         var grid = Laid(FromTheMiddle(55, 55, 165, 55));
 
-        grid.NeighbourhoodNumbers([.. grid.Outward()], 5).Should().Equal(1, 2);
+        grid.NeighbourhoodsOf([.. grid.Outward()], 5).NumberOfEachBlock.Should().Equal(1, 2);
     }
 }
