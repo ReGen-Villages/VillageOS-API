@@ -49,6 +49,9 @@ public readonly struct StudyInputs(JsonElement properties, string serviceName)
 
     public double? NumberIfKnown(string name) => WaitingFor([name]).Count == 0 ? Number(name) : null;
 
+    public bool? MarkIfKnown(string name) =>
+        Carried(name) is { ValueKind: JsonValueKind.True or JsonValueKind.False } mark ? mark.GetBoolean() : null;
+
     private static bool Withheld(JsonElement value) =>
         value.ValueKind is JsonValueKind.Null or JsonValueKind.Undefined;
 

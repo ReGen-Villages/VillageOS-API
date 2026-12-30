@@ -144,6 +144,17 @@ public class StudyInputsTests
         inputs.Number("population").Should().Be(300);
     }
 
+    [Fact]
+    public void A_mark_is_read_as_yes_or_no_and_is_unknown_where_the_study_holds_none()
+    {
+        var inputs = Reading("""{ "SiteStudy.gated": { "Value": true }, "walled": { "Value": false }, "fenced": { "Value": null } }""");
+
+        inputs.MarkIfKnown("gated").Should().BeTrue();
+        inputs.MarkIfKnown("walled").Should().BeFalse();
+        inputs.MarkIfKnown("fenced").Should().BeNull();
+        inputs.MarkIfKnown("hedged").Should().BeNull();
+    }
+
     // Two archetypes declaring one leaf name is a model to fix, whichever question is asked of it.
     [Fact]
     public void A_name_two_archetypes_declare_is_refused_rather_than_waited_for()

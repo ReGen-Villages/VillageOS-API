@@ -71,8 +71,10 @@ public sealed class StudyReading
 
     public IEnumerable<Guid> TargetsOf(Guid subject, Role predicate) => _targets[(subject, _bound[predicate])];
 
-    public IEnumerable<SnapshotThing> Along(SnapshotThing subject, Role predicate) =>
-        TargetsOf(subject.Id, predicate).Select(id => _things.GetValueOrDefault(id)).OfType<SnapshotThing>();
+    public IEnumerable<SnapshotThing> Things(IEnumerable<Guid> identifiers) =>
+        identifiers.Select(id => _things.GetValueOrDefault(id)).OfType<SnapshotThing>();
+
+    public IEnumerable<SnapshotThing> Along(SnapshotThing subject, Role predicate) => Things(TargetsOf(subject.Id, predicate));
 
     // Of the kind itself or of any kind under it.
     public IEnumerable<SnapshotThing> HeldBy(SnapshotThing? holder, Role kind) =>
