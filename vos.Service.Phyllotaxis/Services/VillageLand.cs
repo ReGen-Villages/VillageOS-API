@@ -11,6 +11,7 @@ public static class VillageLand
             .. village.Blocks.Select(block => Outline(block.Outline)),
             .. village.Streets.SelectMany(street => street.Pieces).Select(piece => Outline(piece.Corners)),
             .. village.Services.Select(service => Outline(service.OnTheGround.Corners)),
+            .. (village.Facilities?.OnUrbanLand ?? []).Select(plot => Outline(plot.Corners)),
         ]).AreaSquareMetres;
 
     private static PlanePolygon Outline(IReadOnlyList<Point> corners) => new([.. corners.Select(corner => new PlanePoint(corner.East, corner.North))], []);

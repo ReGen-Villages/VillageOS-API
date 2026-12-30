@@ -50,6 +50,8 @@ public sealed class PlacesFragment
         fragment.RelateOnlyTo(
             reading.Study.Id, PhyllotaxisRoles.FoundNoPlaceBecause, places.FoundNoPlaceBecause.Concat(drawing.FoundNoPlaceBecause).Select(reading.Bound));
         fragment.RelateOnlyTo(
+            reading.Study.Id, PhyllotaxisRoles.FoundNoPlotFor, drawing.FoundNoPlotFor.Select(plot => plot.PlotFor?.Id ?? reading.Bound(plot.Kind)));
+        fragment.RelateOnlyTo(
             reading.Study.Id, PhyllotaxisRoles.DidNotLookAt,
             [reading.Bound(PhyllotaxisRoles.UnstableGround), .. notLookedAt.Select(reading.Bound), .. reading.GroundNotShared]);
 
@@ -147,7 +149,10 @@ public sealed class PlacesFragment
 
         var blocks = written.Where(thing => thing.Drawn.Kind == PhyllotaxisRoles.VillageBlock).ToDictionary(block => block.Drawn.Number, block => block.Id);
         foreach (var (thing, identifier) in written)
+        {
             RelateOnlyTo(identifier, PhyllotaxisRoles.StandsIn, thing.StandsInBlock is { } block ? [blocks[block]] : []);
+            RelateOnlyTo(identifier, PhyllotaxisRoles.BesideEntrance, thing.BesideEntrance is { } entrance ? [entrance] : []);
+        }
 
         // A plot let go keeps its element, because that is how a project finds it again.
         LetGo(PhyllotaxisRoles.Drawn.SelectMany(kind => _reading.HeldBy(_reading.Study, kind)), written.Select(thing => thing.Id));

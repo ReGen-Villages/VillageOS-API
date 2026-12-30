@@ -10,11 +10,19 @@ public sealed record FacilitiesWanted(
     IReadOnlyList<FoodBuildingWanted> FoodBuildings,
     IReadOnlyList<GreenhousesWanted> Greenhouses,
     Point? Downwind,
-    FacilityAssumptions Assumptions);
+    FacilityAssumptions Assumptions)
+{
+    public IReadOnlyList<GroundRectangle> KeptFree { get; init; } = [];
+}
 
 public sealed record DrawnFacilities(
     HubPlacement Hubs, TechnicalPlacement Technical, FoodBuildingPlacement FoodBuildings, GreenhousePlacement Greenhouses)
 {
+    public IEnumerable<GroundRectangle> OnUrbanLand => Hubs.Placed.Select(hub => hub.OnTheGround).Concat(Technical.Placed.Select(plot => plot.OnTheGround));
+
+    public IEnumerable<GroundRectangle> OnFoodLand =>
+        FoodBuildings.Placed.Select(building => building.OnTheGround).Concat(Greenhouses.Placed.Select(bay => bay.OnTheGround));
+
     public IEnumerable<Street> Lanes =>
         Technical.Placed.Select(plot => plot.Lane).Concat(FoodBuildings.Placed.Select(building => building.Lane)).OfType<Street>();
 }

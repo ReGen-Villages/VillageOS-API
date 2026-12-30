@@ -22,7 +22,8 @@ public sealed record PlacementInputs(
     ClearanceAssumptions WindTurbineClearance,
     TurbineAssumptions WindTurbine,
     WastePlantAssumptions WastePlant,
-    VillageAssumptions Drawing)
+    VillageAssumptions Drawing,
+    FacilityAssumptions Facilities)
 {
     public static PlacementInputs Read(StudyInputs study, int reservoirsHeld)
     {
@@ -75,7 +76,20 @@ public sealed record PlacementInputs(
             new WastePlantAssumptions(
                 BearingFromDownwindDegrees: study.Number("wastePlantBearingFromDownwindDegrees"),
                 ClearOfGreenhousesMetres: study.Number("wastePlantToGreenhousesMetres")),
-            VillageAssumptionsOf(study));
+            VillageAssumptionsOf(study),
+            new FacilityAssumptions(
+                new HubAssumptions(
+                    FarthestFromItsEntranceMetres: study.Number("mobilityHubFarthestFromItsEntranceMetres"),
+                    LongestSideMetres: study.Number("mobilityHubLongestSideMetres")),
+                new TechnicalAssumptions(
+                    FarthestFromTheVillageMetres: study.Number("technicalPlotFarthestFromTheVillageMetres"),
+                    LowestOrHighestWithinMetres: study.Number("stormWaterBasinFarthestFromTheVillageMetres"),
+                    FromHomesMetres: study.Number("wasteFacilityShortestDistanceFromHomesMetres"),
+                    LaneMetres: study.Number("accessLaneWidthMetres")),
+                new GreenhouseAssumptions(
+                    BayWidthMetres: study.Number("greenhouseBayWidthMetres"),
+                    BayLengthMetres: study.Number("greenhouseBayLengthMetres"),
+                    LandUnderBaysShare: study.Number("greenhouseLandUnderBaysShare"))));
     }
 
     private static VillageAssumptions VillageAssumptionsOf(StudyInputs study)

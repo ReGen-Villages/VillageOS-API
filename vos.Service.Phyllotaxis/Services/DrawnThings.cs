@@ -10,7 +10,10 @@ public sealed record DrawnValue(string TypeInfo, object Value);
 
 // Found again by its kind, the element it is a plot for and its number, so a second drawing uses the same Thing.
 public sealed record DrawnThing(
-    Role Kind, VillageElement? PlotFor, long Number, string Words, IReadOnlyDictionary<string, DrawnValue> Values, long? StandsInBlock);
+    Role Kind, VillageElement? PlotFor, long Number, string Words, IReadOnlyDictionary<string, DrawnValue> Values, long? StandsInBlock)
+{
+    public Guid? BesideEntrance { get; init; }
+}
 
 public static class DrawnThings
 {
@@ -34,6 +37,31 @@ public static class DrawnThings
                 PhyllotaxisRoles.ServicePlot, name == VillageSquare ? null : elements[name], number,
                 name == VillageSquare ? VillageSquare : $"{elements[name].Name} plot {number}", ValuesOf(service.OnTheGround, frame), BlockOf(service.Block))),
         ];
+    }
+
+    public static IReadOnlyList<DrawnThing> RoundTheVillage(DrawnFacilities drawn, LocalFrame frame, FacilityRequest request, Point villageCore)
+    {
+        IEnumerable<DrawnThing> PlotsOf<T>(IEnumerable<T> plots, Func<T, string> facilityOf, Func<T, GroundRectangle> onTheGroundOf) =>
+            Numbered(plots, facilityOf, (plot, facility, number) => new DrawnThing(
+                request.Plots[facility].Kind, request.Plots[facility].PlotFor, number, $"{request.Plots[facility].Words} {number}", ValuesOf(onTheGroundOf(plot), frame), null));
+
+        return
+        [
+            .. drawn.Hubs.Placed.Select(hub => HubThing(hub, request.Entrances[(int)hub.Entrance])),
+            .. PlotsOf(drawn.Technical.Placed, plot => plot.Wanted.Facility, plot => plot.OnTheGround),
+            .. PlotsOf(drawn.FoodBuildings.Placed, building => building.Wanted.Building, building => building.OnTheGround),
+            .. PlotsOf(drawn.Greenhouses.Placed, bay => bay.Kind, bay => bay.OnTheGround),
+        ];
+
+        DrawnThing HubThing(MobilityHub hub, HeldEntrance entrance) => new(
+            PhyllotaxisRoles.MobilityHubPlot, null, entrance.Number, $"mobility hub {entrance.Number}",
+            new Dictionary<string, DrawnValue>(ValuesOf(hub.OnTheGround, frame))
+            {
+                ["parkingLevels"] = Whole(request.EachHub!.ParkingLevels),
+                ["parkingFloorSquareMetres"] = Decimal(request.EachHub.ParkingFloorSquareMetres),
+                ["distanceFromTheVillageCoreMetres"] = Decimal(hub.OnTheGround.Middle.DistanceTo(villageCore)),
+            },
+            null) { BesideEntrance = entrance.Id };
     }
 
     private static IEnumerable<DrawnThing> Numbered<T>(IEnumerable<T> plots, Func<T, string> wantedOf, Func<T, string, long, DrawnThing> drawn) =>

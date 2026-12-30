@@ -151,20 +151,21 @@ public sealed class VillageLayout
         var beside = BesideTheVillage.Place(
             _ground, trial.Grid, trial.Taken, [.. _wanted.Beside.Select(land => (land.Wanted, BlockOf(land.NearService, trial)))], [.. standing, .. hubsPlantsAndLanes]);
         var onFoodLand = facilities?.PlaceOnFoodLand(beside.Placed.Select(plot => plot.OnTheGround));
+        var drawnFacilities = hubsAndPlants is { } outsideTheBlocks && onFoodLand is { } food
+            ? new DrawnFacilities(outsideTheBlocks.Hubs, outsideTheBlocks.Technical, food.FoodBuildings, food.Greenhouses)
+            : null;
 
         return new DrawnVillage(
             trial.Grid.SideMetres,
             [.. trial.Taken.Zip(trial.Neighbourhoods.NumberOfEachBlock, (block, number) => new DrawnBlock(block.Slot, trial.Grid.OutlineOf(block.Slot), number))],
-            streetsOnTheGround,
+            [.. streetsOnTheGround, .. drawnFacilities?.Lanes ?? []],
             [.. trial.Services.Placed, .. beside.Placed],
             trial.Homes.Placed,
             [.. trial.Services.NotPlaced, .. beside.NotPlaced],
             trial.Homes.Missing,
             [.. fromEntrances.Where(joined => joined.Street is null).Select(joined => joined.Entrance)],
             [.. toBlocksApart.Where(joined => joined.Street is null).Select(joined => joined.Block)],
-            hubsAndPlants is { } outsideTheBlocks && onFoodLand is { } food
-                ? new DrawnFacilities(outsideTheBlocks.Hubs, outsideTheBlocks.Technical, food.FoodBuildings, food.Greenhouses)
-                : null);
+            drawnFacilities);
     }
 
     // The blocks stand too, so that nothing is placed in the gardens behind the homes.
@@ -174,7 +175,7 @@ public sealed class VillageLayout
         var blocks = trial.Taken.Select(block => _ground.OnTheGround(trial.Grid.RectangleOf(block.Slot))).ToList();
         var village = new VillageDrawnSoFar(
             middle, blocks.SelectMany(block => block.Corners).Max(middle.DistanceTo), [.. trial.Homes.Placed.Select(home => home.OnTheGround)], streets);
-        return new VillageFacilities(new FreeGround(_ground, [.. standing, .. blocks]), _ground.Grid, village, _ground.Frame.BearingBeforeTheBendDegrees, wanted);
+        return new VillageFacilities(new FreeGround(_ground, [.. standing, .. blocks, .. wanted.KeptFree]), _ground.Grid, village, _ground.Frame.BearingBeforeTheBendDegrees, wanted);
     }
 
     private static BlockSlot BlockOf(string? service, Trial trial) =>
