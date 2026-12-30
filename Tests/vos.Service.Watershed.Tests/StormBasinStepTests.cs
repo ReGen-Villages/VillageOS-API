@@ -5,6 +5,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 using vos.Service.Shared;
 using vos.Service.Shared.DagNode;
 using vos.Service.Watershed.Services;
+using vos.Service.Watershed.Terrain;
 using vos.Tests.Shared;
 using Xunit;
 
@@ -48,6 +49,32 @@ public class StormBasinStepTests
         await RunAsync();
 
         Figure("stormWaterStorageNeededCubicMetres").Should().BeApproximately(StorageCubicMetres * 1.25, 1e-6);
+    }
+
+    [Fact]
+    public async Task The_rain_of_another_storm_does_not_count()
+    {
+        foreach (var (intensity, _) in _model.HoldsRainTable(10).Where(rain => rain.Storm == WatershedModel.OneInHundredYears))
+            _model.States(intensity, "millimetresPerHour", 50);
+
+        await RunAsync();
+
+        Figure("stormWaterStorageNeededCubicMetres").Should().BeApproximately(StorageCubicMetres, 1e-6);
+    }
+
+    // Rain that falls harder in a short storm makes the open ground's flow depend on how fast the water runs, and so on the slope.
+    [Fact]
+    public async Task The_open_grounds_flow_is_that_of_the_slope_and_the_way_the_study_states()
+    {
+        foreach (var (intensity, _) in _model.HoldsRainTable(100).Where((_, place) => place % 2 == 1)) _model.States(intensity, "millimetresPerHour", 2);
+
+        await RunAsync();
+
+        var expected = StormBasin.Of(
+            new(60_000, 40_000, 0.01), new(0.2, 0.85, 0.15, 0.6, 0.05, 0.05, 10, 130, 0.002, 0.003), new(1.4, 1.05, null),
+            new(1, new([new(5, 100), new(1440, 2)])));
+        Figure("openGroundStormOutflowCubicMetresPerSecond").Should().BeApproximately(expected.OpenGroundOutflowCubicMetresPerSecond, 1e-9);
+        Figure("stormWaterStorageNeededCubicMetres").Should().BeApproximately(expected.StorageCubicMetres, 1e-6);
     }
 
     [Fact]
