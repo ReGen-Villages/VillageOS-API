@@ -4,7 +4,7 @@ import { choiceOn, inputOn } from '../api/studyInputs';
 import { chartWordsIn, filledIn } from '../i18n/chartWords';
 import { BASE_LANGUAGE } from '../i18n/languages';
 import { wordsInLanguage } from '../i18n/termWording';
-import type { Binding, BoxSeries, ListDetailColumnField, ListDetailField, NumberFormat, RangeSeries, Widget } from '../types/dashboard';
+import type { Binding, BoxSeries, ListDetailColumnField, ListDetailField, NumberFormat, RangeSeries, TableColumn, Widget } from '../types/dashboard';
 import { answeredRanges, groupsByKey, rowLabel, sharesOfClasses } from './chartGroups';
 import {
   countedClasses, densityCells, densityCellWidth, drawsARoseAMonth, percentKept, pieNotUsed, pieParts, rankedByScore, roseCellsById,
@@ -12,6 +12,7 @@ import {
 } from './chartShares';
 import { answerWords, verdictReadings } from './figureReadings';
 import { figuresSentence } from './figuresSentence';
+import { filledCell } from './filledCell';
 import { formatNumberIn } from './formatNumber';
 import {
   answersTo, checkListGroupName, checkListItems, criteriaInOrder, inputName, inputText, statesAnswering,
@@ -81,6 +82,26 @@ export function slotsBeside(widget: Widget, read: readonly (Binding | undefined)
     ...(widget.overlayTag ?? []).flatMap((sentence) => sentence.figures.map((figure) => figure.value)),
   ]);
   return bindingsRead(slotsOf(widget).filter((binding) => !given.has(binding)), context);
+}
+
+type FilledColumn = Pick<TableColumn, 'key' | 'fill'>;
+
+function rowWithItsWordsFilled(row: Row, columns: readonly FilledColumn[]): Row {
+  const filled = { ...row };
+  for (const { key, fill } of columns) {
+    const text = filled[key];
+    if (fill && typeof text === 'string') filled[key] = filledCell(text, row, fill);
+  }
+  return filled;
+}
+
+export async function slotsWithTheRowsFilled(
+  widget: Drawn<'table' | 'listDetail'>, columns: readonly FilledColumn[], read: readonly Binding[], context: ReadingContext,
+): Promise<Slot[]> {
+  const slots = await slotsBeside(widget, read, context);
+  const rows = await answerTo(widget.rows, context);
+  if (!columns.some(({ fill }) => fill)) return slots;
+  return slots.map((slot) => (slot.result === rows ? { ...slot, result: asRows(rows).map((row) => rowWithItsWordsFilled(row, columns)) } : slot));
 }
 
 export function periodFigures(answer: BindingResult, { scale, format }: { scale?: number; format?: NumberFormat }, language: string) {
@@ -354,7 +375,8 @@ export async function readListDetail(widget: Drawn<'listDetail'>, context: Readi
     const sentence = field.wording && rows.some((row) => isShownOn(row, field)) ? figuresSentence(field.wording, words) : null;
     if (sentence !== null) sentences.push({ ...(field.label ? { label: field.label } : {}), sentence });
   }
-  return { series, ...(sentences.length > 0 ? { sentences } : {}), slots: await slotsBeside(widget, written, context) };
+  const columns = widget.detail.filter((field) => 'key' in field);
+  return { series, ...(sentences.length > 0 ? { sentences } : {}), slots: await slotsWithTheRowsFilled(widget, columns, written, context) };
 }
 
 export async function readInputs(widget: Drawn<'inputs'>, context: ReadingContext) {

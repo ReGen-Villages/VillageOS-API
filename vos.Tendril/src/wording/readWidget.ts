@@ -7,7 +7,7 @@ import { MOST_CELLS_A_MAP_DRAWS, cellsIn, gridOf } from '../utils/gridValue';
 import {
   answerTo, periodFigures, periodSeries, readBoxPlot, readBullet, readCheckList, readColumns, readCriteriaList, readDensityGrid, readDepthProfile,
   readDivergingBar, readFunnel, readHeatmap, readInputs, readLeaderboard, readLineSeries, readListDetail, readPie, readPolarShares, readRangeBar,
-  readShareBoxes, readSmallMultiples, readStackedShares, slotsBeside, type DrawnSeries, type ReadingContext, type Slot,
+  readShareBoxes, readSmallMultiples, readStackedShares, slotsBeside, slotsWithTheRowsFilled, type DrawnSeries, type ReadingContext, type Slot,
 } from './drawnFigures';
 import { figureText, originLines, leverSentence, verdictReadings, workingRuns } from './figureReadings';
 import { formatNumberIn } from './formatNumber';
@@ -124,7 +124,7 @@ async function readRaisedSurface(widget: Drawn<'raisedSurface'>, context: Readin
 }
 
 async function readTable(widget: Drawn<'table'>, context: ReadingContext) {
-  return { ...(widget.columns ? { columns: widget.columns } : {}), slots: await slotsBeside(widget, [], context) };
+  return { ...(widget.columns ? { columns: widget.columns } : {}), slots: await slotsWithTheRowsFilled(widget, widget.columns ?? [], [], context) };
 }
 
 async function readAsAnswered(widget: Widget, context: ReadingContext) {

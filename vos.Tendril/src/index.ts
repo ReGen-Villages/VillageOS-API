@@ -37,6 +37,7 @@ export * from './wording/chartShares';
 export * from './wording/drawnFigures';
 export * from './wording/figureReadings';
 export * from './wording/figuresSentence';
+export * from './wording/filledCell';
 export * from './wording/listedItems';
 export * from './wording/monthStripWords';
 export * from './wording/formatNumber';

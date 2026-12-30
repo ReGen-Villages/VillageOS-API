@@ -1,4 +1,4 @@
-import { rowLabel, statedForName, type TableColumn } from '@tendril-ui/tendril';
+import { filledCell, rowLabel, statedForName, type TableColumn } from '@tendril-ui/tendril';
 import type { Row } from '@tendril-ui/tendril';
 
 /** A number is written as a number, not as the table draws it, because a spreadsheet cannot sum "45%" or
@@ -14,13 +14,7 @@ export function shownCell(row: Row, column: Pick<TableColumn, 'key' | 'wordingKe
   const worded = column.wordingKey === undefined
     ? statedForName(column.reads, held) ?? held
     : rowLabel(row, column.key, column.wordingKey, language);
-  return column.fill === undefined ? worded : filled(String(worded ?? ''), row, column.fill);
-}
-
-function filled(text: string, row: Row, fill: NonNullable<TableColumn['fill']>): string {
-  const value = row[fill.key];
-  if (value !== null && value !== undefined && String(value) !== '') return text.split(fill.words).join(String(value));
-  return text.split(` ${fill.words}`).join('').split(fill.words).join('');
+  return column.fill === undefined ? worded : filledCell(String(worded ?? ''), row, column.fill);
 }
 
 function cell(value: unknown): string {
