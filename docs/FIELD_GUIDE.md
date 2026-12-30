@@ -959,6 +959,8 @@ property; a derived property refuses every write.
 | **EnergyBalance** | a pipeline node | Works out solar and total generation, the share of consumption and whether the site is net positive from the inputs wired into it, the soiling loss among them, and answers them to the run |
 | **WaterReserve** | a pipeline node | Two steps: reserve figures for a pipeline run, and the years rain needs to fill a site study's reservoirs, with and without imported water, from the site's daily rain record |
 | **Phyllotaxis** | a pipeline node | Works out where the village core, the reservoirs, the wind turbines and the waste plant of a site study can stand on its ground, draws the blocks, streets, homes, services and parks round the core, and says why something has no place |
+| **Watershed** | a pipeline node | Two steps: the ground of a site, from its heights to where the rain of a storm runs, and the storage the storm water basin of a drawn village needs |
+| **Ecotone** | a pipeline node | Checks the drawn village: ways for fire engines, fire water and hydrants, the sewer, the sensor network, the sky seen from the streets and the wildfire ring |
 | **Transect** | a pipeline node | Measures a parcel's border again with the area method the model configures, and records the method |
 | **ModelBridge** | a pipeline node | Reads a Thing's property into a pipeline, or writes a pipeline value onto one (chapter 44) |
 | **Phloem** | http | The pipeline orchestrator (Part VI) |

@@ -1,6 +1,11 @@
 # Watershed
 
-**Works out a site's ground, as a pipeline step: heights over its border, slope, aspect, drainage, hollows, land cover and where the rain of a design storm runs.**
+**Two pipeline steps. `ground` works out a site's ground: heights over its border, slope, aspect, drainage, hollows, land cover and where the rain of a design storm runs. `basin` works out the storage the storm water basin of a drawn village needs.**
+
+The service a box calls names its step as `step` in its `callParameters`; a box naming none is a ground box, and a step
+Watershed does not have fails the run.
+
+## The ground
 
 A pipeline hands Watershed a SiteStudy on its `subject` input. Watershed follows the study to the site it studies and
 the site to its Parcel's `boundary`, the share Things the site has and the terms they assess. Each predicate and kind is
@@ -110,6 +115,27 @@ answer holding fewer heights than points asked, fails the run.
 height calls, the land cover read, the observation writes, the read back, the pauses between read backs and the `groundWorkedOutAt` write.
 It also logs the run's total, which includes the computing between calls. A run that stops part way, cancelled or
 failed, still logs them and names the part it was in.
+
+## The storm water basin
+
+**The storage is the most water a storm of any length leaves behind:** the rain that runs off the village, less what may
+leave in that time. Every length the rain table holds is tried, from the shortest time of concentration up, and the
+largest result is raised by the study's `stormStorageOversizeFactor`.
+
+- **The storm** is the one whose `returnPeriodYears` the study's `stormReturnPeriodYears` names. The rain table is found as
+  for the runoff grids, and the study is related to it along the predicate the `usesRainfallTable` role binds.
+- **The land** is added up by the model from the drawn village: `landDrainingToTheStormBasinSquareMetres`, and of it
+  `roofAndPavingDrainingToTheStormBasinSquareMetres`. Watershed reads no plot and no street.
+- **What may leave** is the flow the same storm gives off the open ground before the village, over
+  `openGroundFlowPathPerSideOfTheLand` times the side of the land, on the study's `groundSlopeAboveTheVillagePercent`. Where the
+  study states `statedLargestStormOutflowCubicMetresPerSecond`, that limit takes its place.
+- **It writes** `stormWaterStorageNeededCubicMetres`, `stormLengthDecidingTheStorageMinutes`,
+  `openGroundStormOutflowCubicMetresPerSecond`, the rain table and `stormBasinWorkedOutAt`, only where they differ, in one request.
+  The time is the model's, read before the study.
+- **A storm the table does not hold, no rain table, or an input that is not known** leaves the storage unknown, and the
+  run is done. Without a drawn village the figures, the table and the time are taken back.
+
+## Launch
 
 Mycelium launches it on the port its service Thing names, the first time a pipeline calls the connection that
 reaches it. The deploy's build of the services checkout builds it with the rest of the solution.
