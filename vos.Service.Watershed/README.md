@@ -134,6 +134,9 @@ largest result is raised by the study's `stormStorageOversizeFactor`.
   The time is the model's, read before the study.
 - **A storm the table does not hold, no rain table, or an input that is not known** leaves the storage unknown, and the
   run is done. Without a drawn village the figures, the table and the time are taken back.
+- **Compared with EPA SWMM.** The tests hold recorded cases of the storage and of the storm that decides it, for a stated limit on
+  the outflow. They are made by [tools/infrastructure-reference-cases](../tools/infrastructure-reference-cases/README.md). The flow of
+  the open ground and the oversize factor are not part of that comparison.
 
 ## Launch
 

@@ -36,3 +36,10 @@ during a run starts one more. Without a drawn village every figure and the time 
 
 **Failures.** A model or a clock that cannot be read, and a model that cannot take the writes, can be tried again, and
 nothing is written. A refusal fails the run.
+
+**Compared with other programs.** The tests hold recorded cases from two published programs, made by the scripts in
+[tools/infrastructure-reference-cases](../tools/infrastructure-reference-cases/README.md):
+
+- NetworkX, for the ways from the entrances, the homes behind one street, dead ends, the dependence on one entrance and the homes
+  the storm cuts off.
+- EPA SWMM, for the flow a pipe carries and the steepest fall it may have. The depths along a sewer are held by hand calculations only.
