@@ -17,6 +17,8 @@ public sealed record Street(IReadOnlyList<Point> Line, double WidthMetres, doubl
 // Where two streets cross, the ground is counted for the first of them only.
 public sealed record GridStreet(StreetRectangle Strip, bool RunsAlong, double LandSquareMetres)
 {
+    private const double MostCutIntoAStreetMetres = 1;
+
     public double WidthMetres => RunsAlong ? Strip.LengthAcross : Strip.LengthAlong;
     public double LengthMetres => RunsAlong ? Strip.LengthAlong : Strip.LengthAcross;
 
@@ -24,6 +26,10 @@ public sealed record GridStreet(StreetRectangle Strip, bool RunsAlong, double La
     public StreetPoint End => RunsAlong ? new(Strip.EndAlong, Strip.Middle.Across) : new(Strip.Middle.Along, Strip.EndAcross);
 
     public Street OnTheGround(StreetFrame frame) => new(frame.LineToGround(Start, End), WidthMetres, LandSquareMetres);
+
+    // A straight front cuts a little into the curve of its street, so a street counts as slightly narrower than it is.
+    public IEnumerable<GroundRectangle> PiecesKeptFree(StreetFrame frame) =>
+        OnTheGround(frame).Pieces.Select(piece => piece with { DepthMetres = piece.DepthMetres - MostCutIntoAStreetMetres });
 }
 
 public static class VillageStreets
@@ -33,16 +39,27 @@ public static class VillageStreets
 
     private sealed record Piece(StreetRectangle Strip, bool RunsAlong);
 
-    public static IReadOnlyList<GridStreet> InTheGrid(
-        VillageGround ground, BlockGrid blocks, IReadOnlyList<Block> taken, IReadOnlyList<ServicePlot> services, double streetInsideBlocksMetres)
+    public static IReadOnlyList<GridStreet> RoundTheBlocks(
+        VillageGround ground, BlockGrid blocks, IReadOnlyList<Block> taken, double streetInsideBlocksMetres)
     {
         var slots = taken.Select(block => block.Slot).ToHashSet();
-        var pieces = slots.SelectMany(slot => Round(slot, slots, blocks, streetInsideBlocksMetres))
-            .Concat(slots.Where(slot => slot == BlockSlot.Middle || services.Any(service => service.Block == slot))
-                .SelectMany(slot => CrossingIn(blocks.RectangleOf(slot), streetInsideBlocksMetres)
-                    .Where(piece => !services.Any(service => service.InTheGrid.Overlaps(piece.Strip)))));
+        return WithMore(ground, [], slots.SelectMany(slot => Round(slot, slots, blocks, streetInsideBlocksMetres)));
+    }
 
-        List<GridStreet> streets = [];
+    public static IReadOnlyList<GridStreet> WithCrossings(
+        VillageGround ground, BlockGrid blocks, IReadOnlyList<Block> taken, IReadOnlyList<GridStreet> roundTheBlocks, IReadOnlyList<ServicePlot> services,
+        double streetInsideBlocksMetres) =>
+        WithMore(ground, roundTheBlocks, taken.Select(block => block.Slot)
+            .Where(slot => slot == BlockSlot.Middle || services.Any(service => service.Block == slot))
+            .SelectMany(slot => CrossingIn(blocks.RectangleOf(slot), streetInsideBlocksMetres)
+                .Where(piece => !services.Any(service => service.InTheGrid.Overlaps(piece.Strip)))));
+
+    public static IEnumerable<GridStreet> ArmsOfTheCrossingIn(StreetRectangle block, double widthMetres) =>
+        CrossingIn(block, widthMetres).Select(piece => new GridStreet(piece.Strip, piece.RunsAlong, piece.Strip.SquareMetres));
+
+    private static IReadOnlyList<GridStreet> WithMore(VillageGround ground, IReadOnlyList<GridStreet> before, IEnumerable<Piece> pieces)
+    {
+        List<GridStreet> streets = [.. before];
         foreach (var piece in RunOn(pieces).SelectMany(piece => PartsInside(ground, piece)))
             streets.Add(new GridStreet(
                 piece.Strip, piece.RunsAlong, piece.Strip.SquareMetres - streets.Sum(earlier => earlier.Strip.OverlapSquareMetres(piece.Strip))));

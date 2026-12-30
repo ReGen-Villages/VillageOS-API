@@ -19,7 +19,8 @@ public class ServicePlotsTests
         var blockGrid = new BlockGrid(village, 100, 10, 1600, DemoAssumptions.Block);
         var taken = blockGrid.Outward().Take(blocks).ToList();
         return ServicePlots.Place(
-            village, blockGrid, taken, blockGrid.NeighbourhoodsOf(taken, neighbourhoods).Centres, wanted, streetInsideBlocksMetres: 10, depthToWidthRatio: 2);
+            village, blockGrid, taken, blockGrid.NeighbourhoodsOf(taken, neighbourhoods).Centres, VillageStreets.RoundTheBlocks(village, blockGrid, taken, 10),
+            wanted, streetInsideBlocksMetres: 10, depthToWidthRatio: 2);
     }
 
     private static ServiceWanted Core(string service, double squareMetres) => new(service, squareMetres, VillageZone.InTheCore, null);

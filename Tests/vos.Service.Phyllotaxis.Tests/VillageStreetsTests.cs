@@ -20,8 +20,9 @@ public class VillageStreetsTests
     private static IReadOnlyList<GridStreet> Streets(int blocks, double streetBetweenBlocks = 10, Border? border = null, params ServiceWanted[] services)
     {
         var (ground, blockGrid, taken) = Village(blocks, streetBetweenBlocks, border);
-        var placed = ServicePlots.Place(ground, blockGrid, taken, [BlockSlot.Middle], services, 10, 2).Placed;
-        return VillageStreets.InTheGrid(ground, blockGrid, taken, placed, streetInsideBlocksMetres: 10);
+        var roundTheBlocks = VillageStreets.RoundTheBlocks(ground, blockGrid, taken, streetInsideBlocksMetres: 10);
+        var placed = ServicePlots.Place(ground, blockGrid, taken, [BlockSlot.Middle], roundTheBlocks, services, 10, 2).Placed;
+        return VillageStreets.WithCrossings(ground, blockGrid, taken, roundTheBlocks, placed, streetInsideBlocksMetres: 10);
     }
 
     private static IEnumerable<GridStreet> Inside(IEnumerable<GridStreet> streets, double along, double across) =>

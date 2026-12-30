@@ -13,27 +13,6 @@ public sealed class HomePlots
 {
     private const double RoundingMetres = 1e-6;
     private const double StepPastAnObstacleMetres = 1;
-    private const double MostCutIntoAStreetMetres = 1;
-
-    // One side of a street along one block. Positions run along the street, and depth runs away from it.
-    private readonly record struct Front(double From, double To, double StreetEdge, bool RunsAlong, bool TowardsHigher)
-    {
-        public StreetRectangle PlotAt(double position, double width, double depth)
-        {
-            var nearest = TowardsHigher ? StreetEdge : StreetEdge - depth;
-            return RunsAlong ? new(position, nearest, width, depth) : new(nearest, position, depth, width);
-        }
-
-        public GroundRectangle OnTheGround(StreetFrame frame, StreetRectangle plot)
-        {
-            var atTheStreet = RunsAlong ? plot.Middle with { Across = StreetEdge } : plot.Middle with { Along = StreetEdge };
-            var bearing = RunsAlong ? frame.BearingAt(atTheStreet) : frame.BearingBeforeTheBendDegrees;
-            var half = TowardsHigher ? 0.5 : -0.5;
-            var middle = StreetFrame.Straight(frame.ToGround(atTheStreet), bearing)
-                .ToGround(RunsAlong ? new(0, half * plot.LengthAcross) : new(half * plot.LengthAlong, 0));
-            return new(middle, plot.LengthAlong, plot.LengthAcross, bearing);
-        }
-    }
 
     private readonly VillageGround _ground;
     private readonly BlockGrid _blocks;
@@ -65,7 +44,7 @@ public sealed class HomePlots
         _depthToWidthRatio = depthToWidthRatio;
         _assumptions = assumptions;
         _left = [.. densestFirst.Select(wanted => wanted.Homes)];
-        _streetPieces = [.. streets.SelectMany(PiecesOf)];
+        _streetPieces = [.. streets.SelectMany(street => street.PiecesKeptFree(ground.Frame))];
     }
 
     public static HomePlacement Place(
@@ -109,23 +88,19 @@ public sealed class HomePlots
     [
         .. _services.Where(service => IsNear(service.Block, slot)).Select(service => service.OnTheGround),
         .. _placed.Where(home => IsNear(home.Block, slot)).Select(home => home.OnTheGround),
-        .. _streetPieces.Where(piece => piece.Middle.DistanceTo(middle) < piece.WidthMetres / 2 + 1.5 * _blocks.SideMetres),
+        .. _streetPieces.Where(piece => piece.CanReachWithin(1.5 * _blocks.SideMetres, middle)),
     ];
 
     private static bool IsNear(BlockSlot one, BlockSlot other) => Math.Abs(one.Along - other.Along) <= 1 && Math.Abs(one.Across - other.Across) <= 1;
 
-    // A straight front cuts a little into the curve of its street, so a street counts as slightly narrower than it is.
-    private IEnumerable<GroundRectangle> PiecesOf(GridStreet street) =>
-        street.OnTheGround(_ground.Frame).Pieces.Select(piece => piece with { DepthMetres = piece.DepthMetres - MostCutIntoAStreetMetres });
-
-    private Front? EntranceSide(IReadOnlyList<Front> fronts, StreetRectangle block) =>
+    private StreetFront? EntranceSide(IReadOnlyList<StreetFront> fronts, StreetRectangle block) =>
         fronts.Where(front => MiddleOf(front, block) - _leastStreetMetres / 2 >= front.From && MiddleOf(front, block) + _leastStreetMetres / 2 <= front.To)
-            .Select(front => (Front?)front).FirstOrDefault();
+            .Select(front => (StreetFront?)front).FirstOrDefault();
 
-    private static double MiddleOf(Front front, StreetRectangle block) => front.RunsAlong ? block.Middle.Along : block.Middle.Across;
+    private static double MiddleOf(StreetFront front, StreetRectangle block) => front.RunsAlong ? block.Middle.Along : block.Middle.Across;
 
     // The street runs through the middle of the block, as far as the homes round the edge leave it free.
-    private StreetRectangle? HeadBehind(Front side, StreetRectangle block)
+    private StreetRectangle? HeadBehind(StreetFront side, StreetRectangle block)
     {
         var half = _leastStreetMetres / 2;
         StreetRectangle Strip(double from, double to) => side.RunsAlong
@@ -148,7 +123,7 @@ public sealed class HomePlots
 
     private void FillBehind(BlockSlot slot, StreetRectangle block, GridStreet entrance, GridStreet head, double distanceShare)
     {
-        List<GroundRectangle> pieces = [.. PiecesOf(entrance), .. PiecesOf(head)];
+        List<GroundRectangle> pieces = [.. entrance.PiecesKeptFree(_ground.Frame), .. head.PiecesKeptFree(_ground.Frame)];
         if (pieces.Any(piece => _nearby.Any(piece.Overlaps) || _homesHere.Any(home => home.OnTheGround.Overlaps(piece)))) return;
 
         _nearby.AddRange(pieces);
@@ -164,18 +139,18 @@ public sealed class HomePlots
 
     private static GridStreet StreetOver(StreetRectangle strip, bool runsAlong) => new(strip, runsAlong, strip.SquareMetres);
 
-    private static IEnumerable<Front> FrontsOf(GridStreet street, StreetRectangle block)
+    private static IEnumerable<StreetFront> FrontsOf(GridStreet street, StreetRectangle block)
     {
         var strip = street.Strip;
         var (from, to, lower, higher) = street.RunsAlong
             ? (Math.Max(strip.Along, block.Along), Math.Min(strip.EndAlong, block.EndAlong), strip.Across, strip.EndAcross)
             : (Math.Max(strip.Across, block.Across), Math.Min(strip.EndAcross, block.EndAcross), strip.Along, strip.EndAlong);
         if (to <= from) return [];
-        return new Front[] { new(from, to, lower, street.RunsAlong, false), new(from, to, higher, street.RunsAlong, true) }
+        return new StreetFront[] { new(from, to, lower, street.RunsAlong, false), new(from, to, higher, street.RunsAlong, true) }
             .Where(front => block.Holds(front.PlotAt(from, to - from, StepPastAnObstacleMetres)));
     }
 
-    private void FillAlong(IEnumerable<Front> fronts, BlockSlot slot, StreetRectangle block, IReadOnlyList<StreetRectangle> obstacles, double distanceShare)
+    private void FillAlong(IEnumerable<StreetFront> fronts, BlockSlot slot, StreetRectangle block, IReadOnlyList<StreetRectangle> obstacles, double distanceShare)
     {
         foreach (var front in fronts)
             for (var position = front.From; position < front.To - RoundingMetres && _left.Any(homes => homes > 0);)
@@ -183,7 +158,7 @@ public sealed class HomePlots
     }
 
     private double? AddAt(
-        Front front, double position, BlockSlot slot, StreetRectangle block, IReadOnlyList<StreetRectangle> obstacles, double distanceShare)
+        StreetFront front, double position, BlockSlot slot, StreetRectangle block, IReadOnlyList<StreetRectangle> obstacles, double distanceShare)
     {
         foreach (var kind in KindsInOrder(distanceShare))
         {

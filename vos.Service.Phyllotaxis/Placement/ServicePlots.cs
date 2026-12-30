@@ -14,31 +14,44 @@ public sealed record ServicePlot(ServiceWanted Wanted, BlockSlot Block, StreetRe
 
 public sealed record ServicePlacement(IReadOnlyList<ServicePlot> Placed, IReadOnlyList<ServiceWanted> NotPlaced);
 
-// A service keeps its full size. It stands in a quarter of a block, or in half a block or a whole one when a quarter is too small.
+// A service keeps its full size. It stands in a quarter of a block, or in half a block or a whole one when a quarter cannot hold it.
 public sealed class ServicePlots
 {
     private const double RoundingMetres = 1e-6;
+    private const double StepAlongAStreetMetres = 5;
+    private const int StepsToASquarerPlot = 4;
+
+    // A plot closes the arms of its block's crossing that it covers in the grid. The others stay open, so no plot may reach into them.
+    private sealed record Arm(StreetRectangle Strip, IReadOnlyList<GroundRectangle> Pieces);
+
+    private sealed record StreetsAtABlock(IReadOnlyList<GroundRectangle> Round, IReadOnlyList<Arm> Arms);
 
     private readonly VillageGround _ground;
     private readonly BlockGrid _blocks;
+    private readonly double _streetInsideBlocksMetres;
     private readonly double _quarterMetres;
     private readonly double _depthToWidthRatio;
+    private readonly IReadOnlyList<GroundRectangle> _roundTheBlocks;
     private readonly List<ServicePlot> _placed = [];
     private readonly Dictionary<BlockSlot, List<StreetRectangle>> _opened = [];
+    private readonly Dictionary<BlockSlot, StreetsAtABlock> _streets = [];
 
-    private ServicePlots(VillageGround ground, BlockGrid blocks, double streetInsideBlocksMetres, double depthToWidthRatio)
+    private ServicePlots(
+        VillageGround ground, BlockGrid blocks, IReadOnlyList<GridStreet> roundTheBlocks, double streetInsideBlocksMetres, double depthToWidthRatio)
     {
         _ground = ground;
         _blocks = blocks;
+        _streetInsideBlocksMetres = streetInsideBlocksMetres;
         _quarterMetres = (blocks.SideMetres - streetInsideBlocksMetres) / 2;
         _depthToWidthRatio = depthToWidthRatio;
+        _roundTheBlocks = [.. roundTheBlocks.SelectMany(street => street.PiecesKeptFree(ground.Frame))];
     }
 
     public static ServicePlacement Place(
-        VillageGround ground, BlockGrid blocks, IReadOnlyList<Block> taken, IReadOnlyList<BlockSlot> neighbourhoodCentres,
+        VillageGround ground, BlockGrid blocks, IReadOnlyList<Block> taken, IReadOnlyList<BlockSlot> neighbourhoodCentres, IReadOnlyList<GridStreet> roundTheBlocks,
         IReadOnlyList<ServiceWanted> wanted, double streetInsideBlocksMetres, double depthToWidthRatio)
     {
-        var plots = new ServicePlots(ground, blocks, streetInsideBlocksMetres, depthToWidthRatio);
+        var plots = new ServicePlots(ground, blocks, roundTheBlocks, streetInsideBlocksMetres, depthToWidthRatio);
         var notPlaced = wanted.Where(service => !plots.Add(service, InOrderFor(service, taken, neighbourhoodCentres))).ToList();
         return new ServicePlacement(plots._placed, notPlaced);
     }
@@ -65,7 +78,7 @@ public sealed class ServicePlots
             if (AddIn(slot, part, service))
                 return true;
 
-        foreach (var part in PartsJustLargeEnough(slot, service.SquareMetres).Where(part => !opened.Any(part.Overlaps)))
+        foreach (var part in PartsLargeEnough(slot, service.SquareMetres).Where(part => !opened.Any(part.Overlaps)))
             if (AddIn(slot, part, service))
             {
                 opened.Add(part);
@@ -77,10 +90,16 @@ public sealed class ServicePlots
 
     private bool AddIn(BlockSlot slot, StreetRectangle part, ServiceWanted service)
     {
-        foreach (var inTheGrid in PlotsIn(slot, part, service.SquareMetres))
+        var standing = _placed.Where(plot => plot.Block == slot).Select(plot => plot.InTheGrid).ToList();
+        var streets = StreetsAt(slot);
+        var openArms = streets.Arms.Where(arm => !standing.Any(arm.Strip.Overlaps)).ToList();
+        foreach (var (front, inTheGrid) in PlotsIn(part, standing, service.SquareMetres))
         {
-            var onTheGround = _ground.OnTheGround(inTheGrid);
-            if (_placed.Any(plot => plot.OnTheGround.Overlaps(onTheGround)) || !_ground.Allows(onTheGround)) continue;
+            var onTheGround = front.BehindTheCurve(_ground.Frame, inTheGrid);
+            if (streets.Round.Any(onTheGround.Overlaps)
+                || openArms.Any(arm => !arm.Strip.Overlaps(inTheGrid) && arm.Pieces.Any(onTheGround.Overlaps))
+                || _placed.Any(plot => plot.OnTheGround.Overlaps(onTheGround))
+                || !_ground.Allows(onTheGround)) continue;
             _placed.Add(new ServicePlot(service, slot, inTheGrid, onTheGround));
             return true;
         }
@@ -88,48 +107,64 @@ public sealed class ServicePlots
         return false;
     }
 
-    private IEnumerable<StreetRectangle> PartsJustLargeEnough(BlockSlot slot, double squareMetres)
+    private StreetsAtABlock StreetsAt(BlockSlot slot)
+    {
+        if (_streets.TryGetValue(slot, out var held)) return held;
+
+        var block = _blocks.RectangleOf(slot);
+        var middle = _ground.Frame.ToGround(block.Middle);
+        return _streets[slot] = new(
+            [.. _roundTheBlocks.Where(piece => piece.CanReachWithin(1.5 * _blocks.SideMetres, middle))],
+            [.. VillageStreets.ArmsOfTheCrossingIn(block, _streetInsideBlocksMetres).Select(arm => new Arm(arm.Strip, [.. arm.PiecesKeptFree(_ground.Frame)]))]);
+    }
+
+    // On bent streets the corners of a part are not square, so a plot that would just fit a small part may need a larger one.
+    private IEnumerable<StreetRectangle> PartsLargeEnough(BlockSlot slot, double squareMetres)
     {
         var block = _blocks.RectangleOf(slot);
         var (side, quarter) = (_blocks.SideMetres, _quarterMetres);
         double[] starts = [0, side - quarter];
-        IEnumerable<StreetRectangle> parts =
-            squareMetres <= quarter * quarter + RoundingMetres
-                ? from along in starts from across in starts select new StreetRectangle(block.Along + along, block.Across + across, quarter, quarter)
-            : squareMetres <= quarter * side + RoundingMetres
-                ? starts.Select(across => new StreetRectangle(block.Along, block.Across + across, side, quarter))
-                    .Concat(starts.Select(along => new StreetRectangle(block.Along + along, block.Across, quarter, side)))
-            : squareMetres <= side * side + RoundingMetres ? [block]
-            : [];
-        return parts.OrderBy(part => part.Middle.DistanceTo(new(0, 0)));
+        IEnumerable<StreetRectangle>[] smallestFirst =
+        [
+            from along in starts from across in starts select new StreetRectangle(block.Along + along, block.Across + across, quarter, quarter),
+            [
+                .. starts.Select(across => new StreetRectangle(block.Along, block.Across + across, side, quarter)),
+                .. starts.Select(along => new StreetRectangle(block.Along + along, block.Across, quarter, side)),
+            ],
+            [block],
+        ];
+        return smallestFirst.SelectMany(parts =>
+            parts.Where(part => squareMetres <= part.SquareMetres + RoundingMetres).OrderBy(part => part.Middle.DistanceTo(new(0, 0))));
     }
 
-    // Beside what stands in the part already, and always at one of its edges, because each of them lies at a street.
-    private IEnumerable<StreetRectangle> PlotsIn(BlockSlot slot, StreetRectangle part, double squareMetres)
+    // Always at an edge of the part, because each of its edges lies at a street that stays open.
+    private IEnumerable<(StreetFront Front, StreetRectangle InTheGrid)> PlotsIn(StreetRectangle part, IReadOnlyList<StreetRectangle> standing, double squareMetres) =>
+        from depth in DepthsOf(squareMetres, part)
+        let width = squareMetres / depth
+        from front in StreetFront.InwardsFromTheEdgesOf(part)
+        from position in PositionsAlong(front, width, standing)
+        let plot = front.PlotAt(position, width, depth)
+        where part.Holds(plot) && !standing.Any(plot.Overlaps)
+        select (front, plot);
+
+    // From the proportions wanted to as much wider than deep.
+    private IEnumerable<double> DepthsOf(double squareMetres, StreetRectangle part)
     {
-        var standing = _placed.Where(plot => plot.Block == slot).Select(plot => plot.InTheGrid).Where(part.Overlaps).ToList();
-        IEnumerable<StreetPoint> corners = standing
-            .SelectMany(plot => new StreetPoint[] { new(plot.EndAlong, plot.Across), new(plot.Along, plot.EndAcross) })
-            .Prepend(new(part.Along, part.Across));
-        return from corner in corners
-               from shape in ShapesOf(squareMetres, part)
-               let plot = new StreetRectangle(corner.Along, corner.Across, shape.Along, shape.Across)
-               where plot.EndAlong <= part.EndAlong + RoundingMetres && plot.EndAcross <= part.EndAcross + RoundingMetres
-                   && IsAtAnEdge(plot, part) && !standing.Any(plot.Overlaps)
-               select plot;
+        var deepest = Math.Min(Math.Sqrt(squareMetres * _depthToWidthRatio), Math.Min(part.LengthAlong, part.LengthAcross));
+        var shallowest = Math.Sqrt(squareMetres / _depthToWidthRatio);
+        return shallowest >= deepest
+            ? [deepest]
+            : Enumerable.Range(0, StepsToASquarerPlot + 1).Select(step => deepest * Math.Pow(shallowest / deepest, (double)step / StepsToASquarerPlot));
     }
 
-    private IEnumerable<StreetPoint> ShapesOf(double squareMetres, StreetRectangle part)
+    private static IEnumerable<double> PositionsAlong(StreetFront front, double width, IReadOnlyList<StreetRectangle> standing)
     {
-        var depth = Math.Sqrt(squareMetres * _depthToWidthRatio);
-        var width = squareMetres / depth;
-        if (depth <= _quarterMetres) return [new(width, depth), new(depth, width)];
-        return part.LengthAlong >= part.LengthAcross
-            ? [new(squareMetres / part.LengthAcross, part.LengthAcross)]
-            : [new(part.LengthAlong, squareMetres / part.LengthAlong)];
+        var last = front.To - width;
+        var steps = Math.Max(0, (int)Math.Floor((last - front.From) / StepAlongAStreetMetres));
+        return standing.Select(plot => front.RunsAlong ? plot.EndAlong : plot.EndAcross)
+            .Prepend(front.From)
+            .Concat(Enumerable.Range(1, steps).Select(step => front.From + step * StepAlongAStreetMetres))
+            .Append(last)
+            .Where(position => position >= front.From - RoundingMetres && position <= last + RoundingMetres);
     }
-
-    private static bool IsAtAnEdge(StreetRectangle plot, StreetRectangle part) =>
-        plot.Along - part.Along < RoundingMetres || part.EndAlong - plot.EndAlong < RoundingMetres
-        || plot.Across - part.Across < RoundingMetres || part.EndAcross - plot.EndAcross < RoundingMetres;
 }

@@ -102,8 +102,10 @@ public sealed class VillageLayout
         IReadOnlyList<Block> taken = [.. outward.Take(blocks)];
         var neighbourhoods = grid.NeighbourhoodsOf(taken, _wanted.Neighbourhoods);
         var inside = _assumptions.StreetInsideBlocksMetres;
-        var services = ServicePlots.Place(_ground, grid, taken, neighbourhoods.Centres, _wanted.Services, inside, _assumptions.DepthToWidthRatio);
-        var streets = VillageStreets.InTheGrid(_ground, grid, taken, services.Placed, inside);
+        var roundTheBlocks = VillageStreets.RoundTheBlocks(_ground, grid, taken, inside);
+        var services = ServicePlots.Place(
+            _ground, grid, taken, neighbourhoods.Centres, roundTheBlocks, _wanted.Services, inside, _assumptions.DepthToWidthRatio);
+        var streets = VillageStreets.WithCrossings(_ground, grid, taken, roundTheBlocks, services.Placed, inside);
         var homes = HomePlots.Place(
             _ground, grid, taken, services.Placed, streets, _wanted.Homes, inside, _assumptions.LeastStreetAtAHomeMetres, _assumptions.DepthToWidthRatio, _assumptions.Home);
         return new Trial(grid, taken, neighbourhoods, services, streets, homes);
@@ -120,13 +122,21 @@ public sealed class VillageLayout
             .. fromEntrances.Select(joined => joined.Street).OfType<Street>(),
             .. trial.Taken.Select(block => VillageStreets.ToABlockApart(_ground, trial.Grid, block, width, _assumptions.KeptClearCostFactor)).OfType<Street>(),
         ];
+        IReadOnlyList<GridStreet> streets = [.. trial.Streets, .. trial.Homes.StreetsBehind];
+        IReadOnlyList<GroundRectangle> standing =
+        [
+            .. trial.Homes.Placed.Select(home => home.OnTheGround),
+            .. trial.Services.Placed.Select(service => service.OnTheGround),
+            .. streets.SelectMany(street => street.PiecesKeptFree(_ground.Frame)),
+            .. outside.SelectMany(street => street.Pieces),
+        ];
         var beside = BesideTheVillage.Place(
-            _ground, trial.Grid, trial.Taken, [.. _wanted.Beside.Select(land => (land.Wanted, BlockOf(land.NearService, trial)))], outside);
+            _ground, trial.Grid, trial.Taken, [.. _wanted.Beside.Select(land => (land.Wanted, BlockOf(land.NearService, trial)))], standing);
 
         return new DrawnVillage(
             trial.Grid.SideMetres,
             [.. trial.Taken.Zip(trial.Neighbourhoods.NumberOfEachBlock, (block, number) => new DrawnBlock(block.Slot, trial.Grid.OutlineOf(block.Slot), number))],
-            [.. trial.Streets.Concat(trial.Homes.StreetsBehind).Select(street => street.OnTheGround(_ground.Frame)), .. outside],
+            [.. streets.Select(street => street.OnTheGround(_ground.Frame)), .. outside],
             [.. trial.Services.Placed, .. beside.Placed],
             trial.Homes.Placed,
             [.. trial.Services.NotPlaced, .. beside.NotPlaced],

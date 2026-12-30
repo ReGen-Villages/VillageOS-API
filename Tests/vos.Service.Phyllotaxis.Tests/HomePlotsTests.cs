@@ -28,8 +28,9 @@ public class HomePlotsTests
         var village = new VillageGround(frame?.Invoke(grid) ?? StreetFrame.Straight(Middle, 0), border ?? Site, grid);
         var blockGrid = new BlockGrid(village, 100, 10, 1600, DemoAssumptions.Block);
         var taken = blockGrid.Outward().Take(blocks).ToList();
-        var placed = ServicePlots.Place(village, blockGrid, taken, [BlockSlot.Middle], services ?? [], streetInsideBlocks, 2).Placed;
-        var streets = VillageStreets.InTheGrid(village, blockGrid, taken, placed, streetInsideBlocks);
+        var roundTheBlocks = VillageStreets.RoundTheBlocks(village, blockGrid, taken, streetInsideBlocks);
+        var placed = ServicePlots.Place(village, blockGrid, taken, [BlockSlot.Middle], roundTheBlocks, services ?? [], streetInsideBlocks, 2).Placed;
+        var streets = VillageStreets.WithCrossings(village, blockGrid, taken, roundTheBlocks, placed, streetInsideBlocks);
         var homes = HomePlots.Place(
             village, blockGrid, taken, placed, streets, wanted, streetInsideBlocks, leastStreetMetres: 8, depthToWidthRatio: 2, DemoAssumptions.Home);
         return new Village(village, placed, streets, homes);

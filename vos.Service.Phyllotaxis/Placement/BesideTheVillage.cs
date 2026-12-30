@@ -6,10 +6,9 @@ public static class BesideTheVillage
     private const double RoundingSquareMetres = 1e-6;
 
     public static ServicePlacement Place(
-        VillageGround ground, BlockGrid blocks, IReadOnlyList<Block> taken, IReadOnlyList<(ServiceWanted Service, BlockSlot Near)> wanted, IReadOnlyList<Street> streetsOutside)
+        VillageGround ground, BlockGrid blocks, IReadOnlyList<Block> taken, IReadOnlyList<(ServiceWanted Service, BlockSlot Near)> wanted, IReadOnlyList<GroundRectangle> standing)
     {
         var village = taken.Select(block => block.Slot).ToHashSet();
-        var streets = streetsOutside.SelectMany(street => street.Pieces).ToList();
         var free = blocks.FreeBeside(village).ToList();
         List<ServicePlot> placed = [];
         List<ServiceWanted> notPlaced = [];
@@ -18,9 +17,10 @@ public static class BesideTheVillage
             var missing = 0.0;
             foreach (var squareMetres in PartsOf(service.SquareMetres, blocks.SideMetres * blocks.SideMetres))
             {
-                var plot = free.OrderBy(near.StepsSquaredTo).SelectMany(slot => PlotsIn(slot, squareMetres, village, blocks).Select(inTheGrid =>
-                        new ServicePlot(service with { SquareMetres = squareMetres }, slot, inTheGrid, ground.OnTheGround(inTheGrid))))
-                    .FirstOrDefault(candidate => ground.Allows(candidate.OnTheGround) && !streets.Any(candidate.OnTheGround.Overlaps));
+                var part = service with { SquareMetres = squareMetres };
+                var plot = free.OrderBy(near.StepsSquaredTo).SelectMany(slot => PlotsIn(slot, part, village, ground, blocks))
+                    .FirstOrDefault(candidate => !standing.Concat(placed.Select(other => other.OnTheGround)).Any(candidate.OnTheGround.Overlaps)
+                        && ground.Allows(candidate.OnTheGround));
                 if (plot is null)
                 {
                     missing += squareMetres;
@@ -43,16 +43,21 @@ public static class BesideTheVillage
             yield return Math.Min(left, blockSquareMetres);
     }
 
-    private static IEnumerable<StreetRectangle> PlotsIn(BlockSlot slot, double squareMetres, HashSet<BlockSlot> village, BlockGrid blocks)
+    private static IEnumerable<ServicePlot> PlotsIn(BlockSlot slot, ServiceWanted wanted, HashSet<BlockSlot> village, VillageGround ground, BlockGrid blocks)
     {
         var block = blocks.RectangleOf(slot);
-        var depth = squareMetres / blocks.SideMetres;
-        return slot.Beside.Where(village.Contains).Select(neighbour => (neighbour.Along - slot.Along, neighbour.Across - slot.Across) switch
-        {
-            (1, _) => block with { Along = block.EndAlong - depth, LengthAlong = depth },
-            (-1, _) => block with { LengthAlong = depth },
-            (_, 1) => block with { Across = block.EndAcross - depth, LengthAcross = depth },
-            _ => block with { LengthAcross = depth },
-        });
+        return from neighbour in slot.Beside.Where(village.Contains)
+               let front = FrontTowards(neighbour, slot, block)
+               let inTheGrid = front.PlotAt(front.From, blocks.SideMetres, wanted.SquareMetres / blocks.SideMetres)
+               select new ServicePlot(wanted, slot, inTheGrid, front.BehindTheCurve(ground.Frame, inTheGrid));
     }
+
+    private static StreetFront FrontTowards(BlockSlot neighbour, BlockSlot slot, StreetRectangle block) =>
+        (neighbour.Along - slot.Along, neighbour.Across - slot.Across) switch
+        {
+            (1, _) => new(block.Across, block.EndAcross, block.EndAlong, false, false),
+            (-1, _) => new(block.Across, block.EndAcross, block.Along, false, true),
+            (_, 1) => new(block.Along, block.EndAlong, block.EndAcross, true, false),
+            _ => new(block.Along, block.EndAlong, block.Across, true, true),
+        };
 }
