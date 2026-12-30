@@ -16,6 +16,7 @@ public class VillageStepTests
 {
     private const string LayoutStamp = "layoutWorkedOutAt";
     private const string Overlapping = "overlappingPlots";
+    private const string Land = "drawnVillageSquareMetres";
 
     private static ModelOfAStudy AVillage(double townhomes = 20)
     {
@@ -49,7 +50,7 @@ public class VillageStepTests
     }
 
     [Fact]
-    public async Task The_time_and_the_overlaps_are_stated_once_a_village_is_drawn()
+    public async Task The_time_the_overlaps_and_the_villages_land_are_stated_once_a_village_is_drawn()
     {
         var model = AVillage();
 
@@ -58,6 +59,8 @@ public class VillageStepTests
         var study = model.Thing(model.Study);
         study.Properties[LayoutStamp].Value.GetDateTime().Should().Be(ModelOfAStudy.Now.UtcDateTime);
         study.StatedWholeNumber(Overlapping).Should().Be(0);
+        study.StatedNumber(Land)!.Value.Should().BeGreaterThan(Sum(model, PhyllotaxisRoles.VillageBlock, "landSquareMetres"))
+            .And.BeLessThan(Sum(model, PhyllotaxisRoles.VillageBlock, "landSquareMetres") + Sum(model, PhyllotaxisRoles.VillageStreet, "landSquareMetres"));
     }
 
     [Fact]
@@ -297,6 +300,7 @@ public class VillageStepTests
         model.Words(PhyllotaxisRoles.FoundNoPlaceBecause).Should().Equal("villageSizeNotKnown");
         model.Thing(model.Study).Properties[LayoutStamp].Value.ValueKind.Should().Be(JsonValueKind.Null);
         model.Thing(model.Study).Properties[Overlapping].Value.ValueKind.Should().Be(JsonValueKind.Null);
+        model.Thing(model.Study).Properties[Land].Value.ValueKind.Should().Be(JsonValueKind.Null);
         model.Places(PhyllotaxisRoles.VillageCore).Should().ContainSingle();
     }
 
