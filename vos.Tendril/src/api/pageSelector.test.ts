@@ -343,6 +343,18 @@ describe('subscriptionForSpec', () => {
       .toEqual(['studies', 'has', 'drains', 'feeds'].map(identifierOf));
   });
 
+  it('follows the walk to the Things a list\'s detail lists only after the walk that reaches the list\'s rows', () => {
+    const springsWithTheirKeepers = specificationDrawing({
+      type: 'listDetail',
+      rows: { kind: 'thingList', archetype: identifierOf('Spring'), via: [{ predicate: identifierOf('studies'), direction: 'in' }, { predicate: identifierOf('has') }] },
+      label: { key: 'name' },
+      detail: [{ rows: { kind: 'thingList', archetype: identifierOf('Keeper'), via: [{ predicate: identifierOf('keptBy') }] }, nameKey: 'name', lines: [] }],
+    });
+
+    expect(subscriptionForSpecification(springsWithTheirKeepers, SCOPE_ID).traverse!.map((rule) => rule.predicate))
+      .toEqual(['studies', 'has', 'keptBy'].map(identifierOf));
+  });
+
   it('follows the walk of a column that names its own Thing from that Thing', () => {
     const springsBesideOneReservoir = specificationDrawing({
       type: 'table',

@@ -194,17 +194,71 @@ public class TheThingsADrawnPageUsesTests
     [Fact]
     public async Task A_check_list_takes_the_words_of_each_group_it_lists()
     {
-        var model = ChangedBy(things => Held(things, HandBuiltModel.SpringReservoirId)["Properties"]!["wording"] = Stated("vos.String", """{"en":"Fed by a spring"}"""));
+        const string group = HandBuiltModel.RoleKindId;
+        var model = ChangedBy(things =>
+        {
+            Held(things, HandBuiltModel.OstraReservoirId)["Properties"]!["group"] = Stated("vos.String", group);
+            Held(things, group)["Properties"]!["wording"] = Stated("vos.String", """{"en":"Fed by a spring"}""");
+            Held(things, group)["Properties"]!["depthMetres"] = Stated("vos.Double", 4);
+        });
 
         var handed = await HandedForAsync(
             new
             {
                 type = "checkList", title = "Losses", rows = s_rowsOfReservoirs, property = HandBuiltModel.LossFraction, labelKey = "name", inForceKey = "included",
-                groupKey = "group", groups = new[] { HandBuiltModel.SpringReservoirId },
+                groupKey = "group", groups = new[] { group },
             },
             model);
 
-        Assert.Contains("wording", PropertiesOf(handed, HandBuiltModel.SpringReservoirId));
+        Assert.Equal(["wording"], PropertiesOf(handed, group));
+    }
+
+    [Fact]
+    public async Task A_list_with_detail_takes_what_each_of_its_rows_lists()
+    {
+        const string tank = "00000000-0000-4000-8000-000000000905";
+        var selected = HandBuiltModel.SelectedShowingChangesSincePromotion();
+        var relationships = JsonNode.Parse(selected.RelationshipsJson)!.AsArray();
+        var isPredicate = (string)relationships[0]!["PredicateId"]!;
+        foreach (var (subject, predicate, target) in new[]
+                 {
+                     (tank, isPredicate, HandBuiltModel.TankKindId), (HandBuiltModel.OstraReservoirId, HandBuiltModel.Feeds, tank),
+                 })
+        {
+            var added = relationships[0]!.DeepClone();
+            (added["Id"], added["SubjectId"], added["PredicateId"], added["TargetId"]) =
+                ($"00000000-0000-4000-9000-{relationships.Count:D12}", subject, predicate, target);
+            relationships.Add(added);
+        }
+        var model = ChangedBy(things =>
+        {
+            foreach (var (like, id) in new[] { (HandBuiltModel.ReservoirKindId, HandBuiltModel.TankKindId), (HandBuiltModel.SpringReservoirId, tank) })
+            {
+                var added = Held(things, like).DeepClone();
+                added["Id"] = id;
+                things.Add(added);
+            }
+        }, selected with { RelationshipsJson = relationships.ToJsonString() });
+
+        var handed = await HandedForAsync(
+            new
+            {
+                type = "listDetail",
+                title = "Reservoirs",
+                rows = s_rowsOfReservoirs,
+                label = new { key = "name" },
+                detail = new[]
+                {
+                    new
+                    {
+                        rows = new { kind = "thingList", archetype = HandBuiltModel.TankKindId, via = new[] { new { predicate = HandBuiltModel.Feeds } } },
+                        nameKey = "name", lines = new[] { new { key = HandBuiltModel.Capacity } },
+                    },
+                },
+            },
+            model);
+
+        Assert.Equal([HandBuiltModel.Capacity], PropertiesOf(handed, tank));
     }
 
     [Theory]

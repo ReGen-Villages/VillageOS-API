@@ -39,7 +39,9 @@ export function checkListItems(rows: readonly Row[], widget: CheckListWidget, in
 
 export function checkListGroupName(group: string, index: ModelIndex, language: string): string {
   const thing = index.byId.get(group);
-  return thing ? rowLabel({ name: thing.Name, ...effectiveProperties(thing, index) }, 'name', PROPERTY_NAME_WORDING, language) : group;
+  if (!thing) return group;
+  const { name = thing.Name, [PROPERTY_NAME_WORDING]: wording } = effectiveProperties(thing, index);
+  return rowLabel({ name, [PROPERTY_NAME_WORDING]: wording }, 'name', PROPERTY_NAME_WORDING, language);
 }
 
 export function criteriaInOrder(rows: readonly Row[], widget: CriteriaListWidget): Row[] {
