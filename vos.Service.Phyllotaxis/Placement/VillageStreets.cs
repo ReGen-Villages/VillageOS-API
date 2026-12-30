@@ -76,13 +76,11 @@ public static class VillageStreets
         return nearest is { } joined ? Routed(ground, entrance, joined, widthMetres, keptClearCostFactor) : null;
     }
 
-    public static Street? ToABlockApart(VillageGround ground, BlockGrid blocks, Block apart, double widthMetres, double keptClearCostFactor)
-    {
-        if (apart.JoinedAcrossFrom is not { } from) return null;
-        return Routed(
-            ground, ground.Frame.ToGround(SideFacing(blocks, from, apart.Slot)), ground.Frame.ToGround(SideFacing(blocks, apart.Slot, from)),
+    public static Street? ToABlockApart(
+        VillageGround ground, BlockGrid blocks, BlockSlot apart, BlockSlot from, double widthMetres, double keptClearCostFactor) =>
+        Routed(
+            ground, ground.Frame.ToGround(SideFacing(blocks, from, apart)), ground.Frame.ToGround(SideFacing(blocks, apart, from)),
             widthMetres, keptClearCostFactor);
-    }
 
     private static Street? Routed(VillageGround ground, Point from, Point to, double widthMetres, double keptClearCostFactor) =>
         StreetRoute.Between(ground, from, to, keptClearCostFactor) is { } line ? Street.Along(line, widthMetres) : null;

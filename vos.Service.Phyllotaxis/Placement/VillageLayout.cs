@@ -30,7 +30,8 @@ public sealed record DrawnVillage(
     IReadOnlyList<HomePlot> Homes,
     IReadOnlyList<ServiceWanted> ServicesNotPlaced,
     IReadOnlyList<HomesMissing> HomesMissing,
-    IReadOnlyList<Point> EntrancesNotJoined);
+    IReadOnlyList<Point> EntrancesNotJoined,
+    IReadOnlyList<BlockSlot> BlocksNotJoined);
 
 public sealed class VillageLayout
 {
@@ -117,10 +118,15 @@ public sealed class VillageLayout
         var fromEntrances = _wanted.Entrances
             .Select(entrance => (Entrance: entrance, Street: VillageStreets.FromAnEntrance(_ground, entrance, trial.Streets, width, _assumptions.KeptClearCostFactor)))
             .ToList();
+        var toBlocksApart = trial.Taken
+            .Where(block => block.JoinedAcrossFrom is not null)
+            .Select(block => (Block: block.Slot, Street: VillageStreets.ToABlockApart(
+                _ground, trial.Grid, block.Slot, block.JoinedAcrossFrom!.Value, width, _assumptions.KeptClearCostFactor)))
+            .ToList();
         List<Street> outside =
         [
             .. fromEntrances.Select(joined => joined.Street).OfType<Street>(),
-            .. trial.Taken.Select(block => VillageStreets.ToABlockApart(_ground, trial.Grid, block, width, _assumptions.KeptClearCostFactor)).OfType<Street>(),
+            .. toBlocksApart.Select(joined => joined.Street).OfType<Street>(),
         ];
         IReadOnlyList<GridStreet> streets = [.. trial.Streets, .. trial.Homes.StreetsBehind];
         IReadOnlyList<GroundRectangle> standing =
@@ -141,7 +147,8 @@ public sealed class VillageLayout
             trial.Homes.Placed,
             [.. trial.Services.NotPlaced, .. beside.NotPlaced],
             trial.Homes.Missing,
-            [.. fromEntrances.Where(joined => joined.Street is null).Select(joined => joined.Entrance)]);
+            [.. fromEntrances.Where(joined => joined.Street is null).Select(joined => joined.Entrance)],
+            [.. toBlocksApart.Where(joined => joined.Street is null).Select(joined => joined.Block)]);
     }
 
     private static BlockSlot BlockOf(string? service, Trial trial) =>
