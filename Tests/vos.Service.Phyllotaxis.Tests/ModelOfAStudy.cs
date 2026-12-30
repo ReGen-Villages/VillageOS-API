@@ -59,7 +59,6 @@ public sealed class ModelOfAStudy
             Relate(Bound(service), Is, Bound(PhyllotaxisRoles.ServiceElement));
         foreach (var plot in new[] { PhyllotaxisRoles.WasteSortingYardPlot, PhyllotaxisRoles.UtilitiesPlot, PhyllotaxisRoles.StormWaterBasinPlot })
             Relate(Bound(plot), Is, Bound(PhyllotaxisRoles.TechnicalPlot));
-        Relate(Bound(PhyllotaxisRoles.WasteSortingYardPlot), Is, Bound(PhyllotaxisRoles.OdorousFacility));
         Write(Bound(LandIntakeRoles.VillageEntrance), LandIntakeRoles.VillageEntrance.Word, "mobilityHubs", 1);
         Relate(Bound(LandIntakeRoles.SiteStudy), Bound(PhyllotaxisRoles.HasStreetLayout), Bound(PhyllotaxisRoles.GridOfBlocks));
 
