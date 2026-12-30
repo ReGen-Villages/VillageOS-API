@@ -14,6 +14,9 @@ public sealed record DrawnThing(
 
 public static class DrawnThings
 {
+    // The one plot that belongs to no element, because the study counts no land for it among the services.
+    public const string VillageSquare = "village square";
+
     // The elements are found by the kind of home or the service that the village was asked for.
     public static IReadOnlyList<DrawnThing> Of(DrawnVillage village, LocalFrame frame, IReadOnlyDictionary<string, VillageElement> elements)
     {
@@ -24,16 +27,17 @@ public static class DrawnThings
         [
             .. village.Blocks.Select((block, index) => new DrawnThing(PhyllotaxisRoles.VillageBlock, null, index + 1, $"block {index + 1}", ValuesOf(block, frame), null)),
             .. village.Streets.Select((street, index) => new DrawnThing(PhyllotaxisRoles.VillageStreet, null, index + 1, $"street {index + 1}", ValuesOf(street, frame), null)),
-            .. Numbered(village.Homes, home => elements[home.Wanted.Kind], (home, element, number) => new DrawnThing(
-                PhyllotaxisRoles.HomePlot, element, number, $"{element.Name} plot {number}",
+            .. Numbered(village.Homes, home => home.Wanted.Kind, (home, kind, number) => new DrawnThing(
+                PhyllotaxisRoles.HomePlot, elements[kind], number, $"{elements[kind].Name} plot {number}",
                 new Dictionary<string, DrawnValue>(ValuesOf(home.OnTheGround, frame)) { ["homes"] = Whole(home.Homes) }, BlockOf(home.Block))),
-            .. Numbered(village.Services, service => elements[service.Wanted.Service], (service, element, number) => new DrawnThing(
-                PhyllotaxisRoles.ServicePlot, element, number, $"{element.Name} plot {number}", ValuesOf(service.OnTheGround, frame), BlockOf(service.Block))),
+            .. Numbered(village.Services, service => service.Wanted.Service, (service, name, number) => new DrawnThing(
+                PhyllotaxisRoles.ServicePlot, name == VillageSquare ? null : elements[name], number,
+                name == VillageSquare ? VillageSquare : $"{elements[name].Name} plot {number}", ValuesOf(service.OnTheGround, frame), BlockOf(service.Block))),
         ];
     }
 
-    private static IEnumerable<DrawnThing> Numbered<T>(IEnumerable<T> plots, Func<T, VillageElement> elementOf, Func<T, VillageElement, long, DrawnThing> drawn) =>
-        plots.GroupBy(elementOf).SelectMany(plotsOfOne => plotsOfOne.Select((plot, index) => drawn(plot, plotsOfOne.Key, index + 1)));
+    private static IEnumerable<DrawnThing> Numbered<T>(IEnumerable<T> plots, Func<T, string> wantedOf, Func<T, string, long, DrawnThing> drawn) =>
+        plots.GroupBy(wantedOf).SelectMany(plotsOfOne => plotsOfOne.Select((plot, index) => drawn(plot, plotsOfOne.Key, index + 1)));
 
     private static Dictionary<string, DrawnValue> ValuesOf(DrawnBlock block, LocalFrame frame) => new()
     {

@@ -14,6 +14,29 @@ public static class PhyllotaxisRoles
     public static readonly Role HomePlot = Named("homePlot");
     public static readonly Role ServicePlot = Named("servicePlot");
 
+    public static readonly Role HomeElement = Named("homeElement");
+    public static readonly Role ServiceElement = Named("serviceElement");
+    public static readonly Role Park = Named("park");
+    public static readonly Role Playground = Named("playground");
+    public static readonly Role School = Named("school");
+
+    public static readonly Role InTheCore = Named("inTheCore");
+    public static readonly Role BesideTheCore = Named("besideTheCore");
+    public static readonly Role OutsideTheCore = Named("outsideTheCore");
+
+    public static readonly Role PerNeighbourhood = Named("perNeighbourhood");
+    public static readonly Role PerNeighbourhoodWithoutTheMainPlaceOfWorship = Named("perNeighbourhoodWithoutTheMainPlaceOfWorship");
+
+    public static readonly Role GridOfBlocks = Named("gridOfBlocks");
+    public static readonly Role AlongTheSiteBorder = Named("alongTheSiteBorder");
+    public static readonly Role OrganicStreets = Named("organicStreets");
+
+    public static readonly Role BelongsIn = Named("belongsIn");
+    public static readonly Role HasLandBasis = Named("hasLandBasis");
+    public static readonly Role HasStreetLayout = Named("hasStreetLayout");
+    public static readonly Role PlotFor = Named("plotFor");
+    public static readonly Role StandsIn = Named("standsIn");
+
     public static readonly Role StandsOn = Named("standsOn");
     public static readonly Role FoundNoPlaceBecause = Named("foundNoPlaceBecause");
     public static readonly Role KeepsOffGroundOf = Named("keepsOffGroundOf");
@@ -31,6 +54,14 @@ public static class PhyllotaxisRoles
     public static readonly Role WastePlantDoesNotFit = Named("wastePlantDoesNotFit");
     public static readonly Role WastePlantOnGroundKeptClear = Named("wastePlantOnGroundKeptClear");
 
+    public static readonly Role HomesDoNotFit = Named("homesDoNotFit");
+    public static readonly Role ServicesDoNotFit = Named("servicesDoNotFit");
+    public static readonly Role EntrancesNotKnown = Named("entrancesNotKnown");
+    public static readonly Role EntrancesTooClose = Named("entrancesTooClose");
+    public static readonly Role EntranceWithoutAWay = Named("entranceWithoutAWay");
+    public static readonly Role BlockWithoutAWay = Named("blockWithoutAWay");
+    public static readonly Role GroundTooFlatForContourStreets = Named("groundTooFlatForContourStreets");
+
     public static readonly Role UnstableGround = Named("unstableGround");
     public static readonly Role SharedShapeNotRead = Named("sharedShapeNotRead");
     public static readonly Role FlowingStormWater = Named("flowingStormWater");
@@ -38,12 +69,26 @@ public static class PhyllotaxisRoles
 
     public static readonly IReadOnlyList<Role> Places = [ReservoirPlace, WindTurbinePlace, WastePlantPlace, VillageCore];
 
-    public static readonly IReadOnlyList<Role> Relationships = [StandsOn, FoundNoPlaceBecause, KeepsOffGroundOf, DidNotLookAt, LeavesUnknownUntilShared];
+    public static readonly IReadOnlyList<Role> Drawn = [VillageBlock, VillageStreet, HomePlot, ServicePlot];
+
+    public static readonly IReadOnlyList<Role> Elements = [HomeElement, ServiceElement, Park, Playground, School];
+
+    public static readonly IReadOnlyList<Role> Zones = [InTheCore, BesideTheCore, OutsideTheCore];
+
+    public static readonly IReadOnlyList<Role> BasesInEachNeighbourhood = [PerNeighbourhood, PerNeighbourhoodWithoutTheMainPlaceOfWorship];
+
+    public static readonly IReadOnlyList<Role> StreetLayouts = [GridOfBlocks, AlongTheSiteBorder, OrganicStreets];
+
+    public static readonly IReadOnlyList<Role> Relationships =
+    [
+        StandsOn, FoundNoPlaceBecause, KeepsOffGroundOf, DidNotLookAt, LeavesUnknownUntilShared, BelongsIn, HasLandBasis, HasStreetLayout, PlotFor, StandsIn,
+    ];
 
     public static readonly IReadOnlyList<Role> Reasons =
     [
         GroundNotKnown, VillageSizeNotKnown, BuiltLandDoesNotFit, NoDryGroundForTheCore, NoGentleGroundForTheCore,
         TooFewReservoirPlaces, NoWindTurbinePlace, WindDirectionNotKnown, WastePlantDoesNotFit, WastePlantOnGroundKeptClear,
+        HomesDoNotFit, ServicesDoNotFit, EntrancesNotKnown, EntrancesTooClose, EntranceWithoutAWay, BlockWithoutAWay, GroundTooFlatForContourStreets,
     ];
 
     public static readonly IReadOnlyList<Role> GroundNotLookedAt = [UnstableGround, SharedShapeNotRead, FlowingStormWater, StandingStormWater];
