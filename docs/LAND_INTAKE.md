@@ -1431,7 +1431,9 @@ console sign-in and one `entrance`. A `latitude` and a `longitude` mark a new on
 entrance of that number, and a `number` with `remove` removes it. The entrance is stored at the nearest point of the
 border, and a new one takes the lowest free number. A position within a metre of an entrance already marked adds none.
 The answer is the `entrance` as it is stored, or null after a removal, and `returnedToReview`, because marking an
-entrance is a change to the study by the rules above. A site without a border is refused with `noBorder`.
+entrance is a change to the study by the rules above. A site without a border is refused with `noBorder`,
+and an entrance past the most a study takes with `entrancesTooMany`. The Layout page sends these requests: a person
+marks, moves and removes the entrances on its map, and the layout is worked out again after each change.
 
 The entrance is a Thing of the kind the `VillageEntrance` role binds, held by the study. Removing one takes it out of
 the study and leaves the Thing in the model, where the next entrance of that number uses it again.

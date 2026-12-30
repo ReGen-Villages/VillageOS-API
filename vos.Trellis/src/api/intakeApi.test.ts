@@ -137,6 +137,21 @@ describe('changing a study', () => {
     expect(answer).toEqual({ returnedToReview: true, ticket: 'ticket-2' });
   });
 
+  it.each([
+    ['marked', { latitude: 39.51, longitude: -8.41 }, { number: 1, latitude: 39.5, longitude: -8.4 }],
+    ['removed', { number: 1, remove: true }, null],
+  ])('posts an entrance to be %s, and answers with what is stored and the renewed ticket', async (_, entrance, stored) => {
+    fetchMock.mockResolvedValue(answered({ returnedToReview: false, entrance: stored }));
+
+    const answer = await intakeApi.changeEntrance('sub-1', 'ana.ferreira@example.pt', entrance, 'ticket-1');
+
+    const [url, request] = fetchMock.mock.calls[0];
+    expect(url).toBe('http://localhost:6200/submissions/entrances');
+    expect(request.headers['X-Submission-Ticket']).toBe('ticket-1');
+    expect(JSON.parse(request.body)).toEqual({ submissionId: 'sub-1', emailAddress: 'ana.ferreira@example.pt', entrance });
+    expect(answer).toEqual({ entrance: stored, ticket: 'ticket-2' });
+  });
+
   it('asks for the places of the person’s own submission and answers with the renewed ticket', async () => {
     fetchMock.mockResolvedValue({ ok: true, status: 204, headers: new Headers({ 'X-Submission-Ticket': 'ticket-2' }) });
 

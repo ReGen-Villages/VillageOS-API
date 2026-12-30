@@ -1861,6 +1861,7 @@ export const fr: PartialResources = {
     changeNotOffered: "Ce choix n’est pas proposé ici.",
     changesRaisedTogether: "Augmentez une seule part à la fois.",
     noBorder: "Le site n’a pas encore de limite. Dessinez d’abord la limite, puis marquez-y les entrées.",
+    entrancesTooMany: "Un village a au plus {{most}} entrées. Retirez-en une avant d’en marquer une autre.",
     signInRequired: "Connectez-vous pour modifier cette étude.",
     mayNotChange: "Votre compte ne peut pas modifier cette étude.",
     siteNotSubmitted: "Aucune soumission n’a été trouvée pour ce site.",

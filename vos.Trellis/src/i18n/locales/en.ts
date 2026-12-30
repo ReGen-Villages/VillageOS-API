@@ -1861,6 +1861,7 @@ export const en = {
     changeNotOffered: "This choice is not offered here.",
     changesRaisedTogether: "Raise one share at a time.",
     noBorder: "The site has no border yet. Draw the border first, then mark the entrances on it.",
+    entrancesTooMany: "A village has at most {{most}} entrances. Remove one before you mark another.",
     signInRequired: "Sign in to change this study.",
     mayNotChange: "Your account may not change this study.",
     siteNotSubmitted: "No submission was found for this site.",

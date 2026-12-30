@@ -72,6 +72,28 @@ describe('siteChangesApi', () => {
     expect(calls[0].request.body).toBeUndefined();
   });
 
+  it('posts one entrance under the person\'s own sign-in, and answers with it where the service stored it', async () => {
+    const stored = { number: 1, latitude: 39.5, longitude: -8.4 };
+    answering(200, { returnedToReview: false, entrance: stored });
+
+    const entrance = await siteChangesApi.changeEntrance(SITE, { latitude: 39.51, longitude: -8.41 });
+
+    expect(calls[0].url).toBe(`/intake/sites/${SITE}/entrances`);
+    expect(calls[0].request).toMatchObject({
+      method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer token' },
+    });
+    expect(JSON.parse(String(calls[0].request.body))).toEqual({ entrance: { latitude: 39.51, longitude: -8.41 } });
+    expect(entrance).toEqual(stored);
+  });
+
+  it('answers with no entrance after a removal, and throws why an entrance was refused', async () => {
+    answering(200, { returnedToReview: false, entrance: null });
+    expect(await siteChangesApi.changeEntrance(SITE, { number: 1, remove: true })).toBeNull();
+
+    answering(400, { code: 'noBorder', error: 'The site has no border yet.' });
+    await expect(siteChangesApi.changeEntrance(SITE, { latitude: 39.51, longitude: -8.41 })).rejects.toMatchObject({ code: 'noBorder' });
+  });
+
   it('says which refusal means that no submission proposes the site', async () => {
     answering(404, { code: 'siteNotSubmitted', error: 'No submission proposes this site.' });
     const noSubmission = await siteChangesApi.askForPlaces(SITE).catch((reason: unknown) => reason);

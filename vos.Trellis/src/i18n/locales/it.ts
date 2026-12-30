@@ -1861,6 +1861,7 @@ export const it: PartialResources = {
     changeNotOffered: "Questa scelta non è offerta qui.",
     changesRaisedTogether: "Aumenta una sola quota alla volta.",
     noBorder: "Il sito non ha ancora un confine. Disegna prima il confine, poi segna gli ingressi su di esso.",
+    entrancesTooMany: "Un villaggio ha al massimo {{most}} ingressi. Rimuovine uno prima di segnarne un altro.",
     signInRequired: "Accedi per modificare questo studio.",
     mayNotChange: "Il tuo account non può modificare questo studio.",
     siteNotSubmitted: "Nessun invio trovato per questo sito.",

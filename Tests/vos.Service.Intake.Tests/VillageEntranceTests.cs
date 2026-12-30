@@ -186,7 +186,8 @@ public class VillageEntranceTests : SignedInStudyTests
             InsideNearTheSouthSide);
 
         response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
-        answer.GetProperty("code").GetString().Should().Be(RefusalCode.FieldTooMany);
+        answer.GetProperty("code").GetString().Should().Be(RefusalCode.EntrancesTooMany);
+        answer.GetProperty("values").GetProperty("most").GetInt32().Should().Be(SubmissionLimits.MostEntrances);
         Fragments.Should().BeEmpty();
     }
 

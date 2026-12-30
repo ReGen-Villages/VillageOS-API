@@ -9,9 +9,11 @@ import {
 } from '../../../utils/borderGeometry';
 import type { DrawnLayerFeature, DrawnMarker } from '../../map/MapView';
 import { FALLBACK_WIDTH } from './chartFrame';
+import { EntranceMarkingControls } from './EntranceMarkingControls';
 import { extentOf, mercator, outerRingsOf } from './gridGeometry';
 import { MapSources } from './mapSources';
 import { useChartBindings } from './useChartBindings';
+import { useEntranceMarking } from './useEntranceMarking';
 import { WidgetCard } from './WidgetCard';
 
 const MapView = lazy(() => import('../../map/MapView').then((module) => ({ default: module.MapView })));
@@ -93,13 +95,22 @@ export function PlacesMap({ widget, context }: { widget: PlacesMapWidget; contex
   const layerFeatures = useMemo<DrawnLayerFeature[]>(
     () => areas.map(({ label, colour, solid, corners }) => ({ geometry: polygonAround(corners), colour, name: label, solid, highlighted: label === markedLabel })),
     [areas, markedLabel]);
+  const marking = useEntranceMarking();
+  const { move } = marking;
+  const entranceLabel = marking.isOffered ? widget.places?.find((entry) => entry.markedAsEntrances)?.label : undefined;
+  // Not while marking is on, because a drag can end as a press on the map, which would mark another entrance.
+  const draggedLabel = marking.isOn ? undefined : entranceLabel;
   const markers = useMemo(() => {
     const { places, arrow } = reading;
-    const drawn = places.map(placeMarker);
+    const drawn = places.map((place) => {
+      const { label, number } = place;
+      const marker = placeMarker(place);
+      return label === draggedLabel && number !== null ? { ...marker, onDragged: (to: BoundaryPoint) => move(number, to) } : marker;
+    });
     if (!arrow || !enclosesLand(border)) return drawn;
     const element = markerElement(arrow.label, '↑', { text: ARROW_COLOUR, ground: 'white', edge: ARROW_COLOUR });
     return [...drawn, { ...northWestOf(border), element, turnedDegrees: arrow.towardsDegrees }];
-  }, [reading, border]);
+  }, [reading, border, draggedLabel, move]);
 
   if (!enclosesLand(border)) {
     return (
@@ -132,9 +143,18 @@ export function PlacesMap({ widget, context }: { widget: PlacesMapWidget; contex
             showMarker={false}
             layerFeatures={layerFeatures}
             markers={markers}
+            onPositionPick={marking.isOn ? marking.mark : undefined}
+            pickAtMiddleLabel={t('widgets.placesMap.markAtMiddle')}
           />
         </Suspense>
       </div>
+      {entranceLabel !== undefined && (
+        <EntranceMarkingControls
+          label={entranceLabel}
+          numbers={reading.places.flatMap(({ label, number }) => (label === entranceLabel && number !== null ? [number] : []))}
+          marking={marking}
+        />
+      )}
       <ul className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-[11px] text-zinc-500 dark:text-zinc-400">
         {[...named].map(([label, colour]) => (
           <li key={label} className="inline-flex items-center gap-1.5">

@@ -26,6 +26,7 @@ interface RecordedMap {
   bearing: number;
   addedLayers: { id: string; [key: string]: unknown }[];
   zoom: number;
+  bounds: { south: number; west: number; north: number; east: number };
 }
 
 interface RecordedMarker {
@@ -108,6 +109,9 @@ const mocks = vi.hoisted(() => {
         getNorth: () => this.bounds.north,
         getEast: () => this.bounds.east,
       };
+    }
+    getCenter() {
+      return { lat: (this.bounds.south + this.bounds.north) / 2, lng: (this.bounds.west + this.bounds.east) / 2 };
     }
     // maplibre validates a source against the style specification and, where it fails, fires an error
     // and adds nothing rather than throwing. A caller that then names it is the one that throws.
@@ -987,6 +991,20 @@ describe('the markers a page gives', () => {
     expect(drawnFor(arrow)[0].options).toMatchObject({ rotation: 150, rotationAlignment: 'map' });
   });
 
+  it('report where one the page lets a reader drag was dropped, and go back until the page draws it elsewhere', () => {
+    const onDragged = vi.fn();
+    render(<MapView {...POSITION} sources={[STREETS]} markers={[{ ...given[0], onDragged }, given[1]]} />);
+    const [dragged] = drawnFor(place);
+    expect(dragged.options.draggable).toBe(true);
+    expect(drawnFor(arrow)[0].options.draggable).toBe(false);
+
+    dragged.position = [-70.63, 41.37];
+    act(() => dragged.handlers.get('dragend')!());
+
+    expect(onDragged).toHaveBeenCalledExactlyOnceWith({ latitude: 41.37, longitude: -70.63 });
+    expect(dragged.position).toEqual([-70.64, 41.38]);
+  });
+
   it('are taken off when the page gives others', () => {
     const { rerender } = render(<MapView {...POSITION} sources={[STREETS]} markers={given} />);
 
@@ -995,6 +1013,28 @@ describe('the markers a page gives', () => {
     rerender(<MapView {...POSITION} sources={[STREETS]} markers={[]} />);
 
     expect([...drawnFor(place), ...drawnFor(arrow)]).toHaveLength(0);
+  });
+});
+
+describe('a position picked at the middle of the map', () => {
+  it('is handed over by a button, for a reader without a pointer, with a cross at the middle', () => {
+    const onPositionPick = vi.fn();
+    render(<MapView {...POSITION} sources={[STREETS]} onPositionPick={onPositionPick} pickAtMiddleLabel="Mark at the middle" />);
+    expect(screen.getByTestId('middle-of-the-map')).toBeInTheDocument();
+    maps[0].bounds = { south: 41, west: -71, north: 42, east: -70 };
+
+    fireEvent.click(screen.getByRole('button', { name: 'Mark at the middle' }));
+
+    expect(onPositionPick).toHaveBeenCalledExactlyOnceWith({ latitude: 41.5, longitude: -70.5 });
+  });
+
+  it('is offered only while the page takes a position and names the button', () => {
+    const { rerender } = render(<MapView {...POSITION} sources={[STREETS]} pickAtMiddleLabel="Mark at the middle" />);
+    expect(screen.queryByTestId('middle-of-the-map')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Mark at the middle' })).toBeNull();
+
+    rerender(<MapView {...POSITION} sources={[STREETS]} onPositionPick={() => {}} />);
+    expect(screen.queryByTestId('middle-of-the-map')).toBeNull();
   });
 });
 

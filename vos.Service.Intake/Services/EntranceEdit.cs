@@ -90,8 +90,8 @@ public sealed record EntranceEdit(EntranceChange Change) : IStudyEdit
             };
 
         if (held.Count == SubmissionLimits.MostEntrances)
-            throw new SubmissionError(RefusalCode.FieldTooMany, $"A study has at most {SubmissionLimits.MostEntrances} entrances.",
-                Refusal.With(("field", "entrance"), ("most", SubmissionLimits.MostEntrances)));
+            throw new SubmissionError(RefusalCode.EntrancesTooMany, $"A study has at most {SubmissionLimits.MostEntrances} entrances.",
+                Refusal.With(("most", SubmissionLimits.MostEntrances)));
         if (snapshot.Bound(LandIntakeRoles.VillageEntrance) is not [var kind])
             throw new ModelNotSeededError(
                 $"the role {LandIntakeRoles.VillageEntrance.Word} binds no single Thing, so no entrance can be marked. Seed the model from the analysis templates.");

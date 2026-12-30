@@ -1861,6 +1861,7 @@ export const nl: PartialResources = {
     changeNotOffered: "Deze keuze wordt hier niet aangeboden.",
     changesRaisedTogether: "Verhoog één aandeel tegelijk.",
     noBorder: "De locatie heeft nog geen grens. Teken eerst de grens en markeer daarna de ingangen erop.",
+    entrancesTooMany: "Een dorp heeft hoogstens {{most}} ingangen. Verwijder er een voordat u een andere markeert.",
     signInRequired: "Meld u aan om deze studie te wijzigen.",
     mayNotChange: "Uw account mag deze studie niet wijzigen.",
     siteNotSubmitted: "Er is geen inzending gevonden voor deze locatie.",

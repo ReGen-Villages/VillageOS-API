@@ -1861,6 +1861,7 @@ export const es: PartialResources = {
     changeNotOffered: "Esta opción no se ofrece aquí.",
     changesRaisedTogether: "Aumenta una sola parte cada vez.",
     noBorder: "El emplazamiento aún no tiene límite. Dibuja primero el límite y marca después las entradas sobre él.",
+    entrancesTooMany: "Un pueblo tiene como máximo {{most}} entradas. Quita una antes de marcar otra.",
     signInRequired: "Inicia sesión para cambiar este estudio.",
     mayNotChange: "Tu cuenta no puede cambiar este estudio.",
     siteNotSubmitted: "No se ha encontrado ninguna solicitud para este emplazamiento.",

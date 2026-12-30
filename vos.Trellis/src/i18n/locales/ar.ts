@@ -1975,6 +1975,7 @@ export const ar: WithArabicPluralForms<Resources> = {
     changeNotOffered: "هذا الخيار غير متاح هنا.",
     changesRaisedTogether: "ارفع حصة واحدة في كل مرة.",
     noBorder: "ليس للموقع حدود بعد. ارسم الحدود أولاً، ثم حدّد المداخل عليها.",
+    entrancesTooMany: "للقرية {{most}} مدخلاً على الأكثر. أزل مدخلاً قبل تحديد مدخل آخر.",
     signInRequired: "سجّل الدخول لتغيير هذه الدراسة.",
     mayNotChange: "لا يملك حسابك صلاحية تغيير هذه الدراسة.",
     siteNotSubmitted: "لم يُعثر على طلب لهذا الموقع.",

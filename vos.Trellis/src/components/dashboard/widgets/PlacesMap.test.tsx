@@ -1,11 +1,13 @@
 import { describe, it, expect, vi, beforeAll, beforeEach } from 'vitest';
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import type { Polygon } from 'geojson';
 import type { Binding, BindingResult, PlacesMapWidget, ResolveContext } from '@tendril-ui/tendril';
 
 import i18n from '../../../i18n';
+import { EntranceChangesProvider, type ChangeEntrance } from '../../../study/entranceChanges';
 import { values } from '../../../testBindingValues';
 import type { BasemapSource } from '../../../types/basemap';
+import type { BoundaryPoint } from '../../../utils/borderGeometry';
 import type { DrawnLayerFeature, DrawnMarker } from '../../map/MapView';
 import { MapSources } from './mapSources';
 
@@ -21,6 +23,8 @@ interface MapDrawn {
   boundary: { latitude: number; longitude: number }[];
   layerFeatures: DrawnLayerFeature[];
   markers: DrawnMarker[];
+  onPositionPick?: (position: BoundaryPoint) => void;
+  pickAtMiddleLabel?: string;
 }
 
 const maps = vi.hoisted(() => [] as unknown[]);
@@ -206,6 +210,128 @@ describe('a map of places', () => {
     await drawnMap(holding(border(0.005)));
 
     expect(screen.getAllByRole('button').map((entry) => entry.textContent)).toEqual(['Built land']);
+  });
+
+  describe('whose places a person marks as entrances', () => {
+    const change = vi.fn<ChangeEntrance>();
+    const entrances = (...numbers: number[]): PlacesMapWidget => ({
+      ...holding(border(0.005), null),
+      circles: [],
+      places: [
+        ...holding(border(0.005)).places!,
+        {
+          label: 'Entrance', colour: '#0f172a', latitudeKey: 'latitude', longitudeKey: 'longitude', numberKey: 'number', markedAsEntrances: true,
+          rows: bound({ kind: 'thingList', archetype: 'Entrance' },
+            numbers.map((number) => ({ id: `entrance-${number}`, name: 'Entrance', latitude: 24.995, longitude: 55, number }))),
+        },
+      ],
+    });
+    const drawEditable = async (widget: PlacesMapWidget) => {
+      render(
+        <EntranceChangesProvider value={change}>
+          <PlacesMap widget={widget} context={{} as ResolveContext} />
+        </EntranceChangesProvider>,
+      );
+      await screen.findByTestId('map');
+    };
+    const latestMap = () => maps[maps.length - 1] as MapDrawn;
+    const markButton = () => screen.getByRole('button', { name: 'Mark on the map: Entrance' });
+    const markAt = (latitude: number, longitude: number) => act(async () => latestMap().onPositionPick!({ latitude, longitude }));
+    const markerNamed = (name: string) => latestMap().markers.find(({ element }) => element.getAttribute('aria-label') === name)!;
+
+    beforeEach(() => change.mockReset());
+
+    it('offers nothing on a page that takes no edits', async () => {
+      await drawnMap(entrances(1));
+
+      expect(screen.queryAllByRole('button')).toHaveLength(0);
+      expect(markerNamed('Entrance 1').onDragged).toBeUndefined();
+    });
+
+    it('offers nothing where the page names no entrances', async () => {
+      await drawEditable(holding(border(0.005)));
+
+      expect(screen.getAllByRole('button').map((button) => button.textContent)).toEqual(['Built land']);
+      expect(latestMap().markers.some(({ onDragged }) => onDragged)).toBe(false);
+    });
+
+    it('takes a press on the map only while marking is on', async () => {
+      await drawEditable(entrances());
+      expect(latestMap().onPositionPick).toBeUndefined();
+
+      fireEvent.click(markButton());
+      expect(markButton()).toHaveAttribute('aria-pressed', 'true');
+      expect(latestMap().onPositionPick).toBeDefined();
+      expect(latestMap().pickAtMiddleLabel).toBe('Mark at the middle of the map');
+
+      fireEvent.click(markButton());
+      expect(latestMap().onPositionPick).toBeUndefined();
+    });
+
+    it('marks an entrance where the map is pressed, and says which one it became', async () => {
+      change.mockResolvedValue({ number: 2, latitude: 24.995, longitude: 55.001 });
+      await drawEditable(entrances(1));
+      fireEvent.click(markButton());
+
+      await markAt(24.996, 55.001);
+
+      expect(change).toHaveBeenCalledExactlyOnceWith({ latitude: 24.996, longitude: 55.001 });
+      expect(screen.getByRole('status')).toHaveTextContent('Entrance 2 is marked on the border.');
+    });
+
+    it('moves an entrance that is dragged, and only an entrance', async () => {
+      change.mockResolvedValue({ number: 1, latitude: 24.995, longitude: 55.002 });
+      await drawEditable(entrances(1));
+      expect(markerNamed('Reservoir 1').onDragged).toBeUndefined();
+
+      await act(async () => markerNamed('Entrance 1').onDragged!({ latitude: 24.994, longitude: 55.002 }));
+
+      expect(change).toHaveBeenCalledExactlyOnceWith({ number: 1, latitude: 24.994, longitude: 55.002 });
+      expect(screen.getByRole('status')).toHaveTextContent('Entrance 1 is marked on the border.');
+    });
+
+    it('lets no entrance be dragged while marking is on', async () => {
+      await drawEditable(entrances(1));
+
+      fireEvent.click(markButton());
+
+      expect(markerNamed('Entrance 1').onDragged).toBeUndefined();
+    });
+
+    it('removes the entrance its button names, says so, and moves the focus to the button that marks', async () => {
+      change.mockResolvedValue(null);
+      await drawEditable(entrances(1, 2));
+
+      await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Remove Entrance 2' })));
+
+      expect(change).toHaveBeenCalledExactlyOnceWith({ number: 2, remove: true });
+      expect(screen.getByRole('status')).toHaveTextContent('Entrance 2 is removed.');
+      expect(markButton()).toHaveFocus();
+    });
+
+    it('says why a change was refused, and leaves the focus where it was', async () => {
+      change.mockRejectedValue(new Error('A village has at most 20 entrances.'));
+      await drawEditable(entrances(1));
+      const removeButton = screen.getByRole('button', { name: 'Remove Entrance 1' });
+      removeButton.focus();
+
+      await act(async () => fireEvent.click(removeButton));
+
+      expect(screen.getByRole('alert')).toHaveTextContent('A village has at most 20 entrances.');
+      expect(screen.getByRole('status')).toBeEmptyDOMElement();
+      expect(removeButton).toHaveFocus();
+    });
+
+    it('sends one change at a time', async () => {
+      change.mockReturnValue(new Promise(() => {}));
+      await drawEditable(entrances());
+      fireEvent.click(markButton());
+
+      await markAt(24.996, 55.001);
+      await markAt(24.996, 55.002);
+
+      expect(change).toHaveBeenCalledTimes(1);
+    });
   });
 
   it('says that there is no border, and draws no map, where the model holds none', () => {

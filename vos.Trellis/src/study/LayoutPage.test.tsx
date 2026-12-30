@@ -6,10 +6,11 @@ import i18n from '../i18n';
 import type { FormOptions } from '../api/intakeApi';
 import type { FindingsAnswer } from '../publicPages/answeredFindings';
 import { refusalIn } from '../api/refusals';
+import { useEntranceChanges } from './entranceChanges';
 import { useStudyEditing } from './studyEditing';
 
 vi.mock('../api/intakeApi', () => ({
-  intakeApi: { formOptions: vi.fn(), changeStudy: vi.fn(), askForPlaces: vi.fn(), studySources: vi.fn() },
+  intakeApi: { formOptions: vi.fn(), changeStudy: vi.fn(), changeEntrance: vi.fn(), askForPlaces: vi.fn(), studySources: vi.fn() },
 }));
 vi.mock('../api/findingsApi', () => ({ findingsApi: { readWithTicket: vi.fn(), reduceWithTicket: vi.fn() } }));
 vi.mock('../components/dashboard/DashboardSections', () => ({ DashboardSections: TurbinePlaces }));
@@ -23,14 +24,17 @@ const STUDY = 'aaaaaaaa-0000-0000-0000-000000000002';
 const SESSION = { emailAddress: 'ana.ferreira@example.pt', projectName: 'Willow Bend', ticket: 'ticket-1' };
 const WORKING_OUT = 'The places are being worked out. They appear here as they arrive.';
 const NOT_WORKED_OUT = 'The places could not be worked out again, so they may be out of date.';
+const ENTRANCE = { latitude: 39.51, longitude: -8.41 };
 const EARLIER = '2027-05-01T10:00:00Z';
 const LATER = '2027-05-01T10:00:05Z';
 
 function TurbinePlaces({ sections }: { sections: DashboardSection[]; context: ResolveContext }) {
   const editing = useStudyEditing();
+  const changeEntrance = useEntranceChanges();
   return (
     <section aria-label={sections[0].title}>
       <button onClick={() => editing?.edit({ thingId: STUDY, inputId: 'turbine-places', value: 5 })}>5</button>
+      <button onClick={() => void changeEntrance?.(ENTRANCE).catch(() => {})}>Entrance</button>
     </section>
   );
 }
@@ -133,6 +137,30 @@ describe('the Layout page of a study', () => {
 
     expect(intakeApi.changeStudy).toHaveBeenCalledTimes(1);
     expect(ask).toHaveBeenCalledTimes(2);
+  });
+
+  it('sends an entrance under the ticket held, and asks for the places again', async () => {
+    vi.mocked(intakeApi.changeEntrance).mockReset().mockResolvedValue({ entrance: { number: 1, ...ENTRANCE }, ticket: 'ticket-8' });
+    await draw();
+    const readsBefore = read.mock.calls.length;
+
+    fireEvent.click(screen.getByRole('button', { name: 'Entrance' }));
+    await after(0);
+
+    expect(intakeApi.changeEntrance).toHaveBeenCalledExactlyOnceWith('submission-1', SESSION.emailAddress, ENTRANCE, 'ticket-5');
+    expect(read.mock.calls[readsBefore][3]).toBe('ticket-8');
+    expect(ask).toHaveBeenCalledTimes(2);
+  });
+
+  it('asks for no places after an entrance that was refused', async () => {
+    vi.mocked(intakeApi.changeEntrance).mockReset().mockRejectedValue(refusalIn({ code: 'noBorder' }, 400));
+    await draw();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Entrance' }));
+    await after(0);
+
+    expect(intakeApi.changeEntrance).toHaveBeenCalledTimes(1);
+    expect(ask).toHaveBeenCalledTimes(1);
   });
 
   it('says that the places may be out of date when they could not be asked for, and still draws the page', async () => {
