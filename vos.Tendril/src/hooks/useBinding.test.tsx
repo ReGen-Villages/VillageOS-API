@@ -59,6 +59,28 @@ describe('useBindings', () => {
   });
 });
 
+describe('a judged sentence that names figures by their property', () => {
+  const dryArray = (panels: number) => buildModelIndex(
+    [{ Id: 'north', Name: 'North array', IsArchetype: false, Properties: { panels } } as unknown as VosThing], [],
+  );
+  const judged: Binding = { kind: 'verdict', thing: 'north', states: [{ state: 'dry', reads: '{panels} panels' }] };
+
+  it('shows them as the loaded model gives them, without asking for the states again', async () => {
+    const thingsInState = vi.fn(() => Promise.resolve({ Things: [{ Id: 'north', Name: 'North array' }] }));
+    const reads = { thingsInState, thingRanges: () => Promise.resolve(null) } as unknown as ModelReads;
+    const context = (index: ModelIndex): ResolveContext => ({ index, scopeId: null, reads });
+    const { result, rerender } = renderHook((given: ResolveContext) => useBindings([judged], given), { initialProps: context(dryArray(40)) });
+    await act(async () => {});
+    expect(result.current[0].value).toEqual([expect.objectContaining({ figures: { panels: 40 } })]);
+
+    rerender(context(dryArray(44)));
+    await act(async () => {});
+
+    expect(result.current[0].value).toEqual([expect.objectContaining({ figures: { panels: 44 } })]);
+    expect(thingsInState).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe('a table narrowed to a state', () => {
   const spring = { Id: 'spring', Name: 'spring', IsArchetype: true, Properties: {} } as unknown as VosThing;
   const is = { Id: 'is', Name: 'is', IsArchetype: false, Properties: {} } as unknown as VosThing;
