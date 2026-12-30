@@ -31,7 +31,7 @@ export interface KindFeatures {
   features: LayerFeature[];
 }
 
-const GEOMETRY_TYPES = new Set(['Point', 'MultiPoint', 'LineString', 'MultiLineString', 'Polygon', 'MultiPolygon']);
+const TYPES_WITH_COORDINATES = new Set(['Point', 'MultiPoint', 'LineString', 'MultiLineString', 'Polygon', 'MultiPolygon']);
 
 export function kindsByTheme(layerKinds: readonly LayerKind[], themes: FormOptions['themes']): ThemeKinds[] {
   const declared = [...themes]
@@ -99,8 +99,9 @@ function figureOf(column: TableColumn, value: unknown): FeatureFigure[] {
 function geometryOf(stored: unknown): Geometry | null {
   const value = typeof stored === 'string' ? parsed(stored) : stored;
   if (typeof value !== 'object' || value === null) return null;
-  const { type, coordinates } = value as { type?: unknown; coordinates?: unknown };
-  return typeof type === 'string' && GEOMETRY_TYPES.has(type) && Array.isArray(coordinates) ? (value as Geometry) : null;
+  const { type, coordinates, geometries } = value as { type?: unknown; coordinates?: unknown; geometries?: unknown };
+  if (type === 'GeometryCollection') return Array.isArray(geometries) ? (value as Geometry) : null;
+  return typeof type === 'string' && TYPES_WITH_COORDINATES.has(type) && Array.isArray(coordinates) ? (value as Geometry) : null;
 }
 
 function parsed(text: string): unknown {

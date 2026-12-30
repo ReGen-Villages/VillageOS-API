@@ -3206,7 +3206,7 @@ the compared Things instead, leaving out any that holds text. A reference matchi
 | `aggregate` | A function over a property across the members of an archetype, optionally narrowed by a scope and a comparison | Nothing: the loaded model |
 | `ratio` | Two bindings divided | Nothing |
 | `stateCount`, `stateList` | How many Things hold a state, and which; narrowed by archetype, scope, an excluded state and a cap, all sent on the request so the server answers the question asked | One request per distinct question per refresh, shared across every widget asking it |
-| `thingList` | Every Thing of an archetype whatever state it is in or, with `via`, only those the walk reaches from the page's scope Thing, not narrowed while no scope Thing is chosen; on a submitter's page, a list with no `via` is answered only for a kind every site shares (see [What a submitter gets back](LAND_INTAKE.md#what-a-submitter-gets-back)); ordered by name as the page language orders names; a `limit` keeps the first rows in that order | Nothing: the loaded model |
+| `thingList` | Every Thing of an archetype whatever state it is in or, with `via`, only those the walk reaches from the page's scope Thing, not narrowed while no scope Thing is chosen; on a submitter's page, a list with no `via` is answered only for a kind every site shares (see [What a submitter gets back](LAND_INTAKE.md#what-a-submitter-gets-back)); ordered by name as the page language orders names; a `limit` keeps the first rows in that order | Nothing: the loaded model, unless `inState` or a walk step names a state |
 | `related`, `stateOf` | What a relationship says; which of several states a Thing holds | Nothing |
 | `value` | One Thing's property as it is held, reached through `thing` and `via` as `related` reaches it: a value declared `vos.GeoJson`, or a derived value that passes one on, as its parsed geometry (nothing when its text is not a shape), a value declared `vos.ChartShape`, a shape in a chart's own units, as its geometry under `inChartUnits`, so no map draws it on the ground, whether the Thing holds the value itself, among its overrides or through its kind, the type being the one the value arrives with, an object as it is, a number or text as it is; nothing unless exactly one Thing is reached | Nothing, unless a walk step names a state |
 | `timeseries`, `latest`, `history` | The two temporal reductions (chapter 91) | One request per distinct question per refresh |
@@ -3221,6 +3221,9 @@ a computed column doing any of these — resolves again when a state change name
 the description's `refreshSeconds`, on a model reload, after a press one of the page's writing
 widgets took, and each time a load replaces the page's Things; not on a property change, and a live
 batch changing them does not count. A page stating no `refreshSeconds` is asked again only on those events.
+A `thingList` narrowed to a state, by its `inState` or by a walk step, follows both: the platform says which
+rows are in the state, and the rows carry the loaded model's values. With a computed column the platform
+answers it does not follow the loaded model, because each change would ask that column again for every row.
 A `history` question has one more: it is asked again when the loaded model gives another value for a step
 parameter bound to it, such as a limit a person has just changed. In a widget with several bindings only the
 ones with something new to ask are asked, and any that failed; the others keep their answers.

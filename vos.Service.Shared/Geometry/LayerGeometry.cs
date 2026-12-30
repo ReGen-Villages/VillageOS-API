@@ -64,6 +64,7 @@ public sealed record LayerGeometry(PlaneShape? Shape, IReadOnlyList<PlaneLine> L
                 "MultiPolygon" => AddEach(part.GetProperty("coordinates"), AddPolygon),
                 "LineString" => AddLine(part.GetProperty("coordinates")),
                 "MultiLineString" => AddEach(part.GetProperty("coordinates"), AddLine),
+                "GeometryCollection" => AddEach(part.GetProperty("geometries"), Add),
                 _ => false,
             };
         }
