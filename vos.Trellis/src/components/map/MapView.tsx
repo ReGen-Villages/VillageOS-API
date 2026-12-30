@@ -126,6 +126,8 @@ interface MapViewProps {
   /** Handed where a click landed, for a page whose position comes from the map rather than the map
    *  from the position. Placing corners wins the click: a page offering both is drawing a border. */
   onPositionPick?: (position: BoundaryPoint) => void;
+  /** Names a button that hands over the middle of the map, marked by a cross, for a reader who has no pointer. */
+  pickAtMiddleLabel?: string;
   /** False while the position props are a stand-in rather than anywhere anybody chose — the pin, the
    *  recentre control and the coordinate readout would all present the stand-in as an answer. */
   showMarker?: boolean;
@@ -137,6 +139,8 @@ export interface DrawnMarker extends BoundaryPoint {
   readonly element: HTMLElement;
   /** Clockwise from north on the ground, so the element keeps its direction when a reader turns the map. */
   readonly turnedDegrees?: number;
+  /** Lets the reader drag the element, which goes back where it was until the page draws it elsewhere. */
+  readonly onDragged?: (to: BoundaryPoint) => void;
 }
 
 export interface DrawnLayerFeature {
@@ -168,6 +172,7 @@ export function MapView({
   onPlotPress,
   onViewSettle,
   onPositionPick,
+  pickAtMiddleLabel,
   showMarker = true,
   layerFeatures,
   markers,
@@ -327,10 +332,13 @@ export function MapView({
   useEffect(() => {
     const current = map.current;
     if (!current || !markers) return;
-    const drawn = markers.map(({ element, turnedDegrees, latitude, longitude }) =>
-      new Marker(turnedDegrees === undefined ? { element } : { element, rotation: turnedDegrees, rotationAlignment: 'map' })
-        .setLngLat([longitude, latitude])
-        .addTo(current));
+    const drawn = markers.map(({ element, turnedDegrees, onDragged, latitude, longitude }) => {
+      const each = new Marker({
+        element, draggable: onDragged !== undefined, ...(turnedDegrees !== undefined && { rotation: turnedDegrees, rotationAlignment: 'map' }),
+      }).setLngLat([longitude, latitude]).addTo(current);
+      if (onDragged) each.on('dragend', () => onDragged(droppedAndPutBack(each, { latitude, longitude })));
+      return each;
+    });
     return () => drawn.forEach((each) => each.remove());
   }, [markers, mapGeneration]);
 
@@ -437,11 +445,6 @@ export function MapView({
       new Marker({ ...options, draggable: movesCorners, color: borderColours.outline })
         .setLngLat([point.longitude, point.latitude])
         .addTo(current);
-    const droppedAndPutBack = (handle: Marker, point: BoundaryPoint): BoundaryPoint => {
-      const at = handle.getLngLat();
-      handle.setLngLat([point.longitude, point.latitude]);
-      return { latitude: at.lat, longitude: at.lng };
-    };
 
     const corners = boundary.map((corner, index) => {
       const handle = handleAt(corner, { className: 'border-corner', scale: 0.7 });
@@ -532,6 +535,29 @@ export function MapView({
           ))}
         </div>
       )}
+      {onPositionPick && pickAtMiddleLabel && (
+        <>
+          <svg
+            viewBox="0 0 24 24"
+            aria-hidden="true"
+            data-testid="middle-of-the-map"
+            className="pointer-events-none absolute top-1/2 left-1/2 h-8 w-8 -translate-x-1/2 -translate-y-1/2"
+          >
+            <path d="M12 1v22M1 12h22" stroke="#ffffff" strokeWidth="4" />
+            <path d="M12 2v20M2 12h20" stroke="#0f172a" strokeWidth="1.5" />
+          </svg>
+          <button
+            type="button"
+            onClick={() => {
+              const middle = map.current?.getCenter();
+              if (middle) onPositionPick({ latitude: middle.lat, longitude: middle.lng });
+            }}
+            className={`absolute bottom-2 left-2 ${CONTROL_CLASSES}`}
+          >
+            {pickAtMiddleLabel}
+          </button>
+        </>
+      )}
       {showMarker && (
         <button
           type="button"
@@ -569,6 +595,12 @@ export function MapView({
       )}
     </div>
   );
+}
+
+function droppedAndPutBack(handle: Marker, point: BoundaryPoint): BoundaryPoint {
+  const at = handle.getLngLat();
+  handle.setLngLat([point.longitude, point.latitude]);
+  return { latitude: at.lat, longitude: at.lng };
 }
 
 // Setting the projection or the sky repaints the map, which settles into the idle this runs on; set

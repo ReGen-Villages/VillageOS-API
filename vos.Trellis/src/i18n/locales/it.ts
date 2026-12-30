@@ -419,6 +419,13 @@ export const it: PartialResources = {
       value: 'Valore',
     },
     placesMap: {
+      mark: 'Segna sulla mappa: {{label}}',
+      howToMark: 'Premi sulla mappa vicino al confine. Con la tastiera, sposta la mappa con le frecce, poi usa «Segna al centro della mappa».',
+      howToMove: 'Trascina un segno sulla mappa per spostarlo.',
+      markAtMiddle: 'Segna al centro della mappa',
+      remove: 'Rimuovi {{name}}',
+      marked: 'Segno posto sul confine: {{name}}.',
+      removed: 'Segno rimosso: {{name}}.',
       noBorder: 'Il confine del sito non è noto, quindi non c’è una mappa.',
     },
     gridMap: {
@@ -1042,6 +1049,7 @@ export const it: PartialResources = {
       depthKey: 'Profondità in metri da',
       numberKey: 'Numero da',
       filledKey: 'Pieno dove qui c’è qualcosa',
+      markedAsEntrances: 'Una persona segna questi come gli ingressi',
       fromDegrees: 'Direzione da cui viene',
       latitude: 'Latitudine',
       longitude: 'Longitudine',

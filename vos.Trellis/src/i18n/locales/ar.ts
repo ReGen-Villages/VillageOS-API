@@ -465,6 +465,13 @@ export const ar: WithArabicPluralForms<Resources> = {
       value: "القيمة",
     },
     placesMap: {
+      mark: 'التحديد على الخريطة: {{label}}',
+      howToMark: 'اضغط على الخريطة عند الحدود. باستخدام لوحة المفاتيح، حرّك الخريطة بمفاتيح الأسهم، ثم استخدم «التحديد في وسط الخريطة».',
+      howToMove: 'اسحب علامة على الخريطة لنقلها.',
+      markAtMiddle: 'التحديد في وسط الخريطة',
+      remove: 'إزالة {{name}}',
+      marked: 'وُضعت العلامة على الحدود: {{name}}.',
+      removed: 'أُزيلت العلامة: {{name}}.',
       noBorder: 'حدود الموقع غير معروفة، لذلك لا توجد خريطة.',
     },
     gridMap: {
@@ -1124,6 +1131,7 @@ export const ar: WithArabicPluralForms<Resources> = {
       depthKey: 'العمق بالأمتار من',
       numberKey: 'الرقم من',
       filledKey: 'ممتلئ حيث يحتوي هذا على شيء',
+      markedAsEntrances: 'يحدد شخص هذه المواقع بوصفها المداخل',
       fromDegrees: 'الاتجاه الذي يأتي منه',
       latitude: 'خط العرض',
       longitude: 'خط الطول',

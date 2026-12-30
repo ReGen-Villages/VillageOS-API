@@ -184,6 +184,7 @@ export const WIDGET_SCHEMAS: Record<Widget['type'], FieldSpecification[]> = {
     list('places', [
       text('label'), text('colour', undefined, true), binding('rows', 'rows'),
       text('latitudeKey', 'rowKey', true), text('longitudeKey', 'rowKey', true), text('numberKey', 'rowKey', true), text('filledKey', 'rowKey', true),
+      boolean('markedAsEntrances'),
     ]),
     list('outlines', [text('label'), text('colour', undefined, true), binding('rows', 'rows'), text('shapeKey', 'rowKey', true)]),
     list('lines', [

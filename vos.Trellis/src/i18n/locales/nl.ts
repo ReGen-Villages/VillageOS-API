@@ -419,6 +419,13 @@ export const nl: PartialResources = {
       value: 'Waarde',
     },
     placesMap: {
+      mark: 'Markeer op de kaart: {{label}}',
+      howToMark: 'Druk op de kaart bij de grens. Met het toetsenbord verschuift u de kaart met de pijltoetsen en gebruikt u daarna “Markeer in het midden van de kaart”.',
+      howToMove: 'Sleep er een op de kaart om die te verplaatsen.',
+      markAtMiddle: 'Markeer in het midden van de kaart',
+      remove: 'Verwijder {{name}}',
+      marked: '{{name}} is op de grens gemarkeerd.',
+      removed: '{{name}} is verwijderd.',
       noBorder: 'De grens van het terrein is niet bekend, dus er is geen kaart.',
     },
     gridMap: {
@@ -1042,6 +1049,7 @@ export const nl: PartialResources = {
       depthKey: 'Diepte in meters uit',
       numberKey: 'Nummer uit',
       filledKey: 'Gevuld waar hier iets staat',
+      markedAsEntrances: 'Een persoon markeert deze als de ingangen',
       fromDegrees: 'Richting waar hij vandaan komt',
       latitude: 'Breedtegraad',
       longitude: 'Lengtegraad',

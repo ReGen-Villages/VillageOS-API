@@ -419,6 +419,13 @@ export const en = {
       value: 'Value',
     },
     placesMap: {
+      mark: 'Mark on the map: {{label}}',
+      howToMark: 'Press the map at the border. With the keyboard, move the map with the arrow keys, then use “Mark at the middle of the map”.',
+      howToMove: 'Drag one on the map to move it.',
+      markAtMiddle: 'Mark at the middle of the map',
+      remove: 'Remove {{name}}',
+      marked: '{{name}} is marked on the border.',
+      removed: '{{name}} is removed.',
       noBorder: 'The border of the site is not known, so there is no map.',
     },
     gridMap: {
@@ -1042,6 +1049,7 @@ export const en = {
       depthKey: 'Depth in metres from',
       numberKey: 'Number from',
       filledKey: 'Filled where this holds something',
+      markedAsEntrances: 'A person marks these as the entrances',
       fromDegrees: 'Direction it comes from',
       latitude: 'Latitude',
       longitude: 'Longitude',

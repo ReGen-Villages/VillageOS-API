@@ -419,6 +419,13 @@ export const fr: PartialResources = {
       value: 'Valeur',
     },
     placesMap: {
+      mark: 'Marquer sur la carte : {{label}}',
+      howToMark: 'Appuyez sur la carte près de la limite. Au clavier, déplacez la carte avec les flèches, puis utilisez « Marquer au milieu de la carte ».',
+      howToMove: 'Faites glisser une marque sur la carte pour la déplacer.',
+      markAtMiddle: 'Marquer au milieu de la carte',
+      remove: 'Retirer {{name}}',
+      marked: 'Marque placée sur la limite : {{name}}.',
+      removed: 'Marque retirée : {{name}}.',
       noBorder: 'La limite du site n’est pas connue, il n’y a donc pas de carte.',
     },
     gridMap: {
@@ -1042,6 +1049,7 @@ export const fr: PartialResources = {
       depthKey: 'Profondeur en mètres depuis',
       numberKey: 'Numéro depuis',
       filledKey: 'Rempli là où ceci contient quelque chose',
+      markedAsEntrances: 'Une personne marque ceux-ci comme les entrées',
       fromDegrees: 'Direction d’où elle vient',
       latitude: 'Latitude',
       longitude: 'Longitude',

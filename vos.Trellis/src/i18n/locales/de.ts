@@ -419,6 +419,13 @@ export const de: PartialResources = {
       value: 'Wert',
     },
     placesMap: {
+      mark: 'Auf der Karte markieren: {{label}}',
+      howToMark: 'Drücken Sie an der Grenze auf die Karte. Mit der Tastatur verschieben Sie die Karte mit den Pfeiltasten und wählen dann „In der Mitte der Karte markieren“.',
+      howToMove: 'Ziehen Sie eine Markierung auf der Karte, um sie zu verschieben.',
+      markAtMiddle: 'In der Mitte der Karte markieren',
+      remove: '{{name}} entfernen',
+      marked: '{{name}} ist an der Grenze markiert.',
+      removed: '{{name}} ist entfernt.',
       noBorder: 'Die Grenze des Geländes ist nicht bekannt, daher gibt es keine Karte.',
     },
     gridMap: {
@@ -1042,6 +1049,7 @@ export const de: PartialResources = {
       depthKey: 'Tiefe in Metern aus',
       numberKey: 'Nummer aus',
       filledKey: 'Ausgefüllt, wo hier etwas steht',
+      markedAsEntrances: 'Eine Person markiert diese als die Eingänge',
       fromDegrees: 'Richtung, aus der er kommt',
       latitude: 'Breitengrad',
       longitude: 'Längengrad',

@@ -952,6 +952,8 @@ export interface PlacesMapWidget {
     longitudeKey: string;
     numberKey?: string;
     filledKey?: string;
+    /** These are the entrances of the study, which a person who may change it marks, moves and removes on the map. */
+    markedAsEntrances?: boolean;
   }[];
   outlines?: { label: string; colour: string; rows: Binding; shapeKey: string }[];
   lines?: { label: string; colour: string; rows: Binding; lineKey: string; widthKey: string }[];

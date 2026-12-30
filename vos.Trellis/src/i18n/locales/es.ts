@@ -419,6 +419,13 @@ export const es: PartialResources = {
       value: 'Valor',
     },
     placesMap: {
+      mark: 'Marcar en el mapa: {{label}}',
+      howToMark: 'Pulse el mapa junto al límite. Con el teclado, mueva el mapa con las flechas y use después «Marcar en el centro del mapa».',
+      howToMove: 'Arrastre una marca en el mapa para moverla.',
+      markAtMiddle: 'Marcar en el centro del mapa',
+      remove: 'Quitar {{name}}',
+      marked: 'Marca en el límite: {{name}}.',
+      removed: 'Marca quitada: {{name}}.',
       noBorder: 'No se conoce el límite del terreno, por lo que no hay mapa.',
     },
     gridMap: {
@@ -1042,6 +1049,7 @@ export const es: PartialResources = {
       depthKey: 'Fondo en metros desde',
       numberKey: 'Número desde',
       filledKey: 'Relleno donde esto contiene algo',
+      markedAsEntrances: 'Una persona marca estos como las entradas',
       fromDegrees: 'Dirección de la que viene',
       latitude: 'Latitud',
       longitude: 'Longitud',
