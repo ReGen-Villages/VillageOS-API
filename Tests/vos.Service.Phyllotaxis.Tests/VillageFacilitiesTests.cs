@@ -105,11 +105,10 @@ public class VillageFacilitiesTests
         Draw(Facilities).Facilities!.ReservoirsAfterTheVillage.Should().BeNull();
     }
 
-    private static VillageGround SiteLowestUnderAGreenhouse()
-    {
-        var bay = Draw(Facilities).Facilities!.Greenhouses.Placed[0].OnTheGround.Middle;
-        return Site with { Grid = Grids.Build(35, 35, 30, (column, row) => 0.01 * new Point(30 * column, 30 * row).DistanceTo(bay)) };
-    }
+    private static VillageGround SiteLowestAt(Point lowest) =>
+        Site with { Grid = Grids.Build(35, 35, 30, (column, row) => 0.01 * new Point(30 * column, 30 * row).DistanceTo(lowest)) };
+
+    private static VillageGround SiteLowestUnderAGreenhouse() => SiteLowestAt(Draw(Facilities).Facilities!.Greenhouses.Placed[0].OnTheGround.Middle);
 
     [Fact]
     public void Reservoirs_placed_after_the_village_take_ground_before_the_greenhouses_and_keep_their_distance_from_everything_drawn()
@@ -145,9 +144,12 @@ public class VillageFacilitiesTests
     [Fact]
     public void Reservoirs_placed_after_the_village_stand_outside_the_built_circle_where_there_is_room()
     {
-        var reservoirs = Draw(WithReservoirsAfterTheVillage(builtRadiusMetres: 250)).Facilities!.ReservoirsAfterTheVillage!;
+        var site = SiteLowestAt(new Point(Middle.East - 250, Middle.North));
+        IReadOnlyList<ReservoirPlace> PlacesWith(double builtRadiusMetres) =>
+            DrawOn(site, WithReservoirsAfterTheVillage(builtRadiusMetres)).Facilities!.ReservoirsAfterTheVillage!;
 
-        reservoirs.Should().HaveCount(3).And.OnlyContain(reservoir => reservoir.Centre.DistanceTo(Middle) > 250 + 70);
+        PlacesWith(builtRadiusMetres: 0)[0].Centre.DistanceTo(Middle).Should().BeLessThan(250 + 70);
+        PlacesWith(builtRadiusMetres: 250).Should().HaveCount(3).And.OnlyContain(reservoir => reservoir.Centre.DistanceTo(Middle) > 250 + 70);
     }
 
     [Fact]

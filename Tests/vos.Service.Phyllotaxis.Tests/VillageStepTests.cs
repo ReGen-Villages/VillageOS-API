@@ -437,6 +437,19 @@ public class VillageStepTests
     }
 
     [Fact]
+    public async Task While_the_homes_are_not_known_the_reservoirs_have_places_though_the_village_comes_first()
+    {
+        var model = AVillage();
+        model.PlaceFirst(PhyllotaxisRoles.VillageFirst);
+        model.Figures[model.Figures.Keys.Single()]["homes"] = null;
+
+        await RunAsync(model);
+
+        model.Held(PhyllotaxisRoles.HomePlot).Should().BeEmpty();
+        model.Places(PhyllotaxisRoles.ReservoirPlace).Should().HaveCount(3);
+    }
+
+    [Fact]
     public async Task A_reservoir_too_large_for_the_ground_the_village_left_free_is_given_as_the_reason()
     {
         var model = AVillage();
