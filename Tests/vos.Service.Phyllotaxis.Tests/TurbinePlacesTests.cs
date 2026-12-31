@@ -7,6 +7,7 @@ namespace vos.Service.Phyllotaxis.Tests;
 public class TurbinePlacesTests
 {
     private static readonly TurbineAssumptions Assumptions = DemoAssumptions.Turbine;
+    private static readonly HomesKeptClear NoHomes = new([], 0);
     private static readonly Border FarBorder = new([new(-1_000, -1_000), new(3_000, -1_000), new(3_000, 1_000), new(-1_000, 1_000)]);
 
     // A ridge 41 cells of 30 m long and 3 wide, highest at column 10 of the middle row.
@@ -25,7 +26,7 @@ public class TurbinePlacesTests
     [Fact]
     public void The_highest_ground_comes_first_and_the_next_place_is_the_highest_a_full_spacing_away()
     {
-        var places = TurbinePlaces.Pick(Ridge(), FarBorder, 464, [], Assumptions);
+        var places = TurbinePlaces.Pick(Ridge(), FarBorder, 464, [], NoHomes, Assumptions);
 
         places.Select(place => place.Cell).Should().Equal(new Cell(10, 1), new Cell(26, 1));
         places[1].HeightMetres.Should().BeApproximately(98.4, 1e-9);
@@ -37,7 +38,7 @@ public class TurbinePlacesTests
     {
         var border = new Border([new(-1_000, -1_000), new(500, -1_000), new(500, 1_000), new(-1_000, 1_000)]);
 
-        var places = TurbinePlaces.Pick(Ridge(), border, 464, [], Assumptions with { ClearOfParcelEdgeMetres = 222 });
+        var places = TurbinePlaces.Pick(Ridge(), border, 464, [], NoHomes, Assumptions with { ClearOfParcelEdgeMetres = 222 });
 
         places.Select(place => place.Cell).Should().Equal(new Cell(9, 1));
     }
@@ -45,7 +46,7 @@ public class TurbinePlacesTests
     [Fact]
     public void A_summit_as_steep_as_fifteen_per_cent_is_passed_over()
     {
-        var places = TurbinePlaces.Pick(Ridge(slope: (column, _) => column == 10 ? 15 : 5), FarBorder, 464, [], Assumptions);
+        var places = TurbinePlaces.Pick(Ridge(slope: (column, _) => column == 10 ? 15 : 5), FarBorder, 464, [], NoHomes, Assumptions);
 
         places.Select(place => place.Cell).Should().Equal(new Cell(9, 1), new Cell(25, 1));
     }
@@ -53,7 +54,7 @@ public class TurbinePlacesTests
     [Fact]
     public void Ground_kept_clear_carries_no_turbine()
     {
-        var places = TurbinePlaces.Pick(Ridge(ground: (column, _) => column == 10 ? Ground.Floods : Ground.Buildable), FarBorder, 464, [], Assumptions);
+        var places = TurbinePlaces.Pick(Ridge(ground: (column, _) => column == 10 ? Ground.Floods : Ground.Buildable), FarBorder, 464, [], NoHomes, Assumptions);
 
         places.Select(place => place.Cell).Should().Equal(new Cell(9, 1), new Cell(25, 1));
     }
@@ -61,9 +62,20 @@ public class TurbinePlacesTests
     [Fact]
     public void A_place_inside_a_circle_kept_clear_is_passed_over()
     {
-        var places = TurbinePlaces.Pick(Ridge(), FarBorder, 464, [new KeepClear(new Point(300, 30), 100)], Assumptions);
+        var places = TurbinePlaces.Pick(Ridge(), FarBorder, 464, [new KeepClear(new Point(300, 30), 100)], NoHomes, Assumptions);
 
         places.Select(place => place.Cell).Should().Equal(new Cell(6, 1), new Cell(22, 1), new Cell(38, 1));
+    }
+
+    // The cell at column 6 is 120 m from the middle of the plot and 110 m from its edge.
+    [Fact]
+    public void A_place_nearer_to_the_edge_of_a_homes_plot_than_its_distance_is_passed_over()
+    {
+        var plot = new GroundRectangle(new Point(300, 30), WidthMetres: 10, DepthMetres: 20, BearingDegrees: 0);
+
+        var places = TurbinePlaces.Pick(Ridge(), FarBorder, 464, [], new HomesKeptClear([plot], 115), Assumptions);
+
+        places.Select(place => place.Cell).Should().Equal(new Cell(5, 1), new Cell(21, 1), new Cell(37, 1));
     }
 
     [Fact]

@@ -1,6 +1,7 @@
 using System.Text.Json;
 using FluentAssertions;
 using Microsoft.Extensions.Logging.Abstractions;
+using vos.Service.Phyllotaxis.Placement;
 using vos.Service.Phyllotaxis.Services;
 using vos.Service.Shared;
 using vos.Service.Shared.DagNode;
@@ -273,6 +274,40 @@ public class VillageStepTests
 
         model.Words(PhyllotaxisRoles.FoundNoPlaceBecause).Should().Equal("entrancesNotKnown", "homesDoNotFit", "servicesDoNotFit");
         model.Held(PhyllotaxisRoles.HomePlot).Should().NotBeEmpty();
+    }
+
+    // Homes stand as far as 380 m east of the middle, where the study counts 100 m of built land. A place on the eastern border is 500 m away from it.
+    private static ModelOfAStudy AVillageThatGrowsPastItsCircle(double windTurbineToHomesMetres)
+    {
+        var model = AVillage(townhomes: 4000);
+        model.Inputs["windTurbineToBuiltLandMetres"] = windTurbineToHomesMetres;
+        model.Inputs["windTurbinePlacesShown"] = 20;
+        return model;
+    }
+
+    [Fact]
+    public async Task No_wind_turbine_stands_nearer_to_a_drawn_home_than_the_study_allows()
+    {
+        var model = AVillageThatGrowsPastItsCircle(windTurbineToHomesMetres: 200);
+
+        await RunAsync(model);
+
+        var homes = model.Held(PhyllotaxisRoles.HomePlot).Select(FacilityStepTests.OnTheGround).ToList();
+        var turbines = model.Places(PhyllotaxisRoles.WindTurbinePlace).Select(place => new Point(place.EastMetres, place.NorthMetres)).ToList();
+        turbines.Should().NotBeEmpty().And.OnlyContain(turbine => homes.Min(home => home.DistanceTo(turbine)) >= 199.9);
+        model.Thing(model.Study).StatedWholeNumber("windTurbinePlacesThatFit").Should().Be(turbines.Count);
+    }
+
+    [Fact]
+    public async Task Where_the_drawn_homes_leave_no_place_for_a_wind_turbine_the_study_is_told_nought_and_the_reason()
+    {
+        var model = AVillageThatGrowsPastItsCircle(windTurbineToHomesMetres: 400);
+
+        await RunAsync(model);
+
+        model.Thing(model.Study).StatedWholeNumber("windTurbinePlacesThatFit").Should().Be(0);
+        model.Places(PhyllotaxisRoles.WindTurbinePlace).Should().BeEmpty();
+        model.Words(PhyllotaxisRoles.FoundNoPlaceBecause).Should().Contain("noWindTurbinePlace");
     }
 
     [Fact]

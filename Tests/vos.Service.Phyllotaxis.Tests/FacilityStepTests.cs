@@ -27,7 +27,7 @@ public class FacilityStepTests
         return (model, model.MarkAnEntrance(1, 455, -25), model.MarkAnEntrance(2, 1025, 1025));
     }
 
-    private static GroundRectangle OnTheGround(SnapshotThing plot) => new(
+    internal static GroundRectangle OnTheGround(SnapshotThing plot) => new(
         new Point(
             (plot.StatedNumber("longitude")!.Value - ModelOfAStudy.OriginLongitude) / ModelOfAStudy.LongitudeStep * ModelOfAStudy.CellMetres,
             (plot.StatedNumber("latitude")!.Value - ModelOfAStudy.OriginLatitude) / ModelOfAStudy.LatitudeStep * ModelOfAStudy.CellMetres),

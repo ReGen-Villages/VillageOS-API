@@ -35,6 +35,21 @@ public class GroundRectangleTests
     [InlineData(0)]
     [InlineData(17)]
     [InlineData(45)]
+    [InlineData(133)]
+    public void It_is_nearer_than_a_distance_exactly_where_its_nearest_edge_is(double bearing)
+    {
+        var plot = new GroundRectangle(new Point(0, 0), WidthMetres: 60, DepthMetres: 14, bearing);
+        var points = (from east in Enumerable.Range(-20, 41)
+                      from north in Enumerable.Range(-20, 41)
+                      select new Point(east * 5, north * 5)).ToList();
+
+        points.Where(point => plot.IsNearerThan(50, point)).Should().NotBeEmpty().And.Equal(points.Where(point => plot.DistanceTo(point) < 50));
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(17)]
+    [InlineData(45)]
     [InlineData(90)]
     [InlineData(133)]
     public void Two_rectangles_overlap_exactly_where_they_share_ground(double bearing)
