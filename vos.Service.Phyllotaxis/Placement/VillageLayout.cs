@@ -42,6 +42,9 @@ public sealed record DrawnVillage(
         .Concat(Facilities?.OnUrbanLand ?? [])
         .Concat(Facilities?.OnFoodLand ?? [])
         .Concat(Streets.SelectMany(street => street.Pieces));
+
+    public IEnumerable<GroundRectangle> PlotsWherePeopleWorkOrGather => Services.Where(service => !service.Wanted.IsOpenLand).Select(service => service.OnTheGround)
+        .Concat(Facilities?.PlotsWherePeopleWorkOrGather ?? []);
 }
 
 public sealed class VillageLayout

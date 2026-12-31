@@ -20,6 +20,10 @@ public sealed record DrawnFacilities(
     public IEnumerable<GroundRectangle> OnFoodLand =>
         FoodBuildings.Placed.Select(building => building.OnTheGround).Concat(Greenhouses.Placed.Select(bay => bay.OnTheGround));
 
+    public IEnumerable<GroundRectangle> PlotsWherePeopleWorkOrGather => Hubs.Placed.Select(hub => hub.OnTheGround)
+        .Concat(Technical.Placed.Where(plot => !plot.Wanted.IsOpenLand).Select(plot => plot.OnTheGround))
+        .Concat(OnFoodLand);
+
     public IEnumerable<Street> Lanes =>
         Technical.Placed.Select(plot => plot.Lane).Concat(FoodBuildings.Placed.Select(building => building.Lane)).OfType<Street>();
 }

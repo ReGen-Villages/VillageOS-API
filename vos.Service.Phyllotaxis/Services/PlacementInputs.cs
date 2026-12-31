@@ -72,6 +72,7 @@ public sealed record PlacementInputs(
                 FitExponent: study.Number("villageCoreFitExponent")),
             new ClearanceAssumptions(
                 ClearOfVillageMetres: study.Number("windTurbineToBuiltLandMetres"),
+                ClearOfWorkplacesMetres: study.Number("windTurbineToWorkplacesMetres"),
                 ClearOfReservoirMetres: study.Number("windTurbineToReservoirMetres")),
             windTurbine,
             new WastePlantAssumptions(

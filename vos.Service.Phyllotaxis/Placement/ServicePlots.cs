@@ -8,7 +8,10 @@ public enum VillageZone
 }
 
 // Neighbourhood is set on a service that each neighbourhood has for itself, counted from 1.
-public sealed record ServiceWanted(string Service, double SquareMetres, VillageZone Zone, int? Neighbourhood);
+public sealed record ServiceWanted(string Service, double SquareMetres, VillageZone Zone, int? Neighbourhood)
+{
+    public bool IsOpenLand => Service is ParksAndPlaygrounds.Park or ParksAndPlaygrounds.Playground;
+}
 
 public sealed record ServicePlot(ServiceWanted Wanted, BlockSlot Block, StreetRectangle InTheGrid, GroundRectangle OnTheGround);
 

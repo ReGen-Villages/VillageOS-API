@@ -11,7 +11,7 @@ public enum TechnicalPlace
 public sealed record TechnicalAssumptions(
     double FarthestFromTheVillageMetres, double LowestOrHighestWithinMetres, double FromHomesMetres, double LaneMetres);
 
-public sealed record TechnicalWanted(string Facility, double SquareMetres, TechnicalPlace Place);
+public sealed record TechnicalWanted(string Facility, double SquareMetres, TechnicalPlace Place, bool IsOpenLand = false);
 
 public sealed record TechnicalPlot(TechnicalWanted Wanted, GroundRectangle OnTheGround, Street? Lane);
 

@@ -48,10 +48,13 @@ public sealed record FirstPlaces(
             because);
     }
 
-    // The drawn village can reach past the circle its built land is counted as, so the turbines wait for its homes.
+    // The drawn village can reach past the circle its built land is counted as, so the turbines wait for its plots.
     public FirstPlaces WithWindTurbines(SiteGround ground, PlacementInputs inputs, DrawnLayout? layout)
     {
-        var drawn = new DrawnGround(layout?.HomePlots ?? [], inputs.WindTurbineClearance.ClearOfVillageMetres, layout?.PlotsAndStreets ?? []);
+        var drawn = new DrawnGround(
+            layout?.HomePlots ?? [], inputs.WindTurbineClearance.ClearOfVillageMetres,
+            layout?.Workplaces ?? [], inputs.WindTurbineClearance.ClearOfWorkplacesMetres,
+            layout?.PlotsAndStreets ?? []);
         var turbines = TurbinePlaces.Pick(ground.Grid, ground.Border, inputs.WindTurbineSpacingMetres, NoWindTurbineIn, drawn, inputs.WindTurbine);
         return this with
         {

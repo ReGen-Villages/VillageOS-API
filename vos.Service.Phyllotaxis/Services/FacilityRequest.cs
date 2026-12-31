@@ -34,7 +34,8 @@ public sealed record FacilityRequest(
             if (study.NumberIfKnown(landHectares) is { } hectares and > 0.0)
             {
                 plots[kind.Word] = new(kind, words, null);
-                technical.Add(new(kind.Word, hectares * SquareMetresPerHectare, PlaceOf(reading, reading.Bound(kind))));
+                technical.Add(new(
+                    kind.Word, hectares * SquareMetresPerHectare, PlaceOf(reading, reading.Bound(kind)), IsOpenLand: kind == PhyllotaxisRoles.StormWaterBasinPlot));
             }
 
         var largestFoodBuildingHectares = study.Number("foodBuildingLargestPlotHectares");

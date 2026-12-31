@@ -2,10 +2,15 @@ namespace vos.Service.Phyllotaxis.Placement;
 
 public sealed record KeepClear(Point Centre, double RadiusMetres);
 
-public sealed record DrawnGround(IReadOnlyList<GroundRectangle> HomePlots, double FromHomesMetres, IReadOnlyList<GroundRectangle> PlotsAndStreets)
+public sealed record DrawnGround(
+    IReadOnlyList<GroundRectangle> HomePlots, double FromHomesMetres,
+    IReadOnlyList<GroundRectangle> Workplaces, double FromWorkplacesMetres,
+    IReadOnlyList<GroundRectangle> PlotsAndStreets)
 {
     public bool LeavesRoomAt(Point point) =>
-        !HomePlots.Any(plot => plot.IsNearerThan(FromHomesMetres, point)) && !PlotsAndStreets.Any(piece => piece.Holds(point));
+        !HomePlots.Any(plot => plot.IsNearerThan(FromHomesMetres, point))
+        && !Workplaces.Any(plot => plot.IsNearerThan(FromWorkplacesMetres, point))
+        && !PlotsAndStreets.Any(piece => piece.Holds(point));
 }
 
 public sealed record TurbinePlace(Cell Cell, Point Centre, double HeightMetres);
