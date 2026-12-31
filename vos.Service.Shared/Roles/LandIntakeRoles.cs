@@ -121,6 +121,7 @@ public static class LandIntakeRoles
     public static readonly Role ForStorm = new("forStorm", new("1d927020-c97b-52bf-ae13-762800989a4e"));
     public static readonly Role AppliesIn = new("appliesIn", new("ced2c68d-48f9-521d-a70b-bed43aa64e66"));
     public static readonly Role EntityKind = new("entityKind", new("22867a92-fb79-54fd-b024-eb52e0c66bc7"));
+    public static readonly Role FoundBy = new("foundBy", new("e9ccf27b-ef19-5a6d-82f0-96e6bd894643"));
     public static readonly Role OverlayCategory = new("overlayCategory", new("08efd0e6-e68f-5a8c-ae1d-cbd3ece427ec"));
     public static readonly Role VillageElement = new("villageElement", new("9ffb0852-e892-5fa2-8176-2461555237f7"));
     public static readonly Role AnimalHerd = new("animalHerd", new("4c600427-95b6-5aed-9aeb-3b6a716e89e5"));
@@ -149,7 +150,7 @@ public static class LandIntakeRoles
         MeasuresAreaWith, AreaMeasuredWith, MeanSphereAreaMethod, Wgs84EllipsoidAreaMethod,
         VerifiedRequestBudget, UnverifiedRequestBudget, SubmissionBudget, SitesStudiedTogether, PublicPagePostPause,
         RunoffClass, RunoffClassAlternative, AlternativeOf, DesignStorm, RainfallTable, RainfallIntensity, ForStorm, AppliesIn,
-        EntityKind,
+        EntityKind, FoundBy,
         FormerlyResolvedAs, LastChangedBy, ReviewingSide, AdjustableBy, Submitter, HighestHeldBy, Requires, Along, Reaching,
         SourceStatus, Unsourced, RestsOn, MeasuredIn, NumberWithoutUnit, YesOrNo, AssumptionGroup, GroupedUnder,
         LicenceState, InState, LicenceHeld,

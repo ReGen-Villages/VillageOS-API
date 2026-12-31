@@ -49,11 +49,13 @@ public static class EndpointCallChecks
     public const string OffsetPagingMechanism = "OffsetPaging";
     public const string BinaryBodyMechanism = "BinaryResponse";
     public const string JsonBodyMechanism = "JsonResponse";
+    public const string ZippedLinesMechanism = "ZippedLinesResponse";
     public const string DiskCacheMechanism = "DiskCache";
     public const string ModelAssetMechanism = "ModelAsset";
 
     private const string EnabledProperty = "enabled";
     private const string TokenProperty = "token";
+    private const string KeepsLinesHoldingProperty = "keepsLinesHolding";
     private static readonly string[] TokenExchangeSettings = ["tokenUrl", "tokenRequest", "tokenPath"];
 
     private const string BinaryTransformClash =
@@ -107,14 +109,27 @@ public static class EndpointCallChecks
         {
             case null:
             case JsonBodyMechanism:
+            case ZippedLinesMechanism:
                 return true;
             case BinaryBodyMechanism:
                 binary = true;
                 return true;
             default:
-                refusal = UnimplementedKind(EndpointKindRoles.ResponseBody, kind.Name, JsonBodyMechanism, BinaryBodyMechanism);
+                refusal = UnimplementedKind(
+                    EndpointKindRoles.ResponseBody, kind.Name, JsonBodyMechanism, BinaryBodyMechanism, ZippedLinesMechanism);
                 return false;
         }
+    }
+
+    /// <summary>The text a line of the archive must hold to be kept, and null where the body is no archive.</summary>
+    public static bool TryKeptLines(
+        ResolvedKind? kind, IReadOnlyDictionary<string, JsonElement> effective,
+        out string? keepsLinesHolding, [NotNullWhen(false)] out Refusal? refusal)
+    {
+        keepsLinesHolding = null;
+        refusal = null;
+        return kind?.Name != ZippedLinesMechanism
+            || TryOptionalText(effective, KeepsLinesHoldingProperty, out keepsLinesHolding, out refusal);
     }
 
     public static bool TryAddress(
