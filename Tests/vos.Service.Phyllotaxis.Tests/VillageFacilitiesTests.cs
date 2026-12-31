@@ -137,6 +137,25 @@ public class VillageFacilitiesTests
         BlocksOf(village).SelectMany(block => PlotsOf(village.Facilities!).Where(block.Overlaps)).Should().BeEmpty();
     }
 
+    private static FacilitiesWanted WithTwelvePlants => Facilities with
+    {
+        Technical = [.. Enumerable.Range(1, 12).Select(number => new TechnicalWanted($"plant {number}", 1_500, TechnicalPlace.BesideTheVillage))],
+    };
+
+    [Fact]
+    public void Bug10879_The_parks_beside_the_village_stand_where_they_would_without_any_plants()
+    {
+        var withoutPlants = Draw(Facilities with { Technical = [] });
+
+        var village = Draw(WithTwelvePlants);
+
+        withoutPlants.Services.Should().ContainSingle();
+        village.Services.Should().Equal(withoutPlants.Services);
+        village.Facilities!.Technical.Placed.Should().HaveCount(12);
+        PlotOverlaps.Count(
+            [.. village.Homes.Select(home => home.OnTheGround), .. village.Services.Select(service => service.OnTheGround), .. PlotsOf(village.Facilities!)]).Should().Be(0);
+    }
+
     [Fact]
     public void A_hub_stands_near_the_entrance_it_is_wanted_at()
     {
