@@ -331,6 +331,20 @@ public class FacilityStepTests
     }
 
     [Fact]
+    public async Task No_wind_turbine_stands_in_a_greenhouse()
+    {
+        var model = AVillage();
+        model.Inputs["windTurbinePlacesShown"] = 20;
+        model.AddGreenhouses("Greenhouse", bays: 1000);
+
+        await VillageStepTests.RunAsync(model);
+
+        var bays = model.Held(PhyllotaxisRoles.GreenhousePlot).Select(OnTheGround).ToList();
+        model.Places(PhyllotaxisRoles.WindTurbinePlace).Should().NotBeEmpty()
+            .And.OnlyContain(turbine => bays.All(bay => bay.DistanceTo(new Point(turbine.EastMetres, turbine.NorthMetres)) > 0));
+    }
+
+    [Fact]
     public async Task Hubs_plants_and_their_lanes_are_part_of_the_villages_land_and_greenhouses_are_not()
     {
         async Task<double> LandOfTheVillage(ModelOfAStudy model, Action<ModelOfAStudy> change)

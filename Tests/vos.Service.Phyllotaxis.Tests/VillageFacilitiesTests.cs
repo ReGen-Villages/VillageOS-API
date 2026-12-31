@@ -52,6 +52,19 @@ public class VillageFacilitiesTests
     }
 
     [Fact]
+    public void The_ground_that_is_taken_holds_every_plot_every_street_and_every_lane()
+    {
+        var village = Draw(Facilities);
+
+        HashSet<GroundRectangle> expected =
+        [
+            .. village.Homes.Select(home => home.OnTheGround), .. village.Services.Select(service => service.OnTheGround),
+            .. PlotsOf(village.Facilities!), .. village.Streets.Except(village.Facilities!.Lanes).SelectMany(street => street.Pieces),
+        ];
+        expected.SetEquals(village.PlotsAndStreets).Should().BeTrue();
+    }
+
+    [Fact]
     public void Nothing_reaches_into_a_block()
     {
         var village = Draw(Facilities);
