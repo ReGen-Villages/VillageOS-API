@@ -6,10 +6,12 @@ namespace vos.Service.Phyllotaxis.Tests;
 
 public class FreeGroundTests
 {
-    private static FreeGround Of(Func<int, int, Ground>? ground = null, params GroundRectangle[] standing) =>
-        new(
-            new VillageGround(StreetFrame.Straight(new Point(510, 510), 0), Grids.Rectangle(10, 10, 1010, 1010), Grids.Build(35, 35, 30, (_, _) => 0, ground: ground)),
-            standing);
+    private static FreeGround Of(Func<int, int, Ground>? ground = null, params GroundRectangle[] standing) => new(Site(ground), standing);
+
+    private static FreeGround Of(Func<int, int, Ground> ground, KeepClear reservoir) => new(Site(ground) with { Reservoirs = [reservoir] }, []);
+
+    private static VillageGround Site(Func<int, int, Ground>? ground) =>
+        new(StreetFrame.Straight(new Point(510, 510), 0), Grids.Rectangle(10, 10, 1010, 1010), Grids.Build(35, 35, 30, (_, _) => 0, ground: ground));
 
     private static GroundRectangle Plot(double east, double north, double side = 40, double bearing = 0) => new(new Point(east, north), side, side, bearing);
 
@@ -50,6 +52,17 @@ public class FreeGroundTests
     public void Only_what_may_stand_in_water_is_free_on_ground_that_floods(Ground kind, bool mayFlood, bool isFree)
     {
         Of((_, _) => kind).IsFree(Plot(500, 500), mayFlood).Should().Be(isFree);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void No_plot_that_reaches_a_reservoir_is_free_even_one_that_may_stand_in_water(bool mayFlood)
+    {
+        var ground = Of((_, _) => mayFlood ? Ground.Floods : Ground.Buildable, new KeepClear(new Point(500, 500), 50));
+
+        ground.IsFree(Plot(569, 500), mayFlood).Should().BeFalse();
+        ground.IsFree(Plot(571, 500), mayFlood).Should().BeTrue();
     }
 
     [Fact]

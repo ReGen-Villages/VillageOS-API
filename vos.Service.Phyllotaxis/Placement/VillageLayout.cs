@@ -175,7 +175,7 @@ public sealed class VillageLayout
         var blocks = trial.Taken.Select(block => _ground.OnTheGround(trial.Grid.RectangleOf(block.Slot))).ToList();
         var village = new VillageDrawnSoFar(
             middle, blocks.SelectMany(block => block.Corners).Max(middle.DistanceTo), [.. trial.Homes.Placed.Select(home => home.OnTheGround)], streets);
-        return new VillageFacilities(new FreeGround(_ground, [.. standing, .. blocks, .. wanted.KeptFree]), _ground.Grid, village, _ground.Frame.BearingBeforeTheBendDegrees, wanted);
+        return new VillageFacilities(new FreeGround(_ground, [.. standing, .. blocks]), _ground.Grid, village, _ground.Frame.BearingBeforeTheBendDegrees, wanted);
     }
 
     private static BlockSlot BlockOf(string? service, Trial trial) =>

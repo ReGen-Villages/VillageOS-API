@@ -8,7 +8,7 @@ public static class StreetRoute
     public static IReadOnlyList<Point>? Between(VillageGround ground, Point from, Point to, double keptClearCostFactor)
     {
         if (IsClear(ground, from, to)) return [from, to];
-        return CheapestCells(ground.Grid, ground.Grid.NearestCell(from), ground.Grid.NearestCell(to), keptClearCostFactor) is { } cells
+        return CheapestCells(ground, ground.Grid.NearestCell(from), ground.Grid.NearestCell(to), keptClearCostFactor) is { } cells
             ? Straightened(ground, [.. cells.Select(ground.Grid.CentreOf).Prepend(from).Append(to).Distinct()])
             : null;
     }
@@ -20,8 +20,9 @@ public static class StreetRoute
             .All(share => ground.Allows(new Point(from.East + (to.East - from.East) * share, from.North + (to.North - from.North) * share)));
     }
 
-    private static IReadOnlyList<Cell>? CheapestCells(TerrainGrid grid, Cell from, Cell to, double keptClearCostFactor)
+    private static IReadOnlyList<Cell>? CheapestCells(VillageGround ground, Cell from, Cell to, double keptClearCostFactor)
     {
+        var grid = ground.Grid;
         var cost = new Dictionary<Cell, double> { [from] = 0 };
         var cameFrom = new Dictionary<Cell, Cell>();
         var waiting = new PriorityQueue<Cell, double>([(from, 0)]);
@@ -34,7 +35,7 @@ public static class StreetRoute
                 var touched = new Cell[] { next, new(next.Column, cell.Row), new(cell.Column, next.Row) }.Where(other => other != cell).ToList();
                 if (!touched.All(grid.IsInside)) continue;
                 var metres = grid.CentreOf(cell).DistanceTo(grid.CentreOf(next));
-                var costThere = costSoFar + metres * (touched.Any(other => grid.IsKeptClear(grid.CentreOf(other))) ? keptClearCostFactor : 1);
+                var costThere = costSoFar + metres * (touched.Any(other => ground.IsKeptClear(grid.CentreOf(other))) ? keptClearCostFactor : 1);
                 if (cost.TryGetValue(next, out var known) && known <= costThere) continue;
                 cost[next] = costThere;
                 cameFrom[next] = cell;

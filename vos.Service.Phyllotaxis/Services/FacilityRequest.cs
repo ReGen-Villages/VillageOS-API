@@ -23,8 +23,7 @@ public sealed record FacilityRequest(
     ];
 
     public static FacilityRequest Of(
-        PlacementReading reading, IReadOnlyDictionary<Guid, StudyInputs> figures, StudyInputs study, FacilityAssumptions assumptions, Point? downwind,
-        IReadOnlyList<GroundRectangle> keptFree)
+        PlacementReading reading, IReadOnlyDictionary<Guid, StudyInputs> figures, StudyInputs study, FacilityAssumptions assumptions, Point? downwind)
     {
         Dictionary<string, FacilityPlot> plots = [];
         List<TechnicalWanted> technical = [];
@@ -55,10 +54,7 @@ public sealed record FacilityRequest(
         var eachHub = wantsHubs && withAHub.Count > 0 && study.NumberIfKnown("parkingFloorSquareMetres") is { } floor ? HubFor(study, floor / withAHub.Count) : null;
 
         return new FacilityRequest(
-            new FacilitiesWanted(eachHub is null ? [] : withAHub, eachHub?.SquareMetres ?? 0, technical, foodBuildings, greenhouses, downwind, assumptions)
-            {
-                KeptFree = keptFree,
-            },
+            new FacilitiesWanted(eachHub is null ? [] : withAHub, eachHub?.SquareMetres ?? 0, technical, foodBuildings, greenhouses, downwind, assumptions),
             plots, reading.Entrances, eachHub, wantsHubs && reading.Entrances.Count > 0 && withAHub.Count == 0);
 
         string KeyOf(HeldElement element, Role kind)

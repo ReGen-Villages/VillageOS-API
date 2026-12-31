@@ -10,10 +10,7 @@ public sealed record FacilitiesWanted(
     IReadOnlyList<FoodBuildingWanted> FoodBuildings,
     IReadOnlyList<GreenhousesWanted> Greenhouses,
     Point? Downwind,
-    FacilityAssumptions Assumptions)
-{
-    public IReadOnlyList<GroundRectangle> KeptFree { get; init; } = [];
-}
+    FacilityAssumptions Assumptions);
 
 public sealed record DrawnFacilities(
     HubPlacement Hubs, TechnicalPlacement Technical, FoodBuildingPlacement FoodBuildings, GreenhousePlacement Greenhouses)

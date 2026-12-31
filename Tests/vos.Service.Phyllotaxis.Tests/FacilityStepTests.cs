@@ -199,18 +199,52 @@ public class FacilityStepTests
         OnTheGround(PlotFor(model, PhyllotaxisRoles.TechnicalPlot, mesh)).Middle.East.Should().BeGreaterThan(core.EastMetres + 200);
     }
 
-    // More bays than the site holds cover all the ground that is free, and a reservoir is 40 m in radius.
-    [Fact]
-    public async Task No_plot_stands_on_the_place_of_the_studys_own_reservoir()
+    private static double MetresToThePlace(ModelOfAStudy model, int place, Role kind)
+    {
+        var middle = model.Places(PhyllotaxisRoles.ReservoirPlace)[place];
+        return model.Held(kind).Min(plot => OnTheGround(plot).DistanceTo(new Point(middle.EastMetres, middle.NorthMetres)));
+    }
+
+    // More bays than the site holds cover all the ground that is free. A reservoir is 40 m in radius.
+    [Theory]
+    [InlineData(0)]
+    [InlineData(30)]
+    public async Task No_plot_comes_nearer_to_the_studys_own_reservoir_than_the_distance_it_states(double clearanceMetres)
     {
         var model = AVillage();
+        model.Inputs["reservoirToBuiltLandMetres"] = clearanceMetres;
         model.AddGreenhouses("Greenhouse", bays: 1000);
 
         await VillageStepTests.RunAsync(model);
 
-        var place = model.Places(PhyllotaxisRoles.ReservoirPlace)[0];
-        var reservoir = new Point(place.EastMetres, place.NorthMetres);
-        model.Held(PhyllotaxisRoles.GreenhousePlot).Select(bay => OnTheGround(bay).DistanceTo(reservoir)).Min().Should().BeInRange(40 - 0.02, 200);
+        MetresToThePlace(model, 0, PhyllotaxisRoles.GreenhousePlot).Should().BeInRange(40 + clearanceMetres - 0.02, 200);
+    }
+
+    // The homes take 80 of the site's 110 hectares, far more than the circle the study counts for its built land.
+    [Theory]
+    [InlineData(0)]
+    [InlineData(30)]
+    public async Task A_village_that_grows_past_its_circle_goes_round_the_studys_own_reservoir(double clearanceMetres)
+    {
+        var model = new ModelOfAStudy();
+        model.Inputs["reservoirToBuiltLandMetres"] = clearanceMetres;
+        model.AddHomes("Townhome", homes: 4000, plots: 4000, plotSquareMetres: 200);
+
+        await VillageStepTests.RunAsync(model);
+
+        MetresToThePlace(model, 0, PhyllotaxisRoles.HomePlot).Should().BeInRange(40 + clearanceMetres - 0.02, 250);
+    }
+
+    [Fact]
+    public async Task Homes_stand_on_a_place_that_no_reservoir_of_the_study_stands_on()
+    {
+        var model = new ModelOfAStudy();
+        model.AddHomes("Townhome", homes: 4000, plots: 4000, plotSquareMetres: 200);
+
+        await VillageStepTests.RunAsync(model);
+
+        Enumerable.Range(1, model.Places(PhyllotaxisRoles.ReservoirPlace).Count - 1)
+            .Min(place => MetresToThePlace(model, place, PhyllotaxisRoles.HomePlot)).Should().BeLessThan(40);
     }
 
     [Fact]

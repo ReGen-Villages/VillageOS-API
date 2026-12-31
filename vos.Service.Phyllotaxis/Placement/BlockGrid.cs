@@ -30,7 +30,9 @@ public sealed class BlockGrid
     private readonly double _longestWalkMetres;
     private readonly BlockAssumptions _assumptions;
     private readonly IReadOnlyList<BlockSlot> _slotsNearestFirst;
-    private readonly Dictionary<BlockSlot, (double Inside, double KeptClear)> _shares = [];
+    private readonly Dictionary<BlockSlot, GroundOfABlock> _groundOfBlocks = [];
+
+    private readonly record struct GroundOfABlock(double InsideShare, double KeptClearShare, bool ReachesAReservoir);
 
     public BlockGrid(VillageGround ground, double sideMetres, double streetBetweenBlocksMetres, double longestWalkMetres, BlockAssumptions assumptions)
     {
@@ -108,14 +110,13 @@ public sealed class BlockGrid
     private BlockSlot? NearestBeside(HashSet<BlockSlot> taken, double mostKeptClear, double leastInside)
     {
         var free = taken.SelectMany(slot => slot.Beside)
-            .Where(slot => !taken.Contains(slot) && IsWithinTheWalk(slot) && SharesOf(slot) is var shares && shares.KeptClear < mostKeptClear && shares.Inside >= leastInside);
+            .Where(slot => !taken.Contains(slot) && IsWithinTheWalk(slot) && MayBeTaken(slot, mostKeptClear, leastInside));
         return NearestFirst(free).Select(slot => (BlockSlot?)slot).FirstOrDefault();
     }
 
     private (BlockSlot Slot, int StepsSquared)? NearestApart(HashSet<BlockSlot> taken) =>
         _slotsNearestFirst
-            .Where(slot => !taken.Contains(slot) && SharesOf(slot) is var shares
-                && shares.KeptClear < _assumptions.MostKeptClearShare && shares.Inside >= _assumptions.MostlyInsideShare)
+            .Where(slot => !taken.Contains(slot) && MayBeTaken(slot, _assumptions.MostKeptClearShare, _assumptions.MostlyInsideShare))
             .Select(slot => ((BlockSlot Slot, int StepsSquared)?)(slot, taken.Min(slot.StepsSquaredTo)))
             .MinBy(candidate => candidate!.Value.StepsSquared);
 
@@ -125,14 +126,22 @@ public sealed class BlockGrid
 
     private bool IsWithinTheWalk(BlockSlot slot) => Math.Sqrt(slot.StepsSquared) * _pitchMetres + SideMetres / 2 <= _longestWalkMetres;
 
-    private double InsideShareOf(BlockSlot slot) => SharesOf(slot).Inside;
+    private bool MayBeTaken(BlockSlot slot, double mostKeptClear, double leastInside) =>
+        GroundOf(slot) is var ground && !ground.ReachesAReservoir && ground.KeptClearShare < mostKeptClear && ground.InsideShare >= leastInside;
 
-    private (double Inside, double KeptClear) SharesOf(BlockSlot slot)
+    private double InsideShareOf(BlockSlot slot) => GroundOf(slot).InsideShare;
+
+    private GroundOfABlock GroundOf(BlockSlot slot)
     {
-        if (!_shares.TryGetValue(slot, out var shares))
-            _shares[slot] = shares = (AreaOf(PartInside(slot)) / (SideMetres * SideMetres), KeptClearShareOf(slot, SampledSharesOfTheSide));
-        return shares;
+        if (!_groundOfBlocks.TryGetValue(slot, out var ground))
+            _groundOfBlocks[slot] = ground = new(
+                AreaOf(PartInside(slot)) / (SideMetres * SideMetres), KeptClearShareOf(slot, SampledSharesOfTheSide),
+                _ground.ReachesAReservoir(WithTheStreetRoundIt(slot)));
+        return ground;
     }
+
+    private GroundRectangle WithTheStreetRoundIt(BlockSlot slot) =>
+        _ground.OnTheGround(RectangleOf(slot)) with { WidthMetres = _pitchMetres + StreetBetweenBlocksMetres, DepthMetres = _pitchMetres + StreetBetweenBlocksMetres };
 
     private double KeptClearShareOf(BlockSlot slot, double[] sampledShares) =>
         (from along in sampledShares
