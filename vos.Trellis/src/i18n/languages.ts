@@ -46,7 +46,7 @@ export function directionFor(code: string): 'rtl' | 'ltr' {
 }
 
 export function pageRunsRightToLeft(): boolean {
-  return document.documentElement.dir === 'rtl';
+  return document.documentElement.getAttribute('dir') === 'rtl';
 }
 
 export function loadStoredLanguage(): LanguageCode | null {
