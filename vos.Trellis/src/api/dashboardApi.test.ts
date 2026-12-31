@@ -1328,6 +1328,17 @@ describe('verdict binding', () => {
       expect(rows[0]).toMatchObject({ value: null, target: null, figures: { panels: 40, hectares: 1.5 } });
     });
 
+    it('answers a text as the model holds it, and an empty text as no value', async () => {
+      holding('EnergyNotAssessed');
+      const wording = '{"en": "the northern basin", "de": "das nördliche Becken"}';
+
+      const rows = await resolveBinding(
+        naming('{basin}, {spring} and {reservoir}'), studyContext({ basin: wording, spring: 'Upper spring', reservoir: '' }),
+      ) as Row[];
+
+      expect(rows[0].figures).toEqual({ basin: wording, spring: 'Upper spring', reservoir: null });
+    });
+
     it('answers no figure for a property that has no value yet, and leaves out a name no property has', async () => {
       holding('EnergyNotAssessed');
 

@@ -1,11 +1,12 @@
 import { createContext, useContext } from 'react';
 
-/** Without a number a new entrance is marked, with one the entrance of that number is moved, or removed. */
+/** Without a number a new entrance is marked, with one the entrance of that number is moved, switched or removed. */
 export interface EntranceChange {
   number?: number;
   latitude?: number;
   longitude?: number;
   remove?: boolean;
+  mobilityHub?: boolean;
 }
 
 export interface MarkedEntrance {

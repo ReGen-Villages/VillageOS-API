@@ -262,7 +262,7 @@ internal static class MyceliumStub
             + "\"relationships\":[" + string.Join(",", edges) + "]}}");
     }
 
-    private static string Edge(Guid subjectId, Guid predicateId, Guid targetId) =>
+    internal static string Edge(Guid subjectId, Guid predicateId, Guid targetId) =>
         "{\"id\":\"" + Guid.NewGuid() + "\",\"name\":null,\"subjectId\":\"" + subjectId
         + "\",\"predicateId\":\"" + predicateId + "\",\"targetId\":\"" + targetId
         + "\",\"properties\":{},\"inheritedProperties\":{},\"states\":[]}";
@@ -276,7 +276,7 @@ internal static class MyceliumStub
             + "\"inheritedProperties\":{},\"states\":[],\"relationships\":[]}";
     }
 
-    private static string Thing(Guid id, string name, params string[] declaredProperties)
+    internal static string Thing(Guid id, string name, params string[] declaredProperties)
     {
         var declared = declaredProperties.Select(property =>
             "\"" + property + "\":{\"value\":null,\"typeInfo\":null,\"mode\":null}");

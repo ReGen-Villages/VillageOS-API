@@ -42,7 +42,7 @@ export function WidgetCard({
           <h3 className="text-[11px] font-semibold uppercase tracking-wide text-zinc-500 dark:text-zinc-400">
             {title}
             {hint && (
-              <span className="ml-2 normal-case tracking-normal font-normal text-zinc-400 dark:text-zinc-500">
+              <span className="ms-2 normal-case tracking-normal font-normal text-zinc-400 dark:text-zinc-500">
                 {hint}
               </span>
             )}

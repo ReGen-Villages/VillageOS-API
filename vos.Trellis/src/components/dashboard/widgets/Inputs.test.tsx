@@ -173,6 +173,68 @@ describe('a number typed over before it is sent', () => {
   });
 });
 
+describe('a number shown as a slider', () => {
+  const SLIDER: InputField = { property: 'townLevels', shownAs: 'slider' };
+  const slider = () => screen.getByRole<HTMLInputElement>('slider', { name: 'Town levels' });
+
+  it('carries the limits, step, hint and value of the model', () => {
+    draw(SLIDER);
+
+    expect([slider().min, slider().max, slider().step, slider().value]).toEqual(['1', '30', '0.5', '2']);
+    expect(slider()).toHaveAccessibleDescription('Storeys of a town house.');
+    expect(screen.queryByRole('spinbutton')).toBeNull();
+  });
+
+  it('writes the value it is dragged over, and hands it to the page only once it is let go', () => {
+    draw(SLIDER);
+
+    for (const over of ['4', '6.5', '9']) fireEvent.input(slider(), { target: { value: over } });
+    expect(screen.getByText('9')).toBeInTheDocument();
+    expect(edit).not.toHaveBeenCalled();
+
+    // A browser sends `change` when a slider is let go, and after each step of the arrow keys.
+    fireEvent.change(slider());
+
+    expect(edit).toHaveBeenCalledExactlyOnceWith({ thingId: 'study', inputId: 'townLevels name', value: 9 });
+  });
+
+  it('goes back to the value of the model once a refused one is dropped', () => {
+    draw(SLIDER);
+    fireEvent.input(slider(), { target: { value: '9' } });
+    fireEvent.change(slider());
+
+    expect(slider()).toHaveValue('2');
+  });
+
+  it('shows what is not saved yet as busy, and why the last value was refused', () => {
+    draw(SLIDER, { unsaved: { value: 6 }, refusal: 'The site allows 5 levels.' });
+
+    expect(slider()).toHaveValue('6');
+    expect(slider()).toHaveAttribute('aria-busy', 'true');
+    expect(screen.getByRole('alert')).toHaveTextContent('The site allows 5 levels.');
+  });
+
+  it.each([{ lowest: undefined }, { highest: undefined }])('is a number field where the model gives no more than one limit: %j', (levelsHeld) => {
+    draw(SLIDER, { levels: levelsHeld });
+
+    expect(screen.queryByRole('slider')).toBeNull();
+    expect(levels()).toHaveValue(2);
+  });
+
+  it('is greyed on a page that takes no edits', () => {
+    draw(SLIDER, { editing: false });
+
+    expect(slider()).toBeDisabled();
+  });
+
+  it('is only the value where no submitter may set it', () => {
+    draw(SLIDER, { maySet: false });
+
+    expect(screen.queryByRole('slider')).toBeNull();
+    expect(screen.getByText('2')).toBeInTheDocument();
+  });
+});
+
 describe('the button for the model\'s own estimate', () => {
   it('takes the stated value back, and is offered only where one is stated', () => {
     const { unmount } = draw(LEVELS);

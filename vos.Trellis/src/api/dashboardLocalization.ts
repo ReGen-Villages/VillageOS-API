@@ -270,7 +270,7 @@ function localizeWidget(widget: Widget, tr: SpecificationTranslator): Widget {
         title: tr(widget.title),
         hint: tr(widget.hint),
         circles: widget.circles?.map((circle) => ({ ...circle, label: tr(circle.label) })),
-        places: widget.places?.map((place) => ({ ...place, label: tr(place.label) })),
+        places: widget.places?.map((place) => ({ ...place, label: tr(place.label), mobilityHubLabel: tr(place.mobilityHubLabel) })),
         outlines: widget.outlines?.map((outline) => ({ ...outline, label: tr(outline.label) })),
         lines: widget.lines?.map((line) => ({ ...line, label: tr(line.label) })),
         plots: widget.plots?.map((plot) => ({ ...plot, label: tr(plot.label) })),

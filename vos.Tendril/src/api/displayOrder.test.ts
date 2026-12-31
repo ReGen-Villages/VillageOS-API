@@ -23,8 +23,8 @@ const index = () => buildModelIndex(
     thing('reservoir-kind', 'Reservoir', {}, true),
     thing('page-z', 'Zone levels', { specification: page('Zone levels') }),
     thing('page-a', 'Åsen levels', { specification: page('Åsen levels') }),
-    thing('zone', 'Zone reservoir'),
-    thing('asen', 'Åsen reservoir'),
+    thing('zone', 'Zone reservoir', { wording: JSON.stringify({ en: 'zone', nl: 'gebied' }) }),
+    thing('asen', 'Åsen reservoir', { wording: JSON.stringify({ en: 'ridge', nl: 'rug' }) }),
     thing('spring', 'Spring 1'),
   ],
   [
@@ -77,6 +77,19 @@ describe('the order a reader sees names in', () => {
     const binding: Binding = { kind: 'related', thing: 'spring', via: [{ predicate: 'feeds' }] };
     expect(await resolveBinding(binding, context('en'))).toBe('Åsen reservoir, Zone reservoir');
     expect(await resolveBinding(binding, context('sv'))).toBe('Zone reservoir, Åsen reservoir');
+  });
+
+  it('joins the words of the Things a walk reaches in the language of the context', async () => {
+    const binding: Binding = { kind: 'related', thing: 'spring', via: [{ predicate: 'feeds' }], property: 'wording' };
+    expect(await resolveBinding(binding, context('en'))).toBe('ridge, zone');
+    expect(await resolveBinding(binding, context('nl'))).toBe('gebied, rug');
+  });
+
+  it('hands over the words of the one Thing a walk reaches as the model holds them, for a cell to word', async () => {
+    const binding: Binding = { kind: 'related', thing: 'zone', via: [{ predicate: 'feeds', direction: 'in' }, { predicate: 'feeds' }], property: 'wording' };
+    const held = index();
+    const onlyZone = buildModelIndex([...held.byId.values()], held.relationships.filter((related) => related.TargetId !== 'asen'));
+    expect(await resolveBinding(binding, { ...context('nl'), index: onlyZone })).toBe(JSON.stringify({ en: 'zone', nl: 'gebied' }));
   });
 
   it('orders the Things a page compares by name, whatever order they were loaded in', async () => {

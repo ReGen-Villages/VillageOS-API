@@ -10,6 +10,13 @@ describe('WidgetCard', () => {
     expect(screen.getByRole('heading').textContent).toBe('Rowsnewest first');
   });
 
+  it('keeps the gap between the title and the hint in a language read from right to left', () => {
+    render(<WidgetCard title="Rows" hint="newest first">body</WidgetCard>);
+
+    expect(screen.getByText('newest first')).toHaveClass('ms-2');
+    expect(screen.getByText('newest first')).not.toHaveClass('ml-2');
+  });
+
   it('shows the title alone when it states none', () => {
     render(<WidgetCard title="Rows">body</WidgetCard>);
 

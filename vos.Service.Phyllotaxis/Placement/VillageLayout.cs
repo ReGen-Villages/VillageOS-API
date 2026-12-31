@@ -5,7 +5,10 @@ public sealed record BesideWanted(ServiceWanted Wanted, string? NearService);
 
 // Services stand in the order in which they choose their place, and homes with the densest kind first.
 public sealed record VillageWanted(
-    IReadOnlyList<HomesWanted> Homes, IReadOnlyList<ServiceWanted> Services, IReadOnlyList<BesideWanted> Beside, int Neighbourhoods, IReadOnlyList<Point> Entrances);
+    IReadOnlyList<HomesWanted> Homes, IReadOnlyList<ServiceWanted> Services, IReadOnlyList<BesideWanted> Beside, int Neighbourhoods, IReadOnlyList<Point> Entrances)
+{
+    public FacilitiesWanted? Facilities { get; init; }
+}
 
 public sealed record LayoutAssumptions(
     double SmallestBlockSideMetres,
@@ -31,7 +34,22 @@ public sealed record DrawnVillage(
     IReadOnlyList<ServiceWanted> ServicesNotPlaced,
     IReadOnlyList<HomesMissing> HomesMissing,
     IReadOnlyList<Point> EntrancesNotJoined,
-    IReadOnlyList<BlockSlot> BlocksNotJoined);
+    IReadOnlyList<BlockSlot> BlocksNotJoined,
+    DrawnFacilities? Facilities)
+{
+    public IEnumerable<GroundRectangle> PlotsAndStreets => Homes.Select(home => home.OnTheGround)
+        .Concat(Services.Select(service => service.OnTheGround))
+        .Concat(Facilities?.OnUrbanLand ?? [])
+        .Concat(Facilities?.OnFoodLand ?? [])
+        .Concat(Streets.SelectMany(street => street.Pieces));
+
+    public IEnumerable<GroundRectangle> PlotsWherePeopleLive => Homes.Select(home => home.OnTheGround)
+        .Concat(Services.Where(service => service.Wanted.PeopleLiveThere).Select(service => service.OnTheGround));
+
+    public IEnumerable<GroundRectangle> PlotsWherePeopleWorkOrGather => Services
+        .Where(service => !service.Wanted.IsOpenLand && !service.Wanted.PeopleLiveThere).Select(service => service.OnTheGround)
+        .Concat(Facilities?.PlotsWherePeopleWorkOrGather ?? []);
+}
 
 public sealed class VillageLayout
 {
@@ -136,19 +154,34 @@ public sealed class VillageLayout
             .. streets.SelectMany(street => street.PiecesKeptFree(_ground.Frame)),
             .. outside.SelectMany(street => street.Pieces),
         ];
-        var beside = BesideTheVillage.Place(
-            _ground, trial.Grid, trial.Taken, [.. _wanted.Beside.Select(land => (land.Wanted, BlockOf(land.NearService, trial)))], standing);
+        IReadOnlyList<Street> streetsOnTheGround = [.. streets.Select(street => street.OnTheGround(_ground.Frame)), .. outside];
+        var facilities = _wanted.Facilities is { } facilitiesWanted ? FacilitiesOf(trial, standing, streetsOnTheGround, facilitiesWanted) : null;
+        IReadOnlyList<EntranceStreet> entrances = [.. fromEntrances.Select((joined, position) => new EntranceStreet(position, joined.Entrance, joined.Street))];
+        ServicePlacement ParksClearOf(IEnumerable<GroundRectangle> hubsAndPlants) => BesideTheVillage.Place(
+            _ground, trial.Grid, trial.Taken, [.. _wanted.Beside.Select(land => (land.Wanted, BlockOf(land.NearService, trial)))], [.. standing, .. hubsAndPlants]);
+        var placed = facilities?.Place(entrances, ParksClearOf);
+        var drawnFacilities = placed?.Drawn;
+        var beside = placed?.Parks ?? ParksClearOf([]);
 
         return new DrawnVillage(
             trial.Grid.SideMetres,
             [.. trial.Taken.Zip(trial.Neighbourhoods.NumberOfEachBlock, (block, number) => new DrawnBlock(block.Slot, trial.Grid.OutlineOf(block.Slot), number))],
-            [.. streets.Select(street => street.OnTheGround(_ground.Frame)), .. outside],
+            [.. streetsOnTheGround, .. drawnFacilities?.Lanes ?? []],
             [.. trial.Services.Placed, .. beside.Placed],
             trial.Homes.Placed,
             [.. trial.Services.NotPlaced, .. beside.NotPlaced],
             trial.Homes.Missing,
             [.. fromEntrances.Where(joined => joined.Street is null).Select(joined => joined.Entrance)],
-            [.. toBlocksApart.Where(joined => joined.Street is null).Select(joined => joined.Block)]);
+            [.. toBlocksApart.Where(joined => joined.Street is null).Select(joined => joined.Block)],
+            drawnFacilities);
+    }
+
+    // The blocks stand too, so that nothing is placed in the gardens behind the homes.
+    private VillageFacilities FacilitiesOf(Trial trial, IEnumerable<GroundRectangle> standing, IReadOnlyList<Street> streets, FacilitiesWanted wanted)
+    {
+        var blocks = trial.Taken.Select(block => _ground.OnTheGround(trial.Grid.RectangleOf(block.Slot))).ToList();
+        var village = new VillageDrawnSoFar(_ground.Frame.ToGround(new(0, 0)), blocks, [.. trial.Homes.Placed.Select(home => home.OnTheGround)], streets);
+        return new VillageFacilities(new FreeGround(_ground, [.. standing, .. blocks]), _ground, village, wanted);
     }
 
     private static BlockSlot BlockOf(string? service, Trial trial) =>

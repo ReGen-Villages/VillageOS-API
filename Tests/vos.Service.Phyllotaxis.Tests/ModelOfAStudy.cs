@@ -38,7 +38,8 @@ public sealed class ModelOfAStudy
                      LandIntakeRoles.OfLayerKind, LandIntakeRoles.Reservoir, LandIntakeRoles.VillageEntrance, PlatformRoles.Holding,
                  }.Concat(PhyllotaxisRoles.Places).Concat(PhyllotaxisRoles.Relationships).Concat(PhyllotaxisRoles.Reasons)
                  .Concat(PhyllotaxisRoles.GroundNotLookedAt).Concat(PhyllotaxisRoles.Drawn).Concat(PhyllotaxisRoles.Elements)
-                 .Concat(PhyllotaxisRoles.Zones).Concat(PhyllotaxisRoles.BasesInEachNeighbourhood).Concat(PhyllotaxisRoles.StreetLayouts))
+                 .Concat(PhyllotaxisRoles.Zones).Concat(PhyllotaxisRoles.BasesInEachNeighbourhood).Concat(PhyllotaxisRoles.StreetLayouts)
+                 .Concat(PhyllotaxisRoles.PlacingOrders).Concat(PhyllotaxisRoles.PlacingOrdersBesideTheVillage))
         {
             _bound[role] = Guid.NewGuid();
             Put(role.Id, role.Word);
@@ -57,7 +58,11 @@ public sealed class ModelOfAStudy
 
         foreach (var service in new[] { PhyllotaxisRoles.Park, PhyllotaxisRoles.Playground, PhyllotaxisRoles.School })
             Relate(Bound(service), Is, Bound(PhyllotaxisRoles.ServiceElement));
+        foreach (var plot in new[] { PhyllotaxisRoles.WasteSortingYardPlot, PhyllotaxisRoles.UtilitiesPlot, PhyllotaxisRoles.StormWaterBasinPlot })
+            Relate(Bound(plot), Is, Bound(PhyllotaxisRoles.TechnicalPlot));
+        Write(Bound(LandIntakeRoles.VillageEntrance), LandIntakeRoles.VillageEntrance.Word, "mobilityHubs", 1);
         Relate(Bound(LandIntakeRoles.SiteStudy), Bound(PhyllotaxisRoles.HasStreetLayout), Bound(PhyllotaxisRoles.GridOfBlocks));
+        Relate(Bound(LandIntakeRoles.SiteStudy), Bound(PhyllotaxisRoles.HasPlacingOrder), Bound(PhyllotaxisRoles.ReservoirsFirst));
 
         Study = Put(Guid.NewGuid(), "Willow Bend Site Study");
         Site = Put(Guid.NewGuid(), "Willow Bend");
@@ -105,7 +110,9 @@ public sealed class ModelOfAStudy
         ["windTurbineSpacingRotorDiameters"] = 4,
         ["windTurbineSteepestSlopePercent"] = 15,
         ["windTurbineToBuiltLandMetres"] = 60,
+        ["windTurbineToWorkplacesMetres"] = 0,
         ["windTurbineToReservoirMetres"] = 60,
+        ["windTurbineToParcelEdgeMetres"] = 0,
         ["energyPlaceSmallestSpacingMetres"] = 400,
         ["reservoirPlaceDrainageWeight"] = 0.25,
         ["reservoirPlaceLowGroundWeight"] = 0.75,
@@ -160,6 +167,17 @@ public sealed class ModelOfAStudy
         ["contourStreetSampleStepMetres"] = 30,
         ["contourStreetSmoothingPasses"] = 6,
         ["contourStreetEaseOutMetres"] = 160,
+        ["mobilityHubParkingLevels"] = 3,
+        ["mobilityHubLandSquareMetres"] = 1000,
+        ["mobilityHubFarthestFromItsEntranceMetres"] = 320,
+        ["mobilityHubLongestSideMetres"] = 130,
+        ["accessLaneWidthMetres"] = 8,
+        ["technicalPlotFarthestFromTheVillageMetres"] = 900,
+        ["stormWaterBasinFarthestFromTheVillageMetres"] = 400,
+        ["foodBuildingLargestPlotHectares"] = 2,
+        ["greenhouseBayWidthMetres"] = 32,
+        ["greenhouseBayLengthMetres"] = 96,
+        ["greenhouseLandUnderBaysShare"] = 0.75,
     };
 
     // What the study answers for each of its elements, as the server works it out.
@@ -190,9 +208,10 @@ public sealed class ModelOfAStudy
         return element;
     }
 
-    public Guid AddService(string kind, Role zone, double plots, double landSquareMetres, Role? landBasis = null)
+    public Guid AddService(string kind, Role zone, double plots, double landSquareMetres, Role? landBasis = null, Role? alsoOfKind = null)
     {
         var element = AddElement(kind, PhyllotaxisRoles.ServiceElement);
+        if (alsoOfKind is not null) MakeItsKindAlso(alsoOfKind, element);
         return GiveLand(element, zone, plots, landSquareMetres, landBasis);
     }
 
@@ -208,7 +227,44 @@ public sealed class ModelOfAStudy
         Study, LandIntakeRoles.VillageEntrance,
         Put(Guid.NewGuid(), $"entrance {number}", ("number", number), ("longitude", At(east, north)[0]), ("latitude", At(east, north)[1])));
 
+    public void SwitchOffTheHubAt(Guid entrance) => Write(entrance, _things[entrance].Name!, "mobilityHubs", 0);
+
+    public Guid AddTechnical(string kind, double? landSquareMetres, Role? alsoOfKind = null)
+    {
+        var element = AddElement(kind, PhyllotaxisRoles.TechnicalElement);
+        if (alsoOfKind is not null) MakeItsKindAlso(alsoOfKind, element);
+        Figures[element] = new() { ["landHectares"] = landSquareMetres / 10_000 };
+        return element;
+    }
+
+    private void MakeItsKindAlso(Role kind, Guid element) =>
+        Relate(_relationships.Single(edge => edge.Subject == element && edge.Predicate == Is).Target, Is, Bound(kind));
+
+    public Guid AddFoodBuilding(string kind, double landSquareMetres)
+    {
+        var element = AddElement(kind, PhyllotaxisRoles.FoodBuildingElement);
+        Figures[element] = new() { ["landHectares"] = landSquareMetres / 10_000 };
+        return element;
+    }
+
+    public Guid AddGreenhouses(string kind, double bays)
+    {
+        var element = AddElement(kind, PhyllotaxisRoles.CooledGreenhouseFarmingType);
+        Figures[element] = new() { ["greenhouseBays"] = bays };
+        return element;
+    }
+
     public void Choose(Role streetLayout) => Relate(Study, Bound(PhyllotaxisRoles.HasStreetLayout), Bound(streetLayout));
+
+    public void PlaceFirst(Role placingOrder) => ChooseInstead(PhyllotaxisRoles.HasPlacingOrder, placingOrder);
+
+    public void PlaceFirstBesideTheVillage(Role placingOrder) => ChooseInstead(PhyllotaxisRoles.HasPlacingOrderBesideTheVillage, placingOrder);
+
+    private void ChooseInstead(Role predicate, Role choice)
+    {
+        _relationships.RemoveWhere(edge => edge.Subject == Study && edge.Predicate == Bound(predicate));
+        Relate(Study, Bound(predicate), Bound(choice));
+    }
 
     public IReadOnlyList<string> Words(Role predicate) => [.. Along(Study, predicate).Select(id => _things[id].Name!).Order(StringComparer.Ordinal)];
 

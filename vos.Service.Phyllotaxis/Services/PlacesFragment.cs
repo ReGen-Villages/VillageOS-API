@@ -16,6 +16,7 @@ public sealed class PlacesFragment
     public const string OverlappingPlots = "overlappingPlots";
     public const string VillageSquareMetres = "drawnVillageSquareMetres";
 
+    private const string WindTurbinesThatFit = "windTurbinePlacesThatFit";
     private const string NumberProperty = "number";
 
     private readonly PlacementReading _reading;
@@ -35,11 +36,10 @@ public sealed class PlacesFragment
         {
             reading.Study.Id,
             Name = fragment._studyName,
-            Properties = fragment.StudyProperties(drawing.Layout, modelNow.Now.UtcDateTime),
+            Properties = fragment.StudyProperties(places, drawing.Layout, modelNow.Now.UtcDateTime),
         });
 
         fragment.Hold(PhyllotaxisRoles.VillageCore, "village core", frame, places.VillageCore);
-        fragment.Hold(PhyllotaxisRoles.WastePlantPlace, "waste plant place", frame, places.WastePlant);
         fragment.HoldNumbered(PhyllotaxisRoles.WindTurbinePlace, "wind turbine place", frame, places.WindTurbines);
         var reservoirPlaces = fragment.HoldNumbered(PhyllotaxisRoles.ReservoirPlace, "reservoir place", frame, places.Reservoirs);
         foreach (var (reservoir, index) in reading.Reservoirs.Select((reservoir, index) => (reservoir, index)))
@@ -49,6 +49,8 @@ public sealed class PlacesFragment
 
         fragment.RelateOnlyTo(
             reading.Study.Id, PhyllotaxisRoles.FoundNoPlaceBecause, places.FoundNoPlaceBecause.Concat(drawing.FoundNoPlaceBecause).Select(reading.Bound));
+        fragment.RelateOnlyTo(
+            reading.Study.Id, PhyllotaxisRoles.FoundNoPlotFor, drawing.FoundNoPlotFor.Select(plot => plot.PlotFor?.Id ?? reading.Bound(plot.Kind)));
         fragment.RelateOnlyTo(
             reading.Study.Id, PhyllotaxisRoles.DidNotLookAt,
             [reading.Bound(PhyllotaxisRoles.UnstableGround), .. notLookedAt.Select(reading.Bound), .. reading.GroundNotShared]);
@@ -98,9 +100,11 @@ public sealed class PlacesFragment
     }
 
     // Without a village the time is taken back, so the checks of the drawn village are open again.
-    private Dictionary<string, object> StudyProperties(DrawnLayout? layout, DateTime now)
+    private Dictionary<string, object> StudyProperties(FirstPlaces places, DrawnLayout? layout, DateTime now)
     {
         var properties = new Dictionary<string, object> { [Stamp] = new { typeInfo = "vos.DateTime", value = now } };
+        if (_reading.Study.StatedWholeNumber(WindTurbinesThatFit) != places.WindTurbinesThatFit)
+            properties[WindTurbinesThatFit] = new { typeInfo = "vos.LongInteger", value = places.WindTurbinesThatFit };
         if (layout is not null)
         {
             properties[LayoutStamp] = new { typeInfo = "vos.DateTime", value = now };
@@ -147,7 +151,10 @@ public sealed class PlacesFragment
 
         var blocks = written.Where(thing => thing.Drawn.Kind == PhyllotaxisRoles.VillageBlock).ToDictionary(block => block.Drawn.Number, block => block.Id);
         foreach (var (thing, identifier) in written)
+        {
             RelateOnlyTo(identifier, PhyllotaxisRoles.StandsIn, thing.StandsInBlock is { } block ? [blocks[block]] : []);
+            RelateOnlyTo(identifier, PhyllotaxisRoles.BesideEntrance, thing.BesideEntrance is { } entrance ? [entrance] : []);
+        }
 
         // A plot let go keeps its element, because that is how a project finds it again.
         LetGo(PhyllotaxisRoles.Drawn.SelectMany(kind => _reading.HeldBy(_reading.Study, kind)), written.Select(thing => thing.Id));

@@ -59,6 +59,19 @@ describe('verdictSentence', () => {
     expect(verdictSentence('{springs} springs', { value: null, target: null, named: { springs: null } }, 'en')).toBe('— springs');
   });
 
+  it('shows a named property that holds a translated wording in the reader\'s language, and in English where it has no words in it', () => {
+    const named = { basin: '{"en": "the northern basin", "de": "das nördliche Becken"}' };
+    const inLanguage = (language: string) => verdictSentence('No reading for {basin} yet.', { value: null, target: null, named }, language);
+
+    expect(inLanguage('de')).toBe('No reading for das nördliche Becken yet.');
+    expect(inLanguage('fr')).toBe('No reading for the northern basin yet.');
+  });
+
+  it('shows a named property that holds a plain text as it stands, whatever number format is asked', () => {
+    expect(verdictSentence('Fed by {spring:integer}.', { value: null, target: null, named: { spring: 'Upper spring' } }, 'de', 'decimal1'))
+      .toBe('Fed by Upper spring.');
+  });
+
   it('leaves a name that no property has as the model wrote it, so the mistake is seen', () => {
     expect(verdictSentence('{sprngs:integer} springs', { value: null, target: null, named: {} }, 'en')).toBe('{sprngs:integer} springs');
     expect(verdictSentence('{constructor} springs', { value: null, target: null, named: {} }, 'en')).toBe('{constructor} springs');

@@ -60,5 +60,6 @@ the caller leaves. A promotion that was stopped is finished by promoting again.
 ## Adding a route
 
 `MyceliumClient` is a partial class, so a method for one area of routes can go in a file of its own
-beside `MyceliumClient.cs`. Follow the pattern of the existing methods: make the call, and pass the
-response through `EnsureSuccessCarryingTheReasonAsync` so a refusal keeps its reason.
+beside `MyceliumClient.cs`. A plain read goes through `ReadAsync`, and a read whose answer may not exist
+through `ReadUnlessNotFoundAsync`. Any other call passes its response through `AnsweredAsync`, or
+through `EnsureSuccessCarryingTheReasonAsync` where the answer is not JSON, so a refusal keeps its reason.

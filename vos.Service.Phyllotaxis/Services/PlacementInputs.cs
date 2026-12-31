@@ -22,14 +22,16 @@ public sealed record PlacementInputs(
     ClearanceAssumptions WindTurbineClearance,
     TurbineAssumptions WindTurbine,
     WastePlantAssumptions WastePlant,
-    VillageAssumptions Drawing)
+    VillageAssumptions Drawing,
+    FacilityAssumptions Facilities)
 {
     public static PlacementInputs Read(StudyInputs study, int reservoirsHeld)
     {
         var windTurbine = new TurbineAssumptions(
             SteepestSlopePercent: study.Number("windTurbineSteepestSlopePercent"),
             SpacingRotorDiameters: study.Number("windTurbineSpacingRotorDiameters"),
-            SmallestSpacingMetres: study.Number("energyPlaceSmallestSpacingMetres"));
+            SmallestSpacingMetres: study.Number("energyPlaceSmallestSpacingMetres"),
+            ClearOfParcelEdgeMetres: study.Number("windTurbineToParcelEdgeMetres"));
 
         return new PlacementInputs(
             VillageSizeOf(study.NumberIfKnown),
@@ -70,12 +72,26 @@ public sealed record PlacementInputs(
                 FitExponent: study.Number("villageCoreFitExponent")),
             new ClearanceAssumptions(
                 ClearOfVillageMetres: study.Number("windTurbineToBuiltLandMetres"),
+                ClearOfWorkplacesMetres: study.Number("windTurbineToWorkplacesMetres"),
                 ClearOfReservoirMetres: study.Number("windTurbineToReservoirMetres")),
             windTurbine,
             new WastePlantAssumptions(
                 BearingFromDownwindDegrees: study.Number("wastePlantBearingFromDownwindDegrees"),
                 ClearOfGreenhousesMetres: study.Number("wastePlantToGreenhousesMetres")),
-            VillageAssumptionsOf(study));
+            VillageAssumptionsOf(study),
+            new FacilityAssumptions(
+                new HubAssumptions(
+                    FarthestFromItsEntranceMetres: study.Number("mobilityHubFarthestFromItsEntranceMetres"),
+                    LongestSideMetres: study.Number("mobilityHubLongestSideMetres")),
+                new TechnicalAssumptions(
+                    FarthestFromTheVillageMetres: study.Number("technicalPlotFarthestFromTheVillageMetres"),
+                    LowestOrHighestWithinMetres: study.Number("stormWaterBasinFarthestFromTheVillageMetres"),
+                    FromHomesMetres: study.Number("wasteFacilityShortestDistanceFromHomesMetres"),
+                    LaneMetres: study.Number("accessLaneWidthMetres")),
+                new GreenhouseAssumptions(
+                    BayWidthMetres: study.Number("greenhouseBayWidthMetres"),
+                    BayLengthMetres: study.Number("greenhouseBayLengthMetres"),
+                    LandUnderBaysShare: study.Number("greenhouseLandUnderBaysShare"))));
     }
 
     private static VillageAssumptions VillageAssumptionsOf(StudyInputs study)

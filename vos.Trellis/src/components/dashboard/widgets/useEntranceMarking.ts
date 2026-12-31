@@ -4,7 +4,7 @@ import type { BoundaryPoint } from '../../../utils/borderGeometry';
 
 export type MarkingOutcome =
   | { kind: 'sending' }
-  | { kind: 'marked' | 'removed'; number: number }
+  | { kind: 'marked' | 'removed' | 'changed'; number: number }
   | { kind: 'refused'; reason: string };
 
 export interface EntranceMarking {
@@ -17,6 +17,7 @@ export interface EntranceMarking {
   move: (number: number, to: BoundaryPoint) => void;
   /** Answers whether the entrance was removed. */
   remove: (number: number) => Promise<boolean>;
+  switchHub: (number: number, mobilityHub: boolean) => void;
 }
 
 export function useEntranceMarking(): EntranceMarking {
@@ -47,7 +48,8 @@ export function useEntranceMarking(): EntranceMarking {
   const mark = useCallback((at: BoundaryPoint) => void send({ ...at }, markedAs), [send]);
   const move = useCallback((number: number, to: BoundaryPoint) => void send({ number, ...to }, markedAs), [send]);
   const remove = useCallback((number: number) => send({ number, remove: true }, () => ({ kind: 'removed', number })), [send]);
-  return { isOffered: change !== null, isOn, outcome, toggle: () => setIsOn((held) => !held), mark, move, remove };
+  const switchHub = (number: number, mobilityHub: boolean) => void send({ number, mobilityHub }, () => ({ kind: 'changed', number }));
+  return { isOffered: change !== null, isOn, outcome, toggle: () => setIsOn((held) => !held), mark, move, remove, switchHub };
 }
 
 function markedAs(entrance: MarkedEntrance | null): MarkingOutcome | null {

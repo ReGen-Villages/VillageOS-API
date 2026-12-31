@@ -30,12 +30,13 @@ public sealed record CoreAssumptions(
     double InaccessibleFactor,
     double FitExponent);
 
-public sealed record ClearanceAssumptions(double ClearOfVillageMetres, double ClearOfReservoirMetres);
+public sealed record ClearanceAssumptions(double ClearOfVillageMetres, double ClearOfWorkplacesMetres, double ClearOfReservoirMetres);
 
 public sealed record TurbineAssumptions(
     double SteepestSlopePercent,
     double SpacingRotorDiameters,
-    double SmallestSpacingMetres);
+    double SmallestSpacingMetres,
+    double ClearOfParcelEdgeMetres);
 
 public sealed record SunAssumptions(int FirstHour, int LastHour, double LowestElevationSine, int ShadeSearchCells);
 

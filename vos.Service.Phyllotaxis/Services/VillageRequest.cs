@@ -16,7 +16,7 @@ public sealed record VillageRequest(VillageWanted Wanted, IReadOnlyDictionary<st
         public double LandForEach => PlotSquareMetres / OnAPlot;
     }
 
-    private sealed record Service(HeldElement Element, string Key, VillageZone Zone, int Plots, double SquareMetresEach, bool InEachNeighbourhood);
+    private sealed record Service(HeldElement Element, string Key, VillageZone Zone, int Plots, double SquareMetresEach, bool InEachNeighbourhood, bool PeopleLiveThere);
 
     public bool AsksForNothing => Wanted.Homes.Count == 0 && Wanted.Services.Count == 0 && Wanted.Beside.Count == 0;
 
@@ -45,7 +45,8 @@ public sealed record VillageRequest(VillageWanted Wanted, IReadOnlyDictionary<st
             if (plots <= 0 || landHectares <= 0) continue;
             services.Add(new(
                 element, KeyOf(element), ZoneOf(reading, element), (int)plots, landHectares * SquareMetresPerHectare / plots,
-                reading.NearestAmong(element.Id, PhyllotaxisRoles.HasLandBasis, PhyllotaxisRoles.BasesInEachNeighbourhood) is not null));
+                reading.NearestAmong(element.Id, PhyllotaxisRoles.HasLandBasis, PhyllotaxisRoles.BasesInEachNeighbourhood) is not null,
+                reading.IsOfKind(element.Id, PhyllotaxisRoles.LivedInService)));
         }
 
         double LandOf(string key) => services.Where(service => service.Key == key).Sum(service => service.Plots * service.SquareMetresEach);
@@ -87,7 +88,8 @@ public sealed record VillageRequest(VillageWanted Wanted, IReadOnlyDictionary<st
     // The neighbourhood round the middle has the main place of worship, so services that leave it out are counted from the last neighbourhood back.
     private static IEnumerable<ServiceWanted> PlotsOf(Service service, int neighbourhoods) =>
         Enumerable.Range(1, service.Plots).Select(number => new ServiceWanted(
-            service.Key, service.SquareMetresEach, service.Zone, service.InEachNeighbourhood ? neighbourhoods - service.Plots + number : null));
+            service.Key, service.SquareMetresEach, service.Zone, service.InEachNeighbourhood ? neighbourhoods - service.Plots + number : null,
+            service.PeopleLiveThere));
 
     private static VillageZone ZoneOf(PlacementReading reading, HeldElement element)
     {

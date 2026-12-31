@@ -87,6 +87,44 @@ public class ReadingsQueueFullHandleTests
         });
     }
 
+    [Theory]
+    [InlineData(true, HttpStatusCode.ServiceUnavailable)]
+    [InlineData(false, HttpStatusCode.BadRequest)]
+    public async Task Handle_ReadingsTheBrokerFailsOn_AnswersSoTheCallIsTriedAgainOnlyWhereTheQueueWasFull(
+        bool queueIsFull, HttpStatusCode answered)
+    {
+        var thingId = Guid.NewGuid();
+        var subjectId = Guid.NewGuid();
+        var props = """
+        {
+          "Endpoint.url":               {"Value":"https://api.test/point"},
+          "Endpoint.httpMethod":        {"Value":"GET"},
+          "Endpoint.responseTransform": {"Value":"{\"properties\": {\"flowRegime\": regime}}"}
+        }
+        """;
+        await using var factory = new TributaryWebApplicationFactory();
+        await factory.InitializeAsync();
+        factory.HandlerCallback = request =>
+        {
+            if (IsObservationWrite(request, subjectId))
+                return queueIsFull ? ReadingsQueueFull("1") : new HttpResponseMessage(HttpStatusCode.InternalServerError);
+            if (request.RequestUri!.Host == "api.test")
+                return Json("""{"regime":"steady"}""");
+            return RouteEndpoint(request, thingId, props)
+                ?? RouteRelationshipWrite(request)
+                ?? new HttpResponseMessage(HttpStatusCode.NotFound);
+        };
+        await using var host = factory.WithWebHostBuilder(builder => builder.ConfigureTestServices(services =>
+            services.AddSingleton<TimeProvider>(new ClockThatWaitsNoTime())));
+        using var client = host.CreateClient();
+
+        var answer = await client.PostAsJsonAsync("/handle", new { endpointName = "EP", subjectId });
+
+        var said = await answer.Content.ReadAsStringAsync();
+        answer.StatusCode.Should().Be(answered, said);
+        said.Should().Contain("Failed to submit observations");
+    }
+
     private static bool IsObservationWrite(HttpRequestMessage request, Guid thingId) =>
         request.Method == HttpMethod.Post && request.RequestUri!.AbsolutePath == $"/api/things/{thingId}/observations";
 

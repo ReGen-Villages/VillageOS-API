@@ -193,6 +193,19 @@ public class ReservoirPlacesTests
     }
 
     [Fact]
+    public void A_later_rule_fills_only_the_places_the_earlier_one_leaves_open()
+    {
+        var grid = Grids.Build(11, 11, 30, (_, _) => 0);
+        var (best, second) = (new ScoredCell(new Cell(2, 5), 1), new ScoredCell(new Cell(8, 5), 0.5));
+        bool InTheEast(Point centre) => centre.East > 200;
+
+        var places = ReservoirPlaces.ChooseByRulesInTurn(
+            grid, [best, second], Grids.Rectangle(0, 0, 300, 300), new Point(150, 150), [InTheEast, _ => true], 40, Assumptions with { PlacesShown = 2 });
+
+        places.Select(place => place.Cell).Should().Equal(new Cell(8, 5), new Cell(2, 5));
+    }
+
+    [Fact]
     public void A_reservoir_larger_than_the_site_has_no_place()
     {
         var grid = Grids.Build(4, 4, 30, (_, _) => 0);

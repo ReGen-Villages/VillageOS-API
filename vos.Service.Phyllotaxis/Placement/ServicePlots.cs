@@ -8,7 +8,10 @@ public enum VillageZone
 }
 
 // Neighbourhood is set on a service that each neighbourhood has for itself, counted from 1.
-public sealed record ServiceWanted(string Service, double SquareMetres, VillageZone Zone, int? Neighbourhood);
+public sealed record ServiceWanted(string Service, double SquareMetres, VillageZone Zone, int? Neighbourhood, bool PeopleLiveThere = false)
+{
+    public bool IsOpenLand => Service is ParksAndPlaygrounds.Park or ParksAndPlaygrounds.Playground;
+}
 
 public sealed record ServicePlot(ServiceWanted Wanted, BlockSlot Block, StreetRectangle InTheGrid, GroundRectangle OnTheGround);
 
@@ -64,7 +67,6 @@ public sealed class ServicePlots
         {
             VillageZone.InTheCore => nearestFirst,
             VillageZone.BesideTheCore => nearestFirst.OrderBy(slot => slot == BlockSlot.Middle),
-            VillageZone.OutsideTheCore => nearestFirst.Reverse(),
             _ => throw new ArgumentOutOfRangeException(nameof(service), service.Zone, null),
         };
     }
@@ -147,7 +149,7 @@ public sealed class ServicePlots
         where part.Holds(plot) && !standing.Any(plot.Overlaps)
         select (front, plot);
 
-    // From the proportions wanted to as much wider than deep.
+    // The depth wanted comes first, or the deepest the part has room for, then shallower ones until the ratio of depth to width is reversed.
     private IEnumerable<double> DepthsOf(double squareMetres, StreetRectangle part)
     {
         var deepest = Math.Min(Math.Sqrt(squareMetres * _depthToWidthRatio), Math.Min(part.LengthAlong, part.LengthAcross));

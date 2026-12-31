@@ -105,7 +105,8 @@ export function PlacesMap({ widget, context }: { widget: PlacesMapWidget; contex
     [areas, markedLabel]);
   const marking = useEntranceMarking();
   const { move } = marking;
-  const entranceLabel = marking.isOffered ? widget.places?.find((entry) => entry.markedAsEntrances)?.label : undefined;
+  const entranceEntry = marking.isOffered ? widget.places?.find((entry) => entry.markedAsEntrances) : undefined;
+  const entranceLabel = entranceEntry?.label;
   // Not while marking is on, because a drag can end as a press on the map, which would mark another entrance.
   const draggedLabel = marking.isOn || marking.outcome?.kind === 'sending' ? undefined : entranceLabel;
   const markers = useMemo(() => {
@@ -159,7 +160,8 @@ export function PlacesMap({ widget, context }: { widget: PlacesMapWidget; contex
       {entranceLabel !== undefined && (
         <EntranceMarkingControls
           label={entranceLabel}
-          numbers={reading.places.flatMap(({ label, number }) => (label === entranceLabel && number !== null ? [number] : []))}
+          hubLabel={entranceEntry?.mobilityHubLabel}
+          entrances={reading.places.flatMap(({ label, number, hasMobilityHub }) => (label === entranceLabel && number !== null ? [{ number, hasMobilityHub }] : []))}
           marking={marking}
         />
       )}

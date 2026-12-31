@@ -141,6 +141,19 @@ public class StudySourcesTests
     }
 
     [Fact]
+    public void A_value_the_model_works_out_for_this_study_is_shown()
+    {
+        var perPerson = Named("SiteStudy electricityPerPerson");
+        var model = Register()
+            .Thing(perPerson, "SiteStudy electricityPerPerson", ("namedProperty", "electricityPerPerson"))
+            .Relate(perPerson, "namesPropertyOf", Named("SiteStudy"))
+            .WorkingOut(Study, "SiteStudy", "electricityPerPerson", 15_122.4);
+        Assumed(model, perPerson, "Buildings", "NoUnit", "Sourced", "electricity for each person", "Strom je Person");
+
+        Number(Listed(Read(model: model), "electricity for each person").Values.Should().ContainSingle().Subject).Should().Be(15_122.4);
+    }
+
+    [Fact]
     public void A_value_nobody_states_is_unknown_and_the_assumption_is_listed_all_the_same() =>
         Listed(Read(model: Register().Stating(Site, "population", null)), "population").Values
             .Should().ContainSingle().Which.Value.Should().BeNull();

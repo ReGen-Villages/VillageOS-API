@@ -142,9 +142,9 @@ change, because every model declares them alike. Use the same `--namespace` with
 **Services** (each a palette entry — a `PlatformServiceConnection` carrying the `Subdomain` it is called at, bound to
 a `Service` that declares typed ports): text and data transforms (Echo, Uppercase, Reverse, JSON Merge,
 Format Report), sources (Generate Text, Timer Tick, Random Number, Site Parameters), arithmetic (Multiply,
-Sum), the site-analysis domains (Water Reserve, Energy Balance, Metabolism, Model Bridge), a fan-out Scorer
+Sum), the site-analysis domains (Water Reserve, Metabolism, Model Bridge), a fan-out Scorer
 and Batch Enrich, a Decide block whose `strategy` port offers Things to choose from, and a Publish
-sink. In the stand-alone seed Echo, Water Reserve, Energy Balance and Model Bridge state a port and a program, so a
+sink. In the stand-alone seed Echo, Water Reserve and Model Bridge state a port and a program, so a
 run can call them; every other service, and all of them in a model the playground is merged into, are stand-ins for the editor; [what runs and what does not](../../docs/PIPELINE_PLAYGROUND.md#what-actually-runs-vs-whats-editor-only)
 says how to get a run with real output.
 
@@ -167,7 +167,7 @@ node may stand for it: `Every hour` starts the Hourly Tally drawing.
 | Wire Transform | A JSONata list transform reshaping the payload on the wire. |
 | Diamond Fan | A wider fan-out/fan-in pipeline — layout + multi-input merge + report. |
 | Fan-out Scoring | A collection input that spreads into one run item each, `onItemError=continue`, with a seeded partial run showing fan-out progress. |
-| Water / Energy Self-Sufficiency | Param-bound site-analysis nodes. |
+| Water / Food Self-Sufficiency | Param-bound site-analysis nodes. |
 | Site Analysis (Combined) | A capstone: a source feeding one wired input while others are param-bound, two analyses in parallel, merge → report → publish → Output. |
 | Number Cruncher | A numeric chain mixing wired and param-bound inputs on the same node. |
 | Enrichment Batch | Fan-out, then publish, ending at the Output node. |
@@ -179,7 +179,7 @@ node may stand for it: `Every hour` starts the Hourly Tally drawing.
 | Stop the Runs About Them | A stop node, Stop their runs, stops the runs about each Thing given in `things`, carrying `reason`, and passes on how many stop requests it wrote as `requested`. |
 | Each Item Reshaped | An item transform on the wire between two enrichment nodes that run once per item, so each record goes on reshaped without waiting for slower ones. |
 
-Every drawing is published. Every service rehearses except Water Reserve, Energy Balance, Metabolism and
+Every drawing is published. Every service rehearses except Water Reserve, Metabolism and
 Model Bridge, which the catalog does not mark as writing nothing but their answer.
 
 ## The graph shape it writes

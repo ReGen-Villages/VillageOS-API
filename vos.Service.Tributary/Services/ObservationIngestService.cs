@@ -127,6 +127,9 @@ public class ObservationIngestService
         if (entityKind is null)
             return new ObservationIngestResult(true, 0, 0, null, null) { UnboundRoles = [LandIntakeRoles.EntityKind.Word] };
 
+        if (entityKind.FoundByProperty is not null)
+            return await ObserveOntoHeldThingsAsync(entityKind, readings, provenance, cancellationToken);
+
         // Things scale with entities, observations with readings — so group by entity name and
         // touch each entity's structure once.
         var entitiesTouched = 0;
@@ -194,13 +197,55 @@ public class ObservationIngestService
 
             if (samples.Count > 0)
             {
-                if (RefusalOf(await _myceliumClient.SubmitObservationsAsync(entityId, samples, cancellationToken)) is { } refused)
-                    return new ObservationIngestResult(false, entitiesTouched, observationsSubmitted, refused, name);
+                var answer = await _myceliumClient.SubmitObservationsAsync(entityId, samples, cancellationToken);
+                if (RefusalOf(answer) is { } refused)
+                    return new ObservationIngestResult(false, entitiesTouched, observationsSubmitted, refused, name, CanBeTriedAgain: answer.HadNoRoom);
                 observationsSubmitted += samples.Count;
             }
         }
 
         return new ObservationIngestResult(true, entitiesTouched, observationsSubmitted, null, null);
+    }
+
+    private async Task<ObservationIngestResult> ObserveOntoHeldThingsAsync(
+        EntityKind entityKind, List<Reading> readings, ProvenanceWriter provenance, CancellationToken cancellationToken)
+    {
+        IReadOnlyDictionary<string, Guid> heldByName;
+        try
+        {
+            heldByName = entityKind.HeldThingsByName(
+                (await _subscriptionClient.ReadSnapshotAsync(entityKind.HeldThingsSelector(), cancellationToken)).Snapshot);
+        }
+        catch (HttpRequestException unread)
+        {
+            return new ObservationIngestResult(false, 0, 0, "The broker could not read the Things the readings are about.",
+                unread.Message, CanBeTriedAgain: MayBeTriedAgain(unread));
+        }
+
+        var touched = 0;
+        var submitted = 0;
+        var leftOut = new List<string>();
+        foreach (var named in readings.GroupBy(reading => reading.Name, StringComparer.Ordinal))
+        {
+            var samples = SamplesOf(named);
+            if (samples.Count == 0) continue;
+            if (!heldByName.TryGetValue(named.Key, out var thingId))
+            {
+                leftOut.Add(named.Key);
+                continue;
+            }
+
+            if (await provenance.EnsureObservedAsync(thingId, cancellationToken) is { } failure)
+                return new ObservationIngestResult(false, touched, submitted, failure.Error, named.Key, CanBeTriedAgain: failure.CanBeTriedAgain);
+
+            var answer = await _myceliumClient.SubmitObservationsAsync(thingId, samples, cancellationToken);
+            if (RefusalOf(answer) is { } refused)
+                return new ObservationIngestResult(false, touched, submitted, refused, named.Key, CanBeTriedAgain: answer.CanBeTriedAgain);
+            touched++;
+            submitted += samples.Count;
+        }
+
+        return new ObservationIngestResult(true, touched, submitted, null, null) { LeftOut = leftOut };
     }
 
     // One value onto one already-resolved subject, through the same steps every ingest takes: the
@@ -271,9 +316,13 @@ public class ObservationIngestService
             return new ObservationIngestResult(false, 1, 0, $"The broker did not store the history: {refused.Refusal}", null,
                 CanBeTriedAgain: refused.CanBeTriedAgain);
 
-        if (current.Count > 0
-            && RefusalOf(await _myceliumClient.SubmitObservationsAsync(subjectId, current, cancellationToken)) is { } refusedNow)
-            return new ObservationIngestResult(false, 1, 0, refusedNow, null);
+        if (current.Count > 0)
+        {
+            // Only a refusal for lack of room is certain to have written nothing; after any other, a second try could write a value twice.
+            var answer = await _myceliumClient.SubmitObservationsAsync(subjectId, current, cancellationToken);
+            if (RefusalOf(answer) is { } refusedNow)
+                return new ObservationIngestResult(false, 1, 0, refusedNow, null, CanBeTriedAgain: answer.HadNoRoom);
+        }
 
         IReadOnlyList<string> valuesLeftOut = [];
         if (plan.Writes.Count > 0)

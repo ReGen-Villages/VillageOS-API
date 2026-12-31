@@ -15,7 +15,6 @@ namespace vos.Hypha.Tools.Pages;
 [McpServerToolType]
 public sealed class PublishTools(ModelClients clients, PageReader reader, ILogger<ActivityReport> reportLogger)
 {
-    private const string DefaultLanguage = "en";
     private const string DescriptionProperty = "specification";
     private const string DescriptionType = "vos.String";
 
@@ -37,16 +36,9 @@ public sealed class PublishTools(ModelClients clients, PageReader reader, ILogge
         + "the person says was used before.")]
     [RequiresPolicy(MyceliumPolicy.ModifyData)]
     [RequiresBoundRole(PageRoles.Page)]
-    [ReachesRoute("GET /api/models")]
-    [ReachesRoute("POST /api/snapshots")]
-    [ReachesRoute(PageReadRoutes.ThingsInAStateRoute)]
-    [ReachesRoute(PageReadRoutes.RangesOfAThingRoute)]
-    [ReachesRoute(PageReadRoutes.AggregateRoute)]
-    [ReachesRoute(PageReadRoutes.ReduceRoute)]
-    [ReachesRoute(PageReadRoutes.ServiceEndpointRoute)]
+    [ReachesPageReadRoutes]
     [ReachesRoute("POST /api/model/fragment")]
     [ReachesRoute("PUT /api/things/{id:guid}/properties")]
-    [ReachesRoute("GET /api/things")]
     [ReachesRoute("POST /api/operator-activity")]
     public Task<JsonElement> PublishPageAsync(
         RequestContext<CallToolRequestParams> call,
@@ -65,7 +57,7 @@ public sealed class PublishTools(ModelClients clients, PageReader reader, ILogge
             var mycelium = await clients.ForAsync(model);
             var reads = await MyceliumPageReads.WithholdingPersonalDetailsAsync(mycelium);
             var check = JsonNode.Parse(await reader.CheckDescriptionAsync(
-                name, description.GetRawText(), replaces, language ?? DefaultLanguage, reads, cancellation))!.AsObject();
+                name, description.GetRawText(), replaces, language ?? InputTools.DefaultLanguage, reads, cancellation))!.AsObject();
 
             if (check["alreadyPublished"] is JsonObject published)
                 return PageTools.Answered(new JsonObject { ["written"] = false, ["alreadyPublished"] = true, ["page"] = published.DeepClone() }, reads);

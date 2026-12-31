@@ -16,6 +16,8 @@ export interface CircleOnTheGround extends OnTheGround {
 export interface PlaceOnTheGround extends OnTheGround {
   number: number | null;
   filled: boolean;
+  /** Absent where the page names no column for it or the model holds no answer. */
+  hasMobilityHub?: boolean;
 }
 
 /** Longitude, then latitude, as GeoJson holds them. */
@@ -57,6 +59,8 @@ export function placesMapReading(widget: PlacesMapWidget, answers: readonly Bind
   const outlinesFrom = placesFrom + places.length;
   const linesFrom = outlinesFrom + outlines.length;
   const plotsFrom = linesFrom + lines.length;
+  const plotRows = plots.map((_, at) => asRows(answers[plotsFrom + at]));
+  const lastEntryListing = new Map(plotRows.flatMap((rows, at) => rows.map(({ id }) => [id, at] as const)));
   const fromDegrees = arrow ? nullableNumber(answers[plotsFrom + plots.length]) : null;
   return {
     circles: circles.flatMap(({ label, colour, latitudeKey, longitudeKey, radiusKey }, at) =>
@@ -64,12 +68,17 @@ export function placesMapReading(widget: PlacesMapWidget, answers: readonly Bind
         const [latitude, longitude, radiusMetres] = [latitudeKey, longitudeKey, radiusKey].map((key) => nullableNumber(row[key]));
         return latitude === null || longitude === null || radiusMetres === null ? [] : [{ label, colour, latitude, longitude, radiusMetres }];
       })),
-    places: places.flatMap(({ label, colour, latitudeKey, longitudeKey, numberKey, filledKey }, at) =>
+    places: places.flatMap(({ label, colour, latitudeKey, longitudeKey, numberKey, filledKey, mobilityHubKey }, at) =>
       asRows(answers[placesFrom + at]).flatMap((row) => {
         const [latitude, longitude] = [latitudeKey, longitudeKey].map((key) => nullableNumber(row[key]));
         if (latitude === null || longitude === null) return [];
         const number = numberKey ? nullableNumber(row[numberKey]) : null;
-        return [{ label, colour, latitude, longitude, number, filled: filledKey === undefined || Boolean(row[filledKey]) }];
+        const hubs = mobilityHubKey ? nullableNumber(row[mobilityHubKey]) : null;
+        return [{
+          label, colour, latitude, longitude, number,
+          filled: filledKey === undefined || Boolean(row[filledKey]),
+          ...(hubs !== null && { hasMobilityHub: hubs > 0 }),
+        }];
       }).sort((one, other) => (one.number ?? 0) - (other.number ?? 0))),
     outlines: outlines.flatMap(({ label, colour, shapeKey }, at) =>
       asRows(answers[outlinesFrom + at]).flatMap((row) => {
@@ -85,7 +94,7 @@ export function placesMapReading(widget: PlacesMapWidget, answers: readonly Bind
         return line.length < 2 || widthMetres === null ? [] : [{ label, colour, line, widthMetres }];
       })),
     plots: plots.flatMap(({ label, colour, latitudeKey, longitudeKey, widthKey, depthKey, bearingKey, colourKey, wordingKey }, at) =>
-      asRows(answers[plotsFrom + at]).flatMap((row) => {
+      plotRows[at].filter(({ id }) => id === undefined || lastEntryListing.get(id) === at).flatMap((row) => {
         const [latitude, longitude, widthMetres, depthMetres, bearingDegrees] =
           [latitudeKey, longitudeKey, widthKey, depthKey, bearingKey].map((key) => nullableNumber(row[key]));
         if (latitude === null || longitude === null || widthMetres === null || depthMetres === null || bearingDegrees === null) return [];

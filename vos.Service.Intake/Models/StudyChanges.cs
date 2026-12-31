@@ -12,10 +12,10 @@ public sealed record EntranceAsked(string? SubmissionId, string? EmailAddress, E
 
 public sealed record SiteEntranceAsked(EntranceChange? Entrance);
 
-// Without a number a new entrance is marked, with one the entrance of that number is moved, or removed.
-public sealed record EntranceChange(int? Number, double? Latitude, double? Longitude, bool Remove = false);
+// Without a number a new entrance is marked, with one the entrance of that number is moved, switched or removed.
+public sealed record EntranceChange(int? Number, double? Latitude, double? Longitude, bool Remove = false, bool? MobilityHub = null);
 
-public sealed record MarkedEntrance(int Number, double Latitude, double Longitude);
+public sealed record MarkedEntrance(int Number, double Latitude, double Longitude, bool MobilityHub);
 
 // Input is the Thing the model marks as adjustable: a property name, given a value or having its stated value
 // withdrawn, or a predicate, given the Thing chosen along it.

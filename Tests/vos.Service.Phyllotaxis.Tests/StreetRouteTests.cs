@@ -55,6 +55,30 @@ public class StreetRouteTests
     }
 
     [Fact]
+    public void A_street_goes_round_a_reservoir()
+    {
+        var ground = On() with { Reservoirs = [new KeepClear(new Point(300, 300), 100)] };
+
+        var line = StreetRoute.Between(ground, From, To, 40)!;
+
+        line[0].Should().Be(From);
+        line[^1].Should().Be(To);
+        Samples(line).Should().OnlyContain(point => ground.Allows(point));
+    }
+
+    // The site is 70 m wide, and the reservoir reaches across it.
+    [Fact]
+    public void A_street_crosses_the_place_of_a_reservoir_where_there_is_no_way_round()
+    {
+        var ground = On(border: Grids.Rectangle(-10, 265, 610, 335)) with { Reservoirs = [new KeepClear(new Point(300, 300), 100)] };
+
+        var line = StreetRoute.Between(ground, From, To, 40)!;
+
+        line[^1].Should().Be(To);
+        Samples(line).Should().Contain(point => !ground.Allows(point)).And.OnlyContain(point => ground.Border.Holds(point));
+    }
+
+    [Fact]
     public void A_street_stays_inside_a_site_with_a_notch()
     {
         var border = new Border([new(-10, -10), new(610, -10), new(610, 610), new(350, 610), new(350, 130), new(250, 130), new(250, 610), new(-10, 610)]);

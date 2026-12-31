@@ -64,6 +64,7 @@ public class EveryRouteMyceliumAnswersIsStatedByAToolOrExcludedTests : IClassFix
             .AddPlatformServer(new MyceliumClient(TheEngine.Url))
             .Services.BuildServiceProvider();
         return services.GetServices<McpServerTool>().ToDictionary(
-            tool => tool.ProtocolTool.Name, tool => tool.Metadata.OfType<ReachesRouteAttribute>().ToList());
+            tool => tool.ProtocolTool.Name,
+            tool => tool.Metadata.OfType<StatesRoutesAttribute>().SelectMany(statement => statement.Routes).ToList());
     }
 }
