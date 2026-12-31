@@ -3406,7 +3406,9 @@ no line.
 **More figures in one sentence.** `{value}` and `{target}` are the judged figure and its limit. Any other
 name in braces is a property of the judged Thing, so a sentence can show several figures, and a range that
 compares nothing can show some too: `{springs:integer} springs feed the reservoir`. After the colon stands a number
-format; without one the figure takes the row's format, and it never takes the row's `unit`. A property with
+format; without one the figure takes the row's format, and it never takes the row's `unit`. A property that
+holds a translated `wording` shows its words in the reader's language, else in English, and any other text shows
+as it stands. A property with
 no value yet shows a dash. A name that no property has stays in the sentence as written, braces included, so
 the mistake is seen. These figures follow the loaded model without asking for the state again; `{value}` and
 `{target}` change when the verdict is asked again (chapter 90).
