@@ -68,7 +68,8 @@ internal static class DemoAssumptions
     public static readonly TurbineAssumptions Turbine = new(
         SteepestSlopePercent: 15,
         SpacingRotorDiameters: 4,
-        SmallestSpacingMetres: 200);
+        SmallestSpacingMetres: 200,
+        ClearOfParcelEdgeMetres: 0);
 
     public static readonly SunAssumptions Sun = new(FirstHour: 7, LastHour: 17, LowestElevationSine: 0.08, ShadeSearchCells: 80);
 

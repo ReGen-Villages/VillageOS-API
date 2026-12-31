@@ -74,14 +74,29 @@ public class PlacesStepTests
     }
 
     [Fact]
-    public async Task Where_no_wind_turbine_has_a_place_the_study_is_told_nought()
+    public async Task No_wind_turbine_stands_nearer_to_the_edge_of_the_parcel_than_the_study_allows()
     {
-        var model = new ModelOfAStudy { Inputs = { ["windTurbineToBuiltLandMetres"] = 1_000 } };
+        var model = new ModelOfAStudy { Inputs = { ["windTurbineToParcelEdgeMetres"] = 222, ["windTurbinePlacesShown"] = 10 } };
+
+        await RunAsync(model);
+
+        model.Thing(model.Study).StatedWholeNumber(TurbinesThatFit).Should().Be(4);
+        model.Places(PhyllotaxisRoles.WindTurbinePlace).Should().HaveCount(4).And.OnlyContain(place =>
+            place.EastMetres > 197 && place.EastMetres < 803 && place.NorthMetres > 197 && place.NorthMetres < 803);
+    }
+
+    [Theory]
+    [InlineData("windTurbineToBuiltLandMetres", 1_000)]
+    [InlineData("windTurbineToParcelEdgeMetres", 600)]
+    public async Task Where_no_wind_turbine_has_a_place_the_study_is_told_nought_and_the_reason(string distance, double metres)
+    {
+        var model = new ModelOfAStudy { Inputs = { [distance] = metres } };
 
         await RunAsync(model);
 
         model.Thing(model.Study).StatedWholeNumber(TurbinesThatFit).Should().Be(0);
         model.Places(PhyllotaxisRoles.WindTurbinePlace).Should().BeEmpty();
+        model.Words(PhyllotaxisRoles.FoundNoPlaceBecause).Should().Equal("noWindTurbinePlace");
     }
 
     [Fact]

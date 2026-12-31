@@ -109,6 +109,7 @@ public sealed class ModelOfAStudy
         ["windTurbineSteepestSlopePercent"] = 15,
         ["windTurbineToBuiltLandMetres"] = 60,
         ["windTurbineToReservoirMetres"] = 60,
+        ["windTurbineToParcelEdgeMetres"] = 0,
         ["energyPlaceSmallestSpacingMetres"] = 400,
         ["reservoirPlaceDrainageWeight"] = 0.25,
         ["reservoirPlaceLowGroundWeight"] = 0.75,
