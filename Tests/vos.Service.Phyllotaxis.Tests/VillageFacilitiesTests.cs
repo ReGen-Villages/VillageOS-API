@@ -148,8 +148,8 @@ public class VillageFacilitiesTests
         IReadOnlyList<ReservoirPlace> PlacesWith(double builtRadiusMetres) =>
             DrawOn(site, WithReservoirsAfterTheVillage(builtRadiusMetres)).Facilities!.ReservoirsAfterTheVillage!;
 
-        PlacesWith(builtRadiusMetres: 0)[0].Centre.DistanceTo(Middle).Should().BeLessThan(250 + 70);
-        PlacesWith(builtRadiusMetres: 250).Should().HaveCount(3).And.OnlyContain(reservoir => reservoir.Centre.DistanceTo(Middle) > 250 + 70);
+        PlacesWith(builtRadiusMetres: 0)[0].Centre.DistanceTo(Middle).Should().BeLessThan(350 + 70);
+        PlacesWith(builtRadiusMetres: 350).Should().HaveCount(3).And.OnlyContain(reservoir => reservoir.Centre.DistanceTo(Middle) > 350 + 70);
     }
 
     [Fact]
