@@ -10,10 +10,15 @@ export interface BoundaryPoint {
 const EARTH_RADIUS_METRES = 6371008.8;
 const SQUARE_METRES_PER_HECTARE = 10_000;
 const METRES_PER_DEGREE = (EARTH_RADIUS_METRES * Math.PI) / 180;
+export const PIXELS_ROUND_THE_WORLD_AT_ZOOM_NOUGHT = 512;
 
 /** How far apart drawn and stated may sit and still read as the same area: loose enough for
  *  hand-drawing, tight enough to catch a wrong unit. */
 export const AREA_MATCH_TOLERANCE = 0.08;
+
+export function pixelsAtZoomNought(metres: number, latitude: number): number {
+  return (metres * PIXELS_ROUND_THE_WORLD_AT_ZOOM_NOUGHT) / (360 * METRES_PER_DEGREE * Math.cos(toRadians(latitude)));
+}
 
 /** Fewer than three corners describe no land, which is also why their area is nought and a submission
  *  carrying them is refused. */
@@ -61,6 +66,72 @@ export function circleOfRadiusAround(centre: BoundaryPoint, radiusMetres: number
       longitude: centre.longitude + longitudeRadius * Math.cos(angle),
     };
   });
+}
+
+interface MetresFrom {
+  readonly east: number;
+  readonly north: number;
+}
+
+/** The width runs along the bearing, nought north and clockwise, and the depth across it. */
+export function rectangleAround(middle: BoundaryPoint, widthMetres: number, depthMetres: number, bearingDegrees: number): BoundaryPoint[] {
+  const bearing = toRadians(bearingDegrees);
+  const corner = (alongShare: number, acrossShare: number) => {
+    const [along, across] = [alongShare * widthMetres, acrossShare * depthMetres];
+    return pointAt(middle, {
+      east: along * Math.sin(bearing) + across * Math.cos(bearing),
+      north: along * Math.cos(bearing) - across * Math.sin(bearing),
+    });
+  };
+  return [corner(-0.5, -0.5), corner(0.5, -0.5), corner(0.5, 0.5), corner(-0.5, 0.5)];
+}
+
+// At a sharp bend the outer corner would lie far from the line, so it is kept within this many half widths.
+const FARTHEST_CORNER_IN_HALF_WIDTHS = 2;
+
+/** The ground within half the width on either side of the line, its ends cut square. */
+export function groundAlong(line: readonly BoundaryPoint[], widthMetres: number): BoundaryPoint[] {
+  const [start] = line;
+  const points = line.map((point) => metresFrom(start, point))
+    .filter((point, at, all) => at === 0 || lengthOf(between(all[at - 1], point)) > 0);
+  if (points.length < 2) return [];
+  const toTheRight = points.slice(1).map((point, at) => {
+    const step = between(points[at], point);
+    return { east: step.north / lengthOf(step), north: -step.east / lengthOf(step) };
+  });
+  const sideAt = (side: 1 | -1) => points.map((point, at) => {
+    const before = toTheRight[Math.max(at - 1, 0)];
+    const after = toTheRight[Math.min(at, toTheRight.length - 1)];
+    const both = { east: before.east + after.east, north: before.north + after.north };
+    // Half the sum's length is the cosine of half the bend, by which the corner lies farther out than half the width.
+    const cosine = lengthOf(both) / 2;
+    const direction = cosine === 0 ? after : { east: both.east / (2 * cosine), north: both.north / (2 * cosine) };
+    const farOut = (side * widthMetres / 2) * Math.min(FARTHEST_CORNER_IN_HALF_WIDTHS, 1 / cosine);
+    return pointAt(start, { east: point.east + direction.east * farOut, north: point.north + direction.north * farOut });
+  });
+  return [...sideAt(1), ...sideAt(-1).reverse()];
+}
+
+function pointAt(from: BoundaryPoint, { east, north }: MetresFrom): BoundaryPoint {
+  return {
+    latitude: from.latitude + north / METRES_PER_DEGREE,
+    longitude: from.longitude + east / (METRES_PER_DEGREE * Math.cos(toRadians(from.latitude))),
+  };
+}
+
+function metresFrom(from: BoundaryPoint, point: BoundaryPoint): MetresFrom {
+  return {
+    east: (point.longitude - from.longitude) * METRES_PER_DEGREE * Math.cos(toRadians(from.latitude)),
+    north: (point.latitude - from.latitude) * METRES_PER_DEGREE,
+  };
+}
+
+function between(one: MetresFrom, other: MetresFrom): MetresFrom {
+  return { east: other.east - one.east, north: other.north - one.north };
+}
+
+function lengthOf({ east, north }: MetresFrom): number {
+  return Math.hypot(east, north);
 }
 
 type AreaComparison =

@@ -1,11 +1,12 @@
+import { wordingIn, wordsInLanguage } from '../i18n/termWording';
 import type { NumberFormat } from '../types/dashboard';
 import { formatNumberIn } from './formatNumber';
 
 const PLACEHOLDER = /\{(\w+)(?::(\w+))?\}/g;
 
-/** The figures of a judged Thing by property name. A property without a value yet is null, and a name that no
- *  property has is absent. */
-export type NamedFigures = Readonly<Record<string, number | null>>;
+/** What the properties of a judged Thing hold, by name: a figure or a text. A property without a value yet is
+ *  null, and a name that no property has is absent. */
+export type NamedFigures = Readonly<Record<string, number | string | null>>;
 
 const isTheJudgedFigure = (name: string) => name === 'value' || name === 'target';
 
@@ -23,7 +24,8 @@ export function propertiesNamedIn(reads: string): string[] {
  * distinction the withheld verdicts exist to keep.
  *
  * Any other placeholder names a property of the judged Thing, and may state a format of its own:
- * `{panels:integer}`. A property without a value shows a dash, and a name no property has stays as written.
+ * `{panels:integer}`. A translated wording reads in the reader's language and any other text as it stands. A
+ * property without a value shows a dash, and a name no property has stays as written.
  */
 export function verdictSentence(
   reads: string,
@@ -35,9 +37,14 @@ export function verdictSentence(
   const named = figures.named ?? {};
   const substituted = reads.replace(PLACEHOLDER, (written: string, name: string, ownFormat?: string) => {
     const figureFormat = (ownFormat as NumberFormat | undefined) ?? format;
-    if (!isTheJudgedFigure(name)) return Object.hasOwn(named, name) ? formatNumberIn(named[name], figureFormat, language) : written;
+    if (!isTheJudgedFigure(name)) return Object.hasOwn(named, name) ? namedFigureIn(named[name], figureFormat, language) : written;
     const figure = name === 'value' ? figures.value : figures.target;
     return figure === null ? '' : `${formatNumberIn(figure, figureFormat, language)}${unit ? ` ${unit}` : ''}`;
   });
   return substituted.replace(/\s{2,}/g, ' ').trim();
+}
+
+function namedFigureIn(held: number | string | null, format: NumberFormat | undefined, language: string): string {
+  if (typeof held === 'string') return wordsInLanguage(wordingIn(held) ?? undefined, language) ?? held;
+  return formatNumberIn(held, format, language);
 }

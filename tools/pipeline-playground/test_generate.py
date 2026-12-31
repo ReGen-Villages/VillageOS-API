@@ -353,10 +353,6 @@ class RoleBindingTests(unittest.TestCase):
         self.assertEqual(bound_in_seed(seed, "pipeline"), ["target-pipeline"])
 
 
-if __name__ == "__main__":
-    unittest.main()
-
-
 class PortLookupTests(unittest.TestCase):
     def test_a_node_s_own_port_wins_over_its_service_s_port_of_the_same_name_and_direction(self):
         port_ids = {("node", "accept", "out"): "node.out.accept", ("service", "accept", "out"): "service.out.accept",
@@ -1226,7 +1222,7 @@ class TheProgramsTheBrokerStartsTests(unittest.TestCase):
     """Read from the files the tool writes."""
 
     RUNNABLE = {"echo": "vos.Service.CSharp.Echo", "waterReserve": "vos.Service.WaterReserve",
-                "energyBalance": "vos.Service.EnergyBalance", "modelBridge": "vos.Service.ModelBridge"}
+                "modelBridge": "vos.Service.ModelBridge"}
 
     def written(self, way, *arguments):
         import os, subprocess, sys, tempfile
@@ -1270,3 +1266,7 @@ class TheProgramsTheBrokerStartsTests(unittest.TestCase):
 
     def test_a_fragment_under_a_models_own_identifiers_starts_none_of_them(self):
         self.assertEqual(self.started_in(self.written("--out", "--namespace", "Alpha")), {})
+
+
+if __name__ == "__main__":
+    unittest.main()

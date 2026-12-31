@@ -1,5 +1,6 @@
 using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
+using System.Net;
 using System.Net.Http.Headers;
 using System.Text;
 using System.Text.Json;
@@ -205,6 +206,8 @@ public sealed class EndpointCallService
             return false;
         if (!EndpointCallChecks.TryBodyKind(kinds.Body, out var binaryResponse, out refusal))
             return false;
+        if (!EndpointCallChecks.TryKeptLines(kinds.Body, effective, out var keepsLinesHolding, out refusal))
+            return false;
         if (!EndpointCallChecks.TryAddress(effective, request.AddressParameters, out var address, out refusal))
             return false;
         if (!EndpointCallChecks.TryReshape(effective, request.ResponseTransform, binaryResponse, out var reshape, out refusal))
@@ -244,7 +247,7 @@ public sealed class EndpointCallService
             return false;
 
         plan = new EndpointCallPlan(
-            address, binaryResponse, reshape, headers, queryParameters, requestContentType, acceptHeader,
+            address, binaryResponse, keepsLinesHolding, reshape, headers, queryParameters, requestContentType, acceptHeader,
             timeout, unavailability, credential, paging, cacheFor, keep, depositsTimedReadings,
             budgets, entityKind);
         if (!plan.RunsOn)
@@ -255,6 +258,7 @@ public sealed class EndpointCallService
     private sealed record EndpointCallPlan(
         EndpointAddress Address,
         bool BinaryResponse,
+        string? KeepsLinesHolding,
         Reshape Reshape,
         IReadOnlyDictionary<string, string>? Headers,
         IReadOnlyDictionary<string, string>? QueryParameters,
@@ -382,7 +386,7 @@ public sealed class EndpointCallService
                         pageParams[paging.PageSizeParameter] = paging.PageSize.Value.ToString(CultureInfo.InvariantCulture);
 
                     var page = await SendAsync(
-                        plan, outbound.Headers, pageParams, request.Body, ReadText, MostWaitForATurn(plan, deadline), ct);
+                        plan, outbound.Headers, pageParams, request.Body, TextReaderOf(plan), MostWaitForATurn(plan, deadline), ct);
                     if (page.StatusCode is < 200 or >= 300)
                         throw new PageNotAnsweredException(
                             page.StatusCode, page.Body, page.ContentType, page.RetryAfter, offset, page.NothingSent && !aPageWasAnswered);
@@ -455,7 +459,7 @@ public sealed class EndpointCallService
     {
         var answered = await AskedOnceMoreWhileUnavailableAsync(
             plan.Unavailability, request.EndpointName!,
-            token => SendAsync(plan, outbound.Headers, outbound.QueryParameters, request.Body, ReadText, mostWaitForATurn(), token),
+            token => SendAsync(plan, outbound.Headers, outbound.QueryParameters, request.Body, TextReaderOf(plan), mostWaitForATurn(), token),
             text => text,
             cancellationToken);
 
@@ -512,7 +516,7 @@ public sealed class EndpointCallService
 
             if (ingestResult.LeftOut.Count > 0 || ingestResult.UnboundRoles.Count > 0)
                 _logger.LogWarning(
-                    "Endpoint {EndpointName} left out related entries {LeftOut}; roles the model does not bind: {UnboundRoles}",
+                    "Endpoint {EndpointName} left out entries {LeftOut}; roles the model does not bind: {UnboundRoles}",
                     request.EndpointName, ingestResult.LeftOut, ingestResult.UnboundRoles);
 
             return EndpointCallResult.Ingested(new IngestSummary(
@@ -603,16 +607,19 @@ public sealed class EndpointCallService
         IReadOnlyDictionary<string, string> headers,
         IReadOnlyDictionary<string, string> queryParameters,
         JsonElement body,
-        Func<HttpContent, CancellationToken, Task<TBody>> readBody,
+        Func<HttpResponseMessage, CancellationToken, Task<TBody>> readBody,
         TimeSpan mostWaitForATurn,
         CancellationToken cancellationToken)
     {
         using var turn = await _budgets.TakeAsync(plan.Budgets, plan.Timeout, mostWaitForATurn, cancellationToken);
         if (!turn.Taken)
         {
-            using var words = new StringContent(BudgetRefusal(plan.Budgets, turn.TryAgainAfter), Encoding.UTF8, "text/plain");
+            using var refused = new HttpResponseMessage(HttpStatusCode.TooManyRequests)
+            {
+                Content = new StringContent(BudgetRefusal(plan.Budgets, turn.TryAgainAfter), Encoding.UTF8, "text/plain"),
+            };
             return new ProviderAnswer<TBody>(
-                429, await readBody(words, cancellationToken), words.Headers.ContentType?.ToString(),
+                429, await readBody(refused, cancellationToken), refused.Content.Headers.ContentType?.ToString(),
                 new RetryConditionHeaderValue(turn.TryAgainAfter), NothingSent: true);
         }
 
@@ -624,8 +631,10 @@ public sealed class EndpointCallService
             _contacts.For(plan.Address.Uri));
 
         using var response = await client.SendAsync(request, cancellationToken);
-        var content = await readBody(response.Content, cancellationToken);
-        var contentType = response.Content.Headers.ContentType?.ToString();
+        var content = await readBody(response, cancellationToken);
+        var contentType = plan.KeepsLinesHolding is not null && response.IsSuccessStatusCode
+            ? "application/json"
+            : response.Content.Headers.ContentType?.ToString();
         return new ProviderAnswer<TBody>((int)response.StatusCode, content, contentType, response.Headers.RetryAfter);
     }
 
@@ -636,11 +645,13 @@ public sealed class EndpointCallService
         + $"); the next call may go in {tryAgainAfter.TotalSeconds.ToString(CultureInfo.InvariantCulture)} seconds.";
 
     // Text is read as text so it is decoded in the character set the provider declares, not assumed to be UTF-8.
-    private static readonly Func<HttpContent, CancellationToken, Task<string>> ReadText =
-        (content, cancellationToken) => content.ReadAsStringAsync(cancellationToken);
+    private static Func<HttpResponseMessage, CancellationToken, Task<string>> TextReaderOf(EndpointCallPlan plan) =>
+        async (response, cancellationToken) => plan.KeepsLinesHolding is { } holding && response.IsSuccessStatusCode
+            ? await ZippedLines.ReadAsync(await response.Content.ReadAsStreamAsync(cancellationToken), holding, cancellationToken)
+            : await response.Content.ReadAsStringAsync(cancellationToken);
 
-    private static readonly Func<HttpContent, CancellationToken, Task<byte[]>> ReadBytes =
-        (content, cancellationToken) => content.ReadAsByteArrayAsync(cancellationToken);
+    private static readonly Func<HttpResponseMessage, CancellationToken, Task<byte[]>> ReadBytes =
+        (response, cancellationToken) => response.Content.ReadAsByteArrayAsync(cancellationToken);
 
     private sealed record ProviderAnswer<TBody>(
         int StatusCode, TBody Body, string? ContentType, RetryConditionHeaderValue? RetryAfter, bool NothingSent = false);

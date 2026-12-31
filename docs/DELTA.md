@@ -39,7 +39,7 @@ predicates are `authenticatesBy`, `pagesBy`, `readsBodyAs`, `cachesBy` and `keep
 plain behaviour, and the nearest declaration up the `is` chain wins.
 
 The templates and the kinds ship in the platform's seed templates: the platform template declares
-`Endpoint` and the `DiskCache` kind, the shared site template `EsriEndpoint` with its kinds, the open-data template adds `PositionLookupEndpoint` and
+`Endpoint` and the `DiskCache` and `ZippedLinesResponse` kinds, the shared site template `EsriEndpoint` with its kinds, the open-data template adds `PositionLookupEndpoint` and
 `DivisionLookupEndpoint`, and the basemap template adds `TileEndpoint`, `CachedTileEndpoint` and
 `EsriTileEndpoint`.
 The platform's seed validation checks the tree when a model is loaded, and holds every seeded

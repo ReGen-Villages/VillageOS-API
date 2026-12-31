@@ -59,28 +59,42 @@ public static class ReservoirPlaces
         double reservoirRadiusMetres,
         ReservoirAssumptions assumptions)
     {
-        var separation = 2 * reservoirRadiusMetres + assumptions.GapMetres;
-        var picked = new List<Point>();
-
         bool ClearOfVillage(Point centre) =>
             village is not { } villageCentre || villageCentre.DistanceTo(centre) > builtRadiusMetres + reservoirRadiusMetres + assumptions.ClearOfVillageMetres;
+
+        return ChooseByRulesInTurn(grid, bestCells, border, siteCentre, [ClearOfVillage], reservoirRadiusMetres, assumptions);
+    }
+
+    // A later rule is tried only for the places that the earlier ones leave open.
+    public static IReadOnlyList<ReservoirPlace> ChooseByRulesInTurn(
+        TerrainGrid grid,
+        IReadOnlyList<ScoredCell> bestCells,
+        Border border,
+        Point siteCentre,
+        IReadOnlyList<Func<Point, bool>> mayStandAt,
+        double reservoirRadiusMetres,
+        ReservoirAssumptions assumptions)
+    {
+        var separation = 2 * reservoirRadiusMetres + assumptions.GapMetres;
+        var picked = new List<Point>();
 
         bool ApartFromThePicked(Point centre) => picked.All(other => other.DistanceTo(centre) >= separation);
 
         bool OnGroundItMayTake(Point centre) => grid.IsBuildableInside(centre) && !ReachesAProtectedZone(grid, centre, reservoirRadiusMetres);
 
-        foreach (var candidate in bestCells)
+        foreach (var mayStand in mayStandAt)
         {
-            if (picked.Count >= assumptions.PlacesShown) break;
-            var moved = PulledInUntilItFits(grid.CentreOf(candidate.Cell), siteCentre, border, reservoirRadiusMetres, assumptions);
-            if (moved is { } centre && ClearOfVillage(centre) && ApartFromThePicked(centre) && OnGroundItMayTake(centre))
-                picked.Add(centre);
-        }
+            foreach (var candidate in bestCells)
+            {
+                if (picked.Count >= assumptions.PlacesShown) break;
+                var moved = PulledInUntilItFits(grid.CentreOf(candidate.Cell), siteCentre, border, reservoirRadiusMetres, assumptions);
+                if (moved is { } centre && mayStand(centre) && ApartFromThePicked(centre) && OnGroundItMayTake(centre))
+                    picked.Add(centre);
+            }
 
-        if (picked.Count < assumptions.PlacesShown)
-        {
+            if (picked.Count >= assumptions.PlacesShown) break;
             var lowestFirst = LatticeOverTheGrid(grid, siteCentre, Math.Max(assumptions.ScanLeastStepMetres, reservoirRadiusMetres / 2))
-                .Where(centre => ClearOfVillage(centre) && border.HoldsCircle(centre, reservoirRadiusMetres) && OnGroundItMayTake(centre))
+                .Where(centre => mayStand(centre) && border.HoldsCircle(centre, reservoirRadiusMetres) && OnGroundItMayTake(centre))
                 .OrderBy(centre => grid.HeightMetres[grid.IndexOf(grid.NearestCell(centre))]);
 
             foreach (var centre in lowestFirst)

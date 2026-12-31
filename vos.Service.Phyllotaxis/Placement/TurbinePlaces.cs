@@ -2,6 +2,17 @@ namespace vos.Service.Phyllotaxis.Placement;
 
 public sealed record KeepClear(Point Centre, double RadiusMetres);
 
+public sealed record DrawnGround(
+    IReadOnlyList<GroundRectangle> HomePlots, double FromHomesMetres,
+    IReadOnlyList<GroundRectangle> Workplaces, double FromWorkplacesMetres,
+    IReadOnlyList<GroundRectangle> PlotsAndStreets)
+{
+    public bool LeavesRoomAt(Point point) =>
+        !HomePlots.Any(plot => plot.IsNearerThan(FromHomesMetres, point))
+        && !Workplaces.Any(plot => plot.IsNearerThan(FromWorkplacesMetres, point))
+        && !PlotsAndStreets.Any(piece => piece.Holds(point));
+}
+
 public sealed record TurbinePlace(Cell Cell, Point Centre, double HeightMetres);
 
 public static class TurbinePlaces
@@ -26,9 +37,10 @@ public static class TurbinePlaces
 
     public static IReadOnlyList<TurbinePlace> Pick(
         TerrainGrid grid,
-        int places,
+        Border border,
         double spacingMetres,
         IReadOnlyList<KeepClear> keepClear,
+        DrawnGround drawn,
         TurbineAssumptions assumptions)
     {
         var picked = new List<TurbinePlace>();
@@ -38,11 +50,12 @@ public static class TurbinePlaces
 
         foreach (var index in highestFirst)
         {
-            if (picked.Count >= places) break;
             var cell = grid.CellAt(index);
             var centre = grid.CentreOf(cell);
             if (keepClear.Any(circle => circle.Centre.DistanceTo(centre) < circle.RadiusMetres)) continue;
-            if (picked.All(other => other.Centre.DistanceTo(centre) >= spacingMetres))
+            if (picked.All(other => other.Centre.DistanceTo(centre) >= spacingMetres)
+                && border.HoldsCircle(centre, assumptions.ClearOfParcelEdgeMetres)
+                && drawn.LeavesRoomAt(centre))
                 picked.Add(new TurbinePlace(cell, centre, grid.HeightMetres[index]));
         }
 

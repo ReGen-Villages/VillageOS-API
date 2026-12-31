@@ -4,8 +4,24 @@ using vos.Service.Shared.Subscriptions;
 
 namespace vos.Service.Tributary.Helpers;
 
-public sealed record EntityKind(Guid KindId, Guid IsPredicateId)
+// With FoundByProperty a reading lands on the held Thing of the kind that states its name there, and none is created.
+public sealed record EntityKind(Guid KindId, Guid IsPredicateId, string? FoundByProperty = null)
 {
+    private const string NamedProperty = "namedProperty";
+
+    public SubscriptionSelector HeldThingsSelector() =>
+        new() { TypeIds = [KindId], IncludeIsAncestors = false, IncludeRelationships = false };
+
+    // A name that two Things state is left out, because nothing says which of them the reading is about.
+    public IReadOnlyDictionary<string, Guid> HeldThingsByName(SnapshotDocument held) =>
+        held.Things
+            .Where(thing => !thing.IsArchetype)
+            .Select(thing => (thing.Id, Name: thing.StatedText(FoundByProperty!)))
+            .Where(thing => !string.IsNullOrEmpty(thing.Name))
+            .GroupBy(thing => thing.Name!, StringComparer.Ordinal)
+            .Where(named => named.Count() == 1)
+            .ToDictionary(named => named.Key, named => named.Single().Id, StringComparer.Ordinal);
+
     public Guid IdentifierOf(string name) => RelatedThings.IdentifierOf(KindId, name);
 
     public object Fragment(string name, IReadOnlyDictionary<string, object?> firstValues) => new
@@ -21,10 +37,15 @@ public sealed record EntityKind(Guid KindId, Guid IsPredicateId)
         var thingsById = snapshot.Things.ToDictionary(thing => thing.Id);
         if (IsPredicateIn(snapshot, thingsById) is not { } isPredicateId) return null;
 
-        return TemplateChain.From(snapshot, endpointId, thingsById)
-            .SelectMany(subjectId => snapshot.Relationships.Where(edge => edge.SubjectId == subjectId && edge.PredicateId == predicate.Id))
-            .Select(edge => new EntityKind(edge.TargetId, isPredicateId))
-            .FirstOrDefault();
+        var chain = TemplateChain.From(snapshot, endpointId, thingsById).ToList();
+        IEnumerable<Guid> Reached(Guid predicateId) =>
+            chain.SelectMany(subjectId => snapshot.Relationships.Where(edge => edge.SubjectId == subjectId && edge.PredicateId == predicateId))
+                .Select(edge => edge.TargetId);
+
+        var foundBy = snapshot.Bound(LandIntakeRoles.FoundBy) is [var foundByPredicate]
+            ? Reached(foundByPredicate.Id).Select(id => thingsById.GetValueOrDefault(id)?.StatedText(NamedProperty) ?? "").FirstOrDefault()
+            : null;
+        return Reached(predicate.Id).Select(kindId => new EntityKind(kindId, isPredicateId, foundBy)).FirstOrDefault();
     }
 
     // A registration with no template carries no `is` relationship to take the predicate from.

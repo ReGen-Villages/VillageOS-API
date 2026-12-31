@@ -84,6 +84,29 @@ public class VillageLayoutTests
     }
 
     [Fact]
+    public void A_village_goes_round_a_reservoir_with_its_homes_services_and_streets()
+    {
+        var reservoir = new KeepClear(new Point(640, 510), 60);
+        IEnumerable<GroundRectangle> GroundOf(DrawnVillage drawn) => PlotsOf(drawn).Concat(drawn.Streets.SelectMany(street => street.Pieces));
+
+        var village = Draw(Wanted(200, Hotel), site: Site() with { Reservoirs = [reservoir] });
+
+        GroundOf(Draw(Wanted(200, Hotel))).Min(piece => piece.DistanceTo(reservoir.Centre)).Should().Be(0);
+        GroundOf(village).Min(piece => piece.DistanceTo(reservoir.Centre)).Should().BeGreaterThanOrEqualTo(60);
+        village.HomesMissing.Should().BeEmpty();
+        village.ServicesNotPlaced.Should().BeEmpty();
+    }
+
+    [Fact]
+    public void Homes_that_find_no_place_beside_a_reservoir_are_counted()
+    {
+        var village = Draw(Wanted(300), site: Site(halfSideMetres: 170) with { Reservoirs = [new KeepClear(new Point(640, 510), 60)] });
+
+        Draw(Wanted(300), site: Site(halfSideMetres: 170)).HomesMissing.Should().BeEmpty();
+        (village.HomesMissing.Single().Homes + village.Homes.Sum(home => home.Homes)).Should().Be(300);
+    }
+
+    [Fact]
     public void Streets_between_blocks_are_wide_only_when_there_are_several_neighbourhoods()
     {
         Draw(Wanted(100)).Streets.Should().OnlyContain(street => street.WidthMetres <= 10);

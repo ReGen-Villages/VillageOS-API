@@ -5,6 +5,7 @@ import {
   Marker,
   config as maplibreConfiguration,
   type AddLayerObject,
+  type ExpressionSpecification,
   type GeoJSONSource,
   type MapLayerMouseEvent,
   type MapMouseEvent,
@@ -20,7 +21,7 @@ import { styleForSource } from '../../utils/basemapSources';
 import { useMapStore, resolveSelectedSource } from '../../stores/mapStore';
 import type { BasemapSource, RaisedGround } from '../../types/basemap';
 import type { ViewBox } from '../../api/intakeApi';
-import { circleOfAreaAround, enclosesLand, middleOfExtent, type BoundaryPoint } from '../../utils/borderGeometry';
+import { circleOfAreaAround, enclosesLand, middleOfExtent, pixelsAtZoomNought, type BoundaryPoint } from '../../utils/borderGeometry';
 import { sideMidpoints, type BorderEdit } from './borderEdit';
 
 // Naming the worker is what makes the bundler emit it: maplibre's own address for it is computed at
@@ -45,7 +46,11 @@ const PLOTS_SOURCE_ID = 'plots';
 const PLOTS_FILL_LAYER_ID = `${PLOTS_SOURCE_ID}-fill`;
 const PLOT_OUTLINE_COLOUR = '#f5f5f4';
 const LAYER_FEATURES_SOURCE_ID = 'layer-features';
+const LAYER_FEATURES_FILL_LAYER_ID = `${LAYER_FEATURES_SOURCE_ID}-fill`;
 const LAYER_FEATURE_COLOUR = '#0e7490';
+const SOLID_EDGE_COLOUR = '#ffffff';
+const MARKED_EDGE_COLOUR = '#0f172a';
+const FADED_OPACITY = 0.25;
 
 export interface BorderColours {
   readonly outline: string;
@@ -123,6 +128,8 @@ interface MapViewProps {
   /** Handed where a click landed, for a page whose position comes from the map rather than the map
    *  from the position. Placing corners wins the click: a page offering both is drawing a border. */
   onPositionPick?: (position: BoundaryPoint) => void;
+  /** Names a button that hands over the middle of the map, marked by a cross, for a reader who has no pointer. */
+  pickAtMiddleLabel?: string;
   /** False while the position props are a stand-in rather than anywhere anybody chose — the pin, the
    *  recentre control and the coordinate readout would all present the stand-in as an answer. */
   showMarker?: boolean;
@@ -134,6 +141,8 @@ export interface DrawnMarker extends BoundaryPoint {
   readonly element: HTMLElement;
   /** Clockwise from north on the ground, so the element keeps its direction when a reader turns the map. */
   readonly turnedDegrees?: number;
+  /** Lets the reader drag the element, which goes back where it was until the page draws it elsewhere. */
+  readonly onDragged?: (to: BoundaryPoint) => void;
 }
 
 export interface DrawnLayerFeature {
@@ -141,6 +150,13 @@ export interface DrawnLayerFeature {
   /** Null where the model gives the feature's kind no colour. */
   readonly colour: string | null;
   readonly highlighted: boolean;
+  /** Shown where the reader points at the feature's area or presses it. */
+  readonly name?: string;
+  /** Fills the area at full strength, because colours that tell kinds apart look alike once the ground shows through. Holds
+   *  the length of the area's shorter side, which its edge follows, so that no edge hides the colour of a small area. */
+  readonly solidAcrossMetres?: number;
+  /** Lets the ground show through a solid area while others are marked. */
+  readonly faded?: boolean;
 }
 
 /** Knows nothing about the page showing it: each caller supplies its own position and passes the model's
@@ -161,6 +177,7 @@ export function MapView({
   onPlotPress,
   onViewSettle,
   onPositionPick,
+  pickAtMiddleLabel,
   showMarker = true,
   layerFeatures,
   markers,
@@ -284,16 +301,49 @@ export function MapView({
   const plotLayers = useMemo(() => plotsLayers(borderColours), [borderColours]);
   useOverlay(map, mapGeneration, PLOTS_SOURCE_ID, plotOutlines, plotLayers);
 
-  const drawnLayerFeatures = useMemo(() => layerFeatureCollection(layerFeatures), [layerFeatures]);
+  const drawnLayerFeatures = useMemo(() => layerFeatureCollection(layerFeatures, latitude), [layerFeatures, latitude]);
   useOverlay(map, mapGeneration, LAYER_FEATURES_SOURCE_ID, drawnLayerFeatures, LAYER_FEATURES_LAYERS);
+
+  const featuresAreNamed = layerFeatures?.some((feature) => feature.name) ?? false;
+  useEffect(() => {
+    const current = map.current;
+    if (!current || !featuresAreNamed) return;
+    const element = document.createElement('div');
+    element.className = 'pointer-events-none rounded bg-white/90 px-1 text-xs font-semibold text-zinc-900 shadow';
+    let shown: Marker | null = null;
+    const hide = () => {
+      shown?.remove();
+      shown = null;
+    };
+    const showNameAt = (event: MapLayerMouseEvent) => {
+      const name = event.features?.map((feature) => feature.properties?.name).find((held) => typeof held === 'string');
+      if (name === undefined) return hide();
+      element.textContent = name;
+      const position: [number, number] = [event.lngLat.lng, event.lngLat.lat];
+      if (shown) shown.setLngLat(position);
+      else shown = new Marker({ element, anchor: 'bottom', offset: [0, -8] }).setLngLat(position).addTo(current);
+    };
+    current.on('mousemove', LAYER_FEATURES_FILL_LAYER_ID, showNameAt);
+    current.on('click', LAYER_FEATURES_FILL_LAYER_ID, showNameAt);
+    current.on('mouseleave', LAYER_FEATURES_FILL_LAYER_ID, hide);
+    return () => {
+      hide();
+      current.off('mousemove', LAYER_FEATURES_FILL_LAYER_ID, showNameAt);
+      current.off('click', LAYER_FEATURES_FILL_LAYER_ID, showNameAt);
+      current.off('mouseleave', LAYER_FEATURES_FILL_LAYER_ID, hide);
+    };
+  }, [featuresAreNamed, mapGeneration]);
 
   useEffect(() => {
     const current = map.current;
     if (!current || !markers) return;
-    const drawn = markers.map(({ element, turnedDegrees, latitude, longitude }) =>
-      new Marker(turnedDegrees === undefined ? { element } : { element, rotation: turnedDegrees, rotationAlignment: 'map' })
-        .setLngLat([longitude, latitude])
-        .addTo(current));
+    const drawn = markers.map(({ element, turnedDegrees, onDragged, latitude, longitude }) => {
+      const each = new Marker({
+        element, draggable: onDragged !== undefined, ...(turnedDegrees !== undefined && { rotation: turnedDegrees, rotationAlignment: 'map' }),
+      }).setLngLat([longitude, latitude]).addTo(current);
+      if (onDragged) each.on('dragend', () => onDragged(droppedAndPutBack(each, { latitude, longitude })));
+      return each;
+    });
     return () => drawn.forEach((each) => each.remove());
   }, [markers, mapGeneration]);
 
@@ -400,11 +450,6 @@ export function MapView({
       new Marker({ ...options, draggable: movesCorners, color: borderColours.outline })
         .setLngLat([point.longitude, point.latitude])
         .addTo(current);
-    const droppedAndPutBack = (handle: Marker, point: BoundaryPoint): BoundaryPoint => {
-      const at = handle.getLngLat();
-      handle.setLngLat([point.longitude, point.latitude]);
-      return { latitude: at.lat, longitude: at.lng };
-    };
 
     const corners = boundary.map((corner, index) => {
       const handle = handleAt(corner, { className: 'border-corner', scale: 0.7 });
@@ -495,6 +540,29 @@ export function MapView({
           ))}
         </div>
       )}
+      {onPositionPick && pickAtMiddleLabel && (
+        <>
+          <svg
+            viewBox="0 0 24 24"
+            aria-hidden="true"
+            data-testid="middle-of-the-map"
+            className="pointer-events-none absolute top-1/2 left-1/2 h-8 w-8 -translate-x-1/2 -translate-y-1/2"
+          >
+            <path d="M12 1v22M1 12h22" stroke="#ffffff" strokeWidth="4" />
+            <path d="M12 2v20M2 12h20" stroke="#0f172a" strokeWidth="1.5" />
+          </svg>
+          <button
+            type="button"
+            onClick={() => {
+              const middle = map.current?.getCenter();
+              if (middle) onPositionPick({ latitude: middle.lat, longitude: middle.lng });
+            }}
+            className={`absolute bottom-2 left-2 ${CONTROL_CLASSES}`}
+          >
+            {pickAtMiddleLabel}
+          </button>
+        </>
+      )}
       {showMarker && (
         <button
           type="button"
@@ -532,6 +600,12 @@ export function MapView({
       )}
     </div>
   );
+}
+
+function droppedAndPutBack(handle: Marker, point: BoundaryPoint): BoundaryPoint {
+  const at = handle.getLngLat();
+  handle.setLngLat([point.longitude, point.latitude]);
+  return { latitude: at.lat, longitude: at.lng };
 }
 
 // Setting the projection or the sky repaints the map, which settles into the idle this runs on; set
@@ -669,20 +743,45 @@ function approximateAreaLayers(colours: BorderColours): AddLayerObject[] {
   ];
 }
 
+const EDGE_SHARE_OF_A_SOLID_AREA = 1 / 12;
+const WIDEST_EDGE_OF_A_SOLID_AREA_PIXELS = 1;
+const SMALLEST_SOLID_AREA_WITH_AN_EDGE_PIXELS = 4;
+const WHOLE_ZOOMS = Array.from({ length: 23 }, (_, zoom) => zoom);
+
+function lineWidthAt(zoom: number): ExpressionSpecification {
+  const pixelsAcross: ExpressionSpecification = ['*', ['get', 'pixelsAcrossAtZoomNought'], 2 ** zoom];
+  return [
+    'case',
+    ['!', ['get', 'solid']], ['case', ['get', 'highlighted'], 4, 2],
+    ['<', pixelsAcross, SMALLEST_SOLID_AREA_WITH_AN_EDGE_PIXELS], 0,
+    ['min', WIDEST_EDGE_OF_A_SOLID_AREA_PIXELS, ['*', pixelsAcross, EDGE_SHARE_OF_A_SOLID_AREA]],
+  ];
+}
+
+// The map library accepts the zoom only as the input of an interpolation, so the width is worked out at each whole zoom.
+const LINE_WIDTH = ['interpolate', ['exponential', 2], ['zoom'], ...WHOLE_ZOOMS.flatMap((zoom) => [zoom, lineWidthAt(zoom)])] as ExpressionSpecification;
+
 const LAYER_FEATURES_LAYERS: readonly AddLayerObject[] = [
   {
-    id: `${LAYER_FEATURES_SOURCE_ID}-fill`,
+    id: LAYER_FEATURES_FILL_LAYER_ID,
     type: 'fill',
     source: LAYER_FEATURES_SOURCE_ID,
     filter: ['match', ['geometry-type'], ['Polygon', 'MultiPolygon'], true, false],
-    paint: { 'fill-color': ['get', 'colour'], 'fill-opacity': ['case', ['get', 'highlighted'], 0.55, 0.25] },
+    paint: {
+      'fill-color': ['get', 'colour'],
+      'fill-opacity': ['case', ['get', 'faded'], FADED_OPACITY, ['get', 'solid'], 1, ['get', 'highlighted'], 0.55, 0.25],
+    },
   },
   {
     id: `${LAYER_FEATURES_SOURCE_ID}-line`,
     type: 'line',
     source: LAYER_FEATURES_SOURCE_ID,
     filter: ['match', ['geometry-type'], ['Point', 'MultiPoint'], false, true],
-    paint: { 'line-color': ['get', 'colour'], 'line-width': ['case', ['get', 'highlighted'], 4, 2] },
+    paint: {
+      'line-color': ['case', ['!', ['get', 'solid']], ['get', 'colour'], ['get', 'highlighted'], MARKED_EDGE_COLOUR, SOLID_EDGE_COLOUR],
+      'line-width': LINE_WIDTH,
+      'line-opacity': ['case', ['get', 'faded'], FADED_OPACITY, 1],
+    },
   },
   {
     id: `${LAYER_FEATURES_SOURCE_ID}-point`,
@@ -693,14 +792,21 @@ const LAYER_FEATURES_LAYERS: readonly AddLayerObject[] = [
   },
 ];
 
-function layerFeatureCollection(features: readonly DrawnLayerFeature[] | undefined): FeatureCollection | null {
+function layerFeatureCollection(features: readonly DrawnLayerFeature[] | undefined, latitude: number): FeatureCollection | null {
   return features?.length
     ? {
         type: 'FeatureCollection',
         features: features.map((feature) => ({
           type: 'Feature' as const,
           geometry: feature.geometry,
-          properties: { colour: feature.colour ?? LAYER_FEATURE_COLOUR, highlighted: feature.highlighted },
+          properties: {
+            colour: feature.colour ?? LAYER_FEATURE_COLOUR,
+            highlighted: feature.highlighted,
+            name: feature.name,
+            faded: feature.faded ?? false,
+            solid: feature.solidAcrossMetres !== undefined,
+            pixelsAcrossAtZoomNought: pixelsAtZoomNought(feature.solidAcrossMetres ?? 0, latitude),
+          },
         })),
       }
     : null;

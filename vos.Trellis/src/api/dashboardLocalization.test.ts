@@ -568,21 +568,33 @@ describe('localizeSpecification over a heatmap widget', () => {
 });
 
 describe('localizeSpecification over a placesMap widget', () => {
-  it('translates the title, the hint and the name of each circle, kind of place and arrow', () => {
+  it('translates the title, the hint and the name of everything it draws', () => {
     const rows: Binding = { kind: 'thingList', archetype: 'Spring' };
     const written: PlacesMapWidget = {
       type: 'placesMap', title: 'Places', hint: 'filled is used', outline: { kind: 'value', property: 'boundary' },
       circles: [{ label: 'core', colour: '#b45309', rows, latitudeKey: 'latitude', longitudeKey: 'longitude', radiusKey: 'radius' }],
-      places: [{ label: 'spring', colour: '#2563eb', rows, latitudeKey: 'latitude', longitudeKey: 'longitude' }],
+      places: [{
+        label: 'spring', colour: '#2563eb', rows, latitudeKey: 'latitude', longitudeKey: 'longitude', mobilityHubKey: 'hubs', mobilityHubLabel: 'hub here',
+      }],
+      outlines: [{ label: 'field', colour: '#94a3b8', rows, shapeKey: 'boundary' }],
+      lines: [{ label: 'channel', colour: '#64748b', rows, lineKey: 'line', widthKey: 'width' }],
+      plots: [{
+        label: 'panel', colour: '#a16207', rows,
+        latitudeKey: 'latitude', longitudeKey: 'longitude', widthKey: 'width', depthKey: 'depth', bearingKey: 'bearing',
+      }],
       arrow: { label: 'wind', fromDegrees: { kind: 'const', value: 330 } },
     };
-    const words = { Places: 'Lugares', 'filled is used': 'lleno en uso', core: 'centro', spring: 'manantial', wind: 'viento' };
+    const words = {
+      Places: 'Lugares', 'filled is used': 'lleno en uso', core: 'centro', spring: 'manantial',
+      field: 'campo', channel: 'canal', panel: 'módulo', wind: 'viento', 'hub here': 'centro de movilidad aquí',
+    };
 
     const localized = localizeSpecification(
       { title: 'Layout', sections: [{ widgets: [written] }], translations: { es: words } }, 'es').sections[0].widgets[0] as PlacesMapWidget;
 
-    expect([localized.title, localized.hint, localized.circles?.[0].label, localized.places?.[0].label, localized.arrow?.label])
-      .toEqual(Object.values(words));
+    const { circles, places, outlines, lines, plots } = localized;
+    const named = [circles, places, outlines, lines, plots].map((drawn) => drawn?.[0].label);
+    expect([localized.title, localized.hint, ...named, localized.arrow?.label, places?.[0].mobilityHubLabel]).toEqual(Object.values(words));
   });
 });
 

@@ -123,9 +123,9 @@ These bind inputs to **run parameters** — the **Params** bar appears above the
 |----------|---------------|
 | **Fan-out Scoring** | The Scorer's `item` input is a **collection**, so a list parameter spreads into one run item each; `onItemError=continue` collects partial results. Ships with a seeded **partial** run showing 4/5 fan-out progress. |
 | **Water Self-Sufficiency** | A `Water Reserve` node with three param-bound inputs. |
-| **Energy Self-Sufficiency** | An `Energy Balance` node with every input param-bound. |
+| **Food Self-Sufficiency** | A `Metabolism` node with both inputs param-bound. |
 | **Number Cruncher** | A numeric chain mixing **wired and param-bound** inputs on the same node: `Random → Multiply (factor param) → Sum (offset param) → Output`. |
-| **Site Analysis (Combined)** | The capstone. A `Site Parameters` source supplies one wired input (`population`) while others are param-bound; `Water Reserve` and `Energy Balance` run in parallel, merge into a report, pass through a `Publish` node and end at the Output node. |
+| **Site Analysis (Combined)** | The capstone. A `Site Parameters` source supplies one wired input (`population`) while others are param-bound; `Water Reserve` and `Metabolism` run in parallel, merge into a report, pass through a `Publish` node and end at the Output node. |
 | **Enrichment Batch** | Fan-out: a list of records is enriched one item at a time, then published, ending at the Output node. |
 
 ### Catalysts and outputs that stand for the world outside
@@ -155,7 +155,7 @@ These bind inputs to **run parameters** — the **Params** bar appears above the
 | **Stop the Runs About Them** | A stop node, *Stop their runs*, writes one stop request for each run or Thing given in `things`, carrying `reason`. A run given stops; a Thing given stops every run about it that is still going. The run that wrote the requests is never stopped by them. The node holds no ports of its own: `things`, `reason` and `requested`, the number of requests written, are its kind's. |
 
 Every drawing is published, so the model may start any of them. Every service rehearses except Water
-Reserve, Energy Balance, Metabolism and Model Bridge, which the catalog does not mark as writing nothing
+Reserve, Metabolism and Model Bridge, which the catalog does not mark as writing nothing
 but their answer.
 
 ## Running a pipeline
@@ -173,16 +173,15 @@ but their answer.
 |----------|-----------------|
 | Fan-out Scoring | `items` = `["alpha","beta","gamma","delta","epsilon"]`, `weight` = `2` |
 | Water Self-Sufficiency | `population` = `5000`, `domesticWaterLitresPerResidentPerDay` = `150`, `storageCapacityM3` = `40000` |
-| Energy Self-Sufficiency | `solarPvAreaM2` = `12000`, `solarResourceKwhPerM2PerYear` = `1400`, `moduleEfficiency` = `0.17`, `performanceRatio` = `0.77`, `solarSoilingLoss` = `0.03`, `otherGenerationMwhPerYear` = `500`, `annualConsumptionMwhPerYear` = `3200` |
+| Food Self-Sufficiency | `intakeKcal` = `12000000`, `populationCount` = `5000` |
 | Number Cruncher | `factor` = `10`, `offset` = `5` |
-| Site Analysis (Combined) | `domesticWaterLitresPerResidentPerDay` = `150`, `storageCapacityM3` = `40000`, plus the Energy params above |
+| Site Analysis (Combined) | `domesticWaterLitresPerResidentPerDay` = `150`, `storageCapacityM3` = `40000`, plus the Food params above |
 | Echo and Follow On | `seed` = `hello` |
 | Each Item Reshaped | `records` = a list, for example `["slow", "quick"]` |
 | Stop the Runs About Them | `things` = a list of run or Thing identifiers, such as `["<run identifier>"]`; `reason` = a sentence saying why |
 
 > **`domesticWaterLitresPerResidentPerDay` is in litres a day**, as the site-analysis templates state
-> it; the service turns it into cubic metres a year itself (× 365 ÷ 1,000). `solarSoilingLoss` is a
-> share from 0 to 1, as `performanceRatio` is.
+> it; the service turns it into cubic metres a year itself (× 365 ÷ 1,000).
 
 ### What actually runs vs. what's editor-only
 
@@ -191,10 +190,10 @@ ports) works from seed data alone, and the seeded run history (Hello Echo, Fan-o
 is displayed.
 
 A node calls the **Subdomain** on its connection. The broker passes a call on only to a service whose Thing
-states a port and a program. In the stand-alone seed that `generate.py --out` writes, **Echo**, **Water Reserve**,
-**Energy Balance** and **Model Bridge** state both, and the broker starts each at its first call. Build this repository first, because
-the seed names the built programs. A pipeline of these services alone, such as **Water Self-Sufficiency** or
-**Energy Self-Sufficiency**, then runs with real output.
+states a port and a program. In the stand-alone seed that `generate.py --out` writes, **Echo**, **Water Reserve**
+and **Model Bridge** state both, and the broker starts each at its first call. Build this repository first, because
+the seed names the built programs. A pipeline of these services alone, such as **Water Self-Sufficiency**,
+then runs with real output.
 
 The other services are stand-ins for the editor. The broker answers a call to one with `404`, and the node fails.
 **Hello Echo** begins at such a stand-in, Generate Text, so a run of it fails there.

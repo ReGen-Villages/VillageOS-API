@@ -535,11 +535,12 @@ commercial products behind a licence. The catalogue holds none of those.
 
 ## 6. Phase three — analysis
 
-The analysis reads what is in the model and answers back onto the study. It makes no outside calls,
-and no service runs it.
+The analysis reads what is in the model and answers back onto the study. It makes no outside calls.
 
-**Every figure is declared on the study, not asserted by a service.** The shared `SiteStudy` archetype
-carries the formula or the reduction for each one, and the model computes it when the model loads and
+**A figure is a formula on the study wherever a formula can answer it.** A service writes only what needs
+a calculation over many hours or a search, such as the electricity generated, which EnergyBalance adds up
+hour by hour. For every other figure the shared `SiteStudy` archetype
+carries the formula or the reduction, and the model computes it when the model loads and
 again whenever a term moves — so the arithmetic is checked against the properties the study declares,
 a page can show a figure's working, and a term with no answer leaves the figure unknown rather than
 failing whatever would have written it. That last part is what lets a site nobody surveyed read as not
@@ -554,16 +555,17 @@ before it left.
 ```mermaid
 flowchart TB
   R["<b>On the study</b><br/>area · programme split · population · household size<br/>solar resource · rainfall <i>(discovered)</i>"]
-  M["<b>Worked out by the model</b><br/>each allocation's area · both footprints<br/>generation · consumption · their share<br/>every stored-water and food figure · the harvest<br/>each demand's size and what it takes"]
+  M["<b>Worked out by the model</b><br/>each allocation's area · both footprints<br/>electricity demand · its share generated<br/>every stored-water and food figure · the harvest<br/>each demand's size and what it takes"]
   W["<b>Judged by the study's ranges</b>"]
+  E["<b>EnergyBalance</b><br/>generation hour by hour · sizes of panels, turbines and battery"]
 
   R --> M --> W
+  M --> E --> M
 ```
 
-The arrows are property reads on one Thing, not wires. The study's panel area is the arrays' measured
-area once the model holds arrays and an estimate from the land until then, and its consumption is
-worked out from the population. Nothing sequences any of the figures: each is worked out again when a
-term it reads moves, and a chain where one derived property feeds another stops after the model's
+The arrows are property reads, not wires. EnergyBalance runs when the demand or another input it reads
+has changed, and writes the generation back onto the study. Nothing sequences the formulas: each is
+worked out again when a term it reads moves, and a chain where one derived property feeds another stops after the model's
 limit of recompute rounds, naming what was still changing.
 
 **Each allocation's own area is a formula, not a write.** An allocation works out its normalised share of
@@ -575,8 +577,8 @@ beyond the allocation, where the reduction's path does not reach — so the cond
 The study's land figures read these through its `SystemLand` Things, one for each of the four: the share a person
 set comes first, then the form's, then the recommended one.
 
-**Assumptions are inherited, not supplied per run.** Yield per hectare, runoff coefficient, energy per
-person, water per person — these are judgement calls a planner varies, and they live on the
+**Assumptions are inherited, not supplied per run.** Yield per hectare, runoff coefficient, water per
+person — these are judgement calls a planner varies, and they live on the
 shared `SiteStudy` archetype. A study inherits them through its `is` relationship, so correcting one is
 an edit to the model rather than a redeploy, and a planner varying one sees the balances move without
 asking for anything to run again. A graph of steps run once per request could not do that.
@@ -753,7 +755,7 @@ Using a synthetic example throughout — **Willow Bend**, a fictional 24-hectare
 | | `householdSize` | 2.4 | Fact |
 | | `solarResourceKwhPerM2PerYear` | 1750 | **Observation** — discovered |
 | | `boundary` | Parcel-01's polygon | Derived — passed through from the one parcel the site `has` |
-| Willow Bend Site Study *(SiteStudy)* | `percentOfConsumption` | 86.4 | Derived — the model computes it, and `EnergyShortOfTarget` judges it |
+| Willow Bend Site Study *(SiteStudy)* | `percentOfConsumption` | 83.9 | Derived — the model computes it, and `EnergyShortOfTarget` judges it |
 | | `precipitationMillimetresPerYear` | 700 | Derived — worked out from the site's hourly rain readings |
 | Parcel-01 *(Parcel)* | `boundary` | GeoJSON polygon | Fact |
 | | `measuredAreaHectares` | 23.4 | Fact |
@@ -809,9 +811,8 @@ defined in exactly one place:
 
 Which categories count in which footprint is **a kind each category is in the model**, not a list
 of names in code. A category counts in a footprint when it `is` that footprint's kind: one that is a
-`BuiltFootprintCategory` sheds rainwater into the built footprint, one that is a
-`ProductiveFootprintCategory` grows food into the productive one, and one that is an
-`ArrayHostCategory` hosts the arrays. A project whose programme divides differently changes a
+`BuiltFootprintCategory` sheds rainwater into the built footprint, and one that is a
+`ProductiveFootprintCategory` grows food into the productive one. A project whose programme divides differently changes a
 category's `is` relationships rather than anything that runs.
 
 A category may be both kinds — a roofed growing area is hard surface the rain runs off *and* land that
@@ -820,12 +821,14 @@ parcel is the per-category areas.
 
 ### Energy
 
+EnergyBalance works the generation out hour by hour. This is its sum over a mean year, for a village
+whose roofs carry 3,168 m² of panels and that has no turbines:
+
 ```text
-  PV array         = residential 5.28 ha × 6% array coverage      = 3,168 m²
-  Generation       = 3,168 m² × 1,750 kWh/m²/yr × 0.17 × 0.75
-                     × (1 − 0.0225)                               = 691 MWh/yr
-  Demand           = 320 residents × 2,500 kWh/yr                 = 800 MWh/yr
-  Self-sufficiency = 691 ÷ 800                                    = 86%
+  Generation       = 3,168 m² × 1,750 kWh/m²/yr on the panels
+                     × 0.17 × 0.75 × (1 − 0.0225)                 = 691 MWh/yr
+  Demand           = 320 residents × 2,500 kWh/yr × (1 + 0.03)    = 824 MWh/yr
+  Self-sufficiency = 691 ÷ 824                                    = 84%
 ```
 
 **Solar output takes three factors, not one.** `moduleEfficiency` (0.17 for Willow Bend's panels) is what the panel
@@ -834,17 +837,16 @@ delivers under test conditions; the study works it out from one panel's `panelRa
 to dust: inverter losses, wiring, heat and downtime. `solarSoilingLoss` (0.0225) is the dust: the
 panels' daily soiling over half the days between cleanings, plus each dust-event day's loss, read from
 the site's air quality record once it counts them and from an estimate until then, capped at
-`solarSoilingLossCeilingPercent`. The study's formula and the energy balance pipeline node each take
-the three as separate inputs, so leaving a loss out is a visible omission: a module efficiency alone
+`solarSoilingLossCeilingPercent`. EnergyBalance reads the panel's rated power, the performance ratio and
+the soiling loss as separate inputs, so leaving a loss out is a visible omission: a module efficiency alone
 would overstate output by more than a third.
 
-**Each input reads the best source the model holds.** The study's array area is the estimate above
-until the model holds arrays, and their measured area from then on; its consumption is population
-times energy per person until somebody states a figure or the model holds occupied spaces; and one set
-of energy ranges judges the balance throughout. The estimate stays on the study as
-`estimatedArrayAreaM2`, sized on the categories that are an `ArrayHostCategory` (residential, in the
-shipped programme) at the `arrayCoverageFraction` the shared study declares, and is reported against
-the measured area as `arrayAreaDivergencePercent`.
+**Each input reads the best source the model holds.** EnergyBalance sizes the panels, the turbines and
+the battery until the model holds arrays or generators, and counts those as they stand from then on. The
+demand is what the residents and the parts of the village use until somebody states a consumption;
+0.03 is the loss in the network. One set of energy ranges judges the balance throughout. Where
+the site's country has no electricity figure and nobody has stated a consumption, the balance reads as not
+assessed.
 
 ### What the land could support
 
@@ -1428,13 +1430,18 @@ needs the service started with `--pathPrefix=/intake`; it answers with and witho
 **A person marks the village's entrances on the border of the site.** `POST /submissions/entrances`, under the
 ticket, takes the `submissionId`, the `emailAddress` and one `entrance`; `POST /sites/{site}/entrances` takes the
 console sign-in and one `entrance`. A `latitude` and a `longitude` mark a new one, with a `number` they move the
-entrance of that number, and a `number` with `remove` removes it. The entrance is stored at the nearest point of the
+entrance of that number, and a `number` with `remove` removes it. `mobilityHub`, true or false, says whether a mobility
+hub is drawn beside the entrance; it goes with a position, or with a `number` alone. A new entrance has one unless the
+request says no, and a move leaves it as it is. The entrance is stored at the nearest point of the
 border, and a new one takes the lowest free number. A position within a metre of an entrance already marked adds none.
 The answer is the `entrance` as it is stored, or null after a removal, and `returnedToReview`, because marking an
-entrance is a change to the study by the rules above. A site without a border is refused with `noBorder`.
+entrance is a change to the study by the rules above. A site without a border is refused with `noBorder`,
+and an entrance past the most a study takes with `entrancesTooMany`. The Layout page sends these requests: a person
+marks, moves and removes the entrances on its map, and the layout is worked out again after each change.
 
 The entrance is a Thing of the kind the `VillageEntrance` role binds, held by the study. Removing one takes it out of
-the study and leaves the Thing in the model, where the next entrance of that number uses it again.
+the study and leaves the Thing in the model, where the next entrance of that number uses it again. Its `mobilityHubs` is
+1 or 0, and the kind's value counts for an entrance that states none.
 
 **The Layout page asks for a study's places with a request of its own.** `POST /submissions/layout-request`, under
 the ticket, takes the `submissionId` and the `emailAddress`. `POST /sites/{site}/layout-request` takes the console

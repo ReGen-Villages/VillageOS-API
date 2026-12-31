@@ -91,6 +91,63 @@ public class EntityKindTests
             .Should().BeNull();
     }
 
+    private static SnapshotThing Stating(string name, string property, string text, bool isArchetype = false) =>
+        Thing(Guid.NewGuid(), name) with
+        {
+            IsArchetype = isArchetype,
+            Properties = new Dictionary<string, SnapshotProperty>
+            {
+                [property] = new(JsonSerializer.SerializeToElement(text), "vos.String", null),
+            },
+        };
+
+    private static EntityKind? KindFoundBy(SnapshotThing propertyName)
+    {
+        var model = Model(named: (Template, Well));
+        var foundBy = Thing(Guid.NewGuid(), LandIntakeRoles.FoundBy.Word);
+        return EntityKind.Of(model with
+        {
+            Things = [.. model.Things, Thing(LandIntakeRoles.FoundBy.Id, "FoundBy"), foundBy, propertyName],
+            Relationships =
+            [
+                .. model.Relationships,
+                Edge(LandIntakeRoles.FoundBy.Id, BindsPredicate, foundBy.Id),
+                Edge(Template, foundBy.Id, propertyName.Id),
+            ],
+        }, Registration);
+    }
+
+    [Fact]
+    public void A_property_named_on_the_template_is_what_the_registrations_entities_are_found_by()
+    {
+        KindFoundBy(Stating("Well code", "namedProperty", "wellCode"))
+            .Should().Be(new EntityKind(Well, IsPredicate, "wellCode"));
+    }
+
+    [Fact]
+    public void A_template_that_finds_by_a_Thing_naming_no_property_finds_nothing_and_still_creates_nothing()
+    {
+        var kind = KindFoundBy(Thing(Guid.NewGuid(), "Well code"))!;
+
+        kind.FoundByProperty.Should().NotBeNull("a registration without one creates an entity for each name");
+        kind.HeldThingsByName(new SnapshotDocument(0, [Stating("North well", "wellCode", "N1")], [])).Should().BeEmpty();
+    }
+
+    [Fact]
+    public void A_held_Thing_is_found_by_the_text_it_alone_states_and_an_archetype_never()
+    {
+        var north = Stating("North well", "wellCode", "N1");
+        var held = new SnapshotDocument(0,
+        [
+            north, Thing(Guid.NewGuid(), "Unnamed well"),
+            Stating("East well", "wellCode", "E1"), Stating("Other east well", "wellCode", "E1"),
+            Stating("Well", "wellCode", "W1", isArchetype: true),
+        ], []);
+
+        new EntityKind(Well, IsPredicate, "wellCode").HeldThingsByName(held)
+            .Should().BeEquivalentTo(new Dictionary<string, Guid> { ["N1"] = north.Id });
+    }
+
     [Fact]
     public void A_registration_naming_no_kind_has_none()
     {

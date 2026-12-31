@@ -101,9 +101,9 @@ async function readGridMap(widget: Drawn<'gridMap'>, context: ReadingContext, la
   };
 }
 
-async function readPlacesMap(widget: Drawn<'placesMap'>, context: ReadingContext) {
+async function readPlacesMap(widget: Drawn<'placesMap'>, context: ReadingContext, language: string) {
   const slots = await slotsBeside(widget, [], context);
-  return { slots, ...placesMapReading(widget, slots.map((slot) => slot.result)) };
+  return { slots, ...placesMapReading(widget, slots.map((slot) => slot.result), language) };
 }
 
 async function readRaisedSurface(widget: Drawn<'raisedSurface'>, context: ReadingContext, language: string) {

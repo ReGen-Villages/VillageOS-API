@@ -47,6 +47,9 @@ public class VillageEntranceTests : SignedInStudyTests
             .Select(edge => (edge.GetProperty("Subject").GetGuid(), edge.GetProperty("Predicate").GetGuid(), edge.GetProperty("Target").GetGuid())),
     ];
 
+    private static long HubsWritten(JsonElement fragment) =>
+        fragment.GetProperty("Things")[0].GetProperty("Properties").GetProperty("mobilityHubs").GetProperty("value").GetInt64();
+
     private static (Guid Id, long? Number, double Latitude, double Longitude) EntranceIn(JsonElement fragment)
     {
         var thing = fragment.GetProperty("Things").EnumerateArray().Should().ContainSingle().Subject;
@@ -116,6 +119,72 @@ public class VillageEntranceTests : SignedInStudyTests
         answer.GetProperty("entrance").ValueKind.Should().Be(JsonValueKind.Null);
     }
 
+    private static StudyChangeModel WithASwitchedEntrance(int? mobilityHubs)
+    {
+        var model = new StudyChangeModel().WithABorder().WithAnEntrance(1, 10.0, 20.002);
+        return mobilityHubs is { } stated ? model.Stating(Entrance(1), "mobilityHubs", stated) : model;
+    }
+
+    // Written although the kind says the same, because an entrance removed earlier may have left a 0 under this number.
+    [Theory]
+    [InlineData("""{"latitude":10.001,"longitude":20.004}""", 1)]
+    [InlineData("""{"latitude":10.001,"longitude":20.004,"mobilityHub":false}""", 0)]
+    public async Task A_new_entrance_always_states_whether_it_has_a_mobility_hub(string entrance, int stated)
+    {
+        var (_, answer) = await SubmitAsync(() => new StudyChangeModel().WithABorder(), JsonSerializer.Deserialize<JsonElement>(entrance));
+
+        HubsWritten(OnlyFragment()).Should().Be(stated);
+        answer.GetProperty("entrance").GetProperty("mobilityHub").GetBoolean().Should().Be(stated == 1);
+    }
+
+    [Theory]
+    [InlineData(null, false, 0)]
+    [InlineData(1, false, 0)]
+    [InlineData(0, true, 1)]
+    public async Task The_mobility_hub_of_an_entrance_is_switched_by_its_number_alone(int? held, bool asked, int stated)
+    {
+        var (response, answer) = await SubmitAsync(() => WithASwitchedEntrance(held), new { number = 1, mobilityHub = asked });
+
+        response.StatusCode.Should().Be(HttpStatusCode.OK);
+        var thing = OnlyFragment().GetProperty("Things").EnumerateArray().Should().ContainSingle().Subject;
+        thing.GetProperty("Id").GetGuid().Should().Be(Entrance(1));
+        thing.GetProperty("Properties").EnumerateObject().Select(property => property.Name).Should().Equal("mobilityHubs");
+        HubsWritten(OnlyFragment()).Should().Be(stated);
+        var entrance = answer.GetProperty("entrance");
+        (entrance.GetProperty("number").GetInt32(), entrance.GetProperty("latitude").GetDouble(), entrance.GetProperty("longitude").GetDouble(),
+            entrance.GetProperty("mobilityHub").GetBoolean()).Should().Be((1, 10.0, 20.002, asked));
+    }
+
+    [Theory]
+    [InlineData(null, true)]
+    [InlineData(1, true)]
+    [InlineData(0, false)]
+    public async Task A_switch_that_stands_already_writes_nothing(int? held, bool asked)
+    {
+        var (response, _) = await SubmitAsync(() => WithASwitchedEntrance(held), new { number = 1, mobilityHub = asked });
+
+        response.StatusCode.Should().Be(HttpStatusCode.OK);
+        Fragments.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task A_moved_entrance_keeps_its_switch()
+    {
+        var (_, answer) = await SubmitAsync(() => WithASwitchedEntrance(0), new { number = 1, latitude = 10.005, longitude = 20.009 });
+
+        OnlyFragment().GetProperty("Things")[0].GetProperty("Properties").TryGetProperty("mobilityHubs", out _).Should().BeFalse();
+        answer.GetProperty("entrance").GetProperty("mobilityHub").GetBoolean().Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task An_entrance_may_be_moved_and_switched_in_one_request()
+    {
+        await SubmitAsync(() => WithASwitchedEntrance(1), new { number = 1, latitude = 10.005, longitude = 20.009, mobilityHub = false });
+
+        EntranceIn(OnlyFragment()).Longitude.Should().BeApproximately(20.01, 1e-9);
+        HubsWritten(OnlyFragment()).Should().Be(0);
+    }
+
     [Theory]
     [InlineData("""{"number":2,"remove":true}""")]
     [InlineData("""{"number":1,"latitude":10.0,"longitude":20.0}""")]
@@ -167,6 +236,10 @@ public class VillageEntranceTests : SignedInStudyTests
     [InlineData("""{"latitude":91,"longitude":20}""", RefusalCode.PositionMissing)]
     [InlineData("""{"latitude":10,"longitude":-181}""", RefusalCode.PositionMissing)]
     [InlineData("""{"number":2,"latitude":10.001,"longitude":20.004}""", RefusalCode.ChangeNotYours)]
+    [InlineData("""{"number":2,"mobilityHub":true}""", RefusalCode.ChangeNotYours)]
+    [InlineData("""{"number":1}""", RefusalCode.PositionMissing)]
+    [InlineData("""{"mobilityHub":true}""", RefusalCode.PositionMissing)]
+    [InlineData("""{"number":1,"latitude":10.001,"mobilityHub":true}""", RefusalCode.PositionMissing)]
     public async Task A_change_that_cannot_be_made_is_refused_and_writes_nothing(string entrance, string code)
     {
         var (response, answer) = await SubmitAsync(
@@ -186,7 +259,8 @@ public class VillageEntranceTests : SignedInStudyTests
             InsideNearTheSouthSide);
 
         response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
-        answer.GetProperty("code").GetString().Should().Be(RefusalCode.FieldTooMany);
+        answer.GetProperty("code").GetString().Should().Be(RefusalCode.EntrancesTooMany);
+        answer.GetProperty("values").GetProperty("most").GetInt32().Should().Be(SubmissionLimits.MostEntrances);
         Fragments.Should().BeEmpty();
     }
 

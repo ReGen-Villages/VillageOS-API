@@ -12,6 +12,7 @@ public sealed record EntranceEdit(EntranceChange Change) : IStudyEdit
     private const string NumberProperty = "number";
     private const string LatitudeProperty = "latitude";
     private const string LongitudeProperty = "longitude";
+    private const string HubsProperty = "mobilityHubs";
 
     // Working out the nearest point of the border again moves it by a rounding error.
     private const double SamePlaceMetres = 1;
@@ -59,23 +60,38 @@ public sealed record EntranceEdit(EntranceChange Change) : IStudyEdit
             return StudyChangeJudge.Changed([], [], changing is null ? [] : [Held(changing.Thing.Id, study.NameOf(changing.Thing.Id))], [], inputs, study, side);
         }
 
-        if (Change is not { Latitude: { } latitude and >= -90 and <= 90, Longitude: { } longitude and >= -180 and <= 180 })
+        var kind = snapshot.Bound(LandIntakeRoles.VillageEntrance) is [var only] ? only : null;
+        StudyChangeVerdict Written(HeldEntrance entrance, Position standsAt, Dictionary<string, TypedValue> values)
+        {
+            var hadAHub = (entrance.Thing.StatedNumber(HubsProperty) ?? kind?.StatedNumber(HubsProperty)) > 0;
+            var hasAHub = Change.MobilityHub ?? hadAHub;
+            if (hasAHub != hadAHub) values[HubsProperty] = HubsOf(hasAHub);
+            return StudyChangeJudge.Changed(
+                values.Count == 0 ? [] : [new FragmentThing(entrance.Thing.Id, study.NameOf(entrance.Thing.Id), values)], [], [], [], inputs, study, side) with
+            {
+                Entrance = new MarkedEntrance(entrance.Number, standsAt.Latitude, standsAt.Longitude, hasAHub),
+            };
+        }
+
+        var switchesOnly = Change is { Number: not null, MobilityHub: not null, Latitude: null, Longitude: null };
+        if (!switchesOnly && Change is not { Latitude: >= -90 and <= 90, Longitude: >= -180 and <= 180 })
             throw new SubmissionError(RefusalCode.PositionMissing, "An entrance is marked at a latitude and a longitude.");
         if (Change.Number is not null && changing is null)
             throw new SubmissionError(RefusalCode.ChangeNotYours, $"The study has no entrance {Change.Number}.");
+        if (switchesOnly)
+            return changing!.Position is { } where
+                ? Written(changing, where, [])
+                : throw new SubmissionError(RefusalCode.PositionMissing, $"Entrance {Change.Number} stands at no position yet.");
+
         var border = study.Owned(StableIdentity.Derive(submissionId, SubmissionFragmentComposer.ParcelRole)) is { } parcel ? ParcelBorder.Read(parcel) : null;
         if (border is null)
             throw new SubmissionError(RefusalCode.NoBorder, "The site has no border yet, so no entrance can be marked on it.");
 
         var frame = LocalFrame.Around(border);
-        var marked = NearestOnTheBorder([.. border.Select(frame.At)], frame.At(new Position(latitude, longitude)));
+        var marked = NearestOnTheBorder([.. border.Select(frame.At)], frame.At(new Position(Change.Latitude!.Value, Change.Longitude!.Value)));
         var standing = (changing is null ? held : [changing])
             .FirstOrDefault(entrance => entrance.Position is { } position && Distance(frame.At(position), marked) < SamePlaceMetres);
-        if (standing is { Position: { } unchanged })
-            return StudyChangeJudge.Changed([], [], [], [], inputs, study, side) with
-            {
-                Entrance = new MarkedEntrance(standing.Number, unchanged.Latitude, unchanged.Longitude),
-            };
+        if (standing is { Position: { } unchanged }) return Written(standing, unchanged, []);
 
         var at = frame.PositionOf(marked);
         var values = new Dictionary<string, TypedValue>
@@ -83,30 +99,30 @@ public sealed record EntranceEdit(EntranceChange Change) : IStudyEdit
             [LatitudeProperty] = TypedValue.Written(VosTypeNames.Double, at.Latitude),
             [LongitudeProperty] = TypedValue.Written(VosTypeNames.Double, at.Longitude),
         };
-        if (changing is not null)
-            return StudyChangeJudge.Changed([new FragmentThing(changing.Thing.Id, study.NameOf(changing.Thing.Id), values)], [], [], [], inputs, study, side) with
-            {
-                Entrance = new MarkedEntrance(changing.Number, at.Latitude, at.Longitude),
-            };
+        if (changing is not null) return Written(changing, at, values);
 
         if (held.Count == SubmissionLimits.MostEntrances)
-            throw new SubmissionError(RefusalCode.FieldTooMany, $"A study has at most {SubmissionLimits.MostEntrances} entrances.",
-                Refusal.With(("field", "entrance"), ("most", SubmissionLimits.MostEntrances)));
-        if (snapshot.Bound(LandIntakeRoles.VillageEntrance) is not [var kind])
+            throw new SubmissionError(RefusalCode.EntrancesTooMany, $"A study has at most {SubmissionLimits.MostEntrances} entrances.",
+                Refusal.With(("most", SubmissionLimits.MostEntrances)));
+        if (kind is null)
             throw new ModelNotSeededError(
                 $"the role {LandIntakeRoles.VillageEntrance.Word} binds no single Thing, so no entrance can be marked. Seed the model from the analysis templates.");
 
         var free = Numbers.Except(held.Select(entrance => entrance.Number)).First();
         var (identifier, name) = (IdentifierOf(submissionId, free), $"{study.NameOf(studyId)} entrance {free}");
         values[NumberProperty] = TypedValue.Written(VosTypeNames.LongInteger, free);
+        // Stated on every new entrance, because one removed earlier is used again under its number and may still say 0.
+        values[HubsProperty] = HubsOf(Change.MobilityHub ?? true);
         return StudyChangeJudge.Changed(
             [new FragmentThing(identifier, name, values)],
             [new FragmentRelationship($"{name} is {kind.Name}", identifier, Named(snapshot, PlatformPredicates.Is), kind.Id), Held(identifier, name)],
             [], [], inputs, study, side) with
         {
-            Entrance = new MarkedEntrance(free, at.Latitude, at.Longitude),
+            Entrance = new MarkedEntrance(free, at.Latitude, at.Longitude, Change.MobilityHub ?? true),
         };
     }
+
+    private static TypedValue HubsOf(bool hasAHub) => TypedValue.Written(VosTypeNames.LongInteger, hasAHub ? 1 : 0);
 
     private sealed record HeldEntrance(int Number, SnapshotThing Thing)
     {

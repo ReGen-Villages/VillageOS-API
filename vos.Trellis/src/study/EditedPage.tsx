@@ -5,6 +5,7 @@ import { intakeApi, type FormOptions } from '../api/intakeApi';
 import type { Findings } from '../publicPages/answeredFindings';
 import { PageRefusal } from './DrawnPage';
 import type { StudyEdit } from './editsPerPause';
+import { EntranceChangesProvider, type EntranceChange, type MarkedEntrance } from './entranceChanges';
 import { holdingEdits, type HeldEdits } from './heldEdits';
 import { readingAfterEachWrite, type Reading } from './readsAfterAWrite';
 import { StudyEditingProvider } from './studyEditing';
@@ -51,6 +52,14 @@ async function editsSent({ session, submissionId, ticket }: PageAsked, edits: St
   ticket.current = answer.ticket;
 }
 
+async function entranceSent({ session, submissionId, ticket }: PageAsked, change: EntranceChange): Promise<MarkedEntrance | null> {
+  const answer = await askedUnderTicket(ticket, (current) =>
+    intakeApi.changeEntrance(submissionId, session.emailAddress, change, current),
+  );
+  ticket.current = answer.ticket;
+  return answer.entrance;
+}
+
 function Edited({
   asked,
   loaded: { drawn, form },
@@ -71,17 +80,23 @@ function Edited({
   const [, drawAgain] = useReducer((times: number) => times + 1, 0);
   const [writes, countAWrite] = useReducer((times: number) => times + 1, 0);
   const [reads] = useState(() => readingAfterEachWrite(readAgain, setReading));
+  const written = () => {
+    reads.written();
+    countAWrite();
+  };
   const [held] = useState(() =>
     holdingEdits({
       pauseMilliseconds: form.editPauseMilliseconds,
       send: (edits) => editsSent(asked, edits),
-      onWritten: () => {
-        reads.written();
-        countAWrite();
-      },
+      onWritten: written,
       onChanged: drawAgain,
     }),
   );
+  const changeEntrance = async (change: EntranceChange) => {
+    const entrance = await entranceSent(asked, change);
+    written();
+    return entrance;
+  };
 
   const announce = useRef(onHolding);
   useEffect(() => {
@@ -95,13 +110,15 @@ function Edited({
 
   return (
     <StudyEditingProvider value={{ edit: held.edit, dropUnsent: held.dropUnsent, unsaved: held.unsaved, refusal: held.refusal }}>
-      {children({
-        findings: drawn.findings,
-        form,
-        lines: [discoveryLine && t(discoveryLine), reading === 'settled' ? null : t(READING_LINES[reading])],
-        writes,
-        readAgain,
-      })}
+      <EntranceChangesProvider value={changeEntrance}>
+        {children({
+          findings: drawn.findings,
+          form,
+          lines: [discoveryLine && t(discoveryLine), reading === 'settled' ? null : t(READING_LINES[reading])],
+          writes,
+          readAgain,
+        })}
+      </EntranceChangesProvider>
     </StudyEditingProvider>
   );
 }

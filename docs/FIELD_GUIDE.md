@@ -230,11 +230,12 @@ an assumption, in the open, on the study, where a reader can see it and a planne
 | Input | Where it comes from | Value |
 | --- | --- | --- |
 | Solar array area | Summed live from the building model's panels | 9,400 m² |
-| Solar resource | Assumption: sunlight on a tilted surface at this latitude | 1,600 kWh per m² a year |
+| Sunlight on the panels | Worked out for each hour from the site's radiation, the height of the sun and the tilt of the panels, over the latest complete years | 1,600 kWh per m² a year |
 | Panel efficiency × system losses | Two assumptions: what the panel delivers, and what is lost between panel and meter other than to dust | 0.17 × 0.77 |
 | Soiling loss | Worked out from the dust that settles on the panels each day, the days between cleanings and the site's dust-event days | 0.04 |
 | Wind generation | Summed from the model's turbines at an assumed yield per turbine | 10 turbines × 8 MWh = 80 MWh a year |
-| Annual consumption | Assumption: an all-electric settlement at 3.5 MWh per resident | 3,150 MWh a year |
+| Annual consumption | Stated on the study: an all-electric settlement at 3.5 MWh per resident | 3,150 MWh a year |
+| Loss in the electricity network | Assumption | 3% |
 | Population | Assumption | 900 |
 | Water per person | Assumption: 150 litres a day | 55 m³ a year |
 | Emergency water storage | Assumption, sized for the residents | 3,000 m³ |
@@ -247,10 +248,14 @@ What the model works out from those, and how it judges the result:
 | --- | --- | --- |
 | Solar generation | 9,400 × 1,600 × (0.17 × 0.77) × (1 − 0.04) ÷ 1,000 | 1,890.0 MWh a year |
 | Total generation | solar + wind | 1,970.0 MWh a year |
-| Share of consumption | 1,970.0 ÷ 3,150 | 63%, so **short of the energy target** |
+| Electricity demand | 3,150 × (1 + 0.03) | 3,244.5 MWh a year |
+| Share of consumption | 1,970.0 ÷ 3,244.5 | 61%, so **short of the energy target** |
 | Daily drinking water | 900 × 55 ÷ 365 | 135.6 m³ a day |
 | Days of supply | 3,000 ÷ 135.6 | 22.1 days, so **water resilient** (the target is 14) |
 | Rain captured | built area × rainfall | served to each water demand in turn: drinking water first, irrigation from what is left |
+
+The solar and total generation are sums over the hours of a year, which EnergyBalance works out; the
+table shows that sum in one line.
 
 What the example shows: **Solar output takes three factors, not one.** Panel
 efficiency is measured at the panel under test conditions; the second factor is what is lost
@@ -600,8 +605,8 @@ criteria and in a reduction's condition, since neither is judged again when the 
 `firstKnown(a, b, …)` is the first figure, in the order written, that has a number to give:
 one that is unknown, a text, or a path reaching several Things is passed over, and zero is an answer.
 It is how a figure with more than one source is written —
-`firstKnown(measuredArrayAreaM2, estimatedArrayAreaM2)` reads the measured area once the model holds
-arrays, and the estimate until then.
+`firstKnown(measuredPopulation, plannedPopulation)` counts the people the building model's spaces are
+for once it states them, and reads the planned population until then.
 
 **Logic.** `AND`, `OR`, `NOT`, and parentheses.
 
@@ -956,9 +961,9 @@ property; a derived property refuses every write.
 | **Delta** | http | Checks every registration against the catalogue of data-source templates the model holds, and writes it (chapter 38) |
 | **Tributary** | http, and a pipeline node | Fetches a registered source with its resolved settings, reshapes the reply, and writes the readings onto the Thing the call was about: as Observations, except that a history source's timed readings go to bulk history until the Thing's history is judged. As a pipeline step it fetches, or asks for a Thing's history to be judged (chapter 38) |
 | **Forage** | a pipeline node | Discovery's steps: finds every source covering a site, plans each source's calls, records what they came to, resolves each fetched word to the Thing it names, and marks the site discovered (chapter 39) |
-| **EnergyBalance** | a pipeline node | Works out solar and total generation, the share of consumption and whether the site is net positive from the inputs wired into it, the soiling loss among them, and answers them to the run |
+| **EnergyBalance** | a pipeline node | Balances a site study's electricity hour by hour over its site's climate, sizes its panels, turbines, battery and the network of its homes, and writes the figures on the study and its elements |
 | **WaterReserve** | a pipeline node | Two steps: reserve figures for a pipeline run, and the years rain needs to fill a site study's reservoirs, with and without imported water, from the site's daily rain record |
-| **Phyllotaxis** | a pipeline node | Works out where the village core, the reservoirs, the wind turbines and the waste plant of a site study can stand on its ground, draws the blocks, streets, homes, services and parks round the core, and says why something has no place |
+| **Phyllotaxis** | a pipeline node | Works out where the village core, the reservoirs and the wind turbines of a site study can stand on its ground, draws the blocks, streets, homes, services and parks round the core, and says why something has no place |
 | **Transect** | a pipeline node | Measures a parcel's border again with the area method the model configures, and records the method |
 | **ModelBridge** | a pipeline node | Reads a Thing's property into a pipeline, or writes a pipeline value onto one (chapter 44) |
 | **Phloem** | http | The pipeline orchestrator (Part VI) |
@@ -1010,7 +1015,8 @@ is judged (the discovery drawing's *Judge history* box), which moves its current
 readings and works out again the derived values that read them.
 When the server's readings queue is full it refuses the readings and says when to send them again;
 Tributary waits that long and sends them again, a few times at most, and stops if the call it is part
-of has been given up. Tributary fetches and reshapes; it computes nothing. A
+of has been given up. Where there is still no room, the pipeline box fails so it may be tried again.
+Tributary fetches and reshapes; it computes nothing. A
 reply the provider refused is carried back with the provider's own status and words, and with the
 wait the provider asked for where it gave one.
 
@@ -3253,7 +3259,8 @@ expression and is narrowed in the browser, its cap applied afterwards.
 a path of steps — each a `predicate`, a `direction` (`out` to targets, `in` to subjects), an
 `archetype` to keep, an `inState` to keep and a `notInState` to drop — and reads the name of what it
 reaches or its `property`, or with `identifier: true` its identifier; several matches resolve to their
-names joined, none to nothing. `stateOf`
+names joined, or to their words in the page language where the `property` holds the words of each, and
+none to nothing. `stateOf`
 returns the first of its `states` the Thing holds, in priority order, because derived states nest
 and a status cell has to be single-valued. A `thingList` keeps its rows, for a widget that draws rows
 under a row, such as `criteriaList` (chapter 91); a table's `columns` never name such a column, because a cell cannot show rows.
@@ -3379,7 +3386,7 @@ every value it draws, opened from its **Table** button, so nothing a chart shows
 | `depthProfile` | A `rows` binding drawn one row a layer, top down by `orderKey`, each named by its words in the page language from the `wordingKey` cell where the widget names one, then by `labelKey`; several `parts` stack across a row, and one part draws a bar from the floor |
 | `divergingBar` | Twelve months, `up` rising and `down` falling from one line on one scale — cooling and heating degree days — each side's `threshold` bound to the model's value for the legend |
 | `smallMultiples` | Twelve monthly panels, each `bars` by hour on one scale and a `line` through the hours on another, with a `band` behind the line, left out where the model does not answer a bound it states; each scale shared across the panels |
-| `placesMap` | Places on the page's basemap, inside the border `outline` reads through a `value` binding. Each entry of `circles` and `places` has a `label`, a `colour` and a row binding in `rows`, with the columns of the position under `latitudeKey` and `longitudeKey`; a row without a position is left out. A circle's `radiusKey` column is in metres, so the circle keeps its size on the ground at every zoom. A place is drawn as its `numberKey` number, filled where its `filledKey` column holds something and as an outline where it does not. `arrow` stands at the north-west of the site and points away from the direction `fromDegrees` answers, as a wind blows. Without a border the page says so and draws no map. A page drawn outside the console says that the console shows it |
+| `placesMap` | Places on the page's basemap, inside the border `outline` reads through a `value` binding. Each entry of `circles` and `places` has a `label`, a `colour` and a row binding in `rows`, with the columns of the position under `latitudeKey` and `longitudeKey`; a row without a position is left out. A circle's `radiusKey` column is in metres, so the circle keeps its size on the ground at every zoom. A place is drawn as its `numberKey` number, filled where its `filledKey` column holds something and as an outline where it does not. An entry of `places` with `markedAsEntrances` holds the entrances of the study: on a page that takes edits, a person marks one by a press on the map or, with the keyboard, at the middle of the map, drags one to move it, and removes one with its button, and the intake puts each on the border of the site. Where such an entry has a `mobilityHubLabel`, and its `mobilityHubKey` column holds 1 or 0 for an entrance, a switch with those words says whether that entrance has a mobility hub, and changes it. Over the circles it draws, in this order, `outlines`, each a Polygon under `shapeKey`; `lines`, each a LineString under `lineKey`, as wide on the ground as `widthKey` says in metres; and `plots`, rectangles around their position, `widthKey` metres along the direction under `bearingKey` and `depthKey` metres across it, filled at full strength, so their colours can be told apart on any ground. The white edge of a plot gets thinner with the plot as the reader zooms out, and a plot of a few pixels has none, because an edge of one width would hide the colour of a small plot. A plot's `colourKey` and `wordingKey` columns, where they hold something, stand for the entry's `colour` and `label`, so a kind in the model gives its plots their colour and words. A plot that several entries list is drawn once, by the last of them, so an entry for a kind can be followed by entries for narrower kinds. The label of a shape shows where the reader points at it or presses it, and an entry of the legend marks its shapes while it has the focus, is pointed at or is pressed, so no reader depends on colour alone. Marked plots keep their colour and get a dark edge, and the ground shows through all other plots. `arrow` stands at the north-west of the site and points away from the direction `fromDegrees` answers, as a wind blows. Without a border the page says so and draws no map. A page drawn outside the console says that the console shows it |
 | `gridMap` | A `vos.Grid` as cells on a Web Mercator map with no imagery, an outline dashed over them. `grid` and `outline` are `value` bindings, and the outline is a shape on the ground, never a `vos.ChartShape`. `over` draws a second grid's cells at or above `atLeast` in one colour over the first grid's, and `point` marks one place by its `latitude` and `longitude`; the `label` of each is in the legend. `classes` colour each cell by the first class holding its value, a class whose stated bound the model does not answer left out, and a map none of whose classes is answered paints no cell; otherwise one hue runs from `floor` to `ceiling`, `linear` or `logarithmic`. An unknown cell is blank. A grid of more than 10,000 cells is not drawn: the widget says how many cells it holds and the most it draws, and its table follows the same rule. A reader with no screen is answered how many cells the grid holds, whether it is drawn and the legend's two ends, in numbers and in words, from the same functions the widget draws with; a map in `classes` has no legend ends, its legend being the classes' labels |
 | `profileLine` | A grid's values along a line, from a one-row (west to east) or one-column (south to north) `vos.Grid` the page's own Thing holds, read through a `value` binding, each point a cell's size further along. The stretch from `span.from` to `span.to` metres is shaded, and its lowest, highest and difference are written under the chart; with no span, the whole line's. A value not known leaves a gap. A grid of more than one row and more than one column is not drawn, and the widget says it reads one row or one column. What the values are is the page's to say, in its title and `unit` |
 | `raisedSurface` | A `vos.Grid` the page's own Thing holds, read through a `value` binding, as a raised surface in 3D, shaded on one hue from the lowest value to the highest. Each point rises by its value above the lowest, times `exaggeration` (one when left out); the box stays between eight hundredths and four tenths of the grid's larger side. A value not known leaves a hole. A grid of one row or one column is not drawn, and the widget says it needs two of each; a grid with no known value is not drawn, and the widget says so. Where the browser gives no WebGL 2 context, or the 3D drawing cannot be loaded, the widget says it could not be shown, and its lowest and highest values and its table stay. The 3D drawing loads only when shown, and its table follows the grid map's limit of cells. A reader with no screen is answered how many cells the grid holds and its lowest and highest known values, in numbers and in words, from the same function the widget shades with |
@@ -3400,7 +3407,9 @@ no line.
 **More figures in one sentence.** `{value}` and `{target}` are the judged figure and its limit. Any other
 name in braces is a property of the judged Thing, so a sentence can show several figures, and a range that
 compares nothing can show some too: `{springs:integer} springs feed the reservoir`. After the colon stands a number
-format; without one the figure takes the row's format, and it never takes the row's `unit`. A property with
+format; without one the figure takes the row's format, and it never takes the row's `unit`. A property that
+holds a translated `wording` shows its words in the reader's language, else in English, and any other text shows
+as it stands. A property with
 no value yet shows a dash. A name that no property has stays in the sentence as written, braces included, so
 the mistake is seen. These figures follow the loaded model without asking for the state again; `{value}` and
 `{target}` change when the verdict is asked again (chapter 90).
@@ -3556,7 +3565,8 @@ Thing, reached from `thing` along `via` as a `value` binding reaches it, and is 
   property, never from the page, and a red star marks a value with no source yet. Where the model gives both limits, a
   number outside them is not sent, and the field says what they are. `estimateLabel` words a button that takes a stated
   value back, so the model's own applies again. `readOnly` shows the value without a control, whatever the model lets a
-  person set.
+  person set. `shownAs` with `slider` shows a number as a slider between the two limits of the model, which saves once it
+  is let go; where the model gives fewer than two limits, the number field stays.
 - **A choice** names a `predicate`, by identifier, and lists the Things that `choicesFrom` answers. Its `label` is the
   page's, because a predicate has no words of its own. `orderKey` names a column holding a number to list them by;
   left out, they are listed as the rows arrive. While the Thing has no relationship of its own along the predicate, the
@@ -3570,7 +3580,7 @@ map from language code to base string to translated string, keyed by language ra
 else the base text — never blank, never a raw key. Every human-facing label is looked up: titles,
 subtitles, hints, the compare label, units, target labels, footnotes, column and row labels, stage
 labels, a verdict's `reads` and `levers` wordings, an origin's wordings, a form's fields and
-submit label, the `label` and `estimateLabel` of an `inputs` widget's fields, the detail block's labels,
+submit label, the `label` and `estimateLabel` of an `inputs` widget's fields, the `mobilityHubLabel` of a map's entrances, the detail block's labels,
 an overlay map's class labels, and each `overlayTag` sentence
 and its figures' units; the tag's `{month}` and `{bearing}` are the model's month words and the words of
 the bearing row's Thing, read as model content. Model vocabulary is never looked up — binding values,
@@ -3920,7 +3930,7 @@ How to run Hypha, and every tool Hypha offers, are in [vos.Hypha/README.md](../v
 | The square root of a figure | `squareRoot(x)`; unknown when the figure is negative or unknown; good to about fifteen significant figures | `squareRoot(plotSquareMetres / plotDepthToWidthRatio)` |
 | A figure only if a condition holds | `onlyIf(condition, figure)`; unknown when the condition fails or any figure in it is unknown; the condition is comparisons joined by `AND`, `OR` and `NOT` | `onlyIf(energyCover >= 1 AND foodCover >= 1, monthsToSelfSufficiency)` |
 | The distance between two points | `DISTANCE(latitude, longitude, latitude, longitude)` in kilometres, by the model's area method; unknown when a coordinate is, or when the method cannot be read; in a formula, not in a range's criteria or a reduction's condition | `DISTANCE(latitude, longitude, climateDataLatitude, climateDataLongitude)` |
-| The first figure with a number | `firstKnown(a, b, …)`, in the order written; an unknown, a text or a path reaching several Things is passed over, and zero is an answer | `firstKnown(measuredArrayAreaM2, estimatedArrayAreaM2)` |
+| The first figure with a number | `firstKnown(a, b, …)`, in the order written; an unknown, a text or a path reaching several Things is passed over, and zero is an answer | `firstKnown(measuredPopulation, plannedPopulation)` |
 
 A criterion over a property nothing can supply answers false; the validator refuses it before it
 ships. A total in a criterion answers zero over an empty set; a derived total that requires members
@@ -3975,8 +3985,12 @@ on its own study. Where no source for the value is recorded, the table says so.
 | `panelCleaningIntervalDays` | 15 days | The days between two cleanings of the panels | A desert field study found 15 days the most practical interval |
 | `estimatedDustEventDaysPerYear` | 0 days | The dust-event days a year read until the site's air quality record counts its own | No source yet |
 | `solarSoilingLossCeilingPercent` | 50 % | The most of the solar output the soiling loss may take | No source recorded |
-| `arrayCoverageFraction` | 0.06 | The share of the land set aside for solar arrays that panels cover, read until a building model holds arrays | No source recorded |
-| `energyPerPersonKwhPerYear` | 2,500 kWh | The electricity one resident uses in a year | No source recorded |
+| `rooftopSolarSharePercent` | 100 % | The part of the solar that stands on roofs; the rest stands over crops | Panels over crops are a person's choice and never assumed |
+| `agrivoltaicGroundCoverShare` | 0.35 | The share of the ground that panels over crops cover, by which the harvest under them falls | No source recorded |
+| `networkLossPercent` | 3 % | The electricity lost in the village's own network, added to the demand | A power-flow calculation of one village gave 2.6 to 3.9 % |
+| `hourlyBalanceYearsRequested` | 3 years | The latest complete years of climate the hourly balance reads | No source recorded |
+| `unservedDemandPercent` | 1 % | The most of the demand that may go unserved before more panels and turbines are added | No source recorded |
+| `largestGenerationOverbuild` | 3 | The most that is generated in a year, as a multiple of the demand and what the battery loses | No source recorded |
 | `domesticWaterLitresPerResidentPerDay` | 163 litres | The household water one resident uses a day | A study of residential water demand in a desert city measured 155 to 171 litres a day |
 | `irrigationDemandM3PerHectarePerYear` | 5,000 m³ | The water a hectare of growing land takes in a year | No source recorded |
 | `roofRainCollectedPercent` | 80 % | The share of the rain falling on roofs that can be collected | A runoff coefficient of 0.9 is published for waterproofed roofs, and tiled roofs measure much lower; a rainwater harvesting standard is still to be found |
@@ -4027,7 +4041,6 @@ model.
 | `productiveFootprintHectares` | The `landHectares` of the food land | The form's share for food is that of the categories that are a `ProductiveFootprintCategory`. That is a kind each category is, through `is`, not a list of names in code, so a project whose land divides differently changes those relationships and no code |
 | `urbanLandHectares` | The `landHectares` of the urban land | |
 | `allocatedBuiltFootprintHectares` | `urbanLandHectares ×` the part of the form's urban shares whose category is a `BuiltFootprintCategory`; without urban shares on the form, the part of the urban land needed that is not services land; the whole urban land where neither is known | It moves with the urban share a person sets |
-| `arrayHostHectares` | `urbanLandHectares ×` the part of the form's urban shares whose category is an `ArrayHostCategory`; without them, the plots of the homes; never more than the urban land | As above |
 | `measuredRoofAreaM2` | The area of every roof in the building model, added up | |
 | `builtFootprintHectares` | first known of `measuredRoofAreaM2 ÷ 10,000`, `allocatedBuiltFootprintHectares` | The order every input follows: the roofs once the building model holds any, the land set aside for building until then. 10,000 square metres make a hectare |
 | `builtFootprintDivergencePercent` | `(measuredRoofAreaM2 ÷ 10,000 − allocatedBuiltFootprintHectares) ÷ allocatedBuiltFootprintHectares × 100` | Shows how far the building model's roofs are from the land the programme set aside for building |
@@ -4046,22 +4059,30 @@ model.
 
 | Figure | How it is worked out | Why |
 | --- | --- | --- |
-| `estimatedArrayAreaM2` | `arrayHostHectares × arrayCoverageFraction × 10,000` | Gives a first energy answer before any building model exists |
-| `measuredArrayAreaM2` | The area of every solar array in the building model, added up | |
-| `solarPvAreaM2` | first known of `measuredArrayAreaM2`, `estimatedArrayAreaM2` | Measured before estimated |
-| `arrayAreaDivergencePercent` | `(measuredArrayAreaM2 − estimatedArrayAreaM2) ÷ estimatedArrayAreaM2 × 100` | Shows how far the design has moved from the estimate |
+| `measuredArrayAreaM2` | The area of every solar array in the building model, added up | Where the model holds any, that area is balanced as it stands and nothing is sized |
 | `solarResourceKwhPerM2PerYear` | The site's value, fetched by discovery | Sunlight belongs to the site, not to the study |
 | `moduleEfficiency` | `panelRatedPowerWatts ÷ (panelAreaSquareMetres × 1,000)` | A panel is rated under a test light of 1,000 watts a square metre, so its rated power over that light on its area is the share of sunlight it turns into electricity |
 | `dustEventDaysPerYear` | The site's `dustMicrogramsPerCubicMetre` readings over the latest ten complete calendar years in the site's own time, averaged for each day with at least 20 readings; the days at or above `dustEventLevelMicrogramsPerCubicMetre` counted for each year; the yearly counts averaged | |
 | `solarSoilingLoss` | The smaller of `solarSoilingLossCeilingPercent` and `panelSoilingPercentPerDay × panelCleaningIntervalDays ÷ 2 +` first known of `dustEventDaysPerYear`, `estimatedDustEventDaysPerYear` `× dustEventSoilingPercent × panelCleaningIntervalDays ÷ 2 ÷ 365`, divided by 100 | Dust builds up from one cleaning to the next, so the panels carry half the interval's dust on an average day. A dust-event day's loss lasts until the next cleaning, half an interval on average |
-| `solarGenerationMwhPerYear` | `solarPvAreaM2 × solarResourceKwhPerM2PerYear × moduleEfficiency × performanceRatio × (1 − solarSoilingLoss) ÷ 1,000` | Three factors, not one: the panel's efficiency, what is lost between panel and meter, and what dust takes. Kept apart, leaving a loss out is a visible omission. Efficiency alone would overstate output by more than a third. Dividing by 1,000 turns kilowatt-hours into megawatt-hours |
-| `otherGenerationMwhPerYear` | `annualGenerationMwhPerUnit` of every generator in the building model, added up | |
-| `totalGenerationMwhPerYear` | `solarGenerationMwhPerYear +` first known of `otherGenerationMwhPerYear`, 0 | The one place a missing value counts as zero: a model with no other generators has no other generation to add |
-| `estimatedConsumptionMwhPerYear` | `statedPopulation × energyPerPersonKwhPerYear ÷ 1,000` | |
-| `measuredConsumptionMwhPerYear` | `measuredPopulation × energyPerPersonKwhPerYear ÷ 1,000` | |
-| `annualConsumptionMwhPerYear` | first known of `measuredConsumptionMwhPerYear`, `statedConsumptionMwhPerYear`, `estimatedConsumptionMwhPerYear` | Measured, then stated, then estimated |
-| `percentOfConsumption` | `totalGenerationMwhPerYear ÷ annualConsumptionMwhPerYear × 100` | |
-| `peoplePowered` | `totalGenerationMwhPerYear × 1,000 ÷ energyPerPersonKwhPerYear` | Reads no population, so a submission carrying only a boundary still gets an answer |
+| `otherGenerationMwhPerYear` | `annualGenerationMwhPerUnit` of every generator in the building model, added up | Only a yearly figure is known, so it is spread evenly over the hours |
+| `countryElectricityPerPersonKilowattHoursPerYear` | The largest `nationalElectricityPerPersonKilowattHoursPerYear` that a Place the site is in has | A country without a figure leaves this unknown, never nought |
+| `electricityPerPersonKilowattHoursPerYear` | The larger of the country's figure and what the buildings use for each person | The country's figure counts all of its electricity, so it also holds some of what the parts below add |
+| `electricityDemandKilowattHoursPerYear` | `(` first known of `statedConsumptionMwhPerYear × 1,000`, `population × electricityPerPersonKilowattHoursPerYear +` the cars, the shuttle, the desalination, the wells, the fish, the farming under cover and the sensors, less what the cisterns save by cooling `) × (1 + networkLossPercent ÷ 100)` | A stated consumption takes the place of the sum |
+| `solarGeneratedMeanKilowattHoursPerYear`, `windGeneratedMeanKilowattHoursPerYear`, `electricityGeneratedMeanKilowattHoursPerYear` | EnergyBalance adds up the hours of the latest complete years and writes what a mean year gives | See below |
+| `demandMetShare`, `surplusShare` | The part of the demand met from the generation or the battery, and the part of the generation left over, both from the same hours | A village can generate enough over a year and still go short on winter evenings |
+| `percentOfConsumption` | `electricityGeneratedMeanKilowattHoursPerYear ÷ electricityDemandKilowattHoursPerYear × 100` | |
+| `peoplePowered` | `electricityGeneratedMeanKilowattHoursPerYear ÷ electricityPerPersonKilowattHoursPerYear` | |
+
+**What an hour of sunlight gives.** The step works out the radiation on the tilted panels from the site's
+radiation and the height of the sun. It multiplies that by the panels' rated power, `performanceRatio` and
+`1 − solarSoilingLoss`. The rated power, what is lost between panel and meter, and what dust takes stay
+separate inputs, so leaving a loss out is a visible omission.
+
+**What is built.** Where the building model holds no arrays and no generators, the step sizes the
+battery from the demand, then adds panels and turbines until no more than `unservedDemandPercent` of the
+demand goes unserved, or until `largestGenerationOverbuild` is reached. What the roofs cannot carry
+is not built elsewhere and shows as a shortfall. Panels stand over crops only where
+`rooftopSolarSharePercent` is set below 100.
 
 **Verdict.** Net positive at 100% or more, short of target below it, not assessed while unknown. A
 site that generates at least what it uses is net positive by definition. Three ranges on the study

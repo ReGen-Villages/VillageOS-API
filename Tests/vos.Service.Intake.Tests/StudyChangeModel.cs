@@ -137,6 +137,16 @@ internal sealed class StudyChangeModel
         return this;
     }
 
+    public StudyChangeModel WorkingOut(Guid thing, string kind, string property, object value)
+    {
+        var at = _things.FindIndex(held => held.Id == thing);
+        _things[at] = _things[at] with
+        {
+            InheritedOverrides = new() { [Named(kind).ToString()] = new InheritedPropertySet(kind, new() { [property] = Value(value) }, null) },
+        };
+        return this;
+    }
+
     public static Guid Entrance(int number) => Of($"entrance:{number}");
 
     // A site from 10.00 to 10.01 degrees north and from 20.00 to 20.01 degrees east.
@@ -148,6 +158,7 @@ internal sealed class StudyChangeModel
             coordinates = new double[][][] { [[20.0, 10.0], [20.01, 10.0], [20.01, 10.01], [20.0, 10.01], [20.0, 10.0]] },
         }));
         Kind("VillageEntrance");
+        Stating(Named("VillageEntrance"), "mobilityHubs", 1);
         return Relate(Site, "has", Of("parcel")).Bind(LandIntakeRoles.VillageEntrance, "VillageEntrance");
     }
 

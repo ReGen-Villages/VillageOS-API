@@ -9,16 +9,20 @@ namespace vos.Service.Phyllotaxis.Services;
 // KindName is what the model calls the kind of home or service, such as the townhome.
 public sealed record HeldElement(Guid Id, string Name, string KindName);
 
+public sealed record HeldEntrance(Guid Id, long Number, Position At, bool HasAHub);
+
 public sealed class PlacementReading
 {
     private const string GridCodeProperty = "gridCode";
+    private const string HubsProperty = "mobilityHubs";
 
     private static readonly IReadOnlyList<Role> RolesNeeded =
     [
         LandIntakeRoles.SiteStudy, LandIntakeRoles.StudiedSite, LandIntakeRoles.Parcel, LandIntakeRoles.SiteLayerFeature,
         LandIntakeRoles.OfLayerKind, LandIntakeRoles.Reservoir, LandIntakeRoles.VillageEntrance, PlatformRoles.Holding, .. PhyllotaxisRoles.Places,
         .. PhyllotaxisRoles.Drawn, .. PhyllotaxisRoles.Elements, .. PhyllotaxisRoles.Zones, .. PhyllotaxisRoles.BasesInEachNeighbourhood, .. PhyllotaxisRoles.StreetLayouts,
-        .. PhyllotaxisRoles.Relationships, .. PhyllotaxisRoles.Reasons, .. PhyllotaxisRoles.GroundNotLookedAt,
+        .. PhyllotaxisRoles.PlacingOrders, .. PhyllotaxisRoles.PlacingOrdersBesideTheVillage, .. PhyllotaxisRoles.Relationships, .. PhyllotaxisRoles.Reasons,
+        .. PhyllotaxisRoles.GroundNotLookedAt,
     ];
 
     private readonly IReadOnlyDictionary<Guid, SnapshotThing> _things;
@@ -55,15 +59,20 @@ public sealed class PlacementReading
         LayerFeaturesKeptOff = [.. layerFeatures.Where(feature => Along(feature.Id, LandIntakeRoles.OfLayerKind).Any(keptOff.Contains))];
 
         Reservoirs = [.. HeldBy(Study, LandIntakeRoles.Reservoir).OrderBy(thing => thing.Name, StringComparer.Ordinal).ThenBy(thing => thing.Id)];
+        var hubsUnlessStated = _things.GetValueOrDefault(Bound(LandIntakeRoles.VillageEntrance))?.StatedNumber(HubsProperty);
         Entrances =
         [
-            .. HeldBy(Study, LandIntakeRoles.VillageEntrance).OrderBy(thing => thing.StatedWholeNumber("number")).ThenBy(thing => thing.Id)
-                .Select(thing => thing.StatedNumber("latitude") is { } latitude && thing.StatedNumber("longitude") is { } longitude
-                    ? new Position(latitude, longitude) : (Position?)null)
-                .OfType<Position>(),
+            .. HeldBy(Study, LandIntakeRoles.VillageEntrance)
+                .Select(thing => thing.StatedWholeNumber("number") is { } number
+                    && thing.StatedNumber("latitude") is { } latitude && thing.StatedNumber("longitude") is { } longitude
+                    ? new HeldEntrance(thing.Id, number, new Position(latitude, longitude), (thing.StatedNumber(HubsProperty) ?? hubsUnlessStated) > 0) : null)
+                .OfType<HeldEntrance>().OrderBy(entrance => entrance.Number).ThenBy(entrance => entrance.Id),
         ];
         HomeElements = ElementsUnder(PhyllotaxisRoles.HomeElement);
         ServiceElements = ElementsUnder(PhyllotaxisRoles.ServiceElement);
+        TechnicalElements = ElementsUnder(PhyllotaxisRoles.TechnicalElement);
+        FoodBuildingElements = ElementsUnder(PhyllotaxisRoles.FoodBuildingElement);
+        GreenhouseElements = ElementsUnder(PhyllotaxisRoles.CooledGreenhouseFarmingType);
     }
 
     public SnapshotThing Study { get; }
@@ -73,9 +82,13 @@ public sealed class PlacementReading
     public IReadOnlyList<Guid> GroundNotShared { get; }
     public IReadOnlyList<SnapshotThing> LayerFeaturesKeptOff { get; }
     public IReadOnlyList<SnapshotThing> Reservoirs { get; }
-    public IReadOnlyList<Position> Entrances { get; }
+    public IReadOnlyList<HeldEntrance> Entrances { get; }
     public IReadOnlyList<HeldElement> HomeElements { get; }
     public IReadOnlyList<HeldElement> ServiceElements { get; }
+    public IReadOnlyList<HeldElement> TechnicalElements { get; }
+    public IReadOnlyList<HeldElement> FoodBuildingElements { get; }
+    public IReadOnlyList<HeldElement> GreenhouseElements { get; }
+    public IEnumerable<HeldElement> Elements => [.. HomeElements, .. ServiceElements, .. TechnicalElements, .. FoodBuildingElements, .. GreenhouseElements];
     public IReadOnlySet<RelationshipEnds> Relationships { get; }
     public Guid Is { get; }
 

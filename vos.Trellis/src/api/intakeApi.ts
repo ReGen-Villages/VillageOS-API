@@ -7,6 +7,7 @@ import type { TermWording } from '@tendril-ui/tendril';
 import type { StudySources } from '../study/AssumptionsRegister';
 import type { StudyChangeStep } from '../study/changeLog';
 import type { StudyEdit } from '../study/editsPerPause';
+import type { EntranceChange, MarkedEntrance } from '../study/entranceChanges';
 import type { AreaMethod } from '../utils/borderArea';
 import type { BoundaryPoint } from '../utils/borderGeometry';
 import i18n from '../i18n';
@@ -359,6 +360,17 @@ export const intakeApi = {
     const response = await intakeRequest('/submissions/changes', { body: { submissionId, emailAddress, changes }, ticket });
     const answered = (await response.json()) as { returnedToReview: boolean };
     return { returnedToReview: answered.returnedToReview, ticket: renewedTicket(response, ticket) };
+  },
+
+  changeEntrance: async (
+    submissionId: string,
+    emailAddress: string,
+    entrance: EntranceChange,
+    ticket: string,
+  ): Promise<{ entrance: MarkedEntrance | null; ticket: string }> => {
+    const response = await intakeRequest('/submissions/entrances', { body: { submissionId, emailAddress, entrance }, ticket });
+    const answered = (await response.json()) as { entrance: MarkedEntrance | null };
+    return { entrance: answered.entrance, ticket: renewedTicket(response, ticket) };
   },
 
   /** Answers with the renewed ticket. */

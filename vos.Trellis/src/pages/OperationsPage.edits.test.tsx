@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { PAGE_ROLE_ID, type ResolveContext, type VosRelationship, type VosThing } from '@tendril-ui/tendril';
+import { useEntranceChanges } from '../study/entranceChanges';
 import { useStudyEditing } from '../study/studyEditing';
 
 const signedIn = { role: 'editor' };
@@ -10,7 +11,7 @@ vi.mock('../hooks/useSse', () => ({
   useSse: () => ({ connection: 'live', on: () => () => {} }),
   useSubscription: () => {},
 }));
-vi.mock('../api/siteChangesApi', () => ({ siteChangesApi: { send: vi.fn(), askForPlaces: vi.fn() } }));
+vi.mock('../api/siteChangesApi', () => ({ siteChangesApi: { send: vi.fn(), changeEntrance: vi.fn(), askForPlaces: vi.fn() } }));
 vi.mock('../components/dashboard/DashboardSections', () => ({ DashboardSections: HeatLimit }));
 
 import { LAND_INTAKE_ROLE } from '../api/landIntakeRoles';
@@ -21,8 +22,11 @@ import { OperationsPage } from './OperationsPage';
 
 const SPECIFICATION = JSON.stringify({ title: 'Site data', compare: { label: 'site', archetype: 'kind' }, sections: [] });
 
+const ENTRANCE = { latitude: 39.51, longitude: -8.41 };
+
 function HeatLimit({ context }: { context: ResolveContext }) {
   const editing = useStudyEditing();
+  const changeEntrance = useEntranceChanges();
   const site = context.scopeId;
   if (site === null) return <button disabled={editing === null}>No site</button>;
   const set = (value: number) => editing?.edit({ thingId: site, inputId: 'heat-limit', value });
@@ -32,6 +36,7 @@ function HeatLimit({ context }: { context: ResolveContext }) {
       <p>{editing?.refusal(site, 'heat-limit')}</p>
       <button disabled={editing === null} onClick={() => set(34)}>34</button>
       <button disabled={editing === null} onClick={() => set(35)}>35</button>
+      <button disabled={changeEntrance === null} onClick={() => void changeEntrance?.(ENTRANCE)}>Entrance</button>
     </>
   );
 }
@@ -223,6 +228,25 @@ describe('the places of a study on a console page', () => {
     await after(1000);
 
     expect(ask).toHaveBeenCalledTimes(2);
+  });
+
+  it('are asked for again after an entrance of the site is changed', async () => {
+    vi.mocked(siteChangesApi.changeEntrance).mockResolvedValue({ number: 1, ...ENTRANCE });
+    await openThePage();
+
+    press('Entrance');
+    await after(0);
+
+    expect(siteChangesApi.changeEntrance).toHaveBeenCalledExactlyOnceWith('site-1', ENTRANCE);
+    expect(ask).toHaveBeenCalledTimes(2);
+  });
+
+  it('let a viewer change no entrance', async () => {
+    signedIn.role = 'viewer';
+
+    await openThePage();
+
+    expect(screen.getByRole('button', { name: 'Entrance' })).toBeDisabled();
   });
 
   it('are asked for on no other page', async () => {

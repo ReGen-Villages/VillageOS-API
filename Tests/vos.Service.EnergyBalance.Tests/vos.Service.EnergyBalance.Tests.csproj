@@ -26,4 +26,7 @@
     <ProjectReference Include="..\..\vos.Service.EnergyBalance\vos.Service.EnergyBalance.csproj"/>
     <ProjectReference Include="..\vos.Tests.Shared\vos.Tests.Shared.csproj"/>
   </ItemGroup>
+  <ItemGroup>
+    <None Include="ReferenceCases\*.json" CopyToOutputDirectory="PreserveNewest"/>
+  </ItemGroup>
 </Project>

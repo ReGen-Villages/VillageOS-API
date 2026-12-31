@@ -1,6 +1,7 @@
 using System.Text.Json;
 using FluentAssertions;
 using Microsoft.Extensions.Logging.Abstractions;
+using vos.Service.Phyllotaxis.Placement;
 using vos.Service.Phyllotaxis.Services;
 using vos.Service.Shared;
 using vos.Service.Shared.DagNode;
@@ -275,6 +276,40 @@ public class VillageStepTests
         model.Held(PhyllotaxisRoles.HomePlot).Should().NotBeEmpty();
     }
 
+    // Homes stand as far as 380 m east of the middle, where the study counts 100 m of built land. A place on the eastern border is 500 m away from it.
+    private static ModelOfAStudy AVillageThatGrowsPastItsCircle(double windTurbineToHomesMetres)
+    {
+        var model = AVillage(townhomes: 4000);
+        model.Inputs["windTurbineToBuiltLandMetres"] = windTurbineToHomesMetres;
+        model.Inputs["windTurbinePlacesShown"] = 20;
+        return model;
+    }
+
+    [Fact]
+    public async Task No_wind_turbine_stands_nearer_to_a_drawn_home_than_the_study_allows()
+    {
+        var model = AVillageThatGrowsPastItsCircle(windTurbineToHomesMetres: 200);
+
+        await RunAsync(model);
+
+        var homes = model.Held(PhyllotaxisRoles.HomePlot).Select(FacilityStepTests.OnTheGround).ToList();
+        var turbines = model.Places(PhyllotaxisRoles.WindTurbinePlace).Select(place => new Point(place.EastMetres, place.NorthMetres)).ToList();
+        turbines.Should().NotBeEmpty().And.OnlyContain(turbine => homes.Min(home => home.DistanceTo(turbine)) >= 199.9);
+        model.Thing(model.Study).StatedWholeNumber("windTurbinePlacesThatFit").Should().Be(turbines.Count);
+    }
+
+    [Fact]
+    public async Task Where_the_drawn_homes_leave_no_place_for_a_wind_turbine_the_study_is_told_nought_and_the_reason()
+    {
+        var model = AVillageThatGrowsPastItsCircle(windTurbineToHomesMetres: 400);
+
+        await RunAsync(model);
+
+        model.Thing(model.Study).StatedWholeNumber("windTurbinePlacesThatFit").Should().Be(0);
+        model.Places(PhyllotaxisRoles.WindTurbinePlace).Should().BeEmpty();
+        model.Words(PhyllotaxisRoles.FoundNoPlaceBecause).Should().Contain("noWindTurbinePlace");
+    }
+
     [Fact]
     public async Task Organic_streets_on_ground_too_flat_for_them_stay_straight_and_say_so()
     {
@@ -284,6 +319,146 @@ public class VillageStepTests
         await RunAsync(model);
 
         model.Words(PhyllotaxisRoles.FoundNoPlaceBecause).Should().Equal("entrancesNotKnown", "groundTooFlatForContourStreets");
+    }
+
+    // The circle of the built land covers the whole site, so only the drawn village shows where ground is left.
+    private static ModelOfAStudy AVillageWhoseCircleCoversTheSite()
+    {
+        var model = AVillage();
+        model.Inputs["builtLandRadiusMetres"] = 800;
+        return model;
+    }
+
+    [Fact]
+    public async Task A_study_that_places_the_village_first_finds_reservoir_places_on_the_ground_the_village_left_free()
+    {
+        var model = AVillageWhoseCircleCoversTheSite();
+        await RunAsync(model);
+        model.Places(PhyllotaxisRoles.ReservoirPlace).Should().BeEmpty();
+        model.Words(PhyllotaxisRoles.FoundNoPlaceBecause).Should().Contain("tooFewReservoirPlaces");
+
+        model.PlaceFirst(PhyllotaxisRoles.VillageFirst);
+        await RunAsync(model);
+
+        var places = model.Places(PhyllotaxisRoles.ReservoirPlace);
+        places.Should().HaveCount(3);
+        model.Along(model.Reservoirs[0], PhyllotaxisRoles.StandsOn).Should().Equal(places[0].Id);
+        model.Words(PhyllotaxisRoles.FoundNoPlaceBecause).Should().NotContain("tooFewReservoirPlaces");
+        var reservoir = new Point(places[0].EastMetres, places[0].NorthMetres);
+        model.Held(PhyllotaxisRoles.HomePlot).Select(FacilityStepTests.OnTheGround).Should().OnlyContain(home => home.DistanceTo(reservoir) >= 69.9);
+    }
+
+    [Fact]
+    public async Task Placing_the_reservoirs_first_again_gives_the_earlier_answer()
+    {
+        var model = AVillageWhoseCircleCoversTheSite();
+        model.PlaceFirst(PhyllotaxisRoles.VillageFirst);
+        await RunAsync(model);
+
+        model.PlaceFirst(PhyllotaxisRoles.ReservoirsFirst);
+        await RunAsync(model);
+
+        model.Places(PhyllotaxisRoles.ReservoirPlace).Should().BeEmpty();
+        model.Words(PhyllotaxisRoles.FoundNoPlaceBecause).Should().Contain("tooFewReservoirPlaces");
+    }
+
+    [Fact]
+    public async Task Where_village_and_reservoirs_do_not_meet_both_orders_give_the_same_places()
+    {
+        var (reservoirsFirst, villageFirst) = (AVillage(), AVillage());
+        villageFirst.PlaceFirst(PhyllotaxisRoles.VillageFirst);
+
+        await RunAsync(reservoirsFirst);
+        await RunAsync(villageFirst);
+
+        foreach (var kind in PhyllotaxisRoles.Places)
+            villageFirst.Places(kind).Select(place => place.ToTheMillimetre).Should().NotBeEmpty()
+                .And.Equal(reservoirsFirst.Places(kind).Select(place => place.ToTheMillimetre));
+    }
+
+    // The ground is lowest at 300 m east, outside the circle of the built land and inside the drawn village.
+    private static ModelOfAStudy AVillageOverTheLowestGround()
+    {
+        var model = AVillage(townhomes: 1000);
+        model.SetGrid("terrainHeightGrid", (column, row) => 0.01 * new Point(50 * column, 50 * row).DistanceTo(new Point(300, 500)));
+        model.SetGrid("drainageAreaGrid", (_, _) => 0.25);
+        model.Inputs["windTurbineRotorDiameterMetres"] = 1;
+        model.Inputs["energyPlaceSmallestSpacingMetres"] = 1;
+        model.Inputs["windTurbinePlacesShown"] = 1000;
+        return model;
+    }
+
+    private static List<Point> CentresOf(ModelOfAStudy model, Role kind) =>
+        [.. model.Places(kind).Select(place => new Point(place.EastMetres, place.NorthMetres))];
+
+    [Fact]
+    public async Task A_village_placed_first_stands_on_the_ground_a_reservoir_would_have_taken()
+    {
+        var (reservoirsFirst, villageFirst) = (AVillageOverTheLowestGround(), AVillageOverTheLowestGround());
+        villageFirst.PlaceFirst(PhyllotaxisRoles.VillageFirst);
+
+        await RunAsync(reservoirsFirst);
+        await RunAsync(villageFirst);
+
+        var reservoir = CentresOf(reservoirsFirst, PhyllotaxisRoles.ReservoirPlace)[0];
+        MetresToTheNearestHome(reservoirsFirst, reservoir).Should().BeGreaterThan(69.9);
+        MetresToTheNearestHome(villageFirst, reservoir).Should().BeLessThan(60);
+    }
+
+    private static double MetresToTheNearestHome(ModelOfAStudy model, Point from) =>
+        model.Held(PhyllotaxisRoles.HomePlot).Select(FacilityStepTests.OnTheGround).Min(home => home.DistanceTo(from));
+
+    [Fact]
+    public async Task Wind_turbines_keep_clear_of_the_reservoirs_that_are_placed_after_the_village()
+    {
+        var (reservoirsFirst, villageFirst) = (AVillageOverTheLowestGround(), AVillageOverTheLowestGround());
+        villageFirst.PlaceFirst(PhyllotaxisRoles.VillageFirst);
+
+        await RunAsync(reservoirsFirst);
+        await RunAsync(villageFirst);
+
+        var reservoirs = CentresOf(villageFirst, PhyllotaxisRoles.ReservoirPlace);
+        reservoirs.Should().NotBeEmpty();
+        reservoirs[0].DistanceTo(CentresOf(reservoirsFirst, PhyllotaxisRoles.ReservoirPlace)[0]).Should().BeGreaterThan(100);
+        // The 100 m are kept from the middle of the reservoir's grid cell, which lies up to 36 m from its own middle.
+        CentresOf(villageFirst, PhyllotaxisRoles.WindTurbinePlace).Should().NotBeEmpty()
+            .And.OnlyContain(turbine => reservoirs.All(reservoir => reservoir.DistanceTo(turbine) > 100 - 36));
+    }
+
+    [Fact]
+    public async Task While_no_village_is_drawn_the_reservoirs_have_places_in_both_orders()
+    {
+        var model = new ModelOfAStudy();
+        model.PlaceFirst(PhyllotaxisRoles.VillageFirst);
+
+        await RunAsync(model);
+
+        model.Places(PhyllotaxisRoles.ReservoirPlace).Should().HaveCount(3);
+    }
+
+    [Fact]
+    public async Task While_the_homes_are_not_known_the_reservoirs_have_places_though_the_village_comes_first()
+    {
+        var model = AVillage();
+        model.PlaceFirst(PhyllotaxisRoles.VillageFirst);
+        model.Figures[model.Figures.Keys.Single()]["homes"] = null;
+
+        await RunAsync(model);
+
+        model.Held(PhyllotaxisRoles.HomePlot).Should().BeEmpty();
+        model.Places(PhyllotaxisRoles.ReservoirPlace).Should().HaveCount(3);
+    }
+
+    [Fact]
+    public async Task A_reservoir_too_large_for_the_ground_the_village_left_free_is_given_as_the_reason()
+    {
+        var model = AVillage();
+        model.PlaceFirst(PhyllotaxisRoles.VillageFirst);
+        model.Inputs["reservoirsSurfaceSquareMetres"] = Math.PI * 600 * 600;
+
+        await RunAsync(model);
+
+        model.Words(PhyllotaxisRoles.FoundNoPlaceBecause).Should().Contain("tooFewReservoirPlaces");
     }
 
     [Fact]
@@ -328,7 +503,7 @@ public class VillageStepTests
         model.Thing(model.Study).Properties.Should().NotContainKey(LayoutStamp);
     }
 
-    private static async Task RunAsync(ModelOfAStudy model)
+    internal static async Task RunAsync(ModelOfAStudy model)
     {
         var node = new PhyllotaxisNode(
             new PerCallHttpClientFactory(new MockHttpMessageHandler(model.Answer)), NullLogger<PhyllotaxisNode>.Instance,

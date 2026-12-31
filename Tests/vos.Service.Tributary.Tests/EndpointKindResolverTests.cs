@@ -51,7 +51,7 @@ public class EndpointKindResolverTests
 
         selector.Ids.Should().Equal(
             Registration, LandIntakeRoles.Observed.Id, LandIntakeRoles.Predicate.Id, LandIntakeRoles.HistorySource.Id,
-            LandIntakeRoles.EntityKind.Id, PlatformRoles.Licence.Id, PlatformRoles.Holding.Id);
+            LandIntakeRoles.EntityKind.Id, LandIntakeRoles.FoundBy.Id, PlatformRoles.Licence.Id, PlatformRoles.Holding.Id);
         selector.IncludeRelationships.Should().BeTrue();
         selector.Traverse![0].Predicate.Should().Be("is");
         selector.Traverse.Select(rule => rule.Predicate).Should().Contain(EndpointKindRoles.All);
@@ -63,7 +63,7 @@ public class EndpointKindResolverTests
         var selector = EndpointKindResolver.SelectorFor(Registration);
 
         selector.Traverse!.Select(rule => rule.PredicateRole).OfType<Guid>()
-            .Should().Equal(PlatformRoles.Licence.Id, PlatformRoles.Holding.Id);
+            .Should().Equal(LandIntakeRoles.FoundBy.Id, PlatformRoles.Licence.Id, PlatformRoles.Holding.Id);
         selector.Traverse.Where(rule => rule.PredicateRole is not null)
             .Should().OnlyContain(rule => rule.Predicate == "" && rule.Direction == "outgoing" && rule.Depth == 1);
         selector.Relationships!.Select(rule => rule.PredicateRole).OfType<Guid>()

@@ -1,0 +1,2072 @@
+[
+  {
+    "middleOfTheHour": "2025-03-20T03:30:00Z",
+    "latitudeDegrees": 25.0,
+    "longitudeDegrees": 55.0,
+    "tiltDegrees": 15,
+    "globalWatts": 291.207,
+    "directWatts": 171.207,
+    "panelWatts": 305.692
+  },
+  {
+    "middleOfTheHour": "2025-03-20T04:30:00Z",
+    "latitudeDegrees": 25.0,
+    "longitudeDegrees": 55.0,
+    "tiltDegrees": 15,
+    "globalWatts": 443.211,
+    "directWatts": 323.211,
+    "panelWatts": 471.626
+  },
+  {
+    "middleOfTheHour": "2025-03-20T05:30:00Z",
+    "latitudeDegrees": 25.0,
+    "longitudeDegrees": 55.0,
+    "tiltDegrees": 15,
+    "globalWatts": 573.431,
+    "directWatts": 453.431,
+    "panelWatts": 613.748
+  },
+  {
+    "middleOfTheHour": "2025-03-20T06:30:00Z",
+    "latitudeDegrees": 25.0,
+    "longitudeDegrees": 55.0,
+    "tiltDegrees": 15,
+    "globalWatts": 672.808,
+    "directWatts": 552.808,
+    "panelWatts": 722.189
+  },
+  {
+    "middleOfTheHour": "2025-03-20T07:30:00Z",
+    "latitudeDegrees": 25.0,
+    "longitudeDegrees": 55.0,
+    "tiltDegrees": 15,
+    "globalWatts": 734.53,
+    "directWatts": 614.53,
+    "panelWatts": 789.519
+  },
+  {
+    "middleOfTheHour": "2025-03-20T08:30:00Z",
+    "latitudeDegrees": 25.0,
+    "longitudeDegrees": 55.0,
+    "tiltDegrees": 15,
+    "globalWatts": 754.383,
+    "directWatts": 634.383,
+    "panelWatts": 811.136
+  },
+  {
+    "middleOfTheHour": "2025-03-20T09:30:00Z",
+    "latitudeDegrees": 25.0,
+    "longitudeDegrees": 55.0,
+    "tiltDegrees": 15,
+    "globalWatts": 731.014,
+    "directWatts": 611.014,
+    "panelWatts": 785.566
+  },
+  {
+    "middleOfTheHour": "2025-03-20T10:30:00Z",
+    "latitudeDegrees": 25.0,
+    "longitudeDegrees": 55.0,
+    "tiltDegrees": 15,
+    "globalWatts": 666.028,
+    "directWatts": 546.028,
+    "panelWatts": 714.558
+  },
+  {
+    "middleOfTheHour": "2025-03-20T11:30:00Z",
+    "latitudeDegrees": 25.0,
+    "longitudeDegrees": 55.0,
+    "tiltDegrees": 15,
+    "globalWatts": 563.874,
+    "directWatts": 443.874,
+    "panelWatts": 602.969
+  },
+  {
+    "middleOfTheHour": "2025-03-20T12:30:00Z",
+    "latitudeDegrees": 25.0,
+    "longitudeDegrees": 55.0,
+    "tiltDegrees": 15,
+    "globalWatts": 431.57,
+    "directWatts": 311.57,
+    "panelWatts": 458.456
+  },
+  {
+    "middleOfTheHour": "2025-03-20T13:30:00Z",
+    "latitudeDegrees": 25.0,
+    "longitudeDegrees": 55.0,
+    "tiltDegrees": 15,
+    "globalWatts": 278.36,
+    "directWatts": 158.36,
+    "panelWatts": 291.084
+  },
+  {
+    "middleOfTheHour": "2025-06-21T03:30:00Z",
+    "latitudeDegrees": 25.0,
+    "longitudeDegrees": 55.0,
+    "tiltDegrees": 15,
+    "globalWatts": 408.735,
+    "directWatts": 288.735,
+    "panelWatts": 354.238
+  },
+  {
+    "middleOfTheHour": "2025-06-21T04:30:00Z",
+    "latitudeDegrees": 25.0,
+    "longitudeDegrees": 55.0,
+    "tiltDegrees": 15,
+    "globalWatts": 546.733,
+    "directWatts": 426.733,
+    "panelWatts": 504.913
+  },
+  {
+    "middleOfTheHour": "2025-06-21T05:30:00Z",
+    "latitudeDegrees": 25.0,
+    "longitudeDegrees": 55.0,
+    "tiltDegrees": 15,
+    "globalWatts": 663.782,
+    "directWatts": 543.782,
+    "panelWatts": 632.707
+  },
+  {
+    "middleOfTheHour": "2025-06-21T06:30:00Z",
+    "latitudeDegrees": 25.0,
+    "longitudeDegrees": 55.0,
+    "tiltDegrees": 15,
+    "globalWatts": 751.85,
+    "directWatts": 631.85,
+    "panelWatts": 728.859
+  },
+  {
+    "middleOfTheHour": "2025-06-21T07:30:00Z",
+    "latitudeDegrees": 25.0,
+    "longitudeDegrees": 55.0,
+    "tiltDegrees": 15,
+    "globalWatts": 804.922,
+    "directWatts": 684.922,
+    "panelWatts": 786.8
+  },
+  {
+    "middleOfTheHour": "2025-06-21T08:30:00Z",
+    "latitudeDegrees": 25.0,
+    "longitudeDegrees": 55.0,
+    "tiltDegrees": 15,
+    "globalWatts": 819.372,
+    "directWatts": 699.372,
+    "panelWatts": 802.577
+  },
+  {
+    "middleOfTheHour": "2025-06-21T09:30:00Z",
+    "latitudeDegrees": 25.0,
+    "longitudeDegrees": 55.0,
+    "tiltDegrees": 15,
+    "globalWatts": 794.216,
+    "directWatts": 674.216,
+    "panelWatts": 775.113
+  },
+  {
+    "middleOfTheHour": "2025-06-21T10:30:00Z",
+    "latitudeDegrees": 25.0,
+    "longitudeDegrees": 55.0,
+    "tiltDegrees": 15,
+    "globalWatts": 731.17,
+    "directWatts": 611.17,
+    "panelWatts": 706.281
+  },
+  {
+    "middleOfTheHour": "2025-06-21T11:30:00Z",
+    "latitudeDegrees": 25.0,
+    "longitudeDegrees": 55.0,
+    "tiltDegrees": 15,
+    "globalWatts": 634.539,
+    "directWatts": 514.539,
+    "panelWatts": 600.781
+  },
+  {
+    "middleOfTheHour": "2025-06-21T12:30:00Z",
+    "latitudeDegrees": 25.0,
+    "longitudeDegrees": 55.0,
+    "tiltDegrees": 15,
+    "globalWatts": 510.929,
+    "directWatts": 390.929,
+    "panelWatts": 465.823
+  },
+  {
+    "middleOfTheHour": "2025-06-21T13:30:00Z",
+    "latitudeDegrees": 25.0,
+    "longitudeDegrees": 55.0,
+    "tiltDegrees": 15,
+    "globalWatts": 368.84,
+    "directWatts": 248.84,
+    "panelWatts": 310.676
+  },
+  {
+    "middleOfTheHour": "2025-09-22T03:30:00Z",
+    "latitudeDegrees": 25.0,
+    "longitudeDegrees": 55.0,
+    "tiltDegrees": 15,
+    "globalWatts": 331.568,
+    "directWatts": 211.568,
+    "panelWatts": 348.632
+  },
+  {
+    "middleOfTheHour": "2025-09-22T04:30:00Z",
+    "latitudeDegrees": 25.0,
+    "longitudeDegrees": 55.0,
+    "tiltDegrees": 15,
+    "globalWatts": 479.027,
+    "directWatts": 359.027,
+    "panelWatts": 509.705
+  },
+  {
+    "middleOfTheHour": "2025-09-22T05:30:00Z",
+    "latitudeDegrees": 25.0,
+    "longitudeDegrees": 55.0,
+    "tiltDegrees": 15,
+    "globalWatts": 602.278,
+    "directWatts": 482.278,
+    "panelWatts": 644.331
+  },
+  {
+    "middleOfTheHour": "2025-09-22T06:30:00Z",
+    "latitudeDegrees": 25.0,
+    "longitudeDegrees": 55.0,
+    "tiltDegrees": 15,
+    "globalWatts": 692.794,
+    "directWatts": 572.794,
+    "panelWatts": 743.211
+  },
+  {
+    "middleOfTheHour": "2025-09-22T07:30:00Z",
+    "latitudeDegrees": 25.0,
+    "longitudeDegrees": 55.0,
+    "tiltDegrees": 15,
+    "globalWatts": 744.365,
+    "directWatts": 624.365,
+    "panelWatts": 799.572
+  },
+  {
+    "middleOfTheHour": "2025-09-22T08:30:00Z",
+    "latitudeDegrees": 25.0,
+    "longitudeDegrees": 55.0,
+    "tiltDegrees": 15,
+    "globalWatts": 753.461,
+    "directWatts": 633.461,
+    "panelWatts": 809.559
+  },
+  {
+    "middleOfTheHour": "2025-09-22T09:30:00Z",
+    "latitudeDegrees": 25.0,
+    "longitudeDegrees": 55.0,
+    "tiltDegrees": 15,
+    "globalWatts": 719.452,
+    "directWatts": 599.452,
+    "panelWatts": 772.486
+  },
+  {
+    "middleOfTheHour": "2025-09-22T10:30:00Z",
+    "latitudeDegrees": 25.0,
+    "longitudeDegrees": 55.0,
+    "tiltDegrees": 15,
+    "globalWatts": 644.659,
+    "directWatts": 524.659,
+    "panelWatts": 690.885
+  },
+  {
+    "middleOfTheHour": "2025-09-22T11:30:00Z",
+    "latitudeDegrees": 25.0,
+    "longitudeDegrees": 55.0,
+    "tiltDegrees": 15,
+    "globalWatts": 534.194,
+    "directWatts": 414.194,
+    "panelWatts": 570.335
+  },
+  {
+    "middleOfTheHour": "2025-09-22T12:30:00Z",
+    "latitudeDegrees": 25.0,
+    "longitudeDegrees": 55.0,
+    "tiltDegrees": 15,
+    "globalWatts": 395.648,
+    "directWatts": 275.648,
+    "panelWatts": 419.117
+  },
+  {
+    "middleOfTheHour": "2025-12-21T04:30:00Z",
+    "latitudeDegrees": 25.0,
+    "longitudeDegrees": 55.0,
+    "tiltDegrees": 15,
+    "globalWatts": 319.875,
+    "directWatts": 199.875,
+    "panelWatts": 416.183
+  },
+  {
+    "middleOfTheHour": "2025-12-21T05:30:00Z",
+    "latitudeDegrees": 25.0,
+    "longitudeDegrees": 55.0,
+    "tiltDegrees": 15,
+    "globalWatts": 435.124,
+    "directWatts": 315.124,
+    "panelWatts": 542.033
+  },
+  {
+    "middleOfTheHour": "2025-12-21T06:30:00Z",
+    "latitudeDegrees": 25.0,
+    "longitudeDegrees": 55.0,
+    "tiltDegrees": 15,
+    "globalWatts": 521.086,
+    "directWatts": 401.086,
+    "panelWatts": 635.892
+  },
+  {
+    "middleOfTheHour": "2025-12-21T07:30:00Z",
+    "latitudeDegrees": 25.0,
+    "longitudeDegrees": 55.0,
+    "tiltDegrees": 15,
+    "globalWatts": 571.802,
+    "directWatts": 451.802,
+    "panelWatts": 691.265
+  },
+  {
+    "middleOfTheHour": "2025-12-21T08:30:00Z",
+    "latitudeDegrees": 25.0,
+    "longitudeDegrees": 55.0,
+    "tiltDegrees": 15,
+    "globalWatts": 583.792,
+    "directWatts": 463.792,
+    "panelWatts": 704.356
+  },
+  {
+    "middleOfTheHour": "2025-12-21T09:30:00Z",
+    "latitudeDegrees": 25.0,
+    "longitudeDegrees": 55.0,
+    "tiltDegrees": 15,
+    "globalWatts": 556.234,
+    "directWatts": 436.234,
+    "panelWatts": 674.268
+  },
+  {
+    "middleOfTheHour": "2025-12-21T10:30:00Z",
+    "latitudeDegrees": 25.0,
+    "longitudeDegrees": 55.0,
+    "tiltDegrees": 15,
+    "globalWatts": 491.016,
+    "directWatts": 371.016,
+    "panelWatts": 603.061
+  },
+  {
+    "middleOfTheHour": "2025-12-21T11:30:00Z",
+    "latitudeDegrees": 25.0,
+    "longitudeDegrees": 55.0,
+    "tiltDegrees": 15,
+    "globalWatts": 392.625,
+    "directWatts": 272.625,
+    "panelWatts": 495.629
+  },
+  {
+    "middleOfTheHour": "2025-12-21T12:30:00Z",
+    "latitudeDegrees": 25.0,
+    "longitudeDegrees": 55.0,
+    "tiltDegrees": 15,
+    "globalWatts": 267.968,
+    "directWatts": 147.968,
+    "panelWatts": 359.489
+  },
+  {
+    "middleOfTheHour": "2025-03-20T03:30:00Z",
+    "latitudeDegrees": 25.0,
+    "longitudeDegrees": 55.0,
+    "tiltDegrees": 40,
+    "globalWatts": 291.207,
+    "directWatts": 171.207,
+    "panelWatts": 299.177
+  },
+  {
+    "middleOfTheHour": "2025-03-20T04:30:00Z",
+    "latitudeDegrees": 25.0,
+    "longitudeDegrees": 55.0,
+    "tiltDegrees": 40,
+    "globalWatts": 443.211,
+    "directWatts": 323.211,
+    "panelWatts": 466.483
+  },
+  {
+    "middleOfTheHour": "2025-03-20T05:30:00Z",
+    "latitudeDegrees": 25.0,
+    "longitudeDegrees": 55.0,
+    "tiltDegrees": 40,
+    "globalWatts": 573.431,
+    "directWatts": 453.431,
+    "panelWatts": 609.733
+  },
+  {
+    "middleOfTheHour": "2025-03-20T06:30:00Z",
+    "latitudeDegrees": 25.0,
+    "longitudeDegrees": 55.0,
+    "tiltDegrees": 40,
+    "globalWatts": 672.808,
+    "directWatts": 552.808,
+    "panelWatts": 719.009
+  },
+  {
+    "middleOfTheHour": "2025-03-20T07:30:00Z",
+    "latitudeDegrees": 25.0,
+    "longitudeDegrees": 55.0,
+    "tiltDegrees": 40,
+    "globalWatts": 734.53,
+    "directWatts": 614.53,
+    "panelWatts": 786.823
+  },
+  {
+    "middleOfTheHour": "2025-03-20T08:30:00Z",
+    "latitudeDegrees": 25.0,
+    "longitudeDegrees": 55.0,
+    "tiltDegrees": 40,
+    "globalWatts": 754.383,
+    "directWatts": 634.383,
+    "panelWatts": 808.537
+  },
+  {
+    "middleOfTheHour": "2025-03-20T09:30:00Z",
+    "latitudeDegrees": 25.0,
+    "longitudeDegrees": 55.0,
+    "tiltDegrees": 40,
+    "globalWatts": 731.014,
+    "directWatts": 611.014,
+    "panelWatts": 782.666
+  },
+  {
+    "middleOfTheHour": "2025-03-20T10:30:00Z",
+    "latitudeDegrees": 25.0,
+    "longitudeDegrees": 55.0,
+    "tiltDegrees": 40,
+    "globalWatts": 666.028,
+    "directWatts": 546.028,
+    "panelWatts": 710.973
+  },
+  {
+    "middleOfTheHour": "2025-03-20T11:30:00Z",
+    "latitudeDegrees": 25.0,
+    "longitudeDegrees": 55.0,
+    "tiltDegrees": 40,
+    "globalWatts": 563.874,
+    "directWatts": 443.874,
+    "panelWatts": 598.355
+  },
+  {
+    "middleOfTheHour": "2025-03-20T12:30:00Z",
+    "latitudeDegrees": 25.0,
+    "longitudeDegrees": 55.0,
+    "tiltDegrees": 40,
+    "globalWatts": 431.57,
+    "directWatts": 311.57,
+    "panelWatts": 452.522
+  },
+  {
+    "middleOfTheHour": "2025-03-20T13:30:00Z",
+    "latitudeDegrees": 25.0,
+    "longitudeDegrees": 55.0,
+    "tiltDegrees": 40,
+    "globalWatts": 278.36,
+    "directWatts": 158.36,
+    "panelWatts": 283.589
+  },
+  {
+    "middleOfTheHour": "2025-06-21T03:30:00Z",
+    "latitudeDegrees": 25.0,
+    "longitudeDegrees": 55.0,
+    "tiltDegrees": 40,
+    "globalWatts": 408.735,
+    "directWatts": 288.735,
+    "panelWatts": 230.468
+  },
+  {
+    "middleOfTheHour": "2025-06-21T04:30:00Z",
+    "latitudeDegrees": 25.0,
+    "longitudeDegrees": 55.0,
+    "tiltDegrees": 40,
+    "globalWatts": 546.733,
+    "directWatts": 426.733,
+    "panelWatts": 382.434
+  },
+  {
+    "middleOfTheHour": "2025-06-21T05:30:00Z",
+    "latitudeDegrees": 25.0,
+    "longitudeDegrees": 55.0,
+    "tiltDegrees": 40,
+    "globalWatts": 663.782,
+    "directWatts": 543.782,
+    "panelWatts": 511.311
+  },
+  {
+    "middleOfTheHour": "2025-06-21T06:30:00Z",
+    "latitudeDegrees": 25.0,
+    "longitudeDegrees": 55.0,
+    "tiltDegrees": 40,
+    "globalWatts": 751.85,
+    "directWatts": 631.85,
+    "panelWatts": 608.275
+  },
+  {
+    "middleOfTheHour": "2025-06-21T07:30:00Z",
+    "latitudeDegrees": 25.0,
+    "longitudeDegrees": 55.0,
+    "tiltDegrees": 40,
+    "globalWatts": 804.922,
+    "directWatts": 684.922,
+    "panelWatts": 666.706
+  },
+  {
+    "middleOfTheHour": "2025-06-21T08:30:00Z",
+    "latitudeDegrees": 25.0,
+    "longitudeDegrees": 55.0,
+    "tiltDegrees": 40,
+    "globalWatts": 819.372,
+    "directWatts": 699.372,
+    "panelWatts": 682.616
+  },
+  {
+    "middleOfTheHour": "2025-06-21T09:30:00Z",
+    "latitudeDegrees": 25.0,
+    "longitudeDegrees": 55.0,
+    "tiltDegrees": 40,
+    "globalWatts": 794.216,
+    "directWatts": 674.216,
+    "panelWatts": 654.921
+  },
+  {
+    "middleOfTheHour": "2025-06-21T10:30:00Z",
+    "latitudeDegrees": 25.0,
+    "longitudeDegrees": 55.0,
+    "tiltDegrees": 40,
+    "globalWatts": 731.17,
+    "directWatts": 611.17,
+    "panelWatts": 585.509
+  },
+  {
+    "middleOfTheHour": "2025-06-21T11:30:00Z",
+    "latitudeDegrees": 25.0,
+    "longitudeDegrees": 55.0,
+    "tiltDegrees": 40,
+    "globalWatts": 634.539,
+    "directWatts": 514.539,
+    "panelWatts": 479.117
+  },
+  {
+    "middleOfTheHour": "2025-06-21T12:30:00Z",
+    "latitudeDegrees": 25.0,
+    "longitudeDegrees": 55.0,
+    "tiltDegrees": 40,
+    "globalWatts": 510.929,
+    "directWatts": 390.929,
+    "panelWatts": 343.013
+  },
+  {
+    "middleOfTheHour": "2025-06-21T13:30:00Z",
+    "latitudeDegrees": 25.0,
+    "longitudeDegrees": 55.0,
+    "tiltDegrees": 40,
+    "globalWatts": 368.84,
+    "directWatts": 248.84,
+    "panelWatts": 186.531
+  },
+  {
+    "middleOfTheHour": "2025-09-22T03:30:00Z",
+    "latitudeDegrees": 25.0,
+    "longitudeDegrees": 55.0,
+    "tiltDegrees": 40,
+    "globalWatts": 331.568,
+    "directWatts": 211.568,
+    "panelWatts": 340.821
+  },
+  {
+    "middleOfTheHour": "2025-09-22T04:30:00Z",
+    "latitudeDegrees": 25.0,
+    "longitudeDegrees": 55.0,
+    "tiltDegrees": 40,
+    "globalWatts": 479.027,
+    "directWatts": 359.027,
+    "panelWatts": 503.374
+  },
+  {
+    "middleOfTheHour": "2025-09-22T05:30:00Z",
+    "latitudeDegrees": 25.0,
+    "longitudeDegrees": 55.0,
+    "tiltDegrees": 40,
+    "globalWatts": 602.278,
+    "directWatts": 482.278,
+    "panelWatts": 639.229
+  },
+  {
+    "middleOfTheHour": "2025-09-22T06:30:00Z",
+    "latitudeDegrees": 25.0,
+    "longitudeDegrees": 55.0,
+    "tiltDegrees": 40,
+    "globalWatts": 692.794,
+    "directWatts": 572.794,
+    "panelWatts": 739.03
+  },
+  {
+    "middleOfTheHour": "2025-09-22T07:30:00Z",
+    "latitudeDegrees": 25.0,
+    "longitudeDegrees": 55.0,
+    "tiltDegrees": 40,
+    "globalWatts": 744.365,
+    "directWatts": 624.365,
+    "panelWatts": 795.95
+  },
+  {
+    "middleOfTheHour": "2025-09-22T08:30:00Z",
+    "latitudeDegrees": 25.0,
+    "longitudeDegrees": 55.0,
+    "tiltDegrees": 40,
+    "globalWatts": 753.461,
+    "directWatts": 633.461,
+    "panelWatts": 806.104
+  },
+  {
+    "middleOfTheHour": "2025-09-22T09:30:00Z",
+    "latitudeDegrees": 25.0,
+    "longitudeDegrees": 55.0,
+    "tiltDegrees": 40,
+    "globalWatts": 719.452,
+    "directWatts": 599.452,
+    "panelWatts": 768.802
+  },
+  {
+    "middleOfTheHour": "2025-09-22T10:30:00Z",
+    "latitudeDegrees": 25.0,
+    "longitudeDegrees": 55.0,
+    "tiltDegrees": 40,
+    "globalWatts": 644.659,
+    "directWatts": 524.659,
+    "panelWatts": 686.595
+  },
+  {
+    "middleOfTheHour": "2025-09-22T11:30:00Z",
+    "latitudeDegrees": 25.0,
+    "longitudeDegrees": 55.0,
+    "tiltDegrees": 40,
+    "globalWatts": 534.194,
+    "directWatts": 414.194,
+    "panelWatts": 565.106
+  },
+  {
+    "middleOfTheHour": "2025-09-22T12:30:00Z",
+    "latitudeDegrees": 25.0,
+    "longitudeDegrees": 55.0,
+    "tiltDegrees": 40,
+    "globalWatts": 395.648,
+    "directWatts": 275.648,
+    "panelWatts": 412.674
+  },
+  {
+    "middleOfTheHour": "2025-12-21T04:30:00Z",
+    "latitudeDegrees": 25.0,
+    "longitudeDegrees": 55.0,
+    "tiltDegrees": 40,
+    "globalWatts": 319.875,
+    "directWatts": 199.875,
+    "panelWatts": 527.417
+  },
+  {
+    "middleOfTheHour": "2025-12-21T05:30:00Z",
+    "latitudeDegrees": 25.0,
+    "longitudeDegrees": 55.0,
+    "tiltDegrees": 40,
+    "globalWatts": 435.124,
+    "directWatts": 315.124,
+    "panelWatts": 654.366
+  },
+  {
+    "middleOfTheHour": "2025-12-21T06:30:00Z",
+    "latitudeDegrees": 25.0,
+    "longitudeDegrees": 55.0,
+    "tiltDegrees": 40,
+    "globalWatts": 521.086,
+    "directWatts": 401.086,
+    "panelWatts": 749.029
+  },
+  {
+    "middleOfTheHour": "2025-12-21T07:30:00Z",
+    "latitudeDegrees": 25.0,
+    "longitudeDegrees": 55.0,
+    "tiltDegrees": 40,
+    "globalWatts": 571.802,
+    "directWatts": 451.802,
+    "panelWatts": 804.873
+  },
+  {
+    "middleOfTheHour": "2025-12-21T08:30:00Z",
+    "latitudeDegrees": 25.0,
+    "longitudeDegrees": 55.0,
+    "tiltDegrees": 40,
+    "globalWatts": 583.792,
+    "directWatts": 463.792,
+    "panelWatts": 818.076
+  },
+  {
+    "middleOfTheHour": "2025-12-21T09:30:00Z",
+    "latitudeDegrees": 25.0,
+    "longitudeDegrees": 55.0,
+    "tiltDegrees": 40,
+    "globalWatts": 556.234,
+    "directWatts": 436.234,
+    "panelWatts": 787.732
+  },
+  {
+    "middleOfTheHour": "2025-12-21T10:30:00Z",
+    "latitudeDegrees": 25.0,
+    "longitudeDegrees": 55.0,
+    "tiltDegrees": 40,
+    "globalWatts": 491.016,
+    "directWatts": 371.016,
+    "panelWatts": 715.92
+  },
+  {
+    "middleOfTheHour": "2025-12-21T11:30:00Z",
+    "latitudeDegrees": 25.0,
+    "longitudeDegrees": 55.0,
+    "tiltDegrees": 40,
+    "globalWatts": 392.625,
+    "directWatts": 272.625,
+    "panelWatts": 607.564
+  },
+  {
+    "middleOfTheHour": "2025-12-21T12:30:00Z",
+    "latitudeDegrees": 25.0,
+    "longitudeDegrees": 55.0,
+    "tiltDegrees": 40,
+    "globalWatts": 267.968,
+    "directWatts": 147.968,
+    "panelWatts": 470.211
+  },
+  {
+    "middleOfTheHour": "2025-03-20T04:30:00Z",
+    "latitudeDegrees": 52.0,
+    "longitudeDegrees": 55.0,
+    "tiltDegrees": 15,
+    "globalWatts": 339.459,
+    "directWatts": 219.459,
+    "panelWatts": 404.532
+  },
+  {
+    "middleOfTheHour": "2025-03-20T05:30:00Z",
+    "latitudeDegrees": 52.0,
+    "longitudeDegrees": 55.0,
+    "tiltDegrees": 15,
+    "globalWatts": 427.925,
+    "directWatts": 307.925,
+    "panelWatts": 519.716
+  },
+  {
+    "middleOfTheHour": "2025-03-20T06:30:00Z",
+    "latitudeDegrees": 52.0,
+    "longitudeDegrees": 55.0,
+    "tiltDegrees": 15,
+    "globalWatts": 495.489,
+    "directWatts": 375.489,
+    "panelWatts": 607.649
+  },
+  {
+    "middleOfTheHour": "2025-03-20T07:30:00Z",
+    "latitudeDegrees": 52.0,
+    "longitudeDegrees": 55.0,
+    "tiltDegrees": 15,
+    "globalWatts": 537.499,
+    "directWatts": 417.499,
+    "panelWatts": 662.286
+  },
+  {
+    "middleOfTheHour": "2025-03-20T08:30:00Z",
+    "latitudeDegrees": 52.0,
+    "longitudeDegrees": 55.0,
+    "tiltDegrees": 15,
+    "globalWatts": 551.08,
+    "directWatts": 431.08,
+    "panelWatts": 679.892
+  },
+  {
+    "middleOfTheHour": "2025-03-20T09:30:00Z",
+    "latitudeDegrees": 52.0,
+    "longitudeDegrees": 55.0,
+    "tiltDegrees": 15,
+    "globalWatts": 535.313,
+    "directWatts": 415.313,
+    "panelWatts": 659.269
+  },
+  {
+    "middleOfTheHour": "2025-03-20T10:30:00Z",
+    "latitudeDegrees": 52.0,
+    "longitudeDegrees": 55.0,
+    "tiltDegrees": 15,
+    "globalWatts": 491.289,
+    "directWatts": 371.289,
+    "panelWatts": 601.839
+  },
+  {
+    "middleOfTheHour": "2025-03-20T11:30:00Z",
+    "latitudeDegrees": 52.0,
+    "longitudeDegrees": 55.0,
+    "tiltDegrees": 15,
+    "globalWatts": 422.041,
+    "directWatts": 302.041,
+    "panelWatts": 511.544
+  },
+  {
+    "middleOfTheHour": "2025-03-20T12:30:00Z",
+    "latitudeDegrees": 52.0,
+    "longitudeDegrees": 55.0,
+    "tiltDegrees": 15,
+    "globalWatts": 332.367,
+    "directWatts": 212.367,
+    "panelWatts": 394.613
+  },
+  {
+    "middleOfTheHour": "2025-06-21T02:30:00Z",
+    "latitudeDegrees": 52.0,
+    "longitudeDegrees": 55.0,
+    "tiltDegrees": 15,
+    "globalWatts": 354.096,
+    "directWatts": 234.096,
+    "panelWatts": 306.218
+  },
+  {
+    "middleOfTheHour": "2025-06-21T03:30:00Z",
+    "latitudeDegrees": 52.0,
+    "longitudeDegrees": 55.0,
+    "tiltDegrees": 15,
+    "globalWatts": 455.664,
+    "directWatts": 335.664,
+    "panelWatts": 438.549
+  },
+  {
+    "middleOfTheHour": "2025-06-21T04:30:00Z",
+    "latitudeDegrees": 52.0,
+    "longitudeDegrees": 55.0,
+    "tiltDegrees": 15,
+    "globalWatts": 549.422,
+    "directWatts": 429.422,
+    "panelWatts": 560.682
+  },
+  {
+    "middleOfTheHour": "2025-06-21T05:30:00Z",
+    "latitudeDegrees": 52.0,
+    "longitudeDegrees": 55.0,
+    "tiltDegrees": 15,
+    "globalWatts": 628.931,
+    "directWatts": 508.931,
+    "panelWatts": 664.244
+  },
+  {
+    "middleOfTheHour": "2025-06-21T06:30:00Z",
+    "latitudeDegrees": 52.0,
+    "longitudeDegrees": 55.0,
+    "tiltDegrees": 15,
+    "globalWatts": 688.752,
+    "directWatts": 568.752,
+    "panelWatts": 742.159
+  },
+  {
+    "middleOfTheHour": "2025-06-21T07:30:00Z",
+    "latitudeDegrees": 52.0,
+    "longitudeDegrees": 55.0,
+    "tiltDegrees": 15,
+    "globalWatts": 724.8,
+    "directWatts": 604.8,
+    "panelWatts": 789.111
+  },
+  {
+    "middleOfTheHour": "2025-06-21T08:30:00Z",
+    "latitudeDegrees": 52.0,
+    "longitudeDegrees": 55.0,
+    "tiltDegrees": 15,
+    "globalWatts": 734.615,
+    "directWatts": 614.615,
+    "panelWatts": 801.895
+  },
+  {
+    "middleOfTheHour": "2025-06-21T09:30:00Z",
+    "latitudeDegrees": 52.0,
+    "longitudeDegrees": 55.0,
+    "tiltDegrees": 15,
+    "globalWatts": 717.528,
+    "directWatts": 597.528,
+    "panelWatts": 779.64
+  },
+  {
+    "middleOfTheHour": "2025-06-21T10:30:00Z",
+    "latitudeDegrees": 52.0,
+    "longitudeDegrees": 55.0,
+    "tiltDegrees": 15,
+    "globalWatts": 674.703,
+    "directWatts": 554.703,
+    "panelWatts": 723.863
+  },
+  {
+    "middleOfTheHour": "2025-06-21T11:30:00Z",
+    "latitudeDegrees": 52.0,
+    "longitudeDegrees": 55.0,
+    "tiltDegrees": 15,
+    "globalWatts": 609.065,
+    "directWatts": 489.065,
+    "panelWatts": 638.37
+  },
+  {
+    "middleOfTheHour": "2025-06-21T12:30:00Z",
+    "latitudeDegrees": 52.0,
+    "longitudeDegrees": 55.0,
+    "tiltDegrees": 15,
+    "globalWatts": 525.096,
+    "directWatts": 405.096,
+    "panelWatts": 528.998
+  },
+  {
+    "middleOfTheHour": "2025-06-21T13:30:00Z",
+    "latitudeDegrees": 52.0,
+    "longitudeDegrees": 55.0,
+    "tiltDegrees": 15,
+    "globalWatts": 428.543,
+    "directWatts": 308.543,
+    "panelWatts": 403.221
+  },
+  {
+    "middleOfTheHour": "2025-06-21T14:30:00Z",
+    "latitudeDegrees": 52.0,
+    "longitudeDegrees": 55.0,
+    "tiltDegrees": 15,
+    "globalWatts": 326.057,
+    "directWatts": 206.057,
+    "panelWatts": 269.68
+  },
+  {
+    "middleOfTheHour": "2025-09-22T03:30:00Z",
+    "latitudeDegrees": 52.0,
+    "longitudeDegrees": 55.0,
+    "tiltDegrees": 15,
+    "globalWatts": 265.671,
+    "directWatts": 145.671,
+    "panelWatts": 306.742
+  },
+  {
+    "middleOfTheHour": "2025-09-22T04:30:00Z",
+    "latitudeDegrees": 52.0,
+    "longitudeDegrees": 55.0,
+    "tiltDegrees": 15,
+    "globalWatts": 365.554,
+    "directWatts": 245.554,
+    "panelWatts": 437.025
+  },
+  {
+    "middleOfTheHour": "2025-09-22T05:30:00Z",
+    "latitudeDegrees": 52.0,
+    "longitudeDegrees": 55.0,
+    "tiltDegrees": 15,
+    "globalWatts": 449.105,
+    "directWatts": 329.105,
+    "panelWatts": 545.966
+  },
+  {
+    "middleOfTheHour": "2025-09-22T06:30:00Z",
+    "latitudeDegrees": 52.0,
+    "longitudeDegrees": 55.0,
+    "tiltDegrees": 15,
+    "globalWatts": 510.459,
+    "directWatts": 390.459,
+    "panelWatts": 625.973
+  },
+  {
+    "middleOfTheHour": "2025-09-22T07:30:00Z",
+    "latitudeDegrees": 52.0,
+    "longitudeDegrees": 55.0,
+    "tiltDegrees": 15,
+    "globalWatts": 545.377,
+    "directWatts": 425.377,
+    "panelWatts": 671.54
+  },
+  {
+    "middleOfTheHour": "2025-09-22T08:30:00Z",
+    "latitudeDegrees": 52.0,
+    "longitudeDegrees": 55.0,
+    "tiltDegrees": 15,
+    "globalWatts": 551.454,
+    "directWatts": 431.454,
+    "panelWatts": 679.539
+  },
+  {
+    "middleOfTheHour": "2025-09-22T09:30:00Z",
+    "latitudeDegrees": 52.0,
+    "longitudeDegrees": 55.0,
+    "tiltDegrees": 15,
+    "globalWatts": 528.262,
+    "directWatts": 408.262,
+    "panelWatts": 649.413
+  },
+  {
+    "middleOfTheHour": "2025-09-22T10:30:00Z",
+    "latitudeDegrees": 52.0,
+    "longitudeDegrees": 55.0,
+    "tiltDegrees": 15,
+    "globalWatts": 477.381,
+    "directWatts": 357.381,
+    "panelWatts": 583.218
+  },
+  {
+    "middleOfTheHour": "2025-09-22T11:30:00Z",
+    "latitudeDegrees": 52.0,
+    "longitudeDegrees": 55.0,
+    "tiltDegrees": 15,
+    "globalWatts": 402.297,
+    "directWatts": 282.297,
+    "panelWatts": 485.484
+  },
+  {
+    "middleOfTheHour": "2025-09-22T12:30:00Z",
+    "latitudeDegrees": 52.0,
+    "longitudeDegrees": 55.0,
+    "tiltDegrees": 15,
+    "globalWatts": 308.208,
+    "directWatts": 188.208,
+    "panelWatts": 362.954
+  },
+  {
+    "middleOfTheHour": "2025-12-21T07:30:00Z",
+    "latitudeDegrees": 52.0,
+    "longitudeDegrees": 55.0,
+    "tiltDegrees": 15,
+    "globalWatts": 288.091,
+    "directWatts": 168.091,
+    "panelWatts": 454.22
+  },
+  {
+    "middleOfTheHour": "2025-12-21T08:30:00Z",
+    "latitudeDegrees": 52.0,
+    "longitudeDegrees": 55.0,
+    "tiltDegrees": 15,
+    "globalWatts": 296.205,
+    "directWatts": 176.205,
+    "panelWatts": 464.799
+  },
+  {
+    "middleOfTheHour": "2025-12-21T09:30:00Z",
+    "latitudeDegrees": 52.0,
+    "longitudeDegrees": 55.0,
+    "tiltDegrees": 15,
+    "globalWatts": 277.558,
+    "directWatts": 157.558,
+    "panelWatts": 440.487
+  },
+  {
+    "middleOfTheHour": "2025-03-20T04:30:00Z",
+    "latitudeDegrees": 52.0,
+    "longitudeDegrees": 55.0,
+    "tiltDegrees": 40,
+    "globalWatts": 339.459,
+    "directWatts": 219.459,
+    "panelWatts": 466.943
+  },
+  {
+    "middleOfTheHour": "2025-03-20T05:30:00Z",
+    "latitudeDegrees": 52.0,
+    "longitudeDegrees": 55.0,
+    "tiltDegrees": 40,
+    "globalWatts": 427.925,
+    "directWatts": 307.925,
+    "panelWatts": 610.536
+  },
+  {
+    "middleOfTheHour": "2025-03-20T06:30:00Z",
+    "latitudeDegrees": 52.0,
+    "longitudeDegrees": 55.0,
+    "tiltDegrees": 40,
+    "globalWatts": 495.489,
+    "directWatts": 375.489,
+    "panelWatts": 720.109
+  },
+  {
+    "middleOfTheHour": "2025-03-20T07:30:00Z",
+    "latitudeDegrees": 52.0,
+    "longitudeDegrees": 55.0,
+    "tiltDegrees": 40,
+    "globalWatts": 537.499,
+    "directWatts": 417.499,
+    "panelWatts": 788.147
+  },
+  {
+    "middleOfTheHour": "2025-03-20T08:30:00Z",
+    "latitudeDegrees": 52.0,
+    "longitudeDegrees": 55.0,
+    "tiltDegrees": 40,
+    "globalWatts": 551.08,
+    "directWatts": 431.08,
+    "panelWatts": 810.0
+  },
+  {
+    "middleOfTheHour": "2025-03-20T09:30:00Z",
+    "latitudeDegrees": 52.0,
+    "longitudeDegrees": 55.0,
+    "tiltDegrees": 40,
+    "globalWatts": 535.313,
+    "directWatts": 415.313,
+    "panelWatts": 784.176
+  },
+  {
+    "middleOfTheHour": "2025-03-20T10:30:00Z",
+    "latitudeDegrees": 52.0,
+    "longitudeDegrees": 55.0,
+    "tiltDegrees": 40,
+    "globalWatts": 491.289,
+    "directWatts": 371.289,
+    "panelWatts": 712.444
+  },
+  {
+    "middleOfTheHour": "2025-03-20T11:30:00Z",
+    "latitudeDegrees": 52.0,
+    "longitudeDegrees": 55.0,
+    "tiltDegrees": 40,
+    "globalWatts": 422.041,
+    "directWatts": 302.041,
+    "panelWatts": 599.715
+  },
+  {
+    "middleOfTheHour": "2025-03-20T12:30:00Z",
+    "latitudeDegrees": 52.0,
+    "longitudeDegrees": 55.0,
+    "tiltDegrees": 40,
+    "globalWatts": 332.367,
+    "directWatts": 212.367,
+    "panelWatts": 453.729
+  },
+  {
+    "middleOfTheHour": "2025-06-21T02:30:00Z",
+    "latitudeDegrees": 52.0,
+    "longitudeDegrees": 55.0,
+    "tiltDegrees": 40,
+    "globalWatts": 354.096,
+    "directWatts": 234.096,
+    "panelWatts": 199.202
+  },
+  {
+    "middleOfTheHour": "2025-06-21T03:30:00Z",
+    "latitudeDegrees": 52.0,
+    "longitudeDegrees": 55.0,
+    "tiltDegrees": 40,
+    "globalWatts": 455.664,
+    "directWatts": 335.664,
+    "panelWatts": 364.281
+  },
+  {
+    "middleOfTheHour": "2025-06-21T04:30:00Z",
+    "latitudeDegrees": 52.0,
+    "longitudeDegrees": 55.0,
+    "tiltDegrees": 40,
+    "globalWatts": 549.422,
+    "directWatts": 429.422,
+    "panelWatts": 516.607
+  },
+  {
+    "middleOfTheHour": "2025-06-21T05:30:00Z",
+    "latitudeDegrees": 52.0,
+    "longitudeDegrees": 55.0,
+    "tiltDegrees": 40,
+    "globalWatts": 628.931,
+    "directWatts": 508.931,
+    "panelWatts": 645.762
+  },
+  {
+    "middleOfTheHour": "2025-06-21T06:30:00Z",
+    "latitudeDegrees": 52.0,
+    "longitudeDegrees": 55.0,
+    "tiltDegrees": 40,
+    "globalWatts": 688.752,
+    "directWatts": 568.752,
+    "panelWatts": 742.928
+  },
+  {
+    "middleOfTheHour": "2025-06-21T07:30:00Z",
+    "latitudeDegrees": 52.0,
+    "longitudeDegrees": 55.0,
+    "tiltDegrees": 40,
+    "globalWatts": 724.8,
+    "directWatts": 604.8,
+    "panelWatts": 801.478
+  },
+  {
+    "middleOfTheHour": "2025-06-21T08:30:00Z",
+    "latitudeDegrees": 52.0,
+    "longitudeDegrees": 55.0,
+    "tiltDegrees": 40,
+    "globalWatts": 734.615,
+    "directWatts": 614.615,
+    "panelWatts": 817.421
+  },
+  {
+    "middleOfTheHour": "2025-06-21T09:30:00Z",
+    "latitudeDegrees": 52.0,
+    "longitudeDegrees": 55.0,
+    "tiltDegrees": 40,
+    "globalWatts": 717.528,
+    "directWatts": 597.528,
+    "panelWatts": 789.668
+  },
+  {
+    "middleOfTheHour": "2025-06-21T10:30:00Z",
+    "latitudeDegrees": 52.0,
+    "longitudeDegrees": 55.0,
+    "tiltDegrees": 40,
+    "globalWatts": 674.703,
+    "directWatts": 554.703,
+    "panelWatts": 720.113
+  },
+  {
+    "middleOfTheHour": "2025-06-21T11:30:00Z",
+    "latitudeDegrees": 52.0,
+    "longitudeDegrees": 55.0,
+    "tiltDegrees": 40,
+    "globalWatts": 609.065,
+    "directWatts": 489.065,
+    "panelWatts": 613.497
+  },
+  {
+    "middleOfTheHour": "2025-06-21T12:30:00Z",
+    "latitudeDegrees": 52.0,
+    "longitudeDegrees": 55.0,
+    "tiltDegrees": 40,
+    "globalWatts": 525.096,
+    "directWatts": 405.096,
+    "panelWatts": 477.095
+  },
+  {
+    "middleOfTheHour": "2025-06-21T13:30:00Z",
+    "latitudeDegrees": 52.0,
+    "longitudeDegrees": 55.0,
+    "tiltDegrees": 40,
+    "globalWatts": 428.543,
+    "directWatts": 308.543,
+    "panelWatts": 320.219
+  },
+  {
+    "middleOfTheHour": "2025-06-21T14:30:00Z",
+    "latitudeDegrees": 52.0,
+    "longitudeDegrees": 55.0,
+    "tiltDegrees": 40,
+    "globalWatts": 326.057,
+    "directWatts": 206.057,
+    "panelWatts": 153.615
+  },
+  {
+    "middleOfTheHour": "2025-09-22T03:30:00Z",
+    "latitudeDegrees": 52.0,
+    "longitudeDegrees": 55.0,
+    "tiltDegrees": 40,
+    "globalWatts": 265.671,
+    "directWatts": 145.671,
+    "panelWatts": 342.91
+  },
+  {
+    "middleOfTheHour": "2025-09-22T04:30:00Z",
+    "latitudeDegrees": 52.0,
+    "longitudeDegrees": 55.0,
+    "tiltDegrees": 40,
+    "globalWatts": 365.554,
+    "directWatts": 245.554,
+    "panelWatts": 505.616
+  },
+  {
+    "middleOfTheHour": "2025-09-22T05:30:00Z",
+    "latitudeDegrees": 52.0,
+    "longitudeDegrees": 55.0,
+    "tiltDegrees": 40,
+    "globalWatts": 449.105,
+    "directWatts": 329.105,
+    "panelWatts": 641.618
+  },
+  {
+    "middleOfTheHour": "2025-09-22T06:30:00Z",
+    "latitudeDegrees": 52.0,
+    "longitudeDegrees": 55.0,
+    "tiltDegrees": 40,
+    "globalWatts": 510.459,
+    "directWatts": 390.459,
+    "panelWatts": 741.509
+  },
+  {
+    "middleOfTheHour": "2025-09-22T07:30:00Z",
+    "latitudeDegrees": 52.0,
+    "longitudeDegrees": 55.0,
+    "tiltDegrees": 40,
+    "globalWatts": 545.377,
+    "directWatts": 425.377,
+    "panelWatts": 798.442
+  },
+  {
+    "middleOfTheHour": "2025-09-22T08:30:00Z",
+    "latitudeDegrees": 52.0,
+    "longitudeDegrees": 55.0,
+    "tiltDegrees": 40,
+    "globalWatts": 551.454,
+    "directWatts": 431.454,
+    "panelWatts": 808.521
+  },
+  {
+    "middleOfTheHour": "2025-09-22T09:30:00Z",
+    "latitudeDegrees": 52.0,
+    "longitudeDegrees": 55.0,
+    "tiltDegrees": 40,
+    "globalWatts": 528.262,
+    "directWatts": 408.262,
+    "panelWatts": 771.053
+  },
+  {
+    "middleOfTheHour": "2025-09-22T10:30:00Z",
+    "latitudeDegrees": 52.0,
+    "longitudeDegrees": 55.0,
+    "tiltDegrees": 40,
+    "globalWatts": 477.381,
+    "directWatts": 357.381,
+    "panelWatts": 688.596
+  },
+  {
+    "middleOfTheHour": "2025-09-22T11:30:00Z",
+    "latitudeDegrees": 52.0,
+    "longitudeDegrees": 55.0,
+    "tiltDegrees": 40,
+    "globalWatts": 402.297,
+    "directWatts": 282.297,
+    "panelWatts": 566.791
+  },
+  {
+    "middleOfTheHour": "2025-09-22T12:30:00Z",
+    "latitudeDegrees": 52.0,
+    "longitudeDegrees": 55.0,
+    "tiltDegrees": 40,
+    "globalWatts": 308.208,
+    "directWatts": 188.208,
+    "panelWatts": 414.011
+  },
+  {
+    "middleOfTheHour": "2025-12-21T07:30:00Z",
+    "latitudeDegrees": 52.0,
+    "longitudeDegrees": 55.0,
+    "tiltDegrees": 40,
+    "globalWatts": 288.091,
+    "directWatts": 168.091,
+    "panelWatts": 673.071
+  },
+  {
+    "middleOfTheHour": "2025-12-21T08:30:00Z",
+    "latitudeDegrees": 52.0,
+    "longitudeDegrees": 55.0,
+    "tiltDegrees": 40,
+    "globalWatts": 296.205,
+    "directWatts": 176.205,
+    "panelWatts": 686.277
+  },
+  {
+    "middleOfTheHour": "2025-12-21T09:30:00Z",
+    "latitudeDegrees": 52.0,
+    "longitudeDegrees": 55.0,
+    "tiltDegrees": 40,
+    "globalWatts": 277.558,
+    "directWatts": 157.558,
+    "panelWatts": 655.927
+  },
+  {
+    "middleOfTheHour": "2025-03-20T03:30:00Z",
+    "latitudeDegrees": -35.0,
+    "longitudeDegrees": 55.0,
+    "tiltDegrees": 15,
+    "globalWatts": 275.93,
+    "directWatts": 155.93,
+    "panelWatts": 297.739
+  },
+  {
+    "middleOfTheHour": "2025-03-20T04:30:00Z",
+    "latitudeDegrees": -35.0,
+    "longitudeDegrees": 55.0,
+    "tiltDegrees": 15,
+    "globalWatts": 413.058,
+    "directWatts": 293.058,
+    "panelWatts": 455.883
+  },
+  {
+    "middleOfTheHour": "2025-03-20T05:30:00Z",
+    "latitudeDegrees": -35.0,
+    "longitudeDegrees": 55.0,
+    "tiltDegrees": 15,
+    "globalWatts": 530.539,
+    "directWatts": 410.539,
+    "panelWatts": 591.341
+  },
+  {
+    "middleOfTheHour": "2025-03-20T06:30:00Z",
+    "latitudeDegrees": -35.0,
+    "longitudeDegrees": 55.0,
+    "tiltDegrees": 15,
+    "globalWatts": 620.156,
+    "directWatts": 500.156,
+    "panelWatts": 694.678
+  },
+  {
+    "middleOfTheHour": "2025-03-20T07:30:00Z",
+    "latitudeDegrees": -35.0,
+    "longitudeDegrees": 55.0,
+    "tiltDegrees": 15,
+    "globalWatts": 675.746,
+    "directWatts": 555.746,
+    "panelWatts": 758.801
+  },
+  {
+    "middleOfTheHour": "2025-03-20T08:30:00Z",
+    "latitudeDegrees": -35.0,
+    "longitudeDegrees": 55.0,
+    "tiltDegrees": 15,
+    "globalWatts": 693.496,
+    "directWatts": 573.496,
+    "panelWatts": 779.318
+  },
+  {
+    "middleOfTheHour": "2025-03-20T09:30:00Z",
+    "latitudeDegrees": -35.0,
+    "longitudeDegrees": 55.0,
+    "tiltDegrees": 15,
+    "globalWatts": 672.184,
+    "directWatts": 552.184,
+    "panelWatts": 754.824
+  },
+  {
+    "middleOfTheHour": "2025-03-20T10:30:00Z",
+    "latitudeDegrees": -35.0,
+    "longitudeDegrees": 55.0,
+    "tiltDegrees": 15,
+    "globalWatts": 613.261,
+    "directWatts": 493.261,
+    "panelWatts": 686.986
+  },
+  {
+    "middleOfTheHour": "2025-03-20T11:30:00Z",
+    "latitudeDegrees": -35.0,
+    "longitudeDegrees": 55.0,
+    "tiltDegrees": 15,
+    "globalWatts": 520.751,
+    "directWatts": 400.751,
+    "panelWatts": 580.442
+  },
+  {
+    "middleOfTheHour": "2025-03-20T12:30:00Z",
+    "latitudeDegrees": -35.0,
+    "longitudeDegrees": 55.0,
+    "tiltDegrees": 15,
+    "globalWatts": 401.005,
+    "directWatts": 281.005,
+    "panelWatts": 442.499
+  },
+  {
+    "middleOfTheHour": "2025-06-21T05:30:00Z",
+    "latitudeDegrees": -35.0,
+    "longitudeDegrees": 55.0,
+    "tiltDegrees": 15,
+    "globalWatts": 345.891,
+    "directWatts": 225.891,
+    "panelWatts": 466.692
+  },
+  {
+    "middleOfTheHour": "2025-06-21T06:30:00Z",
+    "latitudeDegrees": -35.0,
+    "longitudeDegrees": 55.0,
+    "tiltDegrees": 15,
+    "globalWatts": 425.366,
+    "directWatts": 305.366,
+    "panelWatts": 558.296
+  },
+  {
+    "middleOfTheHour": "2025-06-21T07:30:00Z",
+    "latitudeDegrees": -35.0,
+    "longitudeDegrees": 55.0,
+    "tiltDegrees": 15,
+    "globalWatts": 473.288,
+    "directWatts": 353.288,
+    "panelWatts": 613.526
+  },
+  {
+    "middleOfTheHour": "2025-06-21T08:30:00Z",
+    "latitudeDegrees": -35.0,
+    "longitudeDegrees": 55.0,
+    "tiltDegrees": 15,
+    "globalWatts": 486.339,
+    "directWatts": 366.339,
+    "panelWatts": 628.567
+  },
+  {
+    "middleOfTheHour": "2025-06-21T09:30:00Z",
+    "latitudeDegrees": -35.0,
+    "longitudeDegrees": 55.0,
+    "tiltDegrees": 15,
+    "globalWatts": 463.622,
+    "directWatts": 343.622,
+    "panelWatts": 602.385
+  },
+  {
+    "middleOfTheHour": "2025-06-21T10:30:00Z",
+    "latitudeDegrees": -35.0,
+    "longitudeDegrees": 55.0,
+    "tiltDegrees": 15,
+    "globalWatts": 406.7,
+    "directWatts": 286.7,
+    "panelWatts": 536.782
+  },
+  {
+    "middleOfTheHour": "2025-06-21T11:30:00Z",
+    "latitudeDegrees": -35.0,
+    "longitudeDegrees": 55.0,
+    "tiltDegrees": 15,
+    "globalWatts": 319.53,
+    "directWatts": 199.53,
+    "panelWatts": 436.301
+  },
+  {
+    "middleOfTheHour": "2025-09-22T03:30:00Z",
+    "latitudeDegrees": -35.0,
+    "longitudeDegrees": 55.0,
+    "tiltDegrees": 15,
+    "globalWatts": 308.581,
+    "directWatts": 188.581,
+    "panelWatts": 336.65
+  },
+  {
+    "middleOfTheHour": "2025-09-22T04:30:00Z",
+    "latitudeDegrees": -35.0,
+    "longitudeDegrees": 55.0,
+    "tiltDegrees": 15,
+    "globalWatts": 441.99,
+    "directWatts": 321.99,
+    "panelWatts": 490.364
+  },
+  {
+    "middleOfTheHour": "2025-09-22T05:30:00Z",
+    "latitudeDegrees": -35.0,
+    "longitudeDegrees": 55.0,
+    "tiltDegrees": 15,
+    "globalWatts": 553.557,
+    "directWatts": 433.557,
+    "panelWatts": 618.876
+  },
+  {
+    "middleOfTheHour": "2025-09-22T06:30:00Z",
+    "latitudeDegrees": -35.0,
+    "longitudeDegrees": 55.0,
+    "tiltDegrees": 15,
+    "globalWatts": 635.547,
+    "directWatts": 515.547,
+    "panelWatts": 713.298
+  },
+  {
+    "middleOfTheHour": "2025-09-22T07:30:00Z",
+    "latitudeDegrees": -35.0,
+    "longitudeDegrees": 55.0,
+    "tiltDegrees": 15,
+    "globalWatts": 682.344,
+    "directWatts": 562.344,
+    "panelWatts": 767.162
+  },
+  {
+    "middleOfTheHour": "2025-09-22T08:30:00Z",
+    "latitudeDegrees": -35.0,
+    "longitudeDegrees": 55.0,
+    "tiltDegrees": 15,
+    "globalWatts": 690.754,
+    "directWatts": 570.754,
+    "panelWatts": 776.79
+  },
+  {
+    "middleOfTheHour": "2025-09-22T09:30:00Z",
+    "latitudeDegrees": -35.0,
+    "longitudeDegrees": 55.0,
+    "tiltDegrees": 15,
+    "globalWatts": 660.207,
+    "directWatts": 540.207,
+    "panelWatts": 741.527
+  },
+  {
+    "middleOfTheHour": "2025-09-22T10:30:00Z",
+    "latitudeDegrees": -35.0,
+    "longitudeDegrees": 55.0,
+    "tiltDegrees": 15,
+    "globalWatts": 592.803,
+    "directWatts": 472.803,
+    "panelWatts": 663.79
+  },
+  {
+    "middleOfTheHour": "2025-09-22T11:30:00Z",
+    "latitudeDegrees": -35.0,
+    "longitudeDegrees": 55.0,
+    "tiltDegrees": 15,
+    "globalWatts": 493.165,
+    "directWatts": 373.165,
+    "panelWatts": 548.904
+  },
+  {
+    "middleOfTheHour": "2025-09-22T12:30:00Z",
+    "latitudeDegrees": -35.0,
+    "longitudeDegrees": 55.0,
+    "tiltDegrees": 15,
+    "globalWatts": 368.166,
+    "directWatts": 248.166,
+    "panelWatts": 404.775
+  },
+  {
+    "middleOfTheHour": "2025-12-21T02:30:00Z",
+    "latitudeDegrees": -35.0,
+    "longitudeDegrees": 55.0,
+    "tiltDegrees": 15,
+    "globalWatts": 307.887,
+    "directWatts": 187.887,
+    "panelWatts": 246.985
+  },
+  {
+    "middleOfTheHour": "2025-12-21T03:30:00Z",
+    "latitudeDegrees": -35.0,
+    "longitudeDegrees": 55.0,
+    "tiltDegrees": 15,
+    "globalWatts": 442.542,
+    "directWatts": 322.542,
+    "panelWatts": 402.197
+  },
+  {
+    "middleOfTheHour": "2025-12-21T04:30:00Z",
+    "latitudeDegrees": -35.0,
+    "longitudeDegrees": 55.0,
+    "tiltDegrees": 15,
+    "globalWatts": 566.315,
+    "directWatts": 446.315,
+    "panelWatts": 544.838
+  },
+  {
+    "middleOfTheHour": "2025-12-21T05:30:00Z",
+    "latitudeDegrees": -35.0,
+    "longitudeDegrees": 55.0,
+    "tiltDegrees": 15,
+    "globalWatts": 670.647,
+    "directWatts": 550.647,
+    "panelWatts": 665.067
+  },
+  {
+    "middleOfTheHour": "2025-12-21T06:30:00Z",
+    "latitudeDegrees": -35.0,
+    "longitudeDegrees": 55.0,
+    "tiltDegrees": 15,
+    "globalWatts": 748.398,
+    "directWatts": 628.398,
+    "panelWatts": 754.662
+  },
+  {
+    "middleOfTheHour": "2025-12-21T07:30:00Z",
+    "latitudeDegrees": -35.0,
+    "longitudeDegrees": 55.0,
+    "tiltDegrees": 15,
+    "globalWatts": 794.259,
+    "directWatts": 674.259,
+    "panelWatts": 807.508
+  },
+  {
+    "middleOfTheHour": "2025-12-21T08:30:00Z",
+    "latitudeDegrees": -35.0,
+    "longitudeDegrees": 55.0,
+    "tiltDegrees": 15,
+    "globalWatts": 805.1,
+    "directWatts": 685.1,
+    "panelWatts": 820.0
+  },
+  {
+    "middleOfTheHour": "2025-12-21T09:30:00Z",
+    "latitudeDegrees": -35.0,
+    "longitudeDegrees": 55.0,
+    "tiltDegrees": 15,
+    "globalWatts": 780.184,
+    "directWatts": 660.184,
+    "panelWatts": 791.288
+  },
+  {
+    "middleOfTheHour": "2025-12-21T10:30:00Z",
+    "latitudeDegrees": -35.0,
+    "longitudeDegrees": 55.0,
+    "tiltDegrees": 15,
+    "globalWatts": 721.208,
+    "directWatts": 601.208,
+    "panelWatts": 723.329
+  },
+  {
+    "middleOfTheHour": "2025-12-21T11:30:00Z",
+    "latitudeDegrees": -35.0,
+    "longitudeDegrees": 55.0,
+    "tiltDegrees": 15,
+    "globalWatts": 632.199,
+    "directWatts": 512.199,
+    "panelWatts": 620.758
+  },
+  {
+    "middleOfTheHour": "2025-12-21T12:30:00Z",
+    "latitudeDegrees": -35.0,
+    "longitudeDegrees": 55.0,
+    "tiltDegrees": 15,
+    "globalWatts": 519.236,
+    "directWatts": 399.236,
+    "panelWatts": 490.581
+  },
+  {
+    "middleOfTheHour": "2025-12-21T13:30:00Z",
+    "latitudeDegrees": -35.0,
+    "longitudeDegrees": 55.0,
+    "tiltDegrees": 15,
+    "globalWatts": 390.071,
+    "directWatts": 270.071,
+    "panelWatts": 341.719
+  },
+  {
+    "middleOfTheHour": "2025-03-20T03:30:00Z",
+    "latitudeDegrees": -35.0,
+    "longitudeDegrees": 55.0,
+    "tiltDegrees": 40,
+    "globalWatts": 275.93,
+    "directWatts": 155.93,
+    "panelWatts": 304.03
+  },
+  {
+    "middleOfTheHour": "2025-03-20T04:30:00Z",
+    "latitudeDegrees": -35.0,
+    "longitudeDegrees": 55.0,
+    "tiltDegrees": 40,
+    "globalWatts": 413.058,
+    "directWatts": 293.058,
+    "panelWatts": 475.946
+  },
+  {
+    "middleOfTheHour": "2025-03-20T05:30:00Z",
+    "latitudeDegrees": -35.0,
+    "longitudeDegrees": 55.0,
+    "tiltDegrees": 40,
+    "globalWatts": 530.539,
+    "directWatts": 410.539,
+    "panelWatts": 623.16
+  },
+  {
+    "middleOfTheHour": "2025-03-20T06:30:00Z",
+    "latitudeDegrees": -35.0,
+    "longitudeDegrees": 55.0,
+    "tiltDegrees": 40,
+    "globalWatts": 620.156,
+    "directWatts": 500.156,
+    "panelWatts": 735.477
+  },
+  {
+    "middleOfTheHour": "2025-03-20T07:30:00Z",
+    "latitudeDegrees": -35.0,
+    "longitudeDegrees": 55.0,
+    "tiltDegrees": 40,
+    "globalWatts": 675.746,
+    "directWatts": 555.746,
+    "panelWatts": 805.203
+  },
+  {
+    "middleOfTheHour": "2025-03-20T08:30:00Z",
+    "latitudeDegrees": -35.0,
+    "longitudeDegrees": 55.0,
+    "tiltDegrees": 40,
+    "globalWatts": 693.496,
+    "directWatts": 573.496,
+    "panelWatts": 827.573
+  },
+  {
+    "middleOfTheHour": "2025-03-20T09:30:00Z",
+    "latitudeDegrees": -35.0,
+    "longitudeDegrees": 55.0,
+    "tiltDegrees": 40,
+    "globalWatts": 672.184,
+    "directWatts": 552.184,
+    "panelWatts": 801.061
+  },
+  {
+    "middleOfTheHour": "2025-03-20T10:30:00Z",
+    "latitudeDegrees": -35.0,
+    "longitudeDegrees": 55.0,
+    "tiltDegrees": 40,
+    "globalWatts": 613.261,
+    "directWatts": 493.261,
+    "panelWatts": 727.478
+  },
+  {
+    "middleOfTheHour": "2025-03-20T11:30:00Z",
+    "latitudeDegrees": -35.0,
+    "longitudeDegrees": 55.0,
+    "tiltDegrees": 40,
+    "globalWatts": 520.751,
+    "directWatts": 400.751,
+    "panelWatts": 611.856
+  },
+  {
+    "middleOfTheHour": "2025-03-20T12:30:00Z",
+    "latitudeDegrees": -35.0,
+    "longitudeDegrees": 55.0,
+    "tiltDegrees": 40,
+    "globalWatts": 401.005,
+    "directWatts": 281.005,
+    "panelWatts": 462.118
+  },
+  {
+    "middleOfTheHour": "2025-06-21T05:30:00Z",
+    "latitudeDegrees": -35.0,
+    "longitudeDegrees": 55.0,
+    "tiltDegrees": 40,
+    "globalWatts": 345.891,
+    "directWatts": 225.891,
+    "panelWatts": 610.96
+  },
+  {
+    "middleOfTheHour": "2025-06-21T06:30:00Z",
+    "latitudeDegrees": -35.0,
+    "longitudeDegrees": 55.0,
+    "tiltDegrees": 40,
+    "globalWatts": 425.366,
+    "directWatts": 305.366,
+    "panelWatts": 710.471
+  },
+  {
+    "middleOfTheHour": "2025-06-21T07:30:00Z",
+    "latitudeDegrees": -35.0,
+    "longitudeDegrees": 55.0,
+    "tiltDegrees": 40,
+    "globalWatts": 473.288,
+    "directWatts": 353.288,
+    "panelWatts": 770.459
+  },
+  {
+    "middleOfTheHour": "2025-06-21T08:30:00Z",
+    "latitudeDegrees": -35.0,
+    "longitudeDegrees": 55.0,
+    "tiltDegrees": 40,
+    "globalWatts": 486.339,
+    "directWatts": 366.339,
+    "panelWatts": 786.795
+  },
+  {
+    "middleOfTheHour": "2025-06-21T09:30:00Z",
+    "latitudeDegrees": -35.0,
+    "longitudeDegrees": 55.0,
+    "tiltDegrees": 40,
+    "globalWatts": 463.622,
+    "directWatts": 343.622,
+    "panelWatts": 758.358
+  },
+  {
+    "middleOfTheHour": "2025-06-21T10:30:00Z",
+    "latitudeDegrees": -35.0,
+    "longitudeDegrees": 55.0,
+    "tiltDegrees": 40,
+    "globalWatts": 406.7,
+    "directWatts": 286.7,
+    "panelWatts": 687.1
+  },
+  {
+    "middleOfTheHour": "2025-06-21T11:30:00Z",
+    "latitudeDegrees": -35.0,
+    "longitudeDegrees": 55.0,
+    "tiltDegrees": 40,
+    "globalWatts": 319.53,
+    "directWatts": 199.53,
+    "panelWatts": 577.938
+  },
+  {
+    "middleOfTheHour": "2025-09-22T03:30:00Z",
+    "latitudeDegrees": -35.0,
+    "longitudeDegrees": 55.0,
+    "tiltDegrees": 40,
+    "globalWatts": 308.581,
+    "directWatts": 188.581,
+    "panelWatts": 348.083
+  },
+  {
+    "middleOfTheHour": "2025-09-22T04:30:00Z",
+    "latitudeDegrees": -35.0,
+    "longitudeDegrees": 55.0,
+    "tiltDegrees": 40,
+    "globalWatts": 441.99,
+    "directWatts": 321.99,
+    "panelWatts": 514.987
+  },
+  {
+    "middleOfTheHour": "2025-09-22T05:30:00Z",
+    "latitudeDegrees": -35.0,
+    "longitudeDegrees": 55.0,
+    "tiltDegrees": 40,
+    "globalWatts": 553.557,
+    "directWatts": 433.557,
+    "panelWatts": 654.477
+  },
+  {
+    "middleOfTheHour": "2025-09-22T06:30:00Z",
+    "latitudeDegrees": -35.0,
+    "longitudeDegrees": 55.0,
+    "tiltDegrees": 40,
+    "globalWatts": 635.547,
+    "directWatts": 515.547,
+    "panelWatts": 756.933
+  },
+  {
+    "middleOfTheHour": "2025-09-22T07:30:00Z",
+    "latitudeDegrees": -35.0,
+    "longitudeDegrees": 55.0,
+    "tiltDegrees": 40,
+    "globalWatts": 682.344,
+    "directWatts": 562.344,
+    "panelWatts": 815.341
+  },
+  {
+    "middleOfTheHour": "2025-09-22T08:30:00Z",
+    "latitudeDegrees": -35.0,
+    "longitudeDegrees": 55.0,
+    "tiltDegrees": 40,
+    "globalWatts": 690.754,
+    "directWatts": 570.754,
+    "panelWatts": 825.709
+  },
+  {
+    "middleOfTheHour": "2025-09-22T09:30:00Z",
+    "latitudeDegrees": -35.0,
+    "longitudeDegrees": 55.0,
+    "tiltDegrees": 40,
+    "globalWatts": 660.207,
+    "directWatts": 540.207,
+    "panelWatts": 787.328
+  },
+  {
+    "middleOfTheHour": "2025-09-22T10:30:00Z",
+    "latitudeDegrees": -35.0,
+    "longitudeDegrees": 55.0,
+    "tiltDegrees": 40,
+    "globalWatts": 592.803,
+    "directWatts": 472.803,
+    "panelWatts": 702.817
+  },
+  {
+    "middleOfTheHour": "2025-09-22T11:30:00Z",
+    "latitudeDegrees": -35.0,
+    "longitudeDegrees": 55.0,
+    "tiltDegrees": 40,
+    "globalWatts": 493.165,
+    "directWatts": 373.165,
+    "panelWatts": 577.957
+  },
+  {
+    "middleOfTheHour": "2025-09-22T12:30:00Z",
+    "latitudeDegrees": -35.0,
+    "longitudeDegrees": 55.0,
+    "tiltDegrees": 40,
+    "globalWatts": 368.166,
+    "directWatts": 248.166,
+    "panelWatts": 421.315
+  },
+  {
+    "middleOfTheHour": "2025-12-21T02:30:00Z",
+    "latitudeDegrees": -35.0,
+    "longitudeDegrees": 55.0,
+    "tiltDegrees": 40,
+    "globalWatts": 307.887,
+    "directWatts": 187.887,
+    "panelWatts": 126.513
+  },
+  {
+    "middleOfTheHour": "2025-12-21T03:30:00Z",
+    "latitudeDegrees": -35.0,
+    "longitudeDegrees": 55.0,
+    "tiltDegrees": 40,
+    "globalWatts": 442.542,
+    "directWatts": 322.542,
+    "panelWatts": 295.132
+  },
+  {
+    "middleOfTheHour": "2025-12-21T04:30:00Z",
+    "latitudeDegrees": -35.0,
+    "longitudeDegrees": 55.0,
+    "tiltDegrees": 40,
+    "globalWatts": 566.315,
+    "directWatts": 446.315,
+    "panelWatts": 450.052
+  },
+  {
+    "middleOfTheHour": "2025-12-21T05:30:00Z",
+    "latitudeDegrees": -35.0,
+    "longitudeDegrees": 55.0,
+    "tiltDegrees": 40,
+    "globalWatts": 670.647,
+    "directWatts": 550.647,
+    "panelWatts": 580.622
+  },
+  {
+    "middleOfTheHour": "2025-12-21T06:30:00Z",
+    "latitudeDegrees": -35.0,
+    "longitudeDegrees": 55.0,
+    "tiltDegrees": 40,
+    "globalWatts": 748.398,
+    "directWatts": 628.398,
+    "panelWatts": 677.919
+  },
+  {
+    "middleOfTheHour": "2025-12-21T07:30:00Z",
+    "latitudeDegrees": -35.0,
+    "longitudeDegrees": 55.0,
+    "tiltDegrees": 40,
+    "globalWatts": 794.259,
+    "directWatts": 674.259,
+    "panelWatts": 735.306
+  },
+  {
+    "middleOfTheHour": "2025-12-21T08:30:00Z",
+    "latitudeDegrees": -35.0,
+    "longitudeDegrees": 55.0,
+    "tiltDegrees": 40,
+    "globalWatts": 805.1,
+    "directWatts": 685.1,
+    "panelWatts": 748.872
+  },
+  {
+    "middleOfTheHour": "2025-12-21T09:30:00Z",
+    "latitudeDegrees": -35.0,
+    "longitudeDegrees": 55.0,
+    "tiltDegrees": 40,
+    "globalWatts": 780.184,
+    "directWatts": 660.184,
+    "panelWatts": 717.692
+  },
+  {
+    "middleOfTheHour": "2025-12-21T10:30:00Z",
+    "latitudeDegrees": -35.0,
+    "longitudeDegrees": 55.0,
+    "tiltDegrees": 40,
+    "globalWatts": 721.208,
+    "directWatts": 601.208,
+    "panelWatts": 643.89
+  },
+  {
+    "middleOfTheHour": "2025-12-21T11:30:00Z",
+    "latitudeDegrees": -35.0,
+    "longitudeDegrees": 55.0,
+    "tiltDegrees": 40,
+    "globalWatts": 632.199,
+    "directWatts": 512.199,
+    "panelWatts": 532.5
+  },
+  {
+    "middleOfTheHour": "2025-12-21T12:30:00Z",
+    "latitudeDegrees": -35.0,
+    "longitudeDegrees": 55.0,
+    "tiltDegrees": 40,
+    "globalWatts": 519.236,
+    "directWatts": 399.236,
+    "panelWatts": 391.124
+  },
+  {
+    "middleOfTheHour": "2025-12-21T13:30:00Z",
+    "latitudeDegrees": -35.0,
+    "longitudeDegrees": 55.0,
+    "tiltDegrees": 40,
+    "globalWatts": 390.071,
+    "directWatts": 270.071,
+    "panelWatts": 229.434
+  }
+]

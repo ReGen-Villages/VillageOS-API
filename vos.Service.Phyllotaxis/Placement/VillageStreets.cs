@@ -11,6 +11,26 @@ public sealed record Street(IReadOnlyList<Point> Line, double WidthMetres, doubl
 
     public static Street Along(IReadOnlyList<Point> line, double widthMetres) => new(line, widthMetres, LengthOf(line) * widthMetres);
 
+    // One on each side of the street, with its width along it, or none past the street's end.
+    public IEnumerable<GroundRectangle> PlotsBesideIt(double middleAlongMetres, double widthMetres, double depthMetres)
+    {
+        var left = middleAlongMetres;
+        foreach (var piece in Pieces)
+        {
+            if (left > piece.WidthMetres)
+            {
+                left -= piece.WidthMetres;
+                continue;
+            }
+
+            var frame = StreetFrame.Straight(piece.Middle, piece.BearingDegrees);
+            foreach (var side in new[] { 1, -1 })
+                yield return new(
+                    frame.ToGround(new(left - piece.WidthMetres / 2, side * (WidthMetres + depthMetres) / 2)), widthMetres, depthMetres, piece.BearingDegrees);
+            yield break;
+        }
+    }
+
     private static double LengthOf(IReadOnlyList<Point> line) => line.Zip(line.Skip(1)).Sum(piece => piece.First.DistanceTo(piece.Second));
 }
 

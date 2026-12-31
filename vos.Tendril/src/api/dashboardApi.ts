@@ -1040,8 +1040,11 @@ async function resolveRelated(binding: Extract<Binding, { kind: 'related' }>, co
     .filter((v) => v != null && v !== '');
   if (!values.length) return null;
   if (values.length === 1 && typeof values[0] === 'number') return values[0];
+  const distinct = [...new Set(values.map(String))];
+  if (distinct.length === 1) return distinct[0];
+  const words = distinct.map((value) => wordsInLanguage(wordingIn(value) ?? undefined, context.language ?? BASE_LANGUAGE) ?? value);
   // Sorted so a cell naming several Things reads the same on every refresh, whatever order the relationships arrive in.
-  return [...new Set(values.map(String))].sort(namesInOrder(context)).join(', ');
+  return words.sort(namesInOrder(context)).join(', ');
 }
 
 async function resolveValue(binding: Extract<Binding, { kind: 'value' }>, context: ResolveContext): Promise<BindingResult> {
@@ -1130,8 +1133,10 @@ function figuresOf(thing: VosThing, names: string[], index: ModelIndex): NamedFi
   const declared = [properties, effectivePropertyTypes(thing, index), effectiveDerivedDefinitions(thing, index)];
   return Object.fromEntries(names
     .filter((name) => declared.some((held) => Object.hasOwn(held, name)))
-    .map((name) => [name, nullableNumber(properties[name])]));
+    .map((name) => [name, textHeld(properties[name]) ?? nullableNumber(properties[name])]));
 }
+
+const textHeld = (value: unknown): string | null => (typeof value === 'string' && value !== '' ? value : null);
 
 /** A held state is asked again only when a state changes, so the figures its wording names are read here. */
 export function withFiguresOfTheLoadedModel(verdicts: BindingResult, index: ModelIndex): BindingResult {

@@ -28,17 +28,19 @@ public static class EndpointKindResolver
         // binds none of them can be told from any other relationship; asking here lets one read answer both.
         // The `historySource` role is asked for so the same read says whether the endpoint's timed readings are deposited.
         // The `entityKind` role is asked for so the same read names the kind of the entities a bulk fetch creates.
+        // The `foundBy` role is asked for so the same read names the property held entities are found by.
         // The `licence` and `holding` roles are asked for so the same read carries the provider's request budgets.
         Ids =
         [
             endpointId, LandIntakeRoles.Observed.Id, LandIntakeRoles.Predicate.Id, LandIntakeRoles.HistorySource.Id,
-            LandIntakeRoles.EntityKind.Id, .. ProviderBudgets.RoleIds,
+            LandIntakeRoles.EntityKind.Id, LandIntakeRoles.FoundBy.Id, .. ProviderBudgets.RoleIds,
         ],
         Names = [.. PredicatesRead, RoleBindings.BindsPredicateName],
         Traverse =
         [
             new TraverseRule { Predicate = PlatformPredicates.Is, Depth = TemplateChain.Depth },
             .. EndpointKindRoles.All.Select(role => new TraverseRule { Predicate = role }),
+            new TraverseRule { PredicateRole = LandIntakeRoles.FoundBy.Id },
             .. ProviderBudgets.TraverseRules,
             RoleBindings.FollowBindings,
         ],
@@ -52,6 +54,7 @@ public static class EndpointKindResolver
             // read every observed Thing as not yet observed.
             new RelationshipRule { PredicateRole = LandIntakeRoles.Observed.Id, Direction = "outgoing" },
             new RelationshipRule { PredicateRole = LandIntakeRoles.EntityKind.Id, Direction = "outgoing" },
+            new RelationshipRule { PredicateRole = LandIntakeRoles.FoundBy.Id, Direction = "outgoing" },
             .. ProviderBudgets.RelationshipRules,
         ],
     };

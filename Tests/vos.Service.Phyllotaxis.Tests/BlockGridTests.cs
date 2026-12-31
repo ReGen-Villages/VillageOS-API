@@ -10,9 +10,10 @@ public class BlockGridTests
 {
     private static readonly Point Middle = new(510, 510);
 
-    private static BlockGrid Laid(Border border, double longestWalkMetres = 1600, Func<int, int, Ground>? ground = null) =>
+    private static BlockGrid Laid(
+        Border border, double longestWalkMetres = 1600, Func<int, int, Ground>? ground = null, params KeepClear[] reservoirs) =>
         new(
-            new VillageGround(StreetFrame.Straight(Middle, 0), border, Grids.Build(35, 35, 30, (_, _) => 0, ground: ground)),
+            new VillageGround(StreetFrame.Straight(Middle, 0), border, Grids.Build(35, 35, 30, (_, _) => 0, ground: ground)) { Reservoirs = reservoirs },
             100, 10, longestWalkMetres, DemoAssumptions.Block);
 
     private static Border FromTheMiddle(double west, double south, double east, double north) =>
@@ -93,6 +94,27 @@ public class BlockGridTests
     {
         var blocks = Laid(FromTheMiddle(55, 55, 385, 55), ground: (column, _) => column is >= 19 and <= 22 ? Ground.ProtectedZone : Ground.Buildable)
             .Outward().ToList();
+
+        SlotsOf(blocks).Should().Equal(new BlockSlot(0, 0), new BlockSlot(0, 2), new BlockSlot(0, 3));
+        blocks.Select(block => block.JoinedAcrossFrom).Should().Equal(null, new BlockSlot(0, 0), null);
+    }
+
+    // The street round the block to the west begins 340 m east, and the reservoir reaches 40 m to the east of its middle.
+    [Theory]
+    [InlineData(299, true)]
+    [InlineData(301, false)]
+    public void A_block_is_taken_only_where_neither_it_nor_the_street_round_it_reaches_a_reservoir(double reservoirEast, bool isTaken)
+    {
+        var blocks = Laid(FromTheMiddle(500, 500, 500, 500), reservoirs: new KeepClear(new Point(reservoirEast, 510), 40)).Outward();
+
+        SlotsOf(blocks).Contains(new BlockSlot(0, -1)).Should().Be(isTaken);
+    }
+
+    // The reservoir lies in the block next to the middle one and reaches under too few of the points at which a block is sampled to keep it clear.
+    [Fact]
+    public void A_village_goes_on_beyond_a_reservoir_and_never_takes_the_block_it_lies_in()
+    {
+        var blocks = Laid(FromTheMiddle(55, 55, 385, 55), reservoirs: new KeepClear(new Point(620, 510), 15)).Outward().ToList();
 
         SlotsOf(blocks).Should().Equal(new BlockSlot(0, 0), new BlockSlot(0, 2), new BlockSlot(0, 3));
         blocks.Select(block => block.JoinedAcrossFrom).Should().Equal(null, new BlockSlot(0, 0), null);

@@ -63,12 +63,13 @@ internal static class DemoAssumptions
         InaccessibleFactor: 0.001,
         FitExponent: 2);
 
-    public static readonly ClearanceAssumptions Clearance = new(ClearOfVillageMetres: 60, ClearOfReservoirMetres: 60);
+    public static readonly ClearanceAssumptions Clearance = new(ClearOfVillageMetres: 60, ClearOfWorkplacesMetres: 0, ClearOfReservoirMetres: 60);
 
     public static readonly TurbineAssumptions Turbine = new(
         SteepestSlopePercent: 15,
         SpacingRotorDiameters: 4,
-        SmallestSpacingMetres: 200);
+        SmallestSpacingMetres: 200,
+        ClearOfParcelEdgeMetres: 0);
 
     public static readonly SunAssumptions Sun = new(FirstHour: 7, LastHour: 17, LowestElevationSine: 0.08, ShadeSearchCells: 80);
 
