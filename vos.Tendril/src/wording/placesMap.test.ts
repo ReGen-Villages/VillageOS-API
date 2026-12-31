@@ -149,6 +149,23 @@ describe('what a map of places shows of outlines, lines and plots', () => {
     expect(drawnFrom({ panels: [{ ...panel, kindColour: null, kindWording: null }] }).plots[0]).toMatchObject({ label: 'Panel', colour: '#a16207' });
   });
 
+  it('draws a plot that several entries list once, as the last of them says', () => {
+    const plain = { ...panel, kindColour: null, kindWording: null };
+    const floating = { ...plain, id: 'floating', name: 'Floating panel 1' };
+    const twoEntries: PlacesMapWidget = {
+      type: 'placesMap', outline,
+      plots: [
+        { label: 'Panel', colour: '#a16207', rows: rows('Panel'), ...plotKeys },
+        { label: 'Floating panel', colour: '#3f7fb5', rows: rows('FloatingPanel'), ...plotKeys },
+      ],
+    };
+
+    expect(readingOf(twoEntries, [null, [floating, plain], [floating]]).plots.map(({ label, colour }) => ({ label, colour }))).toEqual([
+      { label: 'Panel', colour: '#a16207' },
+      { label: 'Floating panel', colour: '#3f7fb5' },
+    ]);
+  });
+
   it.each(['latitude', 'longitude', 'width', 'depth', 'bearing'])('leaves out a plot without its %s', (missing) => {
     expect(drawnFrom({ panels: [{ ...panel, [missing]: null }, panel] }).plots).toHaveLength(1);
   });
