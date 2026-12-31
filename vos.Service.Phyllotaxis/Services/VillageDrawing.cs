@@ -5,7 +5,7 @@ using vos.Service.Shared.Roles;
 namespace vos.Service.Phyllotaxis.Services;
 
 public sealed record DrawnLayout(
-    IReadOnlyList<DrawnThing> Things, IReadOnlyList<GroundRectangle> HomePlots, IReadOnlyList<GroundRectangle> Workplaces,
+    IReadOnlyList<DrawnThing> Things, IReadOnlyList<GroundRectangle> PlotsLivedOn, IReadOnlyList<GroundRectangle> Workplaces,
     IReadOnlyList<GroundRectangle> PlotsAndStreets, int OverlappingPlots, double LandSquareMetres);
 
 public sealed record VillageDrawing(DrawnLayout? Layout, IReadOnlyList<Role> FoundNoPlaceBecause, IReadOnlyList<FacilityPlot> FoundNoPlotFor)
@@ -39,16 +39,15 @@ public sealed record VillageDrawing(DrawnLayout? Layout, IReadOnlyList<Role> Fou
         if (drawn.FoodBuildings.NotPlaced.Count > 0) because.Add(PhyllotaxisRoles.FoodBuildingDoesNotFit);
         if (drawn.Greenhouses.NotPlaced.Count > 0) because.Add(PhyllotaxisRoles.GreenhousesDoNotFit);
 
-        IReadOnlyList<GroundRectangle> homePlots = [.. village.Homes.Select(home => home.OnTheGround)];
         return new VillageDrawing(
             new DrawnLayout(
                 [.. DrawnThings.Of(village, ground.Frame, request.Elements), .. DrawnThings.RoundTheVillage(drawn, ground.Frame, facilities, core.Centre)],
-                homePlots,
+                [.. village.PlotsWherePeopleLive],
                 [.. village.PlotsWherePeopleWorkOrGather],
                 [.. village.PlotsAndStreets],
                 PlotOverlaps.Count(
                 [
-                    .. homePlots, .. village.Services.Select(service => service.OnTheGround),
+                    .. village.Homes.Select(home => home.OnTheGround), .. village.Services.Select(service => service.OnTheGround),
                     .. drawn.OnUrbanLand, .. drawn.OnFoodLand, .. drawn.Lanes.SelectMany(lane => lane.Pieces),
                 ]),
                 VillageLand.SquareMetresOf(village)),

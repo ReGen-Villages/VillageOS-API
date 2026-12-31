@@ -43,7 +43,11 @@ public sealed record DrawnVillage(
         .Concat(Facilities?.OnFoodLand ?? [])
         .Concat(Streets.SelectMany(street => street.Pieces));
 
-    public IEnumerable<GroundRectangle> PlotsWherePeopleWorkOrGather => Services.Where(service => !service.Wanted.IsOpenLand).Select(service => service.OnTheGround)
+    public IEnumerable<GroundRectangle> PlotsWherePeopleLive => Homes.Select(home => home.OnTheGround)
+        .Concat(Services.Where(service => service.Wanted.PeopleLiveThere).Select(service => service.OnTheGround));
+
+    public IEnumerable<GroundRectangle> PlotsWherePeopleWorkOrGather => Services
+        .Where(service => !service.Wanted.IsOpenLand && !service.Wanted.PeopleLiveThere).Select(service => service.OnTheGround)
         .Concat(Facilities?.PlotsWherePeopleWorkOrGather ?? []);
 }
 

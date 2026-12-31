@@ -52,7 +52,7 @@ public sealed record FirstPlaces(
     public FirstPlaces WithWindTurbines(SiteGround ground, PlacementInputs inputs, DrawnLayout? layout)
     {
         var drawn = new DrawnGround(
-            layout?.HomePlots ?? [], inputs.WindTurbineClearance.ClearOfVillageMetres,
+            layout?.PlotsLivedOn ?? [], inputs.WindTurbineClearance.ClearOfVillageMetres,
             layout?.Workplaces ?? [], inputs.WindTurbineClearance.ClearOfWorkplacesMetres,
             layout?.PlotsAndStreets ?? []);
         var turbines = TurbinePlaces.Pick(ground.Grid, ground.Border, inputs.WindTurbineSpacingMetres, NoWindTurbineIn, drawn, inputs.WindTurbine);
