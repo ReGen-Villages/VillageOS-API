@@ -49,8 +49,10 @@ public sealed class InfrastructureReading
             .. PlotsOf(EcotoneRoles.FoodBuildingPlot),
         ];
 
-        FireFlow = TableOfThePlace(snapshot, EcotoneRoles.FireFlowTable) is { } fireFlow ? FireFlowOf(fireFlow) : null;
-        HydrantSpacing = TableOfThePlace(snapshot, EcotoneRoles.HydrantSpacingTable) is not { } spacing ? []
+        var fireFlow = TableOfThePlace(snapshot, EcotoneRoles.FireFlowTable);
+        FireFlow = fireFlow is null ? null : FireFlowOf(fireFlow);
+        var spacing = TableOfThePlace(snapshot, EcotoneRoles.HydrantSpacingTable);
+        HydrantSpacing = spacing is null ? []
             :
             [
                 .. model.HeldBy(spacing, EcotoneRoles.HydrantSpacingStep).Select(step =>
@@ -58,13 +60,19 @@ public sealed class InfrastructureReading
                     && step.StatedNumber("spacingMetres") is { } metres && step.StatedNumber("longestDistanceMetres") is { } longest
                         ? new HydrantSpacingStep(flow, (int)least, metres, longest) : (HydrantSpacingStep?)null).OfType<HydrantSpacingStep>(),
             ];
-        SewerPipeSizes = TableOfThePlace(snapshot, EcotoneRoles.SewerPipeSizeTable) is not { } sizes ? []
+        var sizes = TableOfThePlace(snapshot, EcotoneRoles.SewerPipeSizeTable);
+        SewerPipeSizes = sizes is null ? []
             :
             [
                 .. model.HeldBy(sizes, EcotoneRoles.SewerPipeSize).Select(size =>
                     size.StatedNumber("diameterMillimetres") is { } diameter && size.StatedNumber("leastGradientPercent") is { } gradient
                         ? new PipeSize(diameter, gradient) : (PipeSize?)null).OfType<PipeSize>(),
             ];
+        TablesRead =
+        [
+            .. new[] { FireFlow is null ? null : fireFlow, HydrantSpacing.Count > 0 ? spacing : null, SewerPipeSizes.Count > 0 ? sizes : null }
+                .OfType<SnapshotThing>().Select(table => table.Id),
+        ];
     }
 
     public StudyReading Model { get; }
@@ -82,6 +90,7 @@ public sealed class InfrastructureReading
     public FireFlowFigures? FireFlow { get; }
     public IReadOnlyList<HydrantSpacingStep> HydrantSpacing { get; } = [];
     public IReadOnlyList<PipeSize> SewerPipeSizes { get; } = [];
+    public IReadOnlyList<Guid> TablesRead { get; } = [];
 
     public static InfrastructureReading Of(SnapshotDocument snapshot, Guid studyId, StudyInputs study) =>
         new(snapshot, StudyReading.Of(snapshot, studyId, EcotoneRoles.All, "the checks of the village"), study);

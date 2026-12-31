@@ -39,6 +39,7 @@ public static class InfrastructureFragment
 
         fragment.RelateOnlyTo(
             village.Model.Study.Id, EcotoneRoles.NotReachedByFireEngines, (results.Routes?.PlotsNotReached ?? []).Select(plot => village.Homes[plot].Id));
+        fragment.RelateOnlyTo(village.Model.Study.Id, EcotoneRoles.UsesTable, village.TablesRead);
         return fragment.Written("infrastructure checked");
     }
 
