@@ -52,8 +52,9 @@ public class WholeSewerTests
     {
         var reference = All[village];
         var sewer = SewerOf(reference);
+        var endPoint = PointOf(reference.Entrances[0]);
 
-        sewer.Pipes.Where(pipe => pipe.Line[^1] == PointOf(reference.Entrances[0])).Sum(pipe => pipe.PeakFlowLitresPerSecond)
+        sewer.Pipes.Where(pipe => StreetLine.Distance(pipe.Line[^1], endPoint) < 0.01).Sum(pipe => pipe.PeakFlowLitresPerSecond)
             .Should().BeApproximately(reference.Plots.Sum(plot => plot.Homes) - sewer.HomesNotJoined, Tolerance);
     }
 
