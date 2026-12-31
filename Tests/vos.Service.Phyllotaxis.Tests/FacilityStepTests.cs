@@ -344,6 +344,109 @@ public class FacilityStepTests
             .And.OnlyContain(turbine => bays.All(bay => bay.DistanceTo(new Point(turbine.EastMetres, turbine.NorthMetres)) > 0));
     }
 
+    private static ModelOfAStudy AVillageWithAWindTurbineAtEveryFreeGridPoint()
+    {
+        var model = AVillage();
+        model.Inputs["windTurbineRotorDiameterMetres"] = 1;
+        model.Inputs["energyPlaceSmallestSpacingMetres"] = 1;
+        model.Inputs["windTurbinePlacesShown"] = 1000;
+        return model;
+    }
+
+    private static async Task<IReadOnlyList<double>> MetresFromEachWindTurbineToTheNearest(Role plotKind, ModelOfAStudy model)
+    {
+        await VillageStepTests.RunAsync(model);
+
+        var plots = model.Held(plotKind).Select(OnTheGround).ToList();
+        plots.Should().NotBeEmpty();
+        return [.. model.Places(PhyllotaxisRoles.WindTurbinePlace).Select(place => new Point(place.EastMetres, place.NorthMetres))
+            .Select(turbine => plots.Min(plot => plot.DistanceTo(turbine)))];
+    }
+
+    private static Role AddAPlot(ModelOfAStudy model, string what)
+    {
+        switch (what)
+        {
+            case "greenhouse":
+                model.AddGreenhouses("Greenhouse", bays: 3);
+                return PhyllotaxisRoles.GreenhousePlot;
+            case "food building":
+                model.AddFoodBuilding("FoodStorage", 2000);
+                return PhyllotaxisRoles.FoodBuildingPlot;
+            case "plant":
+                model.AddTechnical("GreyWaterReuse", 1000);
+                return PhyllotaxisRoles.TechnicalPlot;
+            case "fog mesh":
+                model.AddTechnical("FogCollection", 1000, PhyllotaxisRoles.HighGroundFacility);
+                return PhyllotaxisRoles.TechnicalPlot;
+            case "waste sorting yard":
+                model.Inputs["wasteSortingYardLandHectares"] = 0.1;
+                return PhyllotaxisRoles.WasteSortingYardPlot;
+            case "utilities":
+                model.Inputs["utilitiesLandHectares"] = 0.1;
+                return PhyllotaxisRoles.UtilitiesPlot;
+            case "storm water basin":
+                model.Inputs["stormWaterBasinLandHectares"] = 0.3;
+                return PhyllotaxisRoles.StormWaterBasinPlot;
+            case "mobility hub":
+                model.Inputs["mobilityHubs"] = 1;
+                model.Inputs["parkingFloorSquareMetres"] = 6000;
+                model.MarkAnEntrance(1, 455, -25);
+                return PhyllotaxisRoles.MobilityHubPlot;
+            case "village square":
+                model.Inputs["villageSquareLandSquareMetres"] = 1800;
+                return PhyllotaxisRoles.ServicePlot;
+            case "hotel":
+                model.AddService("Hotel", PhyllotaxisRoles.InTheCore, plots: 1, landSquareMetres: 2000);
+                return PhyllotaxisRoles.ServicePlot;
+            case "sport ground":
+                model.AddService("SportAndRecreation", PhyllotaxisRoles.OutsideTheCore, plots: 1, landSquareMetres: 5000);
+                return PhyllotaxisRoles.ServicePlot;
+            case "park":
+                model.AddService(PhyllotaxisRoles.Park, PhyllotaxisRoles.InTheCore, plots: 1, landSquareMetres: 3000);
+                return PhyllotaxisRoles.ServicePlot;
+            case "playground":
+                model.AddService(PhyllotaxisRoles.Playground, PhyllotaxisRoles.InTheCore, plots: 1, landSquareMetres: 1000);
+                return PhyllotaxisRoles.ServicePlot;
+            default: throw new ArgumentOutOfRangeException(nameof(what), what, null);
+        }
+    }
+
+    [Theory]
+    [InlineData("greenhouse")]
+    [InlineData("food building")]
+    [InlineData("plant")]
+    [InlineData("fog mesh")]
+    [InlineData("waste sorting yard")]
+    [InlineData("utilities")]
+    [InlineData("mobility hub")]
+    [InlineData("village square")]
+    [InlineData("hotel")]
+    [InlineData("sport ground")]
+    public async Task No_wind_turbine_stands_nearer_to_a_plot_where_people_work_or_gather_than_the_study_allows(string what)
+    {
+        var model = AVillageWithAWindTurbineAtEveryFreeGridPoint();
+        model.Inputs["windTurbineToWorkplacesMetres"] = 300;
+
+        var metres = await MetresFromEachWindTurbineToTheNearest(AddAPlot(model, what), model);
+
+        metres.Should().NotBeEmpty().And.OnlyContain(distance => distance >= 299.9);
+    }
+
+    [Theory]
+    [InlineData("park")]
+    [InlineData("playground")]
+    [InlineData("storm water basin")]
+    public async Task A_wind_turbine_keeps_no_distance_from_open_land_but_does_not_stand_on_it(string what)
+    {
+        var model = AVillageWithAWindTurbineAtEveryFreeGridPoint();
+        model.Inputs["windTurbineToWorkplacesMetres"] = 300;
+
+        var metres = await MetresFromEachWindTurbineToTheNearest(AddAPlot(model, what), model);
+
+        metres.Min().Should().BeInRange(0.001, 250);
+    }
+
     [Fact]
     public async Task Hubs_plants_and_their_lanes_are_part_of_the_villages_land_and_greenhouses_are_not()
     {

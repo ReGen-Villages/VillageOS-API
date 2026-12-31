@@ -7,7 +7,7 @@ namespace vos.Service.Phyllotaxis.Tests;
 public class TurbinePlacesTests
 {
     private static readonly TurbineAssumptions Assumptions = DemoAssumptions.Turbine;
-    private static readonly DrawnGround NothingDrawn = new([], 0, []);
+    private static readonly DrawnGround NothingDrawn = new([], 0, [], 0, []);
     private static readonly Border FarBorder = new([new(-1_000, -1_000), new(3_000, -1_000), new(3_000, 1_000), new(-1_000, 1_000)]);
 
     // A ridge 41 cells of 30 m long and 3 wide, highest at column 10 of the middle row.
@@ -73,7 +73,19 @@ public class TurbinePlacesTests
     {
         var plot = new GroundRectangle(new Point(300, 30), WidthMetres: 10, DepthMetres: 20, BearingDegrees: 0);
 
-        var places = TurbinePlaces.Pick(Ridge(), FarBorder, 464, [], new DrawnGround([plot], FromHomesMetres: 115, [plot]), Assumptions);
+        var places = TurbinePlaces.Pick(
+            Ridge(), FarBorder, 464, [], new DrawnGround([plot], FromHomesMetres: 115, [], FromWorkplacesMetres: 0, [plot]), Assumptions);
+
+        places.Select(place => place.Cell).Should().Equal(new Cell(5, 1), new Cell(21, 1), new Cell(37, 1));
+    }
+
+    [Fact]
+    public void A_place_nearer_to_the_edge_of_a_workplaces_plot_than_its_own_distance_is_passed_over()
+    {
+        var plot = new GroundRectangle(new Point(300, 30), WidthMetres: 10, DepthMetres: 20, BearingDegrees: 0);
+
+        var places = TurbinePlaces.Pick(
+            Ridge(), FarBorder, 464, [], new DrawnGround([], FromHomesMetres: 500, [plot], FromWorkplacesMetres: 115, [plot]), Assumptions);
 
         places.Select(place => place.Cell).Should().Equal(new Cell(5, 1), new Cell(21, 1), new Cell(37, 1));
     }
@@ -84,7 +96,8 @@ public class TurbinePlacesTests
     {
         var plot = new GroundRectangle(new Point(300, 30), WidthMetres: 10, DepthMetres: 70, BearingDegrees: 0);
 
-        var places = TurbinePlaces.Pick(Ridge(), FarBorder, 464, [], new DrawnGround([], FromHomesMetres: 115, [plot]), Assumptions);
+        var places = TurbinePlaces.Pick(
+            Ridge(), FarBorder, 464, [], new DrawnGround([], FromHomesMetres: 115, [plot], FromWorkplacesMetres: 0, [plot]), Assumptions);
 
         places[0].Cell.Should().Be(new Cell(10, 0));
     }

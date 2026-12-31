@@ -108,6 +108,7 @@ public sealed class ModelOfAStudy
         ["windTurbineSpacingRotorDiameters"] = 4,
         ["windTurbineSteepestSlopePercent"] = 15,
         ["windTurbineToBuiltLandMetres"] = 60,
+        ["windTurbineToWorkplacesMetres"] = 0,
         ["windTurbineToReservoirMetres"] = 60,
         ["windTurbineToParcelEdgeMetres"] = 0,
         ["energyPlaceSmallestSpacingMetres"] = 400,
