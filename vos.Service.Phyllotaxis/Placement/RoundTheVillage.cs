@@ -29,7 +29,6 @@ public enum WhyNoPlot
     WindNotKnown,
 }
 
-// Because is set when there is no plot.
 internal sealed record PlotFound(GroundRectangle? OnTheGround, Street? Lane, WhyNoPlot? Because);
 
 internal static class RoundTheVillage
