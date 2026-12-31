@@ -123,11 +123,11 @@ public sealed class ModelOfADrawnVillage
         ["sewerPeakFactorForOneThousandPeople"] = 4,
         ["sewerPeakFactorExponent"] = 0.15,
         ["productiveFootprintHectares"] = 20,
-        ["landWateredLikeOpenFieldHectares"] = 16,
         ["builtLandWithGreenhousesRadiusMetres"] = 200,
-        ["hectaresPerSoilSensorNode"] = 4,
-        ["hectaresPerIrrigationValve"] = 8,
-        ["wellsPerPumpController"] = 20,
+        ["soilMoistureSensorsNeeded"] = 0,
+        ["irrigationValveControllersNeeded"] = 0,
+        ["wellPumpControllersNeeded"] = 0,
+        ["turbineMonitorsNeeded"] = 0,
         ["streetWeatherStationSpacingMetres"] = 250,
         ["gatewayRadioRangeMetres"] = 600,
         ["wildfireRingMetres"] = 10,
@@ -152,9 +152,9 @@ public sealed class ModelOfADrawnVillage
         Values = [.. Enumerable.Range(0, GridPoints * GridPoints).Select(cell => valueAt(cell % GridPoints, cell / GridPoints))],
     }).Written());
 
-    public Guid Include(Guid element, bool included, double wells = 0)
+    public Guid Include(Guid element, bool included)
     {
-        _figures[element] = new() { ["included"] = included ? 1 : 0, ["wells"] = wells };
+        _figures[element] = new() { ["included"] = included ? 1 : 0 };
         return element;
     }
 

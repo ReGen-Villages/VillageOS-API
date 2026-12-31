@@ -223,34 +223,50 @@ public class InfrastructureStepTests
         _model.Figure("homesReachedByFireEngines").Should().Be(3);
     }
 
-    // 20 hectares of food land at 4 for each soil sensor, 16 watered hectares at 8 for each valve, and 21 wells at 20 for each controller.
     [Fact]
-    public async Task Each_kind_of_sensor_the_study_includes_is_placed_as_often_as_its_land_wells_and_places_ask_for()
+    public async Task Each_kind_of_device_is_placed_as_often_as_the_study_needs_it_and_every_reservoir_has_a_sensor()
     {
-        foreach (var kind in new[] { EcotoneRoles.WaterSensors, EcotoneRoles.EnergyMeters, EcotoneRoles.FarmSensors, EcotoneRoles.WindTurbines })
-            _model.Include(_model.ElementOf(kind), true);
-        _model.Include(_model.ElementOf(EcotoneRoles.GroundwaterWell), true, wells: 21);
+        _model.Include(_model.ElementOf(EcotoneRoles.WaterSensors), true);
+        _model.Inputs["soilMoistureSensorsNeeded"] = 5;
+        _model.Inputs["irrigationValveControllersNeeded"] = 3;
+        _model.Inputs["wellPumpControllersNeeded"] = 2;
         _model.AddReservoir(300, 300);
-        _model.AddWindTurbine(700, 700);
 
         await RunAsync();
 
         DevicesOf(EcotoneRoles.SoilMoistureSensor).Should().Be(5);
-        DevicesOf(EcotoneRoles.IrrigationValveController).Should().Be(2);
+        DevicesOf(EcotoneRoles.IrrigationValveController).Should().Be(3);
         DevicesOf(EcotoneRoles.WellPumpController).Should().Be(2);
         DevicesOf(EcotoneRoles.ReservoirLevelSensor).Should().Be(1);
-        DevicesOf(EcotoneRoles.TurbineMonitor).Should().Be(1);
     }
 
-    [Fact]
-    public async Task A_turbine_is_watched_only_while_the_study_includes_turbines()
+    [Theory]
+    [InlineData(0, 0)]
+    [InlineData(1, 1)]
+    [InlineData(3, 3)]
+    public async Task The_first_turbine_places_have_a_monitor_for_as_many_as_the_study_needs(int needed, int monitors)
     {
-        _model.Include(_model.ElementOf(EcotoneRoles.EnergyMeters), true);
-        _model.AddWindTurbine(700, 700);
+        foreach (var east in new[] { 700, 750, 800 }) _model.AddWindTurbine(east, 700);
+        _model.Inputs["turbineMonitorsNeeded"] = needed;
 
         await RunAsync();
 
-        DevicesOf(EcotoneRoles.TurbineMonitor).Should().Be(0);
+        DevicesOf(EcotoneRoles.TurbineMonitor).Should().Be(monitors);
+    }
+
+    [Theory]
+    [InlineData("soilMoistureSensorsNeeded")]
+    [InlineData("irrigationValveControllersNeeded")]
+    [InlineData("wellPumpControllersNeeded")]
+    [InlineData("turbineMonitorsNeeded")]
+    public async Task No_sensor_network_is_worked_out_while_a_number_of_devices_is_unknown(string number)
+    {
+        _model.Inputs[number] = null;
+
+        (await RunAsync()).Result.Should().Be(NodeResponse.Succeeded);
+
+        _model.States("sensorDevicesWithoutAGateway").Should().BeFalse();
+        _model.Held(EcotoneRoles.SensorDevice).Should().BeEmpty();
     }
 
     [Fact]
