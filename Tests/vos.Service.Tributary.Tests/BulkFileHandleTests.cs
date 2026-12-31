@@ -87,6 +87,7 @@ public class BulkFileHandleTests : IDisposable
 
     private async Task<TributaryWebApplicationFactory> FactoryAsync(
         Func<HttpResponseMessage> file, string properties = Properties, Func<HttpResponseMessage>? onWrite = null,
+        Func<HttpResponseMessage>? onReadOfThePlaces = null, Func<HttpResponseMessage>? onRelate = null,
         params (Guid Id, string Code)[] morePlaces)
     {
         var factory = new TributaryWebApplicationFactory { CacheDirectory = _cacheDirectory };
@@ -102,10 +103,11 @@ public class BulkFileHandleTests : IDisposable
             var body = request.Content?.ReadAsStringAsync().GetAwaiter().GetResult() ?? "";
             if (request.Method == HttpMethod.Post && path == "/api/snapshots")
                 return body.Contains(_placeKind.ToString(), StringComparison.OrdinalIgnoreCase)
-                    ? Snapshot(morePlaces.Prepend((_poland, "POL")).Select(place => Stating(place.Item1, "Place " + place.Item2, "code", place.Item2)), [])
+                    ? onReadOfThePlaces?.Invoke() ?? Snapshot(morePlaces.Prepend((_poland, "POL")).Select(place => Stating(place.Item1, "Place " + place.Item2, "code", place.Item2)), [])
                     : TheRegistration();
             if (request.Method == HttpMethod.Post && path == "/api/model/fragment")
             {
+                if (onRelate is not null) return onRelate();
                 lock (_fragments) _fragments.Add(body);
                 return Json("{\"relationshipsCreated\":1}");
             }
@@ -228,5 +230,51 @@ public class BulkFileHandleTests : IDisposable
         var answer = await client.PostAsJsonAsync("/handle", new { endpointName = "EP" });
 
         answer.StatusCode.Should().Be(HttpStatusCode.ServiceUnavailable);
+    }
+
+    [Theory]
+    [InlineData(HttpStatusCode.InternalServerError, HttpStatusCode.ServiceUnavailable)]
+    [InlineData(HttpStatusCode.Forbidden, HttpStatusCode.BadRequest)]
+    public async Task Places_that_could_not_be_read_can_be_tried_again_only_where_the_broker_may_answer_later(
+        HttpStatusCode ofTheBroker, HttpStatusCode answered)
+    {
+        await using var factory = await FactoryAsync(() => AZipOf(Wanted), onReadOfThePlaces: () => new HttpResponseMessage(ofTheBroker));
+        using var client = factory.CreateClient();
+
+        var answer = await client.PostAsJsonAsync("/handle", new { endpointName = "EP" });
+
+        answer.StatusCode.Should().Be(answered);
+        (await answer.Content.ReadAsStringAsync()).Should().Contain("could not read the Things the readings are about");
+        _observed.Should().BeEmpty();
+    }
+
+    [Theory]
+    [InlineData(HttpStatusCode.InternalServerError, HttpStatusCode.ServiceUnavailable)]
+    [InlineData(HttpStatusCode.Forbidden, HttpStatusCode.BadRequest)]
+    public async Task A_Thing_that_could_not_be_related_to_the_registration_gets_no_reading(
+        HttpStatusCode ofTheBroker, HttpStatusCode answered)
+    {
+        await using var factory = await FactoryAsync(() => AZipOf(Wanted), onRelate: () => new HttpResponseMessage(ofTheBroker));
+        using var client = factory.CreateClient();
+
+        var answer = await client.PostAsJsonAsync("/handle", new { endpointName = "EP" });
+
+        answer.StatusCode.Should().Be(answered);
+        (await answer.Content.ReadAsStringAsync()).Should().Contain("Failed to relate entity to endpoint");
+        _observed.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task A_registration_with_two_texts_for_the_lines_to_keep_is_refused_before_the_call()
+    {
+        await using var factory = await FactoryAsync(
+            () => AZipOf(Wanted), Properties.Replace("\"Endpoint.timeout\"", "\"Other.keepsLinesHolding\": {\"Value\":\"coal\"}, \"Endpoint.timeout\""));
+        using var client = factory.CreateClient();
+
+        var answer = await client.PostAsJsonAsync("/handle", new { endpointName = "EP" });
+
+        answer.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        (await answer.Content.ReadAsStringAsync()).Should().Contain("ambiguous properties for keepsLinesHolding");
+        _downloads.Should().Be(0);
     }
 }
