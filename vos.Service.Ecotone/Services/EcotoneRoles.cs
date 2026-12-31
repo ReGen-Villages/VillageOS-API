@@ -21,12 +21,8 @@ public static class EcotoneRoles
     public static readonly Role EmergencyResponder = Named("emergencyResponder");
     public static readonly Role LivingMachine = Named("livingMachine");
     public static readonly Role SewerGridConnection = Named("sewerGridConnection");
-    public static readonly Role GroundwaterWell = Named("groundwaterWell");
-    public static readonly Role WindTurbines = Named("windTurbines");
     public static readonly Role ClimateSensors = Named("climateSensors");
     public static readonly Role WaterSensors = Named("waterSensors");
-    public static readonly Role EnergyMeters = Named("energyMeters");
-    public static readonly Role FarmSensors = Named("farmSensors");
 
     public static readonly Role FireHydrant = Named("fireHydrant");
     public static readonly Role SewerPipe = Named("sewerPipe");
@@ -58,7 +54,7 @@ public static class EcotoneRoles
         [HomePlot, ServicePlot, MobilityHubPlot, TechnicalPlot, GreenhousePlot, FoodBuildingPlot];
 
     public static readonly IReadOnlyList<Role> Elements =
-        [LivingMachine, SewerGridConnection, GroundwaterWell, WindTurbines, ClimateSensors, WaterSensors, EnergyMeters, FarmSensors];
+        [LivingMachine, SewerGridConnection, ClimateSensors, WaterSensors];
 
     public static readonly IReadOnlyList<Role> Drawn = [FireHydrant, SewerPipe, SensorGateway, SensorDevice];
 

@@ -120,20 +120,19 @@ public sealed class InfrastructureChecks
     {
         if (_village.VillageMiddle is not { } middle || _village.Border is null
             || IsIncluded(EcotoneRoles.ClimateSensors) is not { } climate || IsIncluded(EcotoneRoles.WaterSensors) is not { } water
-            || IsIncluded(EcotoneRoles.EnergyMeters) is not { } energy || IsIncluded(EcotoneRoles.FarmSensors) is not { } farm
-            || IsIncluded(EcotoneRoles.WindTurbines) is not { } turbines
-            || (water ? FigureOf(_village.ElementOf(EcotoneRoles.GroundwaterWell), "wells") : 0) is not { } wells
-            || (farm ? _study.NumberIfKnown("productiveFootprintHectares") : 0) is not { } foodHectares
-            || (farm ? _study.NumberIfKnown("landWateredLikeOpenFieldHectares") : 0) is not { } wateredHectares
+            || _study.NumberIfKnown("soilMoistureSensorsNeeded") is not { } soilSensors
+            || _study.NumberIfKnown("irrigationValveControllersNeeded") is not { } valves
+            || _study.NumberIfKnown("wellPumpControllersNeeded") is not { } pumpControllers
+            || _study.NumberIfKnown("turbineMonitorsNeeded") is not { } turbineMonitors
             || _study.NumberIfKnown("builtLandWithGreenhousesRadiusMetres") is not { } villageRadius
             || _study.NumberIfKnown("productiveFootprintHectares") is not { } openHectares) return (null, null);
 
         var openGround = new GroundRound(middle, villageRadius, Math.Sqrt(villageRadius * villageRadius + openHectares * SquareMetresPerHectare / Math.PI));
         var spread = new (SensorKind Kind, int Count)[]
         {
-            (SensorKind.SoilMoistureSensor, Rounded(foodHectares / _study.Number("hectaresPerSoilSensorNode"))),
-            (SensorKind.IrrigationValveController, Rounded(wateredHectares / _study.Number("hectaresPerIrrigationValve"))),
-            (SensorKind.WellPumpController, (int)Math.Ceiling(wells / _study.Number("wellsPerPumpController"))),
+            (SensorKind.SoilMoistureSensor, (int)soilSensors),
+            (SensorKind.IrrigationValveController, (int)valves),
+            (SensorKind.WellPumpController, (int)pumpControllers),
         };
         var isFree = FreeGround(_village.Border);
         var onOpenGround = spread.SelectMany(devices => SensorPlaces.SpreadOver(openGround, devices.Count, isFree).Select(point => new SensorPlace(devices.Kind, point))).ToList();
@@ -143,7 +142,7 @@ public sealed class InfrastructureChecks
             places.AddRange(SensorPlaces.AlongTheStreets(_village.Streets, middle, _study.Number("streetWeatherStationSpacingMetres"))
                 .Select(point => new SensorPlace(SensorKind.WeatherStation, point)));
         if (water) places.AddRange(_village.ReservoirPlaces.Select(point => new SensorPlace(SensorKind.ReservoirLevelSensor, point)));
-        if (energy && turbines) places.AddRange(_village.WindTurbinePlaces.Select(point => new SensorPlace(SensorKind.TurbineMonitor, point)));
+        places.AddRange(_village.WindTurbinePlaces.Take((int)turbineMonitors).Select(point => new SensorPlace(SensorKind.TurbineMonitor, point)));
         places.AddRange(onOpenGround);
 
         return (
@@ -189,6 +188,4 @@ public sealed class InfrastructureChecks
         if (_village.ElementOf(kind) is not { } element) return false;
         return FigureOf(element, "included") is { } included ? included > 0 : null;
     }
-
-    private static int Rounded(double count) => (int)Math.Round(count, MidpointRounding.AwayFromZero);
 }
