@@ -220,15 +220,22 @@ public class FacilityStepTests
         MetresToThePlace(model, 0, PhyllotaxisRoles.GreenhousePlot).Should().BeInRange(40 + clearanceMetres - 0.02, 200);
     }
 
-    // The homes take 80 of the site's 110 hectares, far more than the circle the study counts for its built land.
+    // The homes take 80 of the site's 110 hectares, far more than the circle the study counts for its built land, and every corner is within the walk.
+    private static ModelOfAStudy AVillageOverTheWholeSite()
+    {
+        var model = new ModelOfAStudy();
+        model.Inputs["longestWalkToAMosqueOrSoukMetres"] = 1000;
+        model.AddHomes("Townhome", homes: 4000, plots: 4000, plotSquareMetres: 200);
+        return model;
+    }
+
     [Theory]
     [InlineData(0)]
     [InlineData(30)]
     public async Task A_village_that_grows_past_its_circle_goes_round_the_studys_own_reservoir(double clearanceMetres)
     {
-        var model = new ModelOfAStudy();
+        var model = AVillageOverTheWholeSite();
         model.Inputs["reservoirToBuiltLandMetres"] = clearanceMetres;
-        model.AddHomes("Townhome", homes: 4000, plots: 4000, plotSquareMetres: 200);
 
         await VillageStepTests.RunAsync(model);
 
@@ -238,8 +245,7 @@ public class FacilityStepTests
     [Fact]
     public async Task Homes_stand_on_a_place_that_no_reservoir_of_the_study_stands_on()
     {
-        var model = new ModelOfAStudy();
-        model.AddHomes("Townhome", homes: 4000, plots: 4000, plotSquareMetres: 200);
+        var model = AVillageOverTheWholeSite();
 
         await VillageStepTests.RunAsync(model);
 
