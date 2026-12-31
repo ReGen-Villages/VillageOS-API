@@ -17,7 +17,10 @@ public sealed record TechnicalPlot(TechnicalWanted Wanted, GroundRectangle OnThe
 
 public sealed record TechnicalPlotMissing(TechnicalWanted Wanted, WhyNoPlot Because);
 
-public sealed record TechnicalPlacement(IReadOnlyList<TechnicalPlot> Placed, IReadOnlyList<TechnicalPlotMissing> NotPlaced);
+public sealed record TechnicalPlacement(IReadOnlyList<TechnicalPlot> Placed, IReadOnlyList<TechnicalPlotMissing> NotPlaced)
+{
+    public IEnumerable<GroundRectangle> PlotsAndLanes => Placed.SelectMany(plot => (plot.Lane?.Pieces ?? []).Prepend(plot.OnTheGround));
+}
 
 public static class TechnicalPlots
 {

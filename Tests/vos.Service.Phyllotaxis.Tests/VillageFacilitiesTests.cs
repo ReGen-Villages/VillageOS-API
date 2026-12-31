@@ -157,6 +157,17 @@ public class VillageFacilitiesTests
     }
 
     [Fact]
+    public void With_the_plants_first_a_plant_takes_the_ground_the_park_would_have()
+    {
+        var parkWithoutPlants = Draw(Facilities with { Technical = [] }).Services.Should().ContainSingle().Subject.OnTheGround;
+
+        var village = Draw(WithTwelvePlants with { PlantsBeforeParks = true });
+
+        village.Facilities!.Technical.Placed.Should().HaveCount(12).And.Contain(plant => plant.OnTheGround.Overlaps(parkWithoutPlants));
+        PlotOverlaps.Count([.. village.Services.Select(service => service.OnTheGround), .. PlotsOf(village.Facilities!)]).Should().Be(0);
+    }
+
+    [Fact]
     public void A_hub_stands_near_the_entrance_it_is_wanted_at()
     {
         var hub = Draw(Facilities).Facilities!.Hubs.Placed.Single();

@@ -79,6 +79,10 @@ public sealed class PhyllotaxisNode(
             facilities = facilities with { Wanted = facilities.Wanted with { ReservoirsAfterTheVillage = wanted } };
         }
 
+        var firstBesideTheVillage = reading.NearestAmong(
+            reading.Study.Id, PhyllotaxisRoles.HasPlacingOrderBesideTheVillage, PhyllotaxisRoles.PlacingOrdersBesideTheVillage);
+        facilities = facilities with { Wanted = facilities.Wanted with { PlantsBeforeParks = firstBesideTheVillage == PhyllotaxisRoles.PlantsFirst } };
+
         var chosen = reading.NearestAmong(reading.Study.Id, PhyllotaxisRoles.HasStreetLayout, PhyllotaxisRoles.StreetLayouts);
         var streetLayout = chosen == PhyllotaxisRoles.OrganicStreets ? StreetLayout.Organic
             : chosen == PhyllotaxisRoles.AlongTheSiteBorder ? StreetLayout.AlongTheSiteBorder
