@@ -963,7 +963,7 @@ property; a derived property refuses every write.
 | **Forage** | a pipeline node | Discovery's steps: finds every source covering a site, plans each source's calls, records what they came to, resolves each fetched word to the Thing it names, and marks the site discovered (chapter 39) |
 | **EnergyBalance** | a pipeline node | Balances a site study's electricity hour by hour over its site's climate, sizes its panels, turbines, battery and the network of its homes, and writes the figures on the study and its elements |
 | **WaterReserve** | a pipeline node | Two steps: reserve figures for a pipeline run, and the years rain needs to fill a site study's reservoirs, with and without imported water, from the site's daily rain record |
-| **Phyllotaxis** | a pipeline node | Works out where the village core, the reservoirs, the wind turbines and the waste plant of a site study can stand on its ground, draws the blocks, streets, homes, services and parks round the core, and says why something has no place |
+| **Phyllotaxis** | a pipeline node | Works out where the village core, the reservoirs and the wind turbines of a site study can stand on its ground, draws the blocks, streets, homes, services and parks round the core, and says why something has no place |
 | **Transect** | a pipeline node | Measures a parcel's border again with the area method the model configures, and records the method |
 | **ModelBridge** | a pipeline node | Reads a Thing's property into a pipeline, or writes a pipeline value onto one (chapter 44) |
 | **Phloem** | http | The pipeline orchestrator (Part VI) |

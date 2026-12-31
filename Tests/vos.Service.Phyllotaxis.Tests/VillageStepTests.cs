@@ -321,6 +321,84 @@ public class VillageStepTests
         model.Words(PhyllotaxisRoles.FoundNoPlaceBecause).Should().Equal("entrancesNotKnown", "groundTooFlatForContourStreets");
     }
 
+    // The circle of the built land covers the whole site, so only the drawn village shows where ground is left.
+    private static ModelOfAStudy AVillageWhoseCircleCoversTheSite()
+    {
+        var model = AVillage();
+        model.Inputs["builtLandRadiusMetres"] = 800;
+        return model;
+    }
+
+    [Fact]
+    public async Task A_study_that_places_the_village_first_finds_reservoir_places_on_the_ground_the_village_left_free()
+    {
+        var model = AVillageWhoseCircleCoversTheSite();
+        await RunAsync(model);
+        model.Places(PhyllotaxisRoles.ReservoirPlace).Should().BeEmpty();
+        model.Words(PhyllotaxisRoles.FoundNoPlaceBecause).Should().Contain("tooFewReservoirPlaces");
+
+        model.PlaceFirst(PhyllotaxisRoles.VillageFirst);
+        await RunAsync(model);
+
+        var places = model.Places(PhyllotaxisRoles.ReservoirPlace);
+        places.Should().HaveCount(3);
+        model.Along(model.Reservoirs[0], PhyllotaxisRoles.StandsOn).Should().Equal(places[0].Id);
+        model.Words(PhyllotaxisRoles.FoundNoPlaceBecause).Should().NotContain("tooFewReservoirPlaces");
+        var reservoir = new Point(places[0].EastMetres, places[0].NorthMetres);
+        model.Held(PhyllotaxisRoles.HomePlot).Select(FacilityStepTests.OnTheGround).Should().OnlyContain(home => home.DistanceTo(reservoir) >= 69.9);
+    }
+
+    [Fact]
+    public async Task Placing_the_reservoirs_first_again_gives_the_earlier_answer()
+    {
+        var model = AVillageWhoseCircleCoversTheSite();
+        model.PlaceFirst(PhyllotaxisRoles.VillageFirst);
+        await RunAsync(model);
+
+        model.PlaceFirst(PhyllotaxisRoles.ReservoirsFirst);
+        await RunAsync(model);
+
+        model.Places(PhyllotaxisRoles.ReservoirPlace).Should().BeEmpty();
+        model.Words(PhyllotaxisRoles.FoundNoPlaceBecause).Should().Contain("tooFewReservoirPlaces");
+    }
+
+    [Fact]
+    public async Task Where_village_and_reservoirs_do_not_meet_both_orders_give_the_same_places()
+    {
+        var (reservoirsFirst, villageFirst) = (AVillage(), AVillage());
+        villageFirst.PlaceFirst(PhyllotaxisRoles.VillageFirst);
+
+        await RunAsync(reservoirsFirst);
+        await RunAsync(villageFirst);
+
+        foreach (var kind in PhyllotaxisRoles.Places)
+            villageFirst.Places(kind).Select(place => place.ToTheMillimetre).Should().NotBeEmpty()
+                .And.Equal(reservoirsFirst.Places(kind).Select(place => place.ToTheMillimetre));
+    }
+
+    [Fact]
+    public async Task While_no_village_is_drawn_the_reservoirs_have_places_in_both_orders()
+    {
+        var model = new ModelOfAStudy();
+        model.PlaceFirst(PhyllotaxisRoles.VillageFirst);
+
+        await RunAsync(model);
+
+        model.Places(PhyllotaxisRoles.ReservoirPlace).Should().HaveCount(3);
+    }
+
+    [Fact]
+    public async Task A_reservoir_too_large_for_the_ground_the_village_left_free_is_given_as_the_reason()
+    {
+        var model = AVillage();
+        model.PlaceFirst(PhyllotaxisRoles.VillageFirst);
+        model.Inputs["reservoirsSurfaceSquareMetres"] = Math.PI * 600 * 600;
+
+        await RunAsync(model);
+
+        model.Words(PhyllotaxisRoles.FoundNoPlaceBecause).Should().Contain("tooFewReservoirPlaces");
+    }
+
     [Fact]
     public async Task While_the_homes_are_not_known_no_village_is_drawn_and_an_earlier_one_is_taken_back()
     {

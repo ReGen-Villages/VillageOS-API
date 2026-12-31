@@ -65,6 +65,26 @@ public class FreeGroundTests
         ground.IsFree(Plot(571, 500), mayFlood).Should().BeTrue();
     }
 
+    [Theory]
+    [InlineData(619, false)]
+    [InlineData(621, true)]
+    public void A_circle_has_room_where_nothing_stands_within_it(double east, bool hasRoom)
+    {
+        Of(standing: Plot(500, 500)).HasRoomRound(new Point(east, 500), 100).Should().Be(hasRoom);
+    }
+
+    [Fact]
+    public void A_plot_that_reaches_ground_kept_clear_afterwards_is_no_longer_free()
+    {
+        var ground = Of();
+        ground.IsFree(Plot(569, 500)).Should().BeTrue();
+
+        ground.KeepClearOf([new KeepClear(new Point(500, 500), 50)]);
+
+        ground.IsFree(Plot(569, 500)).Should().BeFalse();
+        ground.IsFree(Plot(571, 500)).Should().BeTrue();
+    }
+
     [Fact]
     public void The_same_plots_are_free_as_when_each_is_compared_with_every_one_that_stands()
     {

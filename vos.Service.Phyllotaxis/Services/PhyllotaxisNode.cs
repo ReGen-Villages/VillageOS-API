@@ -43,6 +43,7 @@ public sealed class PhyllotaxisNode(
         if (ground is not null && inputs.Village is { } size && places.VillageCore is { } core)
         {
             drawing = DrawingOf(reading, figures, study, inputs, ground, size, core, places.Reservoirs);
+            if (drawing.ReservoirsAfterTheVillage is { } reservoirs) places = places.WithReservoirs(reservoirs, reading.Reservoirs.Count, ground, size, inputs);
             places = places.WithWindTurbines(ground, inputs, drawing.Layout);
         }
 
@@ -61,15 +62,22 @@ public sealed class PhyllotaxisNode(
 
         var downwind = inputs.WindFromDegrees is { } windFrom
             ? WastePlant.Downwind(
-                core.Centre, size.BuiltRadiusMetres, size.BuiltWithGreenhousesRadiusMetres, inputs.WastePlantFromHomesMetres, windFrom, inputs.WastePlant).Centre
+                core.Centre, size.BuiltRadiusMetres, size.BuiltWithGreenhousesRadiusMetres, inputs.WastePlantFromHomesMetres, windFrom, inputs.WastePlant)
             : (Point?)null;
+        var facilities = FacilityRequest.Of(reading, figures, study, inputs.Facilities, downwind);
+
         // Only the places the study's own reservoirs stand on. The others are shown to choose from.
         IReadOnlyList<KeepClear> reservoirs =
         [
             .. reservoirPlaces.Take(reading.Reservoirs.Count)
                 .Select(place => new KeepClear(place.Centre, size.ReservoirRadiusMetres + inputs.Reservoir.ClearOfVillageMetres)),
         ];
-        var facilities = FacilityRequest.Of(reading, figures, study, inputs.Facilities, downwind);
+        if (reading.NearestAmong(reading.Study.Id, PhyllotaxisRoles.HasPlacingOrder, PhyllotaxisRoles.PlacingOrders) == PhyllotaxisRoles.VillageFirst)
+        {
+            reservoirs = [];
+            var wanted = new ReservoirsWanted(core.Centre, size.BuiltRadiusMetres, size.ReservoirRadiusMetres, reading.Reservoirs.Count, inputs.Reservoir);
+            facilities = facilities with { Wanted = facilities.Wanted with { ReservoirsAfterTheVillage = wanted } };
+        }
 
         var chosen = reading.NearestAmong(reading.Study.Id, PhyllotaxisRoles.HasStreetLayout, PhyllotaxisRoles.StreetLayouts);
         var streetLayout = chosen == PhyllotaxisRoles.OrganicStreets ? StreetLayout.Organic

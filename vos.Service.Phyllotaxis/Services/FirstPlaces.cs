@@ -10,11 +10,10 @@ public sealed record FirstPlaces(
     IReadOnlyList<PlaceOnTheGround> Reservoirs,
     IReadOnlyList<PlaceOnTheGround> WindTurbines,
     int? WindTurbinesThatFit,
-    PlaceOnTheGround? WastePlant,
     IReadOnlyList<KeepClear> NoWindTurbineIn,
     IReadOnlyList<Role> FoundNoPlaceBecause)
 {
-    public static FirstPlaces None(IReadOnlyList<Role> because) => new(null, [], [], null, null, [], because);
+    public static FirstPlaces None(IReadOnlyList<Role> because) => new(null, [], [], null, [], because);
 
     public static FirstPlaces WorkOut(SiteGround ground, VillageSize village, PlacementInputs inputs, int reservoirsHeld)
     {
@@ -28,25 +27,30 @@ public sealed record FirstPlaces(
         var middleOfTheVillage = grid.CentreOf(core.Cell);
         var reservoirs = ReservoirPlaces.Pick(
             grid, candidates, ground.Border, grid.Middle, middleOfTheVillage, village.BuiltRadiusMetres, village.ReservoirRadiusMetres, inputs.Reservoir);
-        var (wastePlant, noWastePlantBecause) = WastePlantOf(ground, village, inputs, middleOfTheVillage);
 
         List<Role> because = [];
         if (!ground.Border.HoldsCircle(middleOfTheVillage, village.BuiltRadiusMetres)) because.Add(PhyllotaxisRoles.BuiltLandDoesNotFit);
         if (core.InKeptClearGround) because.Add(PhyllotaxisRoles.NoDryGroundForTheCore);
         if (core.MeanSlopePercent > inputs.Core.WalkingSlopePercent || core.SteepShare > inputs.Core.SteepGroundShare)
             because.Add(PhyllotaxisRoles.NoGentleGroundForTheCore);
-        if (reservoirs.Count < reservoirsHeld) because.Add(PhyllotaxisRoles.TooFewReservoirPlaces);
-        if (noWastePlantBecause is not null) because.Add(noWastePlantBecause);
 
-        return new FirstPlaces(
-            new PlaceOnTheGround(middleOfTheVillage, core.HeightMetres, core.MeanSlopePercent),
-            [.. reservoirs.Select(place => new PlaceOnTheGround(place.Centre, place.HeightMetres, place.SlopePercent))],
-            WindTurbines: [],
-            WindTurbinesThatFit: null,
-            wastePlant,
-            TurbinePlaces.AroundVillageAndReservoirs(grid, core.Cell, village.BuiltRadiusMetres, reservoirs, inputs.WindTurbineClearance),
-            because);
+        var villageCore = new PlaceOnTheGround(middleOfTheVillage, core.HeightMetres, core.MeanSlopePercent);
+        return new FirstPlaces(villageCore, Reservoirs: [], WindTurbines: [], WindTurbinesThatFit: null, NoWindTurbineIn: [], because)
+            .WithReservoirs(reservoirs, reservoirsHeld, ground, village, inputs);
     }
+
+    public FirstPlaces WithReservoirs(
+        IReadOnlyList<ReservoirPlace> reservoirs, int reservoirsHeld, SiteGround ground, VillageSize village, PlacementInputs inputs) => this with
+    {
+        Reservoirs = [.. reservoirs.Select(place => new PlaceOnTheGround(place.Centre, place.HeightMetres, place.SlopePercent))],
+        NoWindTurbineIn = TurbinePlaces.AroundVillageAndReservoirs(
+            ground.Grid, VillageCore is { } core ? ground.Grid.NearestCell(core.Centre) : null, village.BuiltRadiusMetres, reservoirs, inputs.WindTurbineClearance),
+        FoundNoPlaceBecause =
+        [
+            .. FoundNoPlaceBecause.Where(reason => reason != PhyllotaxisRoles.TooFewReservoirPlaces),
+            .. reservoirs.Count < reservoirsHeld ? [PhyllotaxisRoles.TooFewReservoirPlaces] : Array.Empty<Role>(),
+        ],
+    };
 
     // The drawn village can reach past the circle its built land is counted as, so the turbines wait for its plots.
     public FirstPlaces WithWindTurbines(SiteGround ground, PlacementInputs inputs, DrawnLayout? layout)
@@ -62,20 +66,6 @@ public sealed record FirstPlaces(
             WindTurbinesThatFit = turbines.Count,
             FoundNoPlaceBecause = turbines.Count > 0 ? FoundNoPlaceBecause : [.. FoundNoPlaceBecause, PhyllotaxisRoles.NoWindTurbinePlace],
         };
-    }
-
-    private static (PlaceOnTheGround? Place, Role? NoneBecause) WastePlantOf(
-        SiteGround ground, VillageSize village, PlacementInputs inputs, Point middleOfTheVillage)
-    {
-        if (inputs.WindFromDegrees is not { } windFrom) return (null, PhyllotaxisRoles.WindDirectionNotKnown);
-
-        var place = Placement.WastePlant.Place(
-            middleOfTheVillage, village.BuiltRadiusMetres, village.BuiltWithGreenhousesRadiusMetres, inputs.WastePlantFromHomesMetres,
-            windFrom, ground.Border, inputs.WastePlant);
-        if (place is null) return (null, PhyllotaxisRoles.WastePlantDoesNotFit);
-        return ground.Grid.IsBuildableInside(place.Centre)
-            ? (At(ground.Grid, place.Centre), null)
-            : (null, PhyllotaxisRoles.WastePlantOnGroundKeptClear);
     }
 
     private static PlaceOnTheGround At(TerrainGrid grid, Point centre)

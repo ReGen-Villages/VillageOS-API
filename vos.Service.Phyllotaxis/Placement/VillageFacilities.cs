@@ -10,10 +10,18 @@ public sealed record FacilitiesWanted(
     IReadOnlyList<FoodBuildingWanted> FoodBuildings,
     IReadOnlyList<GreenhousesWanted> Greenhouses,
     Point? Downwind,
-    FacilityAssumptions Assumptions);
+    FacilityAssumptions Assumptions)
+{
+    // None where the reservoirs have their places before the village is drawn.
+    public ReservoirsWanted? ReservoirsAfterTheVillage { get; init; }
+}
+
+// Held is how many the study has. The other places are only shown to choose from.
+public sealed record ReservoirsWanted(Point VillageMiddle, double BuiltRadiusMetres, double RadiusMetres, int Held, ReservoirAssumptions Assumptions);
 
 public sealed record DrawnFacilities(
-    HubPlacement Hubs, TechnicalPlacement Technical, FoodBuildingPlacement FoodBuildings, GreenhousePlacement Greenhouses)
+    HubPlacement Hubs, TechnicalPlacement Technical, IReadOnlyList<ReservoirPlace>? ReservoirsAfterTheVillage,
+    FoodBuildingPlacement FoodBuildings, GreenhousePlacement Greenhouses)
 {
     public IEnumerable<GroundRectangle> OnUrbanLand => Hubs.Placed.Select(hub => hub.OnTheGround).Concat(Technical.Placed.Select(plot => plot.OnTheGround));
 
@@ -29,17 +37,34 @@ public sealed record DrawnFacilities(
 }
 
 // Hubs and plants choose before the parks beside the village, because a park fits in more places. What stands on food land chooses last.
-internal sealed class VillageFacilities(FreeGround free, TerrainGrid grid, VillageDrawnSoFar village, double streetsBearingDegrees, FacilitiesWanted wanted)
+internal sealed class VillageFacilities(FreeGround free, VillageGround ground, VillageDrawnSoFar village, FacilitiesWanted wanted)
 {
     public (HubPlacement Hubs, TechnicalPlacement Technical) PlaceHubsAndPlants(IReadOnlyList<EntranceStreet> entrances) => (
         MobilityHubs.Place(free, [.. wanted.HubsAtEntrances.Select(position => entrances[position])], wanted.HubSquareMetresEach, wanted.Assumptions.Hubs),
-        TechnicalPlots.Place(free, grid, village, wanted.Technical, wanted.Downwind, wanted.Assumptions.Technical));
+        TechnicalPlots.Place(free, ground.Grid, village, wanted.Technical, wanted.Downwind, wanted.Assumptions.Technical));
 
-    public (FoodBuildingPlacement FoodBuildings, GreenhousePlacement Greenhouses) PlaceOnFoodLand(IEnumerable<GroundRectangle> besideTheVillage)
+    public (IReadOnlyList<ReservoirPlace>? Reservoirs, FoodBuildingPlacement FoodBuildings, GreenhousePlacement Greenhouses) PlaceReservoirsAndFoodLand(
+        IEnumerable<GroundRectangle> besideTheVillage)
     {
         foreach (var plot in besideTheVillage) free.Take(plot);
         return (
-            FoodBuildings.Place(free, grid, village, wanted.FoodBuildings, wanted.Assumptions.Technical.LaneMetres),
-            Greenhouses.Place(free, grid, village, streetsBearingDegrees, wanted.Greenhouses, wanted.Assumptions.Greenhouses));
+            wanted.ReservoirsAfterTheVillage is { } reservoirs ? PlaceReservoirs(reservoirs) : null,
+            FoodBuildings.Place(free, ground.Grid, village, wanted.FoodBuildings, wanted.Assumptions.Technical.LaneMetres),
+            Greenhouses.Place(
+                free, ground.Grid, village, ground.Frame.BearingBeforeTheBendDegrees, wanted.Greenhouses, wanted.Assumptions.Greenhouses));
+    }
+
+    private IReadOnlyList<ReservoirPlace> PlaceReservoirs(ReservoirsWanted reservoirs)
+    {
+        var clearance = reservoirs.RadiusMetres + reservoirs.Assumptions.ClearOfVillageMetres;
+        bool OnFreeGround(Point centre) => free.HasRoomRound(centre, clearance);
+        bool OutsideTheBuiltCircle(Point centre) => reservoirs.VillageMiddle.DistanceTo(centre) > reservoirs.BuiltRadiusMetres + clearance;
+
+        var bestCells = ReservoirPlaces.BestCells(ground.Grid, ReservoirPlaces.Scores(ground.Grid, reservoirs.Assumptions), reservoirs.Assumptions);
+        var places = ReservoirPlaces.ChooseByRulesInTurn(
+            ground.Grid, bestCells, ground.Border, ground.Grid.Middle, [centre => OutsideTheBuiltCircle(centre) && OnFreeGround(centre), OnFreeGround],
+            reservoirs.RadiusMetres, reservoirs.Assumptions);
+        free.KeepClearOf(places.Take(reservoirs.Held).Select(place => new KeepClear(place.Centre, clearance)));
+        return places;
     }
 }

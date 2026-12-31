@@ -5,7 +5,7 @@ public sealed class FreeGround
 {
     private const double SideOfAMapSquareMetres = 50;
 
-    private readonly VillageGround _ground;
+    private VillageGround _ground;
     private readonly Dictionary<(int East, int North), List<GroundRectangle>> _standing = [];
 
     public FreeGround(VillageGround ground, IEnumerable<GroundRectangle> standing)
@@ -21,8 +21,15 @@ public sealed class FreeGround
             else _standing[square] = [rectangle];
     }
 
-    public bool IsFree(GroundRectangle plot, bool mayFlood = false) =>
-        !SquaresUnder(plot).Any(square => _standing.TryGetValue(square, out var held) && held.Any(plot.Overlaps)) && _ground.Allows(plot, mayFlood);
+    public void KeepClearOf(IEnumerable<KeepClear> reservoirs) => _ground = _ground with { Reservoirs = [.. _ground.Reservoirs, .. reservoirs] };
+
+    public bool IsFree(GroundRectangle plot, bool mayFlood = false) => !AnyStandingUnder(plot, plot.Overlaps) && _ground.Allows(plot, mayFlood);
+
+    public bool HasRoomRound(Point centre, double radiusMetres) =>
+        !AnyStandingUnder(new GroundRectangle(centre, 2 * radiusMetres, 2 * radiusMetres, 0), standing => standing.DistanceTo(centre) < radiusMetres);
+
+    private bool AnyStandingUnder(GroundRectangle area, Func<GroundRectangle, bool> isInTheWay) =>
+        SquaresUnder(area).Any(square => _standing.TryGetValue(square, out var held) && held.Any(isInTheWay));
 
     private static IEnumerable<(int East, int North)> SquaresUnder(GroundRectangle rectangle)
     {

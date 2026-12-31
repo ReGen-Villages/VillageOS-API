@@ -6,7 +6,6 @@ public static class PhyllotaxisRoles
 {
     public static readonly Role ReservoirPlace = Named("reservoirPlace");
     public static readonly Role WindTurbinePlace = Named("windTurbinePlace");
-    public static readonly Role WastePlantPlace = Named("wastePlantPlace");
     public static readonly Role VillageCore = Named("villageCore");
 
     public static readonly Role VillageBlock = Named("villageBlock");
@@ -44,9 +43,13 @@ public static class PhyllotaxisRoles
     public static readonly Role AlongTheSiteBorder = Named("alongTheSiteBorder");
     public static readonly Role OrganicStreets = Named("organicStreets");
 
+    public static readonly Role ReservoirsFirst = Named("reservoirsFirst");
+    public static readonly Role VillageFirst = Named("villageFirst");
+
     public static readonly Role BelongsIn = Named("belongsIn");
     public static readonly Role HasLandBasis = Named("hasLandBasis");
     public static readonly Role HasStreetLayout = Named("hasStreetLayout");
+    public static readonly Role HasPlacingOrder = Named("hasPlacingOrder");
     public static readonly Role PlotFor = Named("plotFor");
     public static readonly Role StandsIn = Named("standsIn");
     public static readonly Role BesideEntrance = Named("besideEntrance");
@@ -66,8 +69,6 @@ public static class PhyllotaxisRoles
     public static readonly Role TooFewReservoirPlaces = Named("tooFewReservoirPlaces");
     public static readonly Role NoWindTurbinePlace = Named("noWindTurbinePlace");
     public static readonly Role WindDirectionNotKnown = Named("windDirectionNotKnown");
-    public static readonly Role WastePlantDoesNotFit = Named("wastePlantDoesNotFit");
-    public static readonly Role WastePlantOnGroundKeptClear = Named("wastePlantOnGroundKeptClear");
 
     public static readonly Role HomesDoNotFit = Named("homesDoNotFit");
     public static readonly Role ServicesDoNotFit = Named("servicesDoNotFit");
@@ -89,7 +90,7 @@ public static class PhyllotaxisRoles
     public static readonly Role FlowingStormWater = Named("flowingStormWater");
     public static readonly Role StandingStormWater = Named("standingStormWater");
 
-    public static readonly IReadOnlyList<Role> Places = [ReservoirPlace, WindTurbinePlace, WastePlantPlace, VillageCore];
+    public static readonly IReadOnlyList<Role> Places = [ReservoirPlace, WindTurbinePlace, VillageCore];
 
     public static readonly IReadOnlyList<Role> Drawn =
     [
@@ -109,16 +110,18 @@ public static class PhyllotaxisRoles
 
     public static readonly IReadOnlyList<Role> StreetLayouts = [GridOfBlocks, AlongTheSiteBorder, OrganicStreets];
 
+    public static readonly IReadOnlyList<Role> PlacingOrders = [ReservoirsFirst, VillageFirst];
+
     public static readonly IReadOnlyList<Role> Relationships =
     [
         StandsOn, FoundNoPlaceBecause, KeepsOffGroundOf, DidNotLookAt, LeavesUnknownUntilShared, BelongsIn, HasLandBasis, HasStreetLayout, PlotFor, StandsIn,
-        BesideEntrance, FoundNoPlotFor,
+        BesideEntrance, FoundNoPlotFor, HasPlacingOrder,
     ];
 
     public static readonly IReadOnlyList<Role> Reasons =
     [
         GroundNotKnown, VillageSizeNotKnown, BuiltLandDoesNotFit, NoDryGroundForTheCore, NoGentleGroundForTheCore,
-        TooFewReservoirPlaces, NoWindTurbinePlace, WindDirectionNotKnown, WastePlantDoesNotFit, WastePlantOnGroundKeptClear,
+        TooFewReservoirPlaces, NoWindTurbinePlace, WindDirectionNotKnown,
         HomesDoNotFit, ServicesDoNotFit, EntrancesNotKnown, EntrancesTooClose, EntranceWithoutAWay, BlockWithoutAWay, GroundTooFlatForContourStreets,
         MobilityHubDoesNotFit, NoEntranceWithAMobilityHub, TechnicalPlotDoesNotFit, TechnicalPlotWithoutAWay, FoodBuildingDoesNotFit, GreenhousesDoNotFit,
     ];

@@ -112,15 +112,13 @@ public class PlacesStepTests
     }
 
     [Fact]
-    public async Task The_waste_plant_stands_downwind_of_the_village_beyond_its_distance_from_homes()
+    public async Task An_unknown_wind_is_no_reason_where_no_plant_that_smells_is_wanted()
     {
-        var model = new ModelOfAStudy();
+        var model = new ModelOfAStudy { Inputs = { ["prevailingWindFromDegrees"] = null } };
 
         await RunAsync(model);
 
-        var place = model.Places(PhyllotaxisRoles.WastePlantPlace).Should().ContainSingle().Subject;
-        place.EastMetres.Should().BeApproximately(500 + 400 * Math.Sin(33 * Math.PI / 180), Close);
-        place.NorthMetres.Should().BeApproximately(500 + 400 * Math.Cos(33 * Math.PI / 180), Close);
+        model.Words(PhyllotaxisRoles.FoundNoPlaceBecause).Should().BeEmpty();
     }
 
     [Fact]
@@ -209,9 +207,6 @@ public class PlacesStepTests
     {
         { "groundNotKnown", model => model.TakeAway("terrainSlopeGrid") },
         { "villageSizeNotKnown", model => model.Inputs["builtLandRadiusMetres"] = null },
-        { "windDirectionNotKnown", model => model.Inputs["prevailingWindFromDegrees"] = null },
-        { "wastePlantDoesNotFit", model => model.Inputs["wasteFacilityShortestDistanceFromHomesMetres"] = 900 },
-        { "wastePlantOnGroundKeptClear", model => model.ShareALayer(model.ProtectedArea, ModelOfAStudy.Polygon(690, 790, 760, 860)) },
         { "tooFewReservoirPlaces", model => model.Inputs["reservoirsSurfaceSquareMetres"] = Math.PI * 600 * 600 },
     };
 
@@ -263,7 +258,7 @@ public class PlacesStepTests
         await RunAsync(model);
 
         model.Words(PhyllotaxisRoles.FoundNoPlaceBecause).Should().Equal(floods
-            ? ["noDryGroundForTheCore", "noWindTurbinePlace", "tooFewReservoirPlaces", "wastePlantOnGroundKeptClear"]
+            ? ["noDryGroundForTheCore", "noWindTurbinePlace", "tooFewReservoirPlaces"]
             : Array.Empty<string>());
         model.Places(PhyllotaxisRoles.VillageCore).Should().ContainSingle();
     }

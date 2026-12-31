@@ -10,6 +10,8 @@ public sealed record DrawnLayout(
 
 public sealed record VillageDrawing(DrawnLayout? Layout, IReadOnlyList<Role> FoundNoPlaceBecause, IReadOnlyList<FacilityPlot> FoundNoPlotFor)
 {
+    public IReadOnlyList<ReservoirPlace>? ReservoirsAfterTheVillage { get; init; }
+
     public static VillageDrawing None(params IReadOnlyList<Role> because) => new(null, because, []);
 
     public static VillageDrawing Of(
@@ -55,7 +57,7 @@ public sealed record VillageDrawing(DrawnLayout? Layout, IReadOnlyList<Role> Fou
             [
                 .. drawn.Technical.NotPlaced.Select(missing => facilities.Plots[missing.Wanted.Facility]),
                 .. drawn.FoodBuildings.NotPlaced.Select(missing => facilities.Plots[missing.Wanted.Building]),
-            ]);
+            ]) { ReservoirsAfterTheVillage = drawn.ReservoirsAfterTheVillage };
     }
 
     private static Role ReasonFor(WhyNoPlot because) => because switch

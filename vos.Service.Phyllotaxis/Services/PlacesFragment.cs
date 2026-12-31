@@ -40,7 +40,6 @@ public sealed class PlacesFragment
         });
 
         fragment.Hold(PhyllotaxisRoles.VillageCore, "village core", frame, places.VillageCore);
-        fragment.Hold(PhyllotaxisRoles.WastePlantPlace, "waste plant place", frame, places.WastePlant);
         fragment.HoldNumbered(PhyllotaxisRoles.WindTurbinePlace, "wind turbine place", frame, places.WindTurbines);
         var reservoirPlaces = fragment.HoldNumbered(PhyllotaxisRoles.ReservoirPlace, "reservoir place", frame, places.Reservoirs);
         foreach (var (reservoir, index) in reading.Reservoirs.Select((reservoir, index) => (reservoir, index)))

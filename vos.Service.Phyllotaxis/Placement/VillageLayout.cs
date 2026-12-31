@@ -164,9 +164,9 @@ public sealed class VillageLayout
         ];
         var beside = BesideTheVillage.Place(
             _ground, trial.Grid, trial.Taken, [.. _wanted.Beside.Select(land => (land.Wanted, BlockOf(land.NearService, trial)))], [.. standing, .. hubsPlantsAndLanes]);
-        var onFoodLand = facilities?.PlaceOnFoodLand(beside.Placed.Select(plot => plot.OnTheGround));
-        var drawnFacilities = hubsAndPlants is { } outsideTheBlocks && onFoodLand is { } food
-            ? new DrawnFacilities(outsideTheBlocks.Hubs, outsideTheBlocks.Technical, food.FoodBuildings, food.Greenhouses)
+        var placedLast = facilities?.PlaceReservoirsAndFoodLand(beside.Placed.Select(plot => plot.OnTheGround));
+        var drawnFacilities = hubsAndPlants is { } outsideTheBlocks && placedLast is { } last
+            ? new DrawnFacilities(outsideTheBlocks.Hubs, outsideTheBlocks.Technical, last.Reservoirs, last.FoodBuildings, last.Greenhouses)
             : null;
 
         return new DrawnVillage(
@@ -189,7 +189,7 @@ public sealed class VillageLayout
         var blocks = trial.Taken.Select(block => _ground.OnTheGround(trial.Grid.RectangleOf(block.Slot))).ToList();
         var village = new VillageDrawnSoFar(
             middle, blocks.SelectMany(block => block.Corners).Max(middle.DistanceTo), [.. trial.Homes.Placed.Select(home => home.OnTheGround)], streets);
-        return new VillageFacilities(new FreeGround(_ground, [.. standing, .. blocks]), _ground.Grid, village, _ground.Frame.BearingBeforeTheBendDegrees, wanted);
+        return new VillageFacilities(new FreeGround(_ground, [.. standing, .. blocks]), _ground, village, wanted);
     }
 
     private static BlockSlot BlockOf(string? service, Trial trial) =>

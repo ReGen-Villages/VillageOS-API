@@ -20,13 +20,18 @@ public class VillageFacilitiesTests
             new TechnicalAssumptions(FarthestFromTheVillageMetres: 900, LowestOrHighestWithinMetres: 400, FromHomesMetres: 100, LaneMetres: 8),
             new GreenhouseAssumptions(BayWidthMetres: 32, BayLengthMetres: 96, LandUnderBaysShare: 0.75)));
 
-    private static DrawnVillage Draw(FacilitiesWanted? facilities, params KeepClear[] reservoirs)
+    private static FacilitiesWanted WithReservoirsAfterTheVillage(double builtRadiusMetres) =>
+        Facilities with { ReservoirsAfterTheVillage = new(Middle, builtRadiusMetres, RadiusMetres: 40, Held: 2, DemoAssumptions.Reservoir) };
+
+    private static DrawnVillage Draw(FacilitiesWanted? facilities, params KeepClear[] reservoirs) => DrawOn(Site, facilities, reservoirs);
+
+    private static DrawnVillage DrawOn(VillageGround site, FacilitiesWanted? facilities, params KeepClear[] reservoirs)
     {
         var park = new ServiceWanted("park", 4_000, VillageZone.OutsideTheCore, null);
         var wanted = new VillageWanted(
             [new HomesWanted("townhomes", 100, 200, HomesOnAPlot: 1)], [], [new BesideWanted(park, null)], Neighbourhoods: 1,
             Entrances: [new Point(455, 20), new Point(565, 1000)]) { Facilities = facilities };
-        return VillageLayout.Draw(Site with { Reservoirs = reservoirs }, wanted, DemoAssumptions.Layout);
+        return VillageLayout.Draw(site with { Reservoirs = reservoirs }, wanted, DemoAssumptions.Layout);
     }
 
     private static List<GroundRectangle> PlotsOf(DrawnFacilities drawn) =>
@@ -92,6 +97,53 @@ public class VillageFacilitiesTests
 
         PlotsOf(village.Facilities!).Where(plot => plot.DistanceTo(plant.Middle) < 20).Should().BeEmpty();
         village.Facilities!.Technical.Placed.Should().HaveCount(2);
+    }
+
+    [Fact]
+    public void Without_the_wish_no_reservoir_is_placed_with_the_village()
+    {
+        Draw(Facilities).Facilities!.ReservoirsAfterTheVillage.Should().BeNull();
+    }
+
+    // The ground is lowest where a greenhouse stands when no reservoir is placed.
+    [Fact]
+    public void Reservoirs_placed_after_the_village_take_ground_before_the_greenhouses_and_keep_their_distance_from_everything_drawn()
+    {
+        var bay = Draw(Facilities).Facilities!.Greenhouses.Placed[0].OnTheGround.Middle;
+        var site = Site with
+        {
+            Grid = Grids.Build(35, 35, 30, (column, row) => 0.01 * new Point(30 * column, 30 * row).DistanceTo(bay)),
+        };
+        var before = DrawOn(site, Facilities);
+
+        var village = DrawOn(site, WithReservoirsAfterTheVillage(builtRadiusMetres: 0));
+
+        var reservoirs = village.Facilities!.ReservoirsAfterTheVillage!;
+        reservoirs.Should().HaveCount(3);
+        before.Facilities!.Greenhouses.Placed.Should().Contain(greenhouse => greenhouse.OnTheGround.DistanceTo(reservoirs[0].Centre) < 70);
+        village.Facilities.Greenhouses.Placed.Should().HaveCount(5);
+        reservoirs.Take(2).SelectMany(reservoir => village.PlotsAndStreets.Where(piece => piece.DistanceTo(reservoir.Centre) < 70)).Should().BeEmpty();
+        village.Homes.Should().Equal(before.Homes);
+        village.Facilities.Hubs.Placed.Should().Equal(before.Facilities.Hubs.Placed);
+        village.Facilities.Technical.Placed.Select(plot => plot.OnTheGround).Should().Equal(before.Facilities.Technical.Placed.Select(plot => plot.OnTheGround));
+    }
+
+    [Fact]
+    public void Reservoirs_placed_after_the_village_stand_outside_the_built_circle_where_there_is_room()
+    {
+        var reservoirs = Draw(WithReservoirsAfterTheVillage(builtRadiusMetres: 250)).Facilities!.ReservoirsAfterTheVillage!;
+
+        reservoirs.Should().HaveCount(3).And.OnlyContain(reservoir => reservoir.Centre.DistanceTo(Middle) > 250 + 70);
+    }
+
+    [Fact]
+    public void Where_the_built_circle_covers_the_site_they_stand_on_ground_inside_it_that_the_village_left_free()
+    {
+        var village = Draw(WithReservoirsAfterTheVillage(builtRadiusMetres: 900));
+
+        var reservoirs = village.Facilities!.ReservoirsAfterTheVillage!;
+        reservoirs.Should().HaveCount(3);
+        reservoirs.Take(2).SelectMany(reservoir => village.PlotsAndStreets.Where(piece => piece.DistanceTo(reservoir.Centre) < 70)).Should().BeEmpty();
     }
 
     [Fact]

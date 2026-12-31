@@ -38,7 +38,8 @@ public sealed class ModelOfAStudy
                      LandIntakeRoles.OfLayerKind, LandIntakeRoles.Reservoir, LandIntakeRoles.VillageEntrance, PlatformRoles.Holding,
                  }.Concat(PhyllotaxisRoles.Places).Concat(PhyllotaxisRoles.Relationships).Concat(PhyllotaxisRoles.Reasons)
                  .Concat(PhyllotaxisRoles.GroundNotLookedAt).Concat(PhyllotaxisRoles.Drawn).Concat(PhyllotaxisRoles.Elements)
-                 .Concat(PhyllotaxisRoles.Zones).Concat(PhyllotaxisRoles.BasesInEachNeighbourhood).Concat(PhyllotaxisRoles.StreetLayouts))
+                 .Concat(PhyllotaxisRoles.Zones).Concat(PhyllotaxisRoles.BasesInEachNeighbourhood).Concat(PhyllotaxisRoles.StreetLayouts)
+                 .Concat(PhyllotaxisRoles.PlacingOrders))
         {
             _bound[role] = Guid.NewGuid();
             Put(role.Id, role.Word);
@@ -61,6 +62,7 @@ public sealed class ModelOfAStudy
             Relate(Bound(plot), Is, Bound(PhyllotaxisRoles.TechnicalPlot));
         Write(Bound(LandIntakeRoles.VillageEntrance), LandIntakeRoles.VillageEntrance.Word, "mobilityHubs", 1);
         Relate(Bound(LandIntakeRoles.SiteStudy), Bound(PhyllotaxisRoles.HasStreetLayout), Bound(PhyllotaxisRoles.GridOfBlocks));
+        Relate(Bound(LandIntakeRoles.SiteStudy), Bound(PhyllotaxisRoles.HasPlacingOrder), Bound(PhyllotaxisRoles.ReservoirsFirst));
 
         Study = Put(Guid.NewGuid(), "Willow Bend Site Study");
         Site = Put(Guid.NewGuid(), "Willow Bend");
@@ -253,6 +255,12 @@ public sealed class ModelOfAStudy
     }
 
     public void Choose(Role streetLayout) => Relate(Study, Bound(PhyllotaxisRoles.HasStreetLayout), Bound(streetLayout));
+
+    public void PlaceFirst(Role placingOrder)
+    {
+        _relationships.RemoveWhere(edge => edge.Subject == Study && edge.Predicate == Bound(PhyllotaxisRoles.HasPlacingOrder));
+        Relate(Study, Bound(PhyllotaxisRoles.HasPlacingOrder), Bound(placingOrder));
+    }
 
     public IReadOnlyList<string> Words(Role predicate) => [.. Along(Study, predicate).Select(id => _things[id].Name!).Order(StringComparer.Ordinal)];
 

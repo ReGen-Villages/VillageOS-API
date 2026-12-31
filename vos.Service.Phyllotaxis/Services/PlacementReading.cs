@@ -21,7 +21,7 @@ public sealed class PlacementReading
         LandIntakeRoles.SiteStudy, LandIntakeRoles.StudiedSite, LandIntakeRoles.Parcel, LandIntakeRoles.SiteLayerFeature,
         LandIntakeRoles.OfLayerKind, LandIntakeRoles.Reservoir, LandIntakeRoles.VillageEntrance, PlatformRoles.Holding, .. PhyllotaxisRoles.Places,
         .. PhyllotaxisRoles.Drawn, .. PhyllotaxisRoles.Elements, .. PhyllotaxisRoles.Zones, .. PhyllotaxisRoles.BasesInEachNeighbourhood, .. PhyllotaxisRoles.StreetLayouts,
-        .. PhyllotaxisRoles.Relationships, .. PhyllotaxisRoles.Reasons, .. PhyllotaxisRoles.GroundNotLookedAt,
+        .. PhyllotaxisRoles.PlacingOrders, .. PhyllotaxisRoles.Relationships, .. PhyllotaxisRoles.Reasons, .. PhyllotaxisRoles.GroundNotLookedAt,
     ];
 
     private readonly IReadOnlyDictionary<Guid, SnapshotThing> _things;
