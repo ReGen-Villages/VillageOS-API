@@ -77,6 +77,40 @@ public class StudyFragmentTests
     }
 
     [Fact]
+    public void A_Thing_of_a_kind_under_the_one_named_is_neither_used_nor_let_go()
+    {
+        var oak = _model.Put(Guid.NewGuid(), "Oak");
+        _model.Relate(oak, _model.Is, _model.Bound(Tree));
+        _model.Hold(_model.Study, oak, _model.Put(Guid.NewGuid(), "an oak", ("number", 1), ("heightMetres", 4.5)));
+
+        var written = Write(fragment => fragment.HoldOnly([Tree], [ATree(1, 4.5)]).Should().Equal(StableIdentifier.DeriveVersion5(_model.Study, "tree:1")));
+
+        written.Retractions.Should().BeEmpty();
+    }
+
+    [Fact]
+    public void A_Thing_the_study_let_go_is_held_again()
+    {
+        var letGo = ATreeLetGo(Guid.NewGuid());
+
+        var written = Write(fragment => fragment.HoldOnly([Tree], [ATree(1, 4.5)]).Should().Equal(letGo));
+
+        written.Things.Should().BeEmpty();
+        written.Relationships.Should().Equal(new RelationshipEnds(_model.Study, _model.Bound(PlatformRoles.Holding), letGo));
+    }
+
+    [Fact]
+    public void A_Thing_the_study_holds_is_used_before_one_it_let_go()
+    {
+        ATreeLetGo(StableIdentifier.DeriveVersion5(_model.Study, "tree:1"));
+        var held = HoldATree(1, 4.5);
+
+        var written = Write(fragment => fragment.HoldOnly([Tree], [ATree(1, 4.5)]).Should().Equal(held));
+
+        written.Retractions.Should().BeEmpty();
+    }
+
+    [Fact]
     public void Things_with_the_same_number_are_told_apart_by_what_they_stand_for()
     {
         var (oak, elm) = (_model.Put(Guid.NewGuid(), "Oak"), _model.Put(Guid.NewGuid(), "Elm"));
@@ -152,6 +186,12 @@ public class StudyFragmentTests
 
     private Guid HoldATree(long number, double heightMetres) =>
         _model.Hold(_model.Study, _model.Bound(Tree), _model.Put(Guid.NewGuid(), "a tree", ("number", number), ("heightMetres", heightMetres)));
+
+    private Guid ATreeLetGo(Guid identifier)
+    {
+        _model.Relate(_model.Put(identifier, "a tree", ("number", 1), ("heightMetres", 4.5)), _model.Is, _model.Bound(Tree));
+        return identifier;
+    }
 
     private (IReadOnlyList<JsonElement> Things, IReadOnlyList<RelationshipEnds> Relationships, IReadOnlyList<RelationshipEnds> Retractions) Write(
         Action<StudyFragment> write)
