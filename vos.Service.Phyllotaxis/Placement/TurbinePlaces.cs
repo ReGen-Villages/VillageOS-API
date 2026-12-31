@@ -26,7 +26,6 @@ public static class TurbinePlaces
 
     public static IReadOnlyList<TurbinePlace> Pick(
         TerrainGrid grid,
-        int places,
         double spacingMetres,
         IReadOnlyList<KeepClear> keepClear,
         TurbineAssumptions assumptions)
@@ -38,7 +37,6 @@ public static class TurbinePlaces
 
         foreach (var index in highestFirst)
         {
-            if (picked.Count >= places) break;
             var cell = grid.CellAt(index);
             var centre = grid.CentreOf(cell);
             if (keepClear.Any(circle => circle.Centre.DistanceTo(centre) < circle.RadiusMetres)) continue;

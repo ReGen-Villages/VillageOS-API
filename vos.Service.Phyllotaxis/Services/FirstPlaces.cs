@@ -9,10 +9,11 @@ public sealed record FirstPlaces(
     PlaceOnTheGround? VillageCore,
     IReadOnlyList<PlaceOnTheGround> Reservoirs,
     IReadOnlyList<PlaceOnTheGround> WindTurbines,
+    int? WindTurbinesThatFit,
     PlaceOnTheGround? WastePlant,
     IReadOnlyList<Role> FoundNoPlaceBecause)
 {
-    public static FirstPlaces None(IReadOnlyList<Role> because) => new(null, [], [], null, because);
+    public static FirstPlaces None(IReadOnlyList<Role> because) => new(null, [], [], null, null, because);
 
     public static FirstPlaces WorkOut(SiteGround ground, VillageSize village, PlacementInputs inputs, int reservoirsHeld)
     {
@@ -27,7 +28,7 @@ public sealed record FirstPlaces(
         var reservoirs = ReservoirPlaces.Pick(
             grid, candidates, ground.Border, grid.Middle, middleOfTheVillage, village.BuiltRadiusMetres, village.ReservoirRadiusMetres, inputs.Reservoir);
         var keepClear = TurbinePlaces.AroundVillageAndReservoirs(grid, core.Cell, village.BuiltRadiusMetres, reservoirs, inputs.WindTurbineClearance);
-        var turbines = TurbinePlaces.Pick(grid, inputs.WindTurbinePlacesShown, inputs.WindTurbineSpacingMetres, keepClear, inputs.WindTurbine);
+        var turbines = TurbinePlaces.Pick(grid, inputs.WindTurbineSpacingMetres, keepClear, inputs.WindTurbine);
         var (wastePlant, noWastePlantBecause) = WastePlantOf(ground, village, inputs, middleOfTheVillage);
 
         List<Role> because = [];
@@ -42,7 +43,8 @@ public sealed record FirstPlaces(
         return new FirstPlaces(
             new PlaceOnTheGround(middleOfTheVillage, core.HeightMetres, core.MeanSlopePercent),
             [.. reservoirs.Select(place => new PlaceOnTheGround(place.Centre, place.HeightMetres, place.SlopePercent))],
-            [.. turbines.Select(place => At(grid, place.Centre))],
+            [.. turbines.Take(inputs.WindTurbinePlacesShown).Select(place => At(grid, place.Centre))],
+            turbines.Count,
             wastePlant,
             because);
     }

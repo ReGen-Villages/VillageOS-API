@@ -16,6 +16,7 @@ public sealed class PlacesFragment
     public const string OverlappingPlots = "overlappingPlots";
     public const string VillageSquareMetres = "drawnVillageSquareMetres";
 
+    private const string WindTurbinesThatFit = "windTurbinePlacesThatFit";
     private const string NumberProperty = "number";
 
     private readonly PlacementReading _reading;
@@ -35,7 +36,7 @@ public sealed class PlacesFragment
         {
             reading.Study.Id,
             Name = fragment._studyName,
-            Properties = fragment.StudyProperties(drawing.Layout, modelNow.Now.UtcDateTime),
+            Properties = fragment.StudyProperties(places, drawing.Layout, modelNow.Now.UtcDateTime),
         });
 
         fragment.Hold(PhyllotaxisRoles.VillageCore, "village core", frame, places.VillageCore);
@@ -100,9 +101,11 @@ public sealed class PlacesFragment
     }
 
     // Without a village the time is taken back, so the checks of the drawn village are open again.
-    private Dictionary<string, object> StudyProperties(DrawnLayout? layout, DateTime now)
+    private Dictionary<string, object> StudyProperties(FirstPlaces places, DrawnLayout? layout, DateTime now)
     {
         var properties = new Dictionary<string, object> { [Stamp] = new { typeInfo = "vos.DateTime", value = now } };
+        if (_reading.Study.StatedWholeNumber(WindTurbinesThatFit) != places.WindTurbinesThatFit)
+            properties[WindTurbinesThatFit] = new { typeInfo = "vos.LongInteger", value = places.WindTurbinesThatFit };
         if (layout is not null)
         {
             properties[LayoutStamp] = new { typeInfo = "vos.DateTime", value = now };
