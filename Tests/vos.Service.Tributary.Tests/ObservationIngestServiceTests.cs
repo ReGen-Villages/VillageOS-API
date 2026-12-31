@@ -587,6 +587,43 @@ public class ObservationIngestServiceTests
         result.Detail.Should().Be("S");
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task ReadingsOfANamedEntityTheBrokerFailsOn_CanBeTriedAgainOnlyWhereItHadNoRoom(bool hadNoRoom)
+    {
+        var client = Substitute.For<IEndpointMyceliumClient>();
+        var entityId = Held(client, "S");
+        client.SubmitObservationsAsync(entityId, Arg.Any<IReadOnlyList<ObservationSample>>())
+            .Returns(new BrokerAnswer(false, "HTTP 503", CanBeTriedAgain: true, HadNoRoom: hadNoRoom));
+        var sut = new ObservationIngestService(client, Substitute.For<ISubscriptionClient>(), new ModelClock());
+
+        var result = await sut.CreateObservationsAsync(Guid.NewGuid(),
+            new JsonataTransform("{\"name\":\"S\",\"properties\":{\"v\":1}}"), "{\"x\":1}",
+            alreadyObserved: Already(entityId), entityKind: Kind);
+
+        result.Success.Should().BeFalse();
+        result.CanBeTriedAgain.Should().Be(hadNoRoom);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task ReadingsOfTheSubjectTheBrokerFailsOn_CanBeTriedAgainOnlyWhereItHadNoRoom(bool hadNoRoom)
+    {
+        var client = Substitute.For<IEndpointMyceliumClient>();
+        var subjectId = Guid.NewGuid();
+        client.SubmitObservationsAsync(subjectId, Arg.Any<IReadOnlyList<ObservationSample>>())
+            .Returns(new BrokerAnswer(false, "HTTP 503", CanBeTriedAgain: true, HadNoRoom: hadNoRoom));
+        var sut = new ObservationIngestService(client, Substitute.For<ISubscriptionClient>(), new ModelClock());
+
+        var result = await sut.CreateObservationsAsync(Guid.NewGuid(),
+            new JsonataTransform("{\"properties\":{\"v\":1}}"), "{\"x\":1}", subjectId, Already(subjectId));
+
+        result.Success.Should().BeFalse();
+        result.CanBeTriedAgain.Should().Be(hadNoRoom);
+    }
+
     private const string Refused = "403: The service Tributary may not write v on S, of kinds Gauge.";
 
     [Fact]

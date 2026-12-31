@@ -528,6 +528,7 @@ public class MyceliumClientTests
         var ok = await sut.SubmitObservationsAsync(Guid.NewGuid(), OneReading());
 
         ok.Accepted.Should().BeFalse();
+        ok.HadNoRoom.Should().BeTrue();
         handler.Requests.Should().HaveCount(MyceliumClient.MostAttemptsAtOneBatch);
         clock.Waits.Should().HaveCount(MyceliumClient.MostAttemptsAtOneBatch - 1, "nothing is waited for after the last attempt");
         logger.Lines.Should().ContainSingle(line => line.Contains("Dropped") && line.Contains("attempts"));
@@ -543,6 +544,7 @@ public class MyceliumClientTests
         var ok = await sut.SubmitObservationsAsync(Guid.NewGuid(), OneReading());
 
         ok.Accepted.Should().BeFalse();
+        ok.HadNoRoom.Should().BeFalse("a broker that is stopping answers 503 too, and only one without room says when to come back");
         handler.Requests.Should().HaveCount(1);
         clock.Waits.Should().BeEmpty();
     }
@@ -562,6 +564,7 @@ public class MyceliumClientTests
         var ok = await sut.SubmitObservationsAsync(Guid.NewGuid(), OneReading());
 
         ok.Accepted.Should().BeFalse();
+        ok.HadNoRoom.Should().BeFalse();
         handler.Requests.Should().HaveCount(1);
         clock.Waits.Should().BeEmpty();
     }
@@ -576,6 +579,7 @@ public class MyceliumClientTests
         var ok = await sut.SubmitObservationsAsync(Guid.NewGuid(), OneReading());
 
         ok.Accepted.Should().BeFalse();
+        ok.HadNoRoom.Should().BeTrue();
         handler.Requests.Should().HaveCount(1);
         clock.Waits.Should().BeEmpty();
     }
