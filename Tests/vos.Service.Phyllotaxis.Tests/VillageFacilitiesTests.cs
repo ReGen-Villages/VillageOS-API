@@ -20,13 +20,13 @@ public class VillageFacilitiesTests
             new TechnicalAssumptions(FarthestFromTheVillageMetres: 900, LowestOrHighestWithinMetres: 400, FromHomesMetres: 100, LaneMetres: 8),
             new GreenhouseAssumptions(BayWidthMetres: 32, BayLengthMetres: 96, LandUnderBaysShare: 0.75)));
 
-    private static DrawnVillage Draw(FacilitiesWanted? facilities)
+    private static DrawnVillage Draw(FacilitiesWanted? facilities, params KeepClear[] reservoirs)
     {
         var park = new ServiceWanted("park", 4_000, VillageZone.OutsideTheCore, null);
         var wanted = new VillageWanted(
             [new HomesWanted("townhomes", 100, 200, HomesOnAPlot: 1)], [], [new BesideWanted(park, null)], Neighbourhoods: 1,
             Entrances: [new Point(455, 20), new Point(565, 1000)]) { Facilities = facilities };
-        return VillageLayout.Draw(Site, wanted, DemoAssumptions.Layout);
+        return VillageLayout.Draw(Site with { Reservoirs = reservoirs }, wanted, DemoAssumptions.Layout);
     }
 
     private static List<GroundRectangle> PlotsOf(DrawnFacilities drawn) =>
@@ -71,13 +71,13 @@ public class VillageFacilitiesTests
     }
 
     [Fact]
-    public void Nothing_stands_on_ground_kept_free()
+    public void What_would_stand_at_a_reservoir_stands_elsewhere()
     {
         var plant = Draw(Facilities).Facilities!.Technical.Placed.Single(plot => plot.Wanted.Facility == "digester").OnTheGround;
 
-        var village = Draw(Facilities with { KeptFree = [plant] });
+        var village = Draw(Facilities, new KeepClear(plant.Middle, 20));
 
-        PlotsOf(village.Facilities!).Where(plant.Overlaps).Should().BeEmpty();
+        PlotsOf(village.Facilities!).Where(plot => plot.DistanceTo(plant.Middle) < 20).Should().BeEmpty();
         village.Facilities!.Technical.Placed.Should().HaveCount(2);
     }
 
