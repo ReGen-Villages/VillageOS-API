@@ -9,17 +9,13 @@ public sealed record Battery(double UsableKilowattHours, double RoundTripEfficie
 
 public sealed class DemandShape
 {
-    private const int HoursPerDay = 24;
-
     private readonly double[] _timesTheMean;
 
     public DemandShape(IReadOnlyList<double> shareOfDayByHour)
     {
-        if (shareOfDayByHour.Count != HoursPerDay)
-            throw new ArgumentException($"A day's demand needs {HoursPerDay} hours, and {shareOfDayByHour.Count} were given.", nameof(shareOfDayByHour));
         var total = shareOfDayByHour.Sum();
         if (total <= 0) throw new ArgumentException("A day's demand needs at least one hour that uses electricity.", nameof(shareOfDayByHour));
-        _timesTheMean = [.. shareOfDayByHour.Select(share => share / total * HoursPerDay)];
+        _timesTheMean = [.. shareOfDayByHour.Select(share => share / total * shareOfDayByHour.Count)];
     }
 
     public double PeakTimesTheMean => _timesTheMean.Max();
