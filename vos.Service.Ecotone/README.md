@@ -40,6 +40,11 @@ nothing is written. A refusal fails the run.
 **Compared with other programs.** The tests hold recorded cases from two published programs, made by the scripts in
 [tools/infrastructure-reference-cases](../tools/infrastructure-reference-cases/README.md):
 
-- NetworkX, for the ways from the entrances, the homes behind one street, dead ends, the dependence on one entrance and the homes
-  the storm cuts off.
-- EPA SWMM, for the flow a pipe carries and the steepest fall it may have. The depths along a sewer are held by hand calculations only.
+- NetworkX, for the ways from the entrances, the longest drive from the station, the homes behind one street, dead ends, the
+  dependence on one entrance and the homes the storm cuts off.
+- EPA SWMM, for the flow a pipe carries and the steepest fall it may have. It takes the depths of the pipes as given, so it cannot
+  judge them.
+
+The depths are held by hand calculations, and by rules checked on whole sewers in the villages recorded for NetworkX: cover wherever
+the height of the ground is read along a pipe, no pipe above or narrower than one that arrives, none deeper than these two ask for,
+and the sewage of every joined home at the end point.
