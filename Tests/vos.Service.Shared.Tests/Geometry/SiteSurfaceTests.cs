@@ -44,6 +44,18 @@ public class SiteSurfaceTests
         surface.KnowsTheStorm.Should().BeTrue();
     }
 
+    [Theory]
+    [InlineData(5, 0, true)]
+    [InlineData(4.9, 0, false)]
+    [InlineData(20, 5, true)]
+    [InlineData(20, 4.9, false)]
+    public void Halfway_between_two_grid_points_the_eastern_or_northern_one_decides_whether_ground_is_under_water(double x, double y, bool underWater)
+    {
+        Hold("runoffClassOneInHundredBuiltOverGrid", [0, 2, 0, 0, 0, 2]);
+
+        Surface()!.IsUnderWater(new(x, y)).Should().Be(underWater);
+    }
+
     [Fact]
     public void A_storm_grid_that_is_laid_out_otherwise_is_not_read()
     {
