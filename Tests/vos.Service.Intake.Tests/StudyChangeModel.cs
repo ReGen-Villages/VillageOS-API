@@ -137,6 +137,16 @@ internal sealed class StudyChangeModel
         return this;
     }
 
+    public StudyChangeModel WorkingOut(Guid thing, string kind, string property, object value)
+    {
+        var at = _things.FindIndex(held => held.Id == thing);
+        _things[at] = _things[at] with
+        {
+            InheritedOverrides = new() { [Named(kind).ToString()] = new InheritedPropertySet(kind, new() { [property] = Value(value) }, null) },
+        };
+        return this;
+    }
+
     public static Guid Entrance(int number) => Of($"entrance:{number}");
 
     // A site from 10.00 to 10.01 degrees north and from 20.00 to 20.01 degrees east.
