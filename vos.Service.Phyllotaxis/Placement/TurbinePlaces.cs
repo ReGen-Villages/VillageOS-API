@@ -2,7 +2,11 @@ namespace vos.Service.Phyllotaxis.Placement;
 
 public sealed record KeepClear(Point Centre, double RadiusMetres);
 
-public sealed record HomesKeptClear(IReadOnlyList<GroundRectangle> Plots, double Metres);
+public sealed record DrawnGround(IReadOnlyList<GroundRectangle> HomePlots, double FromHomesMetres, IReadOnlyList<GroundRectangle> PlotsAndStreets)
+{
+    public bool LeavesRoomAt(Point point) =>
+        !HomePlots.Any(plot => plot.IsNearerThan(FromHomesMetres, point)) && !PlotsAndStreets.Any(piece => piece.Holds(point));
+}
 
 public sealed record TurbinePlace(Cell Cell, Point Centre, double HeightMetres);
 
@@ -31,7 +35,7 @@ public static class TurbinePlaces
         Border border,
         double spacingMetres,
         IReadOnlyList<KeepClear> keepClear,
-        HomesKeptClear homes,
+        DrawnGround drawn,
         TurbineAssumptions assumptions)
     {
         var picked = new List<TurbinePlace>();
@@ -46,7 +50,7 @@ public static class TurbinePlaces
             if (keepClear.Any(circle => circle.Centre.DistanceTo(centre) < circle.RadiusMetres)) continue;
             if (picked.All(other => other.Centre.DistanceTo(centre) >= spacingMetres)
                 && border.HoldsCircle(centre, assumptions.ClearOfParcelEdgeMetres)
-                && !homes.Plots.Any(plot => plot.IsNearerThan(homes.Metres, centre)))
+                && drawn.LeavesRoomAt(centre))
                 picked.Add(new TurbinePlace(cell, centre, grid.HeightMetres[index]));
         }
 

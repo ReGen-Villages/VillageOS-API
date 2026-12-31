@@ -43,7 +43,7 @@ public sealed class PhyllotaxisNode(
         if (ground is not null && inputs.Village is { } size && places.VillageCore is { } core)
         {
             drawing = DrawingOf(reading, figures, study, inputs, ground, size, core, places.Reservoirs);
-            places = places.WithWindTurbines(ground, inputs, drawing.Layout?.HomePlots ?? []);
+            places = places.WithWindTurbines(ground, inputs, drawing.Layout);
         }
 
         await ApplyAsync(PlacesFragment.Of(reading, ground?.Frame, places, drawing, notLookedAt, modelNow), "the places", cancellationToken);

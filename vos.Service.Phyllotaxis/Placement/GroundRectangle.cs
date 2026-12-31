@@ -32,6 +32,8 @@ public sealed record GroundRectangle(Point Middle, double WidthMetres, double De
         return toTheMiddle < metres || toTheMiddle < metres + HalfDiagonalMetres && DistanceTo(point) < metres;
     }
 
+    public bool Holds(Point point) => Middle.DistanceTo(point) <= HalfDiagonalMetres && DistanceTo(point) == 0;
+
     public bool CanReachWithin(double metres, Point point) => Middle.DistanceTo(point) < WidthMetres / 2 + metres;
 
     private double HalfDiagonalMetres => Math.Sqrt(WidthMetres * WidthMetres + DepthMetres * DepthMetres) / 2;

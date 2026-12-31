@@ -35,7 +35,14 @@ public sealed record DrawnVillage(
     IReadOnlyList<HomesMissing> HomesMissing,
     IReadOnlyList<Point> EntrancesNotJoined,
     IReadOnlyList<BlockSlot> BlocksNotJoined,
-    DrawnFacilities? Facilities);
+    DrawnFacilities? Facilities)
+{
+    public IEnumerable<GroundRectangle> PlotsAndStreets => Homes.Select(home => home.OnTheGround)
+        .Concat(Services.Select(service => service.OnTheGround))
+        .Concat(Facilities?.OnUrbanLand ?? [])
+        .Concat(Facilities?.OnFoodLand ?? [])
+        .Concat(Streets.SelectMany(street => street.Pieces));
+}
 
 public sealed class VillageLayout
 {
