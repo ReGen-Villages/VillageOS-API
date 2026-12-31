@@ -266,18 +266,18 @@ public class FacilityStepTests
         model.Words(PhyllotaxisRoles.FoundNoPlaceBecause).Should().Equal("entrancesNotKnown", "technicalPlotDoesNotFit");
     }
 
-    // A lane of 900 m fits nowhere on a site of about 1,050 m by 1,050 m beside the village.
+    // The yard stands too far from the homes to touch a street, and a lane wider than the site fits nowhere.
     [Fact]
     public async Task A_plant_that_no_lane_can_reach_is_named_with_the_reason()
     {
         var model = AVillage();
-        model.Inputs["utilitiesLandHectares"] = 0.2;
-        model.Inputs["accessLaneWidthMetres"] = 900;
+        model.Inputs["wasteSortingYardLandHectares"] = 0.1;
+        model.Inputs["accessLaneWidthMetres"] = 2000;
 
         await VillageStepTests.RunAsync(model);
 
-        model.Held(PhyllotaxisRoles.UtilitiesPlot).Should().BeEmpty();
-        model.Words(PhyllotaxisRoles.FoundNoPlotFor).Should().Equal("utilitiesPlot");
+        model.Held(PhyllotaxisRoles.WasteSortingYardPlot).Should().BeEmpty();
+        model.Words(PhyllotaxisRoles.FoundNoPlotFor).Should().Equal("wasteSortingYardPlot");
         model.Words(PhyllotaxisRoles.FoundNoPlaceBecause).Should().Equal("entrancesNotKnown", "technicalPlotWithoutAWay");
     }
 
