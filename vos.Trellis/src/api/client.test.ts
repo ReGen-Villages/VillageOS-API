@@ -679,6 +679,16 @@ describe('signing in with a key', () => {
     expect(fields.get('model')).toBe('model-1');
   });
 
+  it('names the model a person changes to', async () => {
+    fetchSpy.mockResolvedValueOnce(granted()).mockResolvedValueOnce(granted());
+    await client.ensureToken();
+
+    await client.rescopeToModel('model-2');
+
+    const fields = new URLSearchParams(String(fetchSpy.mock.calls[1][1]?.body));
+    expect(fields.get('model')).toBe('model-2');
+  });
+
   it('uses the access token the answer carries', async () => {
     fetchSpy.mockResolvedValueOnce(granted());
 

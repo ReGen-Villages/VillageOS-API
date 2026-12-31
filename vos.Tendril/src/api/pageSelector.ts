@@ -164,6 +164,7 @@ function widgetBindings(widget: Widget): (Binding | undefined)[] {
     ];
     case 'placesMap': return [
       widget.outline, ...(widget.circles ?? []).map((circle) => circle.rows), ...(widget.places ?? []).map((place) => place.rows),
+      ...[...(widget.outlines ?? []), ...(widget.lines ?? []), ...(widget.plots ?? [])].map((drawn) => drawn.rows),
       widget.arrow?.fromDegrees,
     ];
     case 'profileLine': return [widget.profile, widget.span?.from, widget.span?.to];
@@ -215,10 +216,9 @@ export function reasonsOn(thing: string | undefined, states: readonly string[] =
   return { kind: 'verdict', thing, states: states.map((state) => ({ state })) };
 }
 
-/** A binding and everything nested in it: a ratio's two halves, the series a tile reads its newest
- *  point from, and the columns a row-producing binding derives per row. A nested binding reads the
- *  model as much as the one holding it. */
-function withNested(binding: Binding): Binding[] {
+const isWrittenOut = (nested: Binding | undefined): nested is Binding => !!nested;
+
+function partsOf(binding: Binding): Binding[] {
   const inner: (Binding | undefined)[] = [];
   if (binding.kind === 'ratio') inner.push(binding.numerator, binding.denominator);
   if (binding.kind === 'latest') inner.push(binding.series);
@@ -229,13 +229,21 @@ function withNested(binding: Binding): Binding[] {
       for (const parameter of [step.percentile, step.from, step.to, step.threshold])
         if (typeof parameter === 'object') inner.push(parameter);
   }
-  if ('computed' in binding) {
-    for (const column of (binding.computed ?? []) as ComputedColumn[]) inner.push(column?.value);
-  }
   // A specification can name a nested binding and then not write it. Reading what a widget asks for happens
   // on the way to drawing it, so a slot left empty here would take the whole view down rather than
   // the one widget that is wrong.
-  return [binding, ...inner.filter((nested): nested is Binding => !!nested).flatMap(withNested)];
+  return inner.filter(isWrittenOut);
+}
+
+function columnsOf(binding: Binding): Binding[] {
+  if (!('computed' in binding)) return [];
+  return ((binding.computed ?? []) as ComputedColumn[]).map((column) => column?.value).filter(isWrittenOut);
+}
+
+/** A binding and everything nested in it, because a nested binding reads the model as much as the one
+ *  holding it. */
+function withNested(binding: Binding): Binding[] {
+  return [binding, ...[...partsOf(binding), ...columnsOf(binding)].flatMap(withNested)];
 }
 
 const REQUIRED_PARTS: Partial<Record<Widget['type'], readonly string[]>> = {
@@ -299,19 +307,22 @@ export function bindingsOf(widget: Widget): Binding[] {
   return slotsOf(widget).flatMap(withNested);
 }
 
-function cardBindings(card: SectionCard | undefined): Binding[] {
+function slotsOfCard(card: SectionCard | undefined): Binding[] {
   if (!card) return [];
-  return [card.reading, ...(card.detail?.figures ?? []).map((figure) => figure?.value), card.tick, card.waiting]
-    .filter((binding): binding is Binding => !!binding)
-    .flatMap(withNested);
+  const figures = [card.detail, card.secondDetail].flatMap((detail) => detail?.figures ?? []);
+  return bound([card.reading, ...figures.map((figure) => figure?.value), card.tick, card.waiting]);
+}
+
+function slotsOfSpecification(specification: DashboardSpecification): Binding[] {
+  return specification.sections.flatMap((section) => [
+    ...section.widgets.flatMap(slotsOf),
+    ...(section.backdrop ? slotsOf(section.backdrop) : []),
+    ...slotsOfCard(section.card),
+  ]);
 }
 
 export function specificationBindings(specification: DashboardSpecification): Binding[] {
-  return specification.sections.flatMap((section) => [
-    ...section.widgets.flatMap(bindingsOf),
-    ...(section.backdrop ? bindingsOf(section.backdrop) : []),
-    ...cardBindings(section.card),
-  ]);
+  return slotsOfSpecification(specification).flatMap(withNested);
 }
 
 /** Each root-to-leaf path through a detail card's nested relations. A card walks them one after the
@@ -333,15 +344,34 @@ function detailWalks(relations: RelationSpecification[] | undefined): RelationSt
  * where the first ended, and asked for as a walk of its own the source relationship would be applied to the
  * scope entity, reach nothing, and select nothing.
  */
-function bindingWalk(binding: Binding): RelationStep[] | undefined {
+function bindingWalk(binding: Binding): RelationStep[] {
   if (binding.kind === 'origin') return [...(binding.via ?? []), ...(binding.source?.via ?? [])];
-  return 'via' in binding ? binding.via : undefined;
+  return ('via' in binding && binding.via) || [];
+}
+
+/** A column is worked out from its row, so its walk continues the walk that reaches the rows: asked for on
+ *  its own it would be applied before the rows are held, and reach nothing. */
+function walksWithin(binding: Binding, reachedBy: RelationStep[]): RelationStep[][] {
+  const startsAtAThingItNames = 'thing' in binding && !!binding.thing && binding.thing !== SCOPE_REFERENCE;
+  const own = bindingWalk(binding);
+  const walk = [...(startsAtAThingItNames ? [] : reachedBy), ...own];
+  return [
+    ...(own.length > 0 ? [walk] : []),
+    ...partsOf(binding).flatMap((part) => walksWithin(part, reachedBy)),
+    ...columnsOf(binding).flatMap((column) => walksWithin(column, walk)),
+  ];
+}
+
+function walksToTheRowsOfDetails(specification: DashboardSpecification): Map<Binding, RelationStep[]> {
+  const widgets = specification.sections.flatMap((section) => section.widgets).filter((widget) => missingPartsOf(widget).length === 0);
+  return new Map(widgets.flatMap((widget) => (widget.type === 'listDetail'
+    ? widget.detail.flatMap((field) => ('rows' in field ? [[field.rows, bindingWalk(widget.rows)] as const] : []))
+    : [])));
 }
 
 function specificationWalks(specification: DashboardSpecification): RelationStep[][] {
-  const fromBindings = specificationBindings(specification)
-    .map(bindingWalk)
-    .filter((via): via is RelationStep[] => !!via?.length);
+  const reachedBy = walksToTheRowsOfDetails(specification);
+  const fromBindings = slotsOfSpecification(specification).flatMap((slot) => walksWithin(slot, reachedBy.get(slot) ?? []));
   return [...fromBindings, ...detailWalks(specification.detail?.relations), ...walksFromChoicesToTheirStates(specification)];
 }
 

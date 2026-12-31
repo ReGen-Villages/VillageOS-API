@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
-import type { Binding, BindingResult, MonthStripWidget, Widget } from '@tendril-ui/tendril';
+import type { BindingResult } from '../api/dashboardApi';
+import type { Binding, MonthStripWidget, Widget } from '../types/dashboard';
 import { widgetWordBindings, widgetWords } from './widgetWords';
 
 const spanned = (first: string, last: string) => `${first} to ${last}`;
@@ -116,6 +117,13 @@ describe('widgetWords', () => {
     const words = widgetWords(headline, [null, null, heldState('HotClimate', 'Hot'), heldState('VeryDryClimate', 'very dry ({value})', 180, 250)], 'en', spanned);
 
     expect(words.title).toBe('Hot and very dry (180 mm)');
+  });
+
+  it('puts the figures that a held state\'s words name by their property into those words', () => {
+    const headline: Widget = { type: 'columns', title: '{climate}', series: [{ label: 'High', value: highs }], figures: [{ key: 'climate', value: climate }] };
+    const held = [{ state: 'HotClimate', reads: 'Hot on {hotDays:integer} days', value: null, target: null, figures: { hotDays: 90 } }];
+
+    expect(widgetWords(headline, [null, null, held], 'en', spanned).title).toBe('Hot on 90 days');
   });
 
   it('leaves the title out whole where a verdict it names holds no state', () => {

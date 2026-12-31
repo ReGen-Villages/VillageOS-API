@@ -1,6 +1,7 @@
 import { createContext, useContext, useState, useCallback, useEffect, useRef } from 'react';
 import { apiClient, type AuthenticatedUser } from '../api/client';
-import { myceliumApi, type StartupProgress } from '../api/myceliumApi';
+import { myceliumApi, type LibrarySeed, type StartupProgress } from '../api/myceliumApi';
+import { toast } from '../components/common/toastStore';
 import { useModelStore } from '../stores/modelStore';
 import type { ModelSummary } from '@tendril-ui/tendril';
 import i18n from '../i18n';
@@ -17,7 +18,11 @@ interface AuthenticationState {
   login: (username: string, password: string, modelId?: string) => Promise<void>;
   selectModel: (modelId: string) => Promise<void>;
   switchModel: () => Promise<void>;
+  librarySeeds: LibrarySeed[] | null;
+  openSeedLibrary: () => Promise<void>;
+  loadSeed: (name: string) => Promise<void>;
   saveSeed: (name: string) => Promise<void>;
+  closeChoice: () => void;
   changePassword: (currentPassword: string, newPassword: string) => Promise<void>;
   logout: () => Promise<void>;
   error: string | null;
@@ -25,10 +30,6 @@ interface AuthenticationState {
 }
 
 export const AuthenticationContext = createContext<AuthenticationState | null>(null);
-
-function modelsFromSeeds(seeds: { name: string; sizeMb: number }[]): ModelSummary[] {
-  return seeds.map((seed) => ({ Id: seed.name, Name: `${seed.name.replace('.seed.json', '')}  (${seed.sizeMb} MB)` }));
-}
 
 export function useAuthentication(): AuthenticationState {
   const context = useContext(AuthenticationContext);
@@ -43,6 +44,7 @@ export function useAuthenticationState(): AuthenticationState {
   const [modelId, setModelId] = useState<string | null>(apiClient.getModelId());
   const [modelName, setModelName] = useState<string | null>(apiClient.getModelName());
   const [availableModels, setAvailableModels] = useState<ModelSummary[] | null>(null);
+  const [librarySeeds, setLibrarySeeds] = useState<LibrarySeed[] | null>(null);
   const [authenticationFailed, setAuthenticationFailed] = useState(false);
   const [startupProgress, setStartupProgress] = useState<StartupProgress | null>(null);
   const pollTimerReference = useRef<ReturnType<typeof setInterval> | null>(null);
@@ -175,6 +177,7 @@ export function useAuthenticationState(): AuthenticationState {
     setModelId(null);
     setModelName(null);
     setAvailableModels(null);
+    setLibrarySeeds(null);
     setError(null);
     // apiClient.isAuthenticated(), which React does not watch, stays true until the call below returns, so
     // without this the next render still shows the person signed in.
@@ -185,11 +188,34 @@ export function useAuthenticationState(): AuthenticationState {
   const switchModel = useCallback(async () => {
     setError(null);
     try {
-      setAvailableModels(modelsFromSeeds(await myceliumApi.getLibrarySeeds()));
+      setAvailableModels(await myceliumApi.getRunningModels());
     } catch {
-      setError(i18n.t('authentication.librarySeedsFailed'));
+      toast.error(i18n.t('authentication.runningModelsFailed'));
     }
   }, []);
+
+  const openSeedLibrary = useCallback(async () => {
+    setError(null);
+    try {
+      setLibrarySeeds(await myceliumApi.getLibrarySeeds());
+    } catch {
+      toast.error(i18n.t('authentication.librarySeedsFailed'));
+    }
+  }, []);
+
+  const closeChoice = useCallback(() => {
+    setAvailableModels(null);
+    setLibrarySeeds(null);
+    setError(null);
+  }, []);
+
+  const enterModel = useCallback(async (enteredId: string, enteredName: string | null) => {
+    await apiClient.rescopeToModel(enteredId);
+    useModelStore.getState().clear();
+    setModelId(enteredId);
+    setModelName(enteredName);
+    closeChoice();
+  }, [closeChoice]);
 
   const changePassword = useCallback(async (currentPassword: string, newPassword: string) => {
     setLoading(true);
@@ -208,29 +234,37 @@ export function useAuthenticationState(): AuthenticationState {
     }
   }, [user]);
 
-  const selectModel = useCallback(async (seedName: string) => {
+  const selectModel = useCallback(async (chosenId: string) => {
     setLoading(true);
     setError(null);
     try {
-      const result = await myceliumApi.loadSeed(seedName);
-      await apiClient.rescopeToModel(result.modelId);
-      useModelStore.getState().clear();
-      setModelId(result.modelId);
-      setModelName(result.modelName);
-      setAvailableModels(null);
+      await enterModel(chosenId, availableModels?.find((model) => model.Id === chosenId)?.Name ?? null);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : i18n.t('authentication.switchModelFailed'));
+    } finally {
+      setLoading(false);
+    }
+  }, [availableModels, enterModel]);
+
+  const loadSeed = useCallback(async (seedName: string) => {
+    setLoading(true);
+    setError(null);
+    try {
+      const loaded = await myceliumApi.loadSeed(seedName);
+      await enterModel(loaded.modelId, loaded.modelName);
     } catch (err) {
       setError(err instanceof Error ? err.message : i18n.t('authentication.loadSeedFailed'));
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [enterModel]);
 
   const saveSeed = useCallback(async (name: string) => {
     setLoading(true);
     setError(null);
     try {
       await myceliumApi.saveSeed(name);
-      setAvailableModels(modelsFromSeeds(await myceliumApi.getLibrarySeeds()));
+      setLibrarySeeds(await myceliumApi.getLibrarySeeds());
     } catch (err) {
       setError(err instanceof Error ? err.message : i18n.t('authentication.saveSeedFailed'));
     } finally {
@@ -250,7 +284,11 @@ export function useAuthenticationState(): AuthenticationState {
     login,
     selectModel,
     switchModel,
+    librarySeeds,
+    openSeedLibrary,
+    loadSeed,
     saveSeed,
+    closeChoice,
     changePassword,
     logout,
     error,

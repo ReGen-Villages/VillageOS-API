@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { verdictSentence } from './verdictSentence';
+import { propertiesNamedIn, verdictSentence } from './verdictSentence';
 
 describe('verdictSentence', () => {
   it('puts the judged figure and its target into the wording the model supplied', () => {
@@ -38,5 +38,35 @@ describe('verdictSentence', () => {
 
   it('shows a real zero as a zero', () => {
     expect(verdictSentence('{value} of consumption', { value: 0, target: 100 }, 'en', 'percentOutOf100')).toBe('0% of consumption');
+  });
+
+  it('puts each figure the wording names by its property into the sentence, in the format it names there', () => {
+    const sentence = verdictSentence(
+      '{panelHectares:integer} hectares of panels, {panelSharePercent} % of the array.',
+      { value: null, target: null, named: { panelHectares: 10.2, panelSharePercent: 17.34 } }, 'de', 'decimal1',
+    );
+
+    expect(sentence).toBe('10 hectares of panels, 17,3 % of the array.');
+  });
+
+  it('does not give a figure named by its property the unit of the judged figure', () => {
+    const sentence = verdictSentence('{value} from {springs}', { value: 9, target: null, named: { springs: 3 } }, 'en', 'integer', 'days');
+
+    expect(sentence).toBe('9 days from 3');
+  });
+
+  it('shows a dash for a named property whose value is not known yet', () => {
+    expect(verdictSentence('{springs} springs', { value: null, target: null, named: { springs: null } }, 'en')).toBe('— springs');
+  });
+
+  it('leaves a name that no property has as the model wrote it, so the mistake is seen', () => {
+    expect(verdictSentence('{sprngs:integer} springs', { value: null, target: null, named: {} }, 'en')).toBe('{sprngs:integer} springs');
+    expect(verdictSentence('{constructor} springs', { value: null, target: null, named: {} }, 'en')).toBe('{constructor} springs');
+  });
+});
+
+describe('propertiesNamedIn', () => {
+  it('lists each property a wording names once, without the judged figure and its target', () => {
+    expect(propertiesNamedIn('{value} of {target}: {springs:integer} springs, {litres} litres, {springs}')).toEqual(['springs', 'litres']);
   });
 });

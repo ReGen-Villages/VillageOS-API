@@ -1,6 +1,18 @@
 import type { NumberFormat } from '../types/dashboard';
 import { formatNumberIn } from './formatNumber';
 
+const PLACEHOLDER = /\{(\w+)(?::(\w+))?\}/g;
+
+/** The figures of a judged Thing by property name. A property without a value yet is null, and a name that no
+ *  property has is absent. */
+export type NamedFigures = Readonly<Record<string, number | null>>;
+
+const isTheJudgedFigure = (name: string) => name === 'value' || name === 'target';
+
+export function propertiesNamedIn(reads: string): string[] {
+  return [...new Set([...reads.matchAll(PLACEHOLDER)].map(([, name]) => name))].filter((name) => !isTheJudgedFigure(name));
+}
+
 /**
  * The sentence a verdict reads as: the wording the model supplied, with the judged figure and the
  * target it was tested against put into it.
@@ -9,17 +21,23 @@ import { formatNumberIn } from './formatNumber';
  * wording serves a balance that was assessed and a balance nobody assessed. It is dropped rather
  * than filled with a zero or a dash: a measurement of zero and no measurement at all are the
  * distinction the withheld verdicts exist to keep.
+ *
+ * Any other placeholder names a property of the judged Thing, and may state a format of its own:
+ * `{panels:integer}`. A property without a value shows a dash, and a name no property has stays as written.
  */
 export function verdictSentence(
   reads: string,
-  figures: { value: number | null; target: number | null },
+  figures: { value: number | null; target: number | null; named?: NamedFigures },
   language: string,
   format?: NumberFormat,
   unit?: string,
 ): string {
-  const substituted = reads.replace(/\{(value|target)\}/g, (_, placeholder) => {
-    const figure = placeholder === 'value' ? figures.value : figures.target;
-    return figure === null ? '' : `${formatNumberIn(figure, format, language)}${unit ? ` ${unit}` : ''}`;
+  const named = figures.named ?? {};
+  const substituted = reads.replace(PLACEHOLDER, (written: string, name: string, ownFormat?: string) => {
+    const figureFormat = (ownFormat as NumberFormat | undefined) ?? format;
+    if (!isTheJudgedFigure(name)) return Object.hasOwn(named, name) ? formatNumberIn(named[name], figureFormat, language) : written;
+    const figure = name === 'value' ? figures.value : figures.target;
+    return figure === null ? '' : `${formatNumberIn(figure, figureFormat, language)}${unit ? ` ${unit}` : ''}`;
   });
   return substituted.replace(/\s{2,}/g, ' ').trim();
 }

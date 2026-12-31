@@ -22232,6 +22232,77 @@
         {
          "title": "Sites",
          "type": "leaderboard",
+         "series": [
+          {
+           "label": "Catchments",
+           "figures": [
+            {
+             "key": "1c8b31fc-7770-50e8-9a9c-b21491c9bc61",
+             "label": "Ålvik",
+             "value": 2,
+             "worded": "2"
+            },
+            {
+             "key": "b7b3899c-8122-5537-946e-a83210a63be2",
+             "label": "Birchfield",
+             "value": 1,
+             "worded": "1"
+            },
+            {
+             "key": "e57927c5-4f43-5267-a3bf-58211e719e32",
+             "label": "وادي النبع",
+             "value": 1,
+             "worded": "1"
+            }
+           ]
+          },
+          {
+           "label": "Elevation",
+           "figures": [
+            {
+             "key": "1c8b31fc-7770-50e8-9a9c-b21491c9bc61",
+             "label": "Ålvik",
+             "value": 212,
+             "worded": "212"
+            },
+            {
+             "key": "b7b3899c-8122-5537-946e-a83210a63be2",
+             "label": "Birchfield",
+             "value": 85,
+             "worded": "85"
+            },
+            {
+             "key": "e57927c5-4f43-5267-a3bf-58211e719e32",
+             "label": "وادي النبع",
+             "value": 640,
+             "worded": "640"
+            }
+           ]
+          },
+          {
+           "label": "Score",
+           "figures": [
+            {
+             "key": "1c8b31fc-7770-50e8-9a9c-b21491c9bc61",
+             "label": "Ålvik",
+             "value": 0,
+             "worded": "0.0"
+            },
+            {
+             "key": "b7b3899c-8122-5537-946e-a83210a63be2",
+             "label": "Birchfield",
+             "value": 0,
+             "worded": "0.0"
+            },
+            {
+             "key": "e57927c5-4f43-5267-a3bf-58211e719e32",
+             "label": "وادي النبع",
+             "value": 0,
+             "worded": "0.0"
+            }
+           ]
+          }
+         ],
          "slots": [
           {
            "kind": "compareEntities",
@@ -22261,12 +22332,8 @@
         {
          "title": "Rainfall by month",
          "type": "lineSeries",
-         "slots": [
-          {
-           "kind": "history",
-           "result": null
-          }
-         ]
+         "series": [],
+         "slots": []
         }
        ]
       },
@@ -22903,6 +22970,77 @@
         {
          "title": "Sites",
          "type": "leaderboard",
+         "series": [
+          {
+           "label": "Catchments",
+           "figures": [
+            {
+             "key": "1c8b31fc-7770-50e8-9a9c-b21491c9bc61",
+             "label": "Ålvik",
+             "value": 2,
+             "worded": "2"
+            },
+            {
+             "key": "b7b3899c-8122-5537-946e-a83210a63be2",
+             "label": "Birchfield",
+             "value": 1,
+             "worded": "1"
+            },
+            {
+             "key": "e57927c5-4f43-5267-a3bf-58211e719e32",
+             "label": "وادي النبع",
+             "value": 1,
+             "worded": "1"
+            }
+           ]
+          },
+          {
+           "label": "Elevation",
+           "figures": [
+            {
+             "key": "1c8b31fc-7770-50e8-9a9c-b21491c9bc61",
+             "label": "Ålvik",
+             "value": 212,
+             "worded": "212"
+            },
+            {
+             "key": "b7b3899c-8122-5537-946e-a83210a63be2",
+             "label": "Birchfield",
+             "value": 85,
+             "worded": "85"
+            },
+            {
+             "key": "e57927c5-4f43-5267-a3bf-58211e719e32",
+             "label": "وادي النبع",
+             "value": 640,
+             "worded": "640"
+            }
+           ]
+          },
+          {
+           "label": "Score",
+           "figures": [
+            {
+             "key": "1c8b31fc-7770-50e8-9a9c-b21491c9bc61",
+             "label": "Ålvik",
+             "value": 0,
+             "worded": "0.0"
+            },
+            {
+             "key": "b7b3899c-8122-5537-946e-a83210a63be2",
+             "label": "Birchfield",
+             "value": 0,
+             "worded": "0.0"
+            },
+            {
+             "key": "e57927c5-4f43-5267-a3bf-58211e719e32",
+             "label": "وادي النبع",
+             "value": 0,
+             "worded": "0.0"
+            }
+           ]
+          }
+         ],
          "slots": [
           {
            "kind": "compareEntities",
@@ -22932,12 +23070,8 @@
         {
          "title": "Rainfall by month",
          "type": "lineSeries",
-         "slots": [
-          {
-           "kind": "history",
-           "result": []
-          }
-         ]
+         "series": [],
+         "slots": []
         }
        ]
       },
@@ -23510,6 +23644,77 @@
         {
          "title": "Sites",
          "type": "leaderboard",
+         "series": [
+          {
+           "label": "Catchments",
+           "figures": [
+            {
+             "key": "1c8b31fc-7770-50e8-9a9c-b21491c9bc61",
+             "label": "Ålvik",
+             "value": 2,
+             "worded": "2"
+            },
+            {
+             "key": "b7b3899c-8122-5537-946e-a83210a63be2",
+             "label": "Birchfield",
+             "value": 1,
+             "worded": "1"
+            },
+            {
+             "key": "e57927c5-4f43-5267-a3bf-58211e719e32",
+             "label": "وادي النبع",
+             "value": 1,
+             "worded": "1"
+            }
+           ]
+          },
+          {
+           "label": "Elevation",
+           "figures": [
+            {
+             "key": "1c8b31fc-7770-50e8-9a9c-b21491c9bc61",
+             "label": "Ålvik",
+             "value": 212,
+             "worded": "212"
+            },
+            {
+             "key": "b7b3899c-8122-5537-946e-a83210a63be2",
+             "label": "Birchfield",
+             "value": 85,
+             "worded": "85"
+            },
+            {
+             "key": "e57927c5-4f43-5267-a3bf-58211e719e32",
+             "label": "وادي النبع",
+             "value": 640,
+             "worded": "640"
+            }
+           ]
+          },
+          {
+           "label": "Score",
+           "figures": [
+            {
+             "key": "1c8b31fc-7770-50e8-9a9c-b21491c9bc61",
+             "label": "Ålvik",
+             "value": 0,
+             "worded": "0.0"
+            },
+            {
+             "key": "b7b3899c-8122-5537-946e-a83210a63be2",
+             "label": "Birchfield",
+             "value": 0,
+             "worded": "0.0"
+            },
+            {
+             "key": "e57927c5-4f43-5267-a3bf-58211e719e32",
+             "label": "وادي النبع",
+             "value": 0,
+             "worded": "0.0"
+            }
+           ]
+          }
+         ],
          "slots": [
           {
            "kind": "compareEntities",
@@ -23539,12 +23744,8 @@
         {
          "title": "Rainfall by month",
          "type": "lineSeries",
-         "slots": [
-          {
-           "kind": "history",
-           "result": []
-          }
-         ]
+         "series": [],
+         "slots": []
         }
        ]
       },
@@ -24117,6 +24318,77 @@
         {
          "title": "Sites",
          "type": "leaderboard",
+         "series": [
+          {
+           "label": "Catchments",
+           "figures": [
+            {
+             "key": "1c8b31fc-7770-50e8-9a9c-b21491c9bc61",
+             "label": "Ålvik",
+             "value": 2,
+             "worded": "2"
+            },
+            {
+             "key": "b7b3899c-8122-5537-946e-a83210a63be2",
+             "label": "Birchfield",
+             "value": 1,
+             "worded": "1"
+            },
+            {
+             "key": "e57927c5-4f43-5267-a3bf-58211e719e32",
+             "label": "وادي النبع",
+             "value": 1,
+             "worded": "1"
+            }
+           ]
+          },
+          {
+           "label": "Elevation",
+           "figures": [
+            {
+             "key": "1c8b31fc-7770-50e8-9a9c-b21491c9bc61",
+             "label": "Ålvik",
+             "value": 212,
+             "worded": "212"
+            },
+            {
+             "key": "b7b3899c-8122-5537-946e-a83210a63be2",
+             "label": "Birchfield",
+             "value": 85,
+             "worded": "85"
+            },
+            {
+             "key": "e57927c5-4f43-5267-a3bf-58211e719e32",
+             "label": "وادي النبع",
+             "value": 640,
+             "worded": "640"
+            }
+           ]
+          },
+          {
+           "label": "Score",
+           "figures": [
+            {
+             "key": "1c8b31fc-7770-50e8-9a9c-b21491c9bc61",
+             "label": "Ålvik",
+             "value": 0,
+             "worded": "0.0"
+            },
+            {
+             "key": "b7b3899c-8122-5537-946e-a83210a63be2",
+             "label": "Birchfield",
+             "value": 0,
+             "worded": "0.0"
+            },
+            {
+             "key": "e57927c5-4f43-5267-a3bf-58211e719e32",
+             "label": "وادي النبع",
+             "value": 0,
+             "worded": "0.0"
+            }
+           ]
+          }
+         ],
          "slots": [
           {
            "kind": "compareEntities",
@@ -24146,12 +24418,8 @@
         {
          "title": "Rainfall by month",
          "type": "lineSeries",
-         "slots": [
-          {
-           "kind": "history",
-           "result": []
-          }
-         ]
+         "series": [],
+         "slots": []
         }
        ]
       },

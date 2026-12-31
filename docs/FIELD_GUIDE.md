@@ -474,7 +474,9 @@ widgets are the console's. A page can show:
 | A table, a leaderboard, bars against a band, a funnel, a timeline, a chart over a calendar | The other widget kinds; each row can open the Thing behind it |
 
 A page authored wrong is never blank: a binding that names something the model does not hold draws
-a dash where the figure would be, and the validator refuses the seed before it ships when it can. A page
+a dash where the figure would be, and the validator refuses the seed before it ships when it can. A
+figure the model does not hold is a dash too, never a nought: a row of a leaderboard that lacks a figure
+its score is made of has no score and stands last. A page
 carries its own translations, so it reads in the reader's language.
 
 ---
@@ -961,7 +963,7 @@ property; a derived property refuses every write.
 | **Forage** | a pipeline node | Discovery's steps: finds every source covering a site, plans each source's calls, records what they came to, resolves each fetched word to the Thing it names, and marks the site discovered (chapter 39) |
 | **EnergyBalance** | a pipeline node | Balances a site study's electricity hour by hour over its site's climate, sizes its panels, turbines, battery and the network of its homes, and writes the figures on the study and its elements |
 | **WaterReserve** | a pipeline node | Two steps: reserve figures for a pipeline run, and the years rain needs to fill a site study's reservoirs, with and without imported water, from the site's daily rain record |
-| **Phyllotaxis** | a pipeline node | Works out where the village core, the reservoirs, the wind turbines and the waste plant of a site study can stand on its ground, and says why something has no place |
+| **Phyllotaxis** | a pipeline node | Works out where the village core, the reservoirs, the wind turbines and the waste plant of a site study can stand on its ground, draws the blocks, streets, homes, services and parks round the core, and says why something has no place |
 | **Transect** | a pipeline node | Measures a parcel's border again with the area method the model configures, and records the method |
 | **ModelBridge** | a pipeline node | Reads a Thing's property into a pipeline, or writes a pipeline value onto one (chapter 44) |
 | **Phloem** | http | The pipeline orchestrator (Part VI) |
@@ -1473,14 +1475,14 @@ beside it, and closes again once a page is chosen.
 | **Model** | The whole building model in 3D, with filtering by element type and a map of where the site is |
 | **Pipelines** | The canvas where a pipeline is drawn, wired, run and watched (Part VI) |
 | **Temporal** | Every change to a property over a time range you choose; a property whose values name stored images shows them, with a slider across them and one moment pinned beside another to compare |
-| **Things**, **Properties** | Search the whole model by name, or by property name |
+| **Things**, **Properties** | Search the whole model by name, or by property name; a property found opens its history, which names the kind where the Thing inherits its value from one |
 | **Logs** | The server's log, live |
 | **Requests** | The requests the server passed to services in the last day, newest first, each added as it is recorded (chapter 55) |
 
 ![The same page with the sidebar collapsed to its icon strip](assets/trellis-sidebar-collapsed.png)
 
 The rail's footer holds what is the same on every page: the light or dark **theme**, **Switch
-Model**, **Log Out**, and the **language**. Where the console was built with a feedback relay's
+Model**, for administrators **Load a Seed**, **Log Out**, and the **language**. Where the console was built with a feedback relay's
 address, a speech-bubble button in the corner of every page opens the **report panel**: pick a problem
 or an idea, write a title and details, add a screenshot you can mark up, and it is filed as a work
 item (chapter 78). The console also reports each sign-in, sign-out and change a person makes to the
@@ -1503,12 +1505,15 @@ is taken in day mode; here is the Dashboard in both.
 
 ![The Dashboard in night mode, after the theme toggle](assets/trellis-dashboard-night.png)
 
-**Switching and saving models.** Switch Model opens the seed library: every seed file in the
-server's seeds directory, searchable and sortable by name and size. Choosing one replaces the model
-the session is on — the server clears what it holds, loads the seed, and the console moves your
-session to the new model; the graph resets and draws it. To move to a model that is already loaded,
-sign out and choose it after signing in again. At the bottom of the same picker, type a name and
-click **Save** to write the current model to the library; it appears in the list at once.
+**Switching models.** Switch Model lists the running models you may enter. Choosing one moves your
+session to it, and the graph resets and draws it. No model changes, and nobody else's session moves.
+
+**Loading and saving seeds.** An administrator also has **Load a Seed** beside it, which opens the seed
+library: every seed file in the server's seeds directory, searchable and sortable by name and size.
+Choosing one replaces the model the session is on, for everyone who uses it: the server clears what it
+holds, loads the seed, and the console moves your session to the new model. At the bottom of the
+library, type a name and click **Save** to write the current model to it; it appears in the list at
+once. **Cancel** goes back and changes nothing.
 
 **A first model.** The console starts with an empty model. Put a seed file in the server's seeds
 directory before starting it, or load one from the command line (`deserialize` in Taproot,
@@ -2511,7 +2516,7 @@ Four ways, all reaching the same loader:
 | Way | When |
 | --- | --- |
 | Put a seed file in the seeds directory and start the server | The usual way; every seed there loads at start, each as a model of its own |
-| Load a seed from the library while running: Switch Model in the console | To replace the model without restarting |
+| Load a seed from the library while running: Load a Seed in the console | To replace the model without restarting |
 | `deserialize` in Taproot | From a terminal or a script |
 | Create a model from a template | To add a model beside the ones loaded, built from a template in the `templates` folder under the seeds directory |
 
@@ -2725,7 +2730,8 @@ vos.Tendril/
     ├── hooks/                     resolving a binding again when what its answer reads moves
     ├── widgets/                   the action list, the form and the fields they ask for
     ├── wording/                   a figure in words: numbers in a format, a verdict's
-    │                              sentence, where a value came from, a widget read out
+    │                              sentence, where a value came from, what each chart
+    │                              draws, a widget read out
     ├── design/                    the page check and what it rests on: the binding kinds,
     │                              the kind of a row, the slots a widget still waits for,
     │                              whether a kind holds a property
@@ -2804,7 +2810,7 @@ address, or its coordinates where it has none), or a plot pressed among the
 register's plots in view from zoom 15. A drawn border is measured with the area method the form
 names, an imported one reads the intake's own measure, and a plot reads the register's area. The
 elevation is looked up for each finished border. **Confirm site** posts the submission, with the
-email as the contact's name, since the sign-in asks for none, and the site named after the parcel,
+email as the contact and no name, since the sign-in asks for none, and the site named after the parcel,
 else the plot pressed, else the address, else the project, and keeps an imported file as a document of the submission.
 With several polygons of a file chosen the button reads **Confirm 3 sites**, say, is greyed while more
 are chosen than the most, and posts each chosen polygon in turn as its own submission, each keeping the
@@ -3211,7 +3217,7 @@ the compared Things instead, leaving out any that holds text. A reference matchi
 | `aggregate` | A function over a property across the members of an archetype, optionally narrowed by a scope and a comparison | Nothing: the loaded model |
 | `ratio` | Two bindings divided | Nothing |
 | `stateCount`, `stateList` | How many Things hold a state, and which; narrowed by archetype, scope, an excluded state and a cap, all sent on the request so the server answers the question asked | One request per distinct question per refresh, shared across every widget asking it |
-| `thingList` | Every Thing of an archetype whatever state it is in or, with `via`, only those the walk reaches from the page's scope Thing, not narrowed while no scope Thing is chosen; on a submitter's page, a list with no `via` is answered only for a kind every site shares (see [What a submitter gets back](LAND_INTAKE.md#what-a-submitter-gets-back)); ordered by name as the page language orders names; a `limit` keeps the first rows in that order | Nothing: the loaded model |
+| `thingList` | Every Thing of an archetype whatever state it is in or, with `via`, only those the walk reaches from the page's scope Thing, not narrowed while no scope Thing is chosen; on a submitter's page, a list with no `via` is answered only for a kind every site shares (see [What a submitter gets back](LAND_INTAKE.md#what-a-submitter-gets-back)); ordered by name as the page language orders names; a `limit` keeps the first rows in that order | Nothing: the loaded model, unless `inState` or a walk step names a state |
 | `related`, `stateOf` | What a relationship says; which of several states a Thing holds | Nothing |
 | `value` | One Thing's property as it is held, reached through `thing` and `via` as `related` reaches it: a value declared `vos.GeoJson`, or a derived value that passes one on, as its parsed geometry (nothing when its text is not a shape), a value declared `vos.ChartShape`, a shape in a chart's own units, as its geometry under `inChartUnits`, so no map draws it on the ground, whether the Thing holds the value itself, among its overrides or through its kind, the type being the one the value arrives with, an object as it is, a number or text as it is; nothing unless exactly one Thing is reached | Nothing, unless a walk step names a state |
 | `timeseries`, `latest`, `history` | The two temporal reductions (chapter 91) | One request per distinct question per refresh |
@@ -3226,6 +3232,9 @@ a computed column doing any of these — resolves again when a state change name
 the description's `refreshSeconds`, on a model reload, after a press one of the page's writing
 widgets took, and each time a load replaces the page's Things; not on a property change, and a live
 batch changing them does not count. A page stating no `refreshSeconds` is asked again only on those events.
+A `thingList` narrowed to a state, by its `inState` or by a walk step, follows both: the platform says which
+rows are in the state, and the rows carry the loaded model's values. With a computed column the platform
+answers it does not follow the loaded model, because each change would ask that column again for every row.
 A `history` question has one more: it is asked again when the loaded model gives another value for a step
 parameter bound to it, such as a limit a person has just changed. In a widget with several bindings only the
 ones with something new to ask are asked, and any that failed; the others keep their answers.
@@ -3249,7 +3258,8 @@ expression and is narrowed in the browser, its cap applied afterwards.
 a path of steps — each a `predicate`, a `direction` (`out` to targets, `in` to subjects), an
 `archetype` to keep, an `inState` to keep and a `notInState` to drop — and reads the name of what it
 reaches or its `property`, or with `identifier: true` its identifier; several matches resolve to their
-names joined, none to nothing. `stateOf`
+names joined, or to their words in the page language where the `property` holds the words of each, and
+none to nothing. `stateOf`
 returns the first of its `states` the Thing holds, in priority order, because derived states nest
 and a status cell has to be single-valued. A `thingList` keeps its rows, for a widget that draws rows
 under a row, such as `criteriaList` (chapter 91); a table's `columns` never name such a column, because a cell cannot show rows.
@@ -3375,7 +3385,7 @@ every value it draws, opened from its **Table** button, so nothing a chart shows
 | `depthProfile` | A `rows` binding drawn one row a layer, top down by `orderKey`, each named by its words in the page language from the `wordingKey` cell where the widget names one, then by `labelKey`; several `parts` stack across a row, and one part draws a bar from the floor |
 | `divergingBar` | Twelve months, `up` rising and `down` falling from one line on one scale — cooling and heating degree days — each side's `threshold` bound to the model's value for the legend |
 | `smallMultiples` | Twelve monthly panels, each `bars` by hour on one scale and a `line` through the hours on another, with a `band` behind the line, left out where the model does not answer a bound it states; each scale shared across the panels |
-| `placesMap` | Places on the page's basemap, inside the border `outline` reads through a `value` binding. Each entry of `circles` and `places` has a `label`, a `colour` and a row binding in `rows`, with the columns of the position under `latitudeKey` and `longitudeKey`; a row without a position is left out. A circle's `radiusKey` column is in metres, so the circle keeps its size on the ground at every zoom. A place is drawn as its `numberKey` number, filled where its `filledKey` column holds something and as an outline where it does not. `arrow` stands at the north-west of the site and points away from the direction `fromDegrees` answers, as a wind blows. Without a border the page says so and draws no map. A page drawn outside the console says that the console shows it |
+| `placesMap` | Places on the page's basemap, inside the border `outline` reads through a `value` binding. Each entry of `circles` and `places` has a `label`, a `colour` and a row binding in `rows`, with the columns of the position under `latitudeKey` and `longitudeKey`; a row without a position is left out. A circle's `radiusKey` column is in metres, so the circle keeps its size on the ground at every zoom. A place is drawn as its `numberKey` number, filled where its `filledKey` column holds something and as an outline where it does not. An entry of `places` with `markedAsEntrances` holds the entrances of the study: on a page that takes edits, a person marks one by a press on the map or, with the keyboard, at the middle of the map, drags one to move it, and removes one with its button, and the intake puts each on the border of the site. Where such an entry has a `mobilityHubLabel`, and its `mobilityHubKey` column holds 1 or 0 for an entrance, a switch with those words says whether that entrance has a mobility hub, and changes it. Over the circles it draws, in this order, `outlines`, each a Polygon under `shapeKey`; `lines`, each a LineString under `lineKey`, as wide on the ground as `widthKey` says in metres; and `plots`, rectangles around their position, `widthKey` metres along the direction under `bearingKey` and `depthKey` metres across it, filled at full strength, so their colours can be told apart on any ground. The white edge of a plot gets thinner with the plot as the reader zooms out, and a plot of a few pixels has none, because an edge of one width would hide the colour of a small plot. A plot's `colourKey` and `wordingKey` columns, where they hold something, stand for the entry's `colour` and `label`, so a kind in the model gives its plots their colour and words. A plot that several entries list is drawn once, by the last of them, so an entry for a kind can be followed by entries for narrower kinds. The label of a shape shows where the reader points at it or presses it, and an entry of the legend marks its shapes while it has the focus, is pointed at or is pressed, so no reader depends on colour alone. Marked plots keep their colour and get a dark edge, and the ground shows through all other plots. `arrow` stands at the north-west of the site and points away from the direction `fromDegrees` answers, as a wind blows. Without a border the page says so and draws no map. A page drawn outside the console says that the console shows it |
 | `gridMap` | A `vos.Grid` as cells on a Web Mercator map with no imagery, an outline dashed over them. `grid` and `outline` are `value` bindings, and the outline is a shape on the ground, never a `vos.ChartShape`. `over` draws a second grid's cells at or above `atLeast` in one colour over the first grid's, and `point` marks one place by its `latitude` and `longitude`; the `label` of each is in the legend. `classes` colour each cell by the first class holding its value, a class whose stated bound the model does not answer left out, and a map none of whose classes is answered paints no cell; otherwise one hue runs from `floor` to `ceiling`, `linear` or `logarithmic`. An unknown cell is blank. A grid of more than 10,000 cells is not drawn: the widget says how many cells it holds and the most it draws, and its table follows the same rule. A reader with no screen is answered how many cells the grid holds, whether it is drawn and the legend's two ends, in numbers and in words, from the same functions the widget draws with; a map in `classes` has no legend ends, its legend being the classes' labels |
 | `profileLine` | A grid's values along a line, from a one-row (west to east) or one-column (south to north) `vos.Grid` the page's own Thing holds, read through a `value` binding, each point a cell's size further along. The stretch from `span.from` to `span.to` metres is shaded, and its lowest, highest and difference are written under the chart; with no span, the whole line's. A value not known leaves a gap. A grid of more than one row and more than one column is not drawn, and the widget says it reads one row or one column. What the values are is the page's to say, in its title and `unit` |
 | `raisedSurface` | A `vos.Grid` the page's own Thing holds, read through a `value` binding, as a raised surface in 3D, shaded on one hue from the lowest value to the highest. Each point rises by its value above the lowest, times `exaggeration` (one when left out); the box stays between eight hundredths and four tenths of the grid's larger side. A value not known leaves a hole. A grid of one row or one column is not drawn, and the widget says it needs two of each; a grid with no known value is not drawn, and the widget says so. Where the browser gives no WebGL 2 context, or the 3D drawing cannot be loaded, the widget says it could not be shown, and its lowest and highest values and its table stay. The 3D drawing loads only when shown, and its table follows the grid map's limit of cells. A reader with no screen is answered how many cells the grid holds and its lowest and highest known values, in numbers and in words, from the same function the widget shades with |
@@ -3392,6 +3402,14 @@ scope Thing to the judged Thing, since a page about a site is judged on the stud
 A range whose criteria compare nothing reports no comparison, and the row carries no figure, so a
 balance nobody assessed reads in its own words and never as zero. Where there is no wording there is
 no line.
+
+**More figures in one sentence.** `{value}` and `{target}` are the judged figure and its limit. Any other
+name in braces is a property of the judged Thing, so a sentence can show several figures, and a range that
+compares nothing can show some too: `{springs:integer} springs feed the reservoir`. After the colon stands a number
+format; without one the figure takes the row's format, and it never takes the row's `unit`. A property with
+no value yet shows a dash. A name that no property has stays in the sentence as written, braces included, so
+the mistake is seen. These figures follow the loaded model without asking for the state again; `{value}` and
+`{target}` change when the verdict is asked again (chapter 90).
 
 ```jsonc
 { "type": "verdict", "title": "Balances", "rows": [
@@ -3544,7 +3562,8 @@ Thing, reached from `thing` along `via` as a `value` binding reaches it, and is 
   property, never from the page, and a red star marks a value with no source yet. Where the model gives both limits, a
   number outside them is not sent, and the field says what they are. `estimateLabel` words a button that takes a stated
   value back, so the model's own applies again. `readOnly` shows the value without a control, whatever the model lets a
-  person set.
+  person set. `shownAs` with `slider` shows a number as a slider between the two limits of the model, which saves once it
+  is let go; where the model gives fewer than two limits, the number field stays.
 - **A choice** names a `predicate`, by identifier, and lists the Things that `choicesFrom` answers. Its `label` is the
   page's, because a predicate has no words of its own. `orderKey` names a column holding a number to list them by;
   left out, they are listed as the rows arrive. While the Thing has no relationship of its own along the predicate, the
@@ -3558,7 +3577,7 @@ map from language code to base string to translated string, keyed by language ra
 else the base text — never blank, never a raw key. Every human-facing label is looked up: titles,
 subtitles, hints, the compare label, units, target labels, footnotes, column and row labels, stage
 labels, a verdict's `reads` and `levers` wordings, an origin's wordings, a form's fields and
-submit label, the `label` and `estimateLabel` of an `inputs` widget's fields, the detail block's labels,
+submit label, the `label` and `estimateLabel` of an `inputs` widget's fields, the `mobilityHubLabel` of a map's entrances, the detail block's labels,
 an overlay map's class labels, and each `overlayTag` sentence
 and its figures' units; the tag's `{month}` and `{bearing}` are the model's month words and the words of
 the bearing row's Thing, read as model content. Model vocabulary is never looked up — binding values,
@@ -3582,7 +3601,8 @@ section carrying `facts: true` marks its kpi widgets as facts about the page's s
 topic; the site study's Data step draws them as one row under the page title, each with its title and
 its value in its format and unit. A section may also carry a `card`: a `reading` binding with its `format` and `unit`, a
 `detail` (a `wordingKey` naming a sentence in the description's `translations`, and the `figures` the
-sentence names, each a `key`, a `value` binding and a `format`), a `tick`, a `verdict` binding, and a
+sentence names, each a `key`, a `value` binding and a `format`), a `secondDetail` written the same way
+and drawn under it, such as how many of a site's hazards are graded, a `tick`, a `verdict` binding, and a
 `waiting`, a `verdict` binding. A figure that reads words rather than a number binds rows and names a
 `wordingKey`, the cell holding each row's `wording`: it shows the words of every row in the page language,
 in alphabetical order, and has no answer where there is no row.
@@ -3591,7 +3611,7 @@ name, the reading with its unit, and the detail sentence with each figure in pla
 unit and the sentence worded through the description's `translations`. A reading with no answer reads
 *waiting for its reading* while the `waiting` verdict holds a state, and *not assessed* otherwise, with
 no detail line, as does a section with no card and no widgets; a detail line with
-any figure unanswered is left out whole. The card is ticked, in the verdict's own words, when the
+any figure unanswered is left out whole, and the other detail line stays. The card is ticked, in the verdict's own words, when the
 `tick` verdict holds a state, whether or not the reading has an answer. Under the cards a strip holds
 one entry per theme in the themes' order (a dot in the theme's colour, the name and the reading, or
 the words the card shows for a reading with no answer), and is not drawn while a section or one of its widgets is open. An opened section is

@@ -27,7 +27,7 @@ public record ServiceLaunchSettings(
     public TimeSpan RegistrationCheckEvery => RegistrationCheck ?? DefaultRegistrationCheck;
 
     // The broker's own default, for a service started by hand with no limit given.
-    public static readonly TimeSpan PassedOnRequestLimitWhenNoneIsGiven = TimeSpan.FromSeconds(30);
+    public static readonly TimeSpan PassedOnRequestLimitWhenNoneIsGiven = TimeSpan.FromSeconds(90);
 
     public static readonly TimeSpan WaitBeyondThePassedOnRequestLimit = TimeSpan.FromSeconds(5);
 

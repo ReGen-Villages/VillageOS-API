@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent } from 'react';
 import { useTranslation } from 'react-i18next';
-import type { Binding, HeatmapWidget } from '@tendril-ui/tendril';
+import type { Binding, DrawnClass, HeatmapWidget } from '@tendril-ui/tendril';
 import type { ResolveContext } from '@tendril-ui/tendril';
+import { answeredRanges, classHolding, groupsByKey, sharesOfClasses } from '@tendril-ui/tendril';
 import { useChartBindings } from './useChartBindings';
 import { useReportDrawsNothing } from './smallPicture';
 import { useElementWidth } from '../../../hooks/useElementWidth';
@@ -9,10 +10,9 @@ import { WidgetCard } from './WidgetCard';
 import { AxisLabel, ChartLegend, ChartTooltip, HistoryWindow, SeriesTable } from './chartChrome';
 import { FALLBACK_WIDTH } from './chartFrame';
 import { rampColour } from './chartRamp';
-import { answeredRanges, classHolding, type DrawnClass } from './chartClasses';
 import { linearScale } from './chartScale';
 import { useChartSurface } from './useChartSurface';
-import { dayOfYearLabel, groupsByKey, monthNames, monthStarts, numbersByMonth } from './historySeries';
+import { dayOfYearLabel, monthNames, monthStarts, numbersByMonth } from './historySeries';
 import { formatNumber } from './format';
 
 const HOURS = 24;
@@ -104,17 +104,10 @@ export function Heatmap({ widget, context }: { widget: HeatmapWidget; context: R
     const [lowestDrawn, highestDrawn] = lowest <= highest ? [lowest, highest] : [0, 1];
     return [widget.floor ?? lowestDrawn, widget.ceiling ?? highestDrawn];
   }, [grid, widget.floor, widget.ceiling]);
-  const classShares = useMemo(() => {
-    const counts = new Map<DrawnClass, number>();
-    let answered = 0;
-    for (const column of grid) for (const cell of column) {
-      if (cell === undefined) continue;
-      answered += 1;
-      const holding = classHolding(classes, cell);
-      if (holding) counts.set(holding, (counts.get(holding) ?? 0) + 1);
-    }
-    return classes.map((entry) => ({ ...entry, share: answered === 0 ? 0 : (counts.get(entry) ?? 0) / answered }));
-  }, [grid, classes]);
+  const classShares = useMemo(
+    () => sharesOfClasses(classes, grid.flatMap((column) => column.filter((cell) => cell !== undefined))),
+    [grid, classes],
+  );
 
   const width = measuredWidth || FALLBACK_WIDTH;
   const plotWidth = width - LEFT_GUTTER - RIGHT_GUTTER;

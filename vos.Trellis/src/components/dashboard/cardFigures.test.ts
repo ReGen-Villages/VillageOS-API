@@ -52,6 +52,7 @@ describe('cardFigures', () => {
       reading: '21.4',
       unit: '°C',
       detail: 'Between 3 and 44.1 °C',
+      secondDetail: null,
       ticked: true,
       tickWords: 'Data found',
       waiting: false,
@@ -63,6 +64,7 @@ describe('cardFigures', () => {
       reading: null,
       unit: undefined,
       detail: null,
+      secondDetail: null,
       ticked: true,
       tickWords: 'Data found',
       waiting: false,
@@ -79,6 +81,48 @@ describe('cardFigures', () => {
 
     expect([first.reading, first.detail]).toEqual(['21.4', null]);
     expect([last.reading, last.detail]).toEqual(['21.4', null]);
+  });
+
+  describe('a second detail line', () => {
+    const graded: Binding = { kind: 'const', value: 1 };
+    const all: Binding = { kind: 'const', value: 11 };
+    const waiting: Binding = { kind: 'verdict', states: [{ state: 'BeingWorkedOut' }] };
+    const twoLines: SectionCard = {
+      ...card,
+      secondDetail: {
+        wordingKey: '{graded} of {all} graded',
+        figures: [{ key: 'graded', value: graded, format: 'integer' }, { key: 'all', value: all, format: 'integer' }],
+      },
+      waiting,
+    };
+    const linesOf = (...answers: BindingResult[]) => {
+      const { detail, secondDetail } = cardFigures(twoLines, answers, asWritten, 'en');
+      return [detail, secondDetail];
+    };
+
+    it('asks its figures after those of the first line and before what the card waits on', () => {
+      expect(cardBindings(twoLines)).toEqual([reading, tick, lowest, peak, graded, all, waiting]);
+    });
+
+    it('reads beside the first line, each with its own figures', () => {
+      expect(linesOf(21.44, held, 3.2, 44.06, 1, 11, [])).toEqual(['Between 3 and 44.1 °C', '1 of 11 graded']);
+    });
+
+    it('is left out alone where one of its figures has no answer', () => {
+      expect(linesOf(21.44, held, 3.2, 44.06, null, 11, [])).toEqual(['Between 3 and 44.1 °C', null]);
+    });
+
+    it('stays where a figure of the first line has no answer', () => {
+      expect(linesOf(21.44, held, null, 44.06, 1, 11, [])).toEqual([null, '1 of 11 graded']);
+    });
+
+    it('is left out where the reading has no answer', () => {
+      expect(linesOf(null, held, 3.2, 44.06, 1, 11, [])).toEqual([null, null]);
+    });
+
+    it('leaves the card waiting on its own verdict', () => {
+      expect(cardFigures(twoLines, [null, held, 3.2, 44.06, 1, 11, [{ state: 'BeingWorkedOut' }]], asWritten, 'en').waiting).toBe(true);
+    });
   });
 
   it('gives no detail line for a card that declares none', () => {
@@ -102,6 +146,7 @@ describe('cardFigures', () => {
       reading: '21,4',
       unit: 'Grad Celsius',
       detail: 'Zwischen 3 und 44,1 °C',
+      secondDetail: null,
       ticked: true,
       tickWords: 'Daten gefunden',
       waiting: false,
@@ -149,6 +194,7 @@ describe('cardFigures', () => {
       reading: null,
       unit: undefined,
       detail: null,
+      secondDetail: null,
       ticked: false,
       tickWords: '',
       waiting: false,

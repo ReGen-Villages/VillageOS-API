@@ -59,6 +59,7 @@ public class LandIntakeRolesTests
     [InlineData("apartmentType", "538beb9e-4af8-5822-bd0e-b702a957d8ce")]
     [InlineData("foodCoverageLevel", "62ec0235-6c67-51d1-9623-f2a0408da00c")]
     [InlineData("systemLand", "44eadfc1-0fdb-519b-8f87-01e1c9ed2755")]
+    [InlineData("villageEntrance", "5e9633a4-947b-5e98-a60f-8d1205cbe2da")]
     [InlineData("assumptionGroup", "392253d4-13ad-5ca5-85f3-b6355851d8ec")]
     [InlineData("groupedUnder", "ded90924-1379-55e3-aa56-05bf8a4f3889")]
     [InlineData("licenceState", "0a3f3dc6-1eb1-548e-9d3a-a91f199dcb21")]

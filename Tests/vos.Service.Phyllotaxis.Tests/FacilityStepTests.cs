@@ -1,0 +1,362 @@
+using FluentAssertions;
+using vos.Service.Phyllotaxis.Placement;
+using vos.Service.Phyllotaxis.Services;
+using vos.Service.Shared.Roles;
+using vos.Service.Shared.Subscriptions;
+using Xunit;
+
+namespace vos.Service.Phyllotaxis.Tests;
+
+// The site is a square of 1,050 m that rises to the east, its village stands near the middle, and the wind blows from the south-west.
+public class FacilityStepTests
+{
+    private const double MetresFromHomes = 300;
+
+    private static ModelOfAStudy AVillage()
+    {
+        var model = new ModelOfAStudy();
+        model.AddHomes("Townhome", homes: 20, plots: 20, plotSquareMetres: 200);
+        return model;
+    }
+
+    private static (ModelOfAStudy Model, Guid South, Guid NorthEast) AVillageWithTwoEntrances(double parkingFloorSquareMetres = 6000)
+    {
+        var model = AVillage();
+        model.Inputs["mobilityHubs"] = 1;
+        model.Inputs["parkingFloorSquareMetres"] = parkingFloorSquareMetres;
+        return (model, model.MarkAnEntrance(1, 455, -25), model.MarkAnEntrance(2, 1025, 1025));
+    }
+
+    private static GroundRectangle OnTheGround(SnapshotThing plot) => new(
+        new Point(
+            (plot.StatedNumber("longitude")!.Value - ModelOfAStudy.OriginLongitude) / ModelOfAStudy.LongitudeStep * ModelOfAStudy.CellMetres,
+            (plot.StatedNumber("latitude")!.Value - ModelOfAStudy.OriginLatitude) / ModelOfAStudy.LatitudeStep * ModelOfAStudy.CellMetres),
+        plot.StatedNumber("widthMetres")!.Value, plot.StatedNumber("depthMetres")!.Value, plot.StatedNumber("bearingDegrees")!.Value);
+
+    private static double LandOf(SnapshotThing plot) => plot.StatedNumber("widthMetres")!.Value * plot.StatedNumber("depthMetres")!.Value;
+
+    private static SnapshotThing PlotFor(ModelOfAStudy model, Role kind, Guid element) =>
+        model.Held(kind).Should().ContainSingle(plot => model.Along(plot.Id, PhyllotaxisRoles.PlotFor).Contains(element)).Subject;
+
+    // Half the floor each on three levels is 1,000 square metres, and the hub itself takes 1,000 more.
+    [Fact]
+    public async Task Each_entrance_gets_a_hub_with_its_part_of_the_parking()
+    {
+        var (model, south, northEast) = AVillageWithTwoEntrances();
+
+        await VillageStepTests.RunAsync(model);
+
+        var hubs = model.Held(PhyllotaxisRoles.MobilityHubPlot);
+        hubs.Select(hub => (hub.StatedWholeNumber("number"), model.Along(hub.Id, PhyllotaxisRoles.BesideEntrance).Single()))
+            .Should().BeEquivalentTo(new (long?, Guid)[] { (1, south), (2, northEast) });
+        hubs.Should().OnlyContain(hub => hub.StatedNumber("parkingFloorSquareMetres") == 3000 && hub.StatedWholeNumber("parkingLevels") == 3);
+        hubs.Should().OnlyContain(hub => Math.Abs(LandOf(hub) - 2000) < 1e-6);
+        var core = model.Places(PhyllotaxisRoles.VillageCore).Single();
+        hubs.Should().OnlyContain(hub =>
+            Math.Abs(hub.StatedNumber("distanceFromTheVillageCoreMetres")!.Value
+                - OnTheGround(hub).Middle.DistanceTo(new Point(core.EastMetres, core.NorthMetres))) < 0.01);
+    }
+
+    [Fact]
+    public async Task An_entrance_switched_off_leaves_all_the_parking_to_the_other()
+    {
+        var (model, south, northEast) = AVillageWithTwoEntrances();
+        model.SwitchOffTheHubAt(south);
+
+        await VillageStepTests.RunAsync(model);
+
+        var hub = model.Held(PhyllotaxisRoles.MobilityHubPlot).Should().ContainSingle().Subject;
+        model.Along(hub.Id, PhyllotaxisRoles.BesideEntrance).Should().Equal(northEast);
+        hub.StatedNumber("parkingFloorSquareMetres").Should().Be(6000);
+    }
+
+    [Fact]
+    public async Task With_every_entrance_switched_off_there_is_no_hub_and_the_study_says_why()
+    {
+        var (model, south, northEast) = AVillageWithTwoEntrances();
+        model.SwitchOffTheHubAt(south);
+        model.SwitchOffTheHubAt(northEast);
+
+        await VillageStepTests.RunAsync(model);
+
+        model.Held(PhyllotaxisRoles.MobilityHubPlot).Should().BeEmpty();
+        model.Words(PhyllotaxisRoles.FoundNoPlaceBecause).Should().Equal("noEntranceWithAMobilityHub");
+    }
+
+    [Fact]
+    public async Task A_study_without_cars_has_hubs_without_parking()
+    {
+        var (model, _, _) = AVillageWithTwoEntrances(parkingFloorSquareMetres: 0);
+
+        await VillageStepTests.RunAsync(model);
+
+        var hubs = model.Held(PhyllotaxisRoles.MobilityHubPlot);
+        hubs.Should().HaveCount(2).And.OnlyContain(hub => hub.StatedNumber("parkingFloorSquareMetres") == 0 && Math.Abs(LandOf(hub) - 1000) < 1e-6);
+    }
+
+    [Theory]
+    [InlineData("mobilityHubs", 0.0)]
+    [InlineData("mobilityHubs", null)]
+    [InlineData("parkingFloorSquareMetres", null)]
+    public async Task Without_people_or_while_the_parking_is_not_known_no_hub_is_asked_for(string figure, double? value)
+    {
+        var (model, _, _) = AVillageWithTwoEntrances();
+        model.Inputs[figure] = value;
+
+        await VillageStepTests.RunAsync(model);
+
+        model.Held(PhyllotaxisRoles.MobilityHubPlot).Should().BeEmpty();
+        model.Words(PhyllotaxisRoles.FoundNoPlaceBecause).Should().BeEmpty();
+    }
+
+    // 150,000 square metres of floor on three levels need a square of more than 130 m.
+    [Fact]
+    public async Task A_hub_too_large_for_its_longest_side_is_said_not_to_fit()
+    {
+        var (model, _, _) = AVillageWithTwoEntrances(parkingFloorSquareMetres: 300_000);
+
+        await VillageStepTests.RunAsync(model);
+
+        model.Held(PhyllotaxisRoles.MobilityHubPlot).Should().BeEmpty();
+        model.Words(PhyllotaxisRoles.FoundNoPlaceBecause).Should().Equal("mobilityHubDoesNotFit");
+    }
+
+    [Fact]
+    public async Task Each_technical_plant_gets_a_plot_for_its_element_and_the_land_without_an_element_a_plot_of_its_own_kind()
+    {
+        var model = AVillage();
+        var reuse = model.AddTechnical("GreyWaterReuse", landSquareMetres: 1200);
+        var leftOut = model.AddTechnical("DesalinationPlant", landSquareMetres: 0);
+        var notKnown = model.AddTechnical("LivingMachine", landSquareMetres: null);
+        model.Inputs["utilitiesLandHectares"] = 0.2;
+        model.Inputs["stormWaterBasinLandHectares"] = 0.3;
+        model.Inputs["wasteSortingYardLandHectares"] = 0.1;
+
+        await VillageStepTests.RunAsync(model);
+
+        LandOf(PlotFor(model, PhyllotaxisRoles.TechnicalPlot, reuse)).Should().BeApproximately(1200, 1e-6);
+        model.Held(PhyllotaxisRoles.TechnicalPlot).SelectMany(plot => model.Along(plot.Id, PhyllotaxisRoles.PlotFor)).Should().NotContain([leftOut, notKnown]);
+        foreach (var (kind, squareMetres) in new[]
+                 {
+                     (PhyllotaxisRoles.UtilitiesPlot, 2000), (PhyllotaxisRoles.StormWaterBasinPlot, 3000), (PhyllotaxisRoles.WasteSortingYardPlot, 1000),
+                 })
+        {
+            var plot = model.Held(kind).Should().ContainSingle().Subject;
+            LandOf(plot).Should().BeApproximately(squareMetres, 1e-6);
+            model.Along(plot.Id, PhyllotaxisRoles.PlotFor).Should().BeEmpty();
+        }
+
+        model.Words(PhyllotaxisRoles.FoundNoPlotFor).Should().BeEmpty();
+        model.Words(PhyllotaxisRoles.FoundNoPlaceBecause).Should().Equal("entrancesNotKnown");
+    }
+
+    [Fact]
+    public async Task What_smells_stands_downwind_and_away_from_every_home()
+    {
+        var model = AVillage();
+        var livingMachine = model.AddTechnical("LivingMachine", 1000, PhyllotaxisRoles.OdorousFacility);
+        model.Inputs["wasteSortingYardLandHectares"] = 0.1;
+
+        await VillageStepTests.RunAsync(model);
+
+        var homes = model.Held(PhyllotaxisRoles.HomePlot).Select(OnTheGround).ToList();
+        var core = model.Places(PhyllotaxisRoles.VillageCore).Single();
+        foreach (var plot in new[] { PlotFor(model, PhyllotaxisRoles.TechnicalPlot, livingMachine), model.Held(PhyllotaxisRoles.WasteSortingYardPlot).Single() }.Select(OnTheGround))
+        {
+            plot.Middle.East.Should().BeGreaterThan(core.EastMetres);
+            plot.Middle.North.Should().BeGreaterThan(core.NorthMetres);
+            homes.Should().OnlyContain(home => home.DistanceTo(plot) > MetresFromHomes - 0.01);
+        }
+    }
+
+    [Fact]
+    public async Task Without_a_wind_what_smells_has_no_plot_and_is_named()
+    {
+        var model = AVillage();
+        model.AddTechnical("LivingMachine", 1000, PhyllotaxisRoles.OdorousFacility);
+        model.Inputs["wasteSortingYardLandHectares"] = 0.1;
+        model.Inputs["prevailingWindFromDegrees"] = null;
+
+        await VillageStepTests.RunAsync(model);
+
+        model.Held(PhyllotaxisRoles.TechnicalPlot).Should().BeEmpty();
+        model.Words(PhyllotaxisRoles.FoundNoPlotFor).Should().Equal("Willow Bend LivingMachine", "wasteSortingYardPlot");
+        model.Words(PhyllotaxisRoles.FoundNoPlaceBecause).Should().Equal("entrancesNotKnown", "windDirectionNotKnown");
+    }
+
+    [Fact]
+    public async Task The_basin_stands_on_low_ground_and_the_fog_mesh_on_high_ground()
+    {
+        var model = AVillage();
+        var mesh = model.AddTechnical("FogCollection", 1000, PhyllotaxisRoles.HighGroundFacility);
+        model.Inputs["stormWaterBasinLandHectares"] = 0.3;
+
+        await VillageStepTests.RunAsync(model);
+
+        var core = model.Places(PhyllotaxisRoles.VillageCore).Single();
+        var basin = OnTheGround(model.Held(PhyllotaxisRoles.StormWaterBasinPlot).Single());
+        basin.Middle.East.Should().BeLessThan(core.EastMetres - 200);
+        OnTheGround(PlotFor(model, PhyllotaxisRoles.TechnicalPlot, mesh)).Middle.East.Should().BeGreaterThan(core.EastMetres + 200);
+    }
+
+    // More bays than the site holds cover all the ground that is free, and a reservoir is 40 m in radius.
+    [Fact]
+    public async Task No_plot_stands_on_the_place_of_the_studys_own_reservoir()
+    {
+        var model = AVillage();
+        model.AddGreenhouses("Greenhouse", bays: 1000);
+
+        await VillageStepTests.RunAsync(model);
+
+        var place = model.Places(PhyllotaxisRoles.ReservoirPlace)[0];
+        var reservoir = new Point(place.EastMetres, place.NorthMetres);
+        model.Held(PhyllotaxisRoles.GreenhousePlot).Select(bay => OnTheGround(bay).DistanceTo(reservoir)).Min().Should().BeInRange(40 - 0.02, 200);
+    }
+
+    [Fact]
+    public async Task A_plant_larger_than_the_free_ground_is_named_with_the_reason()
+    {
+        var model = AVillage();
+        model.Inputs["utilitiesLandHectares"] = 90;
+
+        await VillageStepTests.RunAsync(model);
+
+        model.Held(PhyllotaxisRoles.UtilitiesPlot).Should().BeEmpty();
+        model.Words(PhyllotaxisRoles.FoundNoPlotFor).Should().Equal("utilitiesPlot");
+        model.Words(PhyllotaxisRoles.FoundNoPlaceBecause).Should().Equal("entrancesNotKnown", "technicalPlotDoesNotFit");
+    }
+
+    [Fact]
+    public async Task What_no_longer_lacks_a_plot_is_no_longer_named()
+    {
+        var model = AVillage();
+        model.Inputs["utilitiesLandHectares"] = 90;
+        await VillageStepTests.RunAsync(model);
+
+        model.Inputs["utilitiesLandHectares"] = 0.2;
+        await VillageStepTests.RunAsync(model);
+
+        model.Words(PhyllotaxisRoles.FoundNoPlotFor).Should().BeEmpty();
+        model.Held(PhyllotaxisRoles.UtilitiesPlot).Should().ContainSingle();
+    }
+
+    [Fact]
+    public async Task A_food_building_takes_its_share_of_the_food_land_and_at_most_the_largest_plot()
+    {
+        var model = AVillage();
+        var storage = model.AddFoodBuilding("FoodStorage", landSquareMetres: 50_000);
+        var processing = model.AddFoodBuilding("FoodProcessing", landSquareMetres: 3000);
+        model.AddFoodBuilding("VerticalFarm", landSquareMetres: 0);
+
+        await VillageStepTests.RunAsync(model);
+
+        model.Held(PhyllotaxisRoles.FoodBuildingPlot).Should().HaveCount(2);
+        LandOf(PlotFor(model, PhyllotaxisRoles.FoodBuildingPlot, storage)).Should().BeApproximately(20_000, 1e-6);
+        LandOf(PlotFor(model, PhyllotaxisRoles.FoodBuildingPlot, processing)).Should().BeApproximately(3000, 1e-6);
+    }
+
+    [Fact]
+    public async Task A_food_building_without_a_place_is_named()
+    {
+        var model = AVillage();
+        model.Inputs["foodBuildingLargestPlotHectares"] = 90;
+        model.AddFoodBuilding("FoodStorage", landSquareMetres: 900_000);
+
+        await VillageStepTests.RunAsync(model);
+
+        model.Words(PhyllotaxisRoles.FoundNoPlotFor).Should().Equal("Willow Bend FoodStorage");
+        model.Words(PhyllotaxisRoles.FoundNoPlaceBecause).Should().Equal("entrancesNotKnown", "foodBuildingDoesNotFit");
+    }
+
+    [Fact]
+    public async Task Greenhouse_bays_are_numbered_for_each_way_of_growing()
+    {
+        var model = AVillage();
+        var greenhouse = model.AddGreenhouses("Greenhouse", bays: 4);
+        var hydroponics = model.AddGreenhouses("Hydroponics", bays: 2);
+
+        await VillageStepTests.RunAsync(model);
+
+        IEnumerable<long?> NumbersFor(Guid element) => model.Held(PhyllotaxisRoles.GreenhousePlot)
+            .Where(plot => model.Along(plot.Id, PhyllotaxisRoles.PlotFor).Contains(element)).Select(plot => plot.StatedWholeNumber("number"));
+        NumbersFor(greenhouse).Should().BeEquivalentTo(new long?[] { 1, 2, 3, 4 });
+        NumbersFor(hydroponics).Should().BeEquivalentTo(new long?[] { 1, 2 });
+        model.Held(PhyllotaxisRoles.GreenhousePlot).Should().OnlyContain(bay => Math.Abs(LandOf(bay) - 32 * 96) < 1e-6);
+    }
+
+    [Fact]
+    public async Task More_bays_than_the_site_holds_are_drawn_as_far_as_they_fit_and_said_not_to_fit()
+    {
+        var model = AVillage();
+        model.AddGreenhouses("Greenhouse", bays: 1000);
+
+        await VillageStepTests.RunAsync(model);
+
+        model.Held(PhyllotaxisRoles.GreenhousePlot).Count.Should().BeInRange(50, 400);
+        model.Words(PhyllotaxisRoles.FoundNoPlaceBecause).Should().Equal("entrancesNotKnown", "greenhousesDoNotFit");
+    }
+
+    [Fact]
+    public async Task Hubs_plants_and_their_lanes_are_part_of_the_villages_land_and_greenhouses_are_not()
+    {
+        async Task<double> LandOfTheVillage(ModelOfAStudy model, Action<ModelOfAStudy> change)
+        {
+            change(model);
+            await VillageStepTests.RunAsync(model);
+            return model.Thing(model.Study).StatedNumber(PlacesFragment.VillageSquareMetres)!.Value;
+        }
+
+        var without = await LandOfTheVillage(AVillage(), _ => { });
+        var withoutHubs = await LandOfTheVillage(AVillageWithTwoEntrances().Model, model => model.Inputs["mobilityHubs"] = 0);
+
+        (await LandOfTheVillage(AVillage(), model => model.AddGreenhouses("Greenhouse", bays: 5))).Should().BeApproximately(without, 1e-6);
+        (await LandOfTheVillage(AVillageWithTwoEntrances().Model, _ => { })).Should().BeApproximately(withoutHubs + 2 * 2000, 5);
+        // The plant stands 300 m from the homes, so its lane is far longer than 50 m.
+        (await LandOfTheVillage(AVillage(), model => model.AddTechnical("LivingMachine", 1000, PhyllotaxisRoles.OdorousFacility)))
+            .Should().BeGreaterThan(without + 1000 + 8 * 50);
+    }
+
+    [Fact]
+    public async Task Everything_round_the_village_shares_no_ground_and_a_second_run_writes_only_the_two_times()
+    {
+        var model = WithEverything();
+        await VillageStepTests.RunAsync(model);
+        model.Thing(model.Study).StatedWholeNumber(PlacesFragment.OverlappingPlots).Should().Be(0);
+
+        await VillageStepTests.RunAsync(model);
+
+        var again = model.Fragments[1];
+        var written = again.GetProperty("Things").EnumerateArray().Should().ContainSingle().Subject;
+        written.GetProperty("Properties").EnumerateObject().Select(property => property.Name)
+            .Should().BeEquivalentTo(PlacesFragment.Stamp, PlacesFragment.LayoutStamp);
+        again.GetProperty("Relationships").GetArrayLength().Should().Be(0);
+        again.GetProperty("Retractions").GetArrayLength().Should().Be(0);
+    }
+
+    [Fact]
+    public async Task Everything_round_the_village_keeps_the_identifiers_a_copied_project_gave_it()
+    {
+        var model = WithEverything();
+        await VillageStepTests.RunAsync(model);
+        model.GiveEveryPlaceANewIdentifierAsAPromotionDoes();
+        List<Guid> Held() => [.. PhyllotaxisRoles.Drawn.SelectMany(model.Held).Select(thing => thing.Id)];
+        var copied = Held();
+
+        await VillageStepTests.RunAsync(model);
+
+        Held().Should().BeEquivalentTo(copied);
+    }
+
+    private static ModelOfAStudy WithEverything()
+    {
+        var (model, _, _) = AVillageWithTwoEntrances();
+        model.AddTechnical("LivingMachine", 1000, PhyllotaxisRoles.OdorousFacility);
+        model.AddTechnical("GreyWaterReuse", 1200);
+        model.Inputs["utilitiesLandHectares"] = 0.2;
+        model.Inputs["stormWaterBasinLandHectares"] = 0.3;
+        model.Inputs["wasteSortingYardLandHectares"] = 0.1;
+        model.AddFoodBuilding("FoodStorage", 3000);
+        model.AddGreenhouses("Greenhouse", bays: 4);
+        return model;
+    }
+}

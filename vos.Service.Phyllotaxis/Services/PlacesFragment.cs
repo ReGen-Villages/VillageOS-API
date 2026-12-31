@@ -1,3 +1,4 @@
+using System.Text.Json;
 using vos.Service.Phyllotaxis.Placement;
 using vos.Service.Shared;
 using vos.Service.Shared.Geometry;
@@ -11,6 +12,9 @@ namespace vos.Service.Phyllotaxis.Services;
 public sealed class PlacesFragment
 {
     public const string Stamp = "placesWorkedOutAt";
+    public const string LayoutStamp = "layoutWorkedOutAt";
+    public const string OverlappingPlots = "overlappingPlots";
+    public const string VillageSquareMetres = "drawnVillageSquareMetres";
 
     private const string NumberProperty = "number";
 
@@ -23,14 +27,15 @@ public sealed class PlacesFragment
     private PlacesFragment(PlacementReading reading) => (_reading, _studyName) = (reading, reading.Study.Name ?? reading.Study.Id.ToString());
 
     public static object Of(
-        PlacementReading reading, LocalFrame? frame, FirstPlaces places, IReadOnlyList<Role> stormWaterNotLookedAt, ModelTimeReading modelNow)
+        PlacementReading reading, LocalFrame? frame, FirstPlaces places, VillageDrawing drawing, IReadOnlyList<Role> notLookedAt,
+        ModelTimeReading modelNow)
     {
         var fragment = new PlacesFragment(reading);
         fragment._things.Add(new
         {
             reading.Study.Id,
             Name = fragment._studyName,
-            Properties = new Dictionary<string, object> { [Stamp] = new { typeInfo = "vos.DateTime", value = modelNow.Now.UtcDateTime } },
+            Properties = fragment.StudyProperties(drawing.Layout, modelNow.Now.UtcDateTime),
         });
 
         fragment.Hold(PhyllotaxisRoles.VillageCore, "village core", frame, places.VillageCore);
@@ -40,10 +45,15 @@ public sealed class PlacesFragment
         foreach (var (reservoir, index) in reading.Reservoirs.Select((reservoir, index) => (reservoir, index)))
             fragment.RelateOnlyTo(reservoir.Id, PhyllotaxisRoles.StandsOn, index < reservoirPlaces.Count ? [reservoirPlaces[index]] : []);
 
-        List<Role> notLookedAt = [PhyllotaxisRoles.UnstableGround, .. stormWaterNotLookedAt];
-        if (!reading.SharesALayer) notLookedAt.Add(PhyllotaxisRoles.ZonesProtectedAreasAndBrooks);
-        fragment.RelateOnlyTo(reading.Study.Id, PhyllotaxisRoles.FoundNoPlaceBecause, places.FoundNoPlaceBecause.Select(reading.Bound));
-        fragment.RelateOnlyTo(reading.Study.Id, PhyllotaxisRoles.DidNotLookAt, notLookedAt.Select(reading.Bound));
+        fragment.HoldDrawn(drawing.Layout?.Things ?? []);
+
+        fragment.RelateOnlyTo(
+            reading.Study.Id, PhyllotaxisRoles.FoundNoPlaceBecause, places.FoundNoPlaceBecause.Concat(drawing.FoundNoPlaceBecause).Select(reading.Bound));
+        fragment.RelateOnlyTo(
+            reading.Study.Id, PhyllotaxisRoles.FoundNoPlotFor, drawing.FoundNoPlotFor.Select(plot => plot.PlotFor?.Id ?? reading.Bound(plot.Kind)));
+        fragment.RelateOnlyTo(
+            reading.Study.Id, PhyllotaxisRoles.DidNotLookAt,
+            [reading.Bound(PhyllotaxisRoles.UnstableGround), .. notLookedAt.Select(reading.Bound), .. reading.GroundNotShared]);
 
         return new
         {
@@ -85,10 +95,82 @@ public sealed class PlacesFragment
             Relate(new RelationshipEnds(_reading.Study.Id, _reading.Bound(PlatformRoles.Holding), identifier));
         }
 
-        _retractions.AddRange(held.Where(thing => !used.Contains(thing.Id))
-            .Select(thing => new RelationshipEnds(_reading.Study.Id, _reading.Bound(PlatformRoles.Holding), thing.Id)));
+        LetGo(held, used);
         return used;
     }
+
+    // Without a village the time is taken back, so the checks of the drawn village are open again.
+    private Dictionary<string, object> StudyProperties(DrawnLayout? layout, DateTime now)
+    {
+        var properties = new Dictionary<string, object> { [Stamp] = new { typeInfo = "vos.DateTime", value = now } };
+        if (layout is not null)
+        {
+            properties[LayoutStamp] = new { typeInfo = "vos.DateTime", value = now };
+            if (_reading.Study.StatedWholeNumber(OverlappingPlots) != layout.OverlappingPlots)
+                properties[OverlappingPlots] = new { typeInfo = "vos.LongInteger", value = layout.OverlappingPlots };
+            if (_reading.Study.StatedNumber(VillageSquareMetres) != layout.LandSquareMetres)
+                properties[VillageSquareMetres] = new { typeInfo = "vos.Double", value = layout.LandSquareMetres };
+        }
+        else if (_reading.Study.StatedValue(LayoutStamp) is { Value.ValueKind: not JsonValueKind.Null })
+        {
+            properties[LayoutStamp] = new { typeInfo = "vos.DateTime", value = (DateTime?)null };
+            properties[OverlappingPlots] = new { typeInfo = "vos.LongInteger", value = (long?)null };
+            properties[VillageSquareMetres] = new { typeInfo = "vos.Double", value = (double?)null };
+        }
+
+        return properties;
+    }
+
+    private void HoldDrawn(IReadOnlyList<DrawnThing> drawn)
+    {
+        var heldByTheStudy = _reading.Along(_reading.Study.Id, PlatformRoles.Holding).ToHashSet();
+        var found = PhyllotaxisRoles.Drawn.SelectMany(kind => _reading.OfKind(kind).Select(thing => (Kind: kind, Thing: thing)))
+            .ToLookup(held => (held.Kind, PlotFor: ElementOf(held.Thing.Id), Number: held.Thing.StatedWholeNumber(NumberProperty)), held => held.Thing);
+
+        List<(DrawnThing Drawn, Guid Id)> written = [];
+        foreach (var thing in drawn)
+        {
+            var element = thing.PlotFor?.Id;
+            var derived = StableIdentifier.DeriveVersion5(
+                _reading.Study.Id, element is null ? $"{thing.Kind.Word}:{thing.Number}" : $"{thing.Kind.Word}:{element}:{thing.Number}");
+            var already = found[(thing.Kind, element, thing.Number)]
+                .OrderByDescending(held => heldByTheStudy.Contains(held.Id)).ThenByDescending(held => held.Id == derived).ThenBy(held => held.Id).FirstOrDefault();
+            var identifier = already?.Id ?? derived;
+            written.Add((thing, identifier));
+
+            var changed = thing.Values.Append(new(NumberProperty, new DrawnValue("vos.LongInteger", thing.Number)))
+                .Where(value => !Holds(already, value.Key, value.Value.Value))
+                .ToDictionary(value => value.Key, value => (object)new { typeInfo = value.Value.TypeInfo, value = value.Value.Value });
+            if (changed.Count > 0) _things.Add(new { Id = identifier, Name = already?.Name ?? $"{_studyName} {thing.Words}", Properties = changed });
+            Relate(new RelationshipEnds(identifier, _reading.Is, _reading.Bound(thing.Kind)));
+            Relate(new RelationshipEnds(_reading.Study.Id, _reading.Bound(PlatformRoles.Holding), identifier));
+            if (element is { } plotFor) Relate(new RelationshipEnds(identifier, _reading.Bound(PhyllotaxisRoles.PlotFor), plotFor));
+        }
+
+        var blocks = written.Where(thing => thing.Drawn.Kind == PhyllotaxisRoles.VillageBlock).ToDictionary(block => block.Drawn.Number, block => block.Id);
+        foreach (var (thing, identifier) in written)
+        {
+            RelateOnlyTo(identifier, PhyllotaxisRoles.StandsIn, thing.StandsInBlock is { } block ? [blocks[block]] : []);
+            RelateOnlyTo(identifier, PhyllotaxisRoles.BesideEntrance, thing.BesideEntrance is { } entrance ? [entrance] : []);
+        }
+
+        // A plot let go keeps its element, because that is how a project finds it again.
+        LetGo(PhyllotaxisRoles.Drawn.SelectMany(kind => _reading.HeldBy(_reading.Study, kind)), written.Select(thing => thing.Id));
+    }
+
+    private Guid? ElementOf(Guid plot) => _reading.Along(plot, PhyllotaxisRoles.PlotFor).Select(element => (Guid?)element).FirstOrDefault();
+
+    private static bool Holds(SnapshotThing? thing, string property, object value)
+    {
+        if (thing?.StatedValue(property) is not { } stated) return false;
+        // The model may answer a shape as text.
+        var held = stated.Value is { ValueKind: JsonValueKind.String } text ? JsonDocument.Parse(text.GetString()!).RootElement : stated.Value;
+        return JsonElement.DeepEquals(held, JsonSerializer.SerializeToElement(value));
+    }
+
+    private void LetGo(IEnumerable<SnapshotThing> held, IEnumerable<Guid> used) =>
+        _retractions.AddRange(held.ExceptBy(used, thing => thing.Id)
+            .Select(thing => new RelationshipEnds(_reading.Study.Id, _reading.Bound(PlatformRoles.Holding), thing.Id)));
 
     private static IEnumerable<(string Name, double Value)> PropertiesOf(long? number, Position position, PlaceOnTheGround place)
     {

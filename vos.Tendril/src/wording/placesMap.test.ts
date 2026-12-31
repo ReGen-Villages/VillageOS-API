@@ -35,32 +35,50 @@ const answered = (changed: Partial<Record<'cores' | 'built' | 'reservoirs' | 'ya
   'wind' in changed ? changed.wind! : 330,
 ];
 
+const readingOf = (map: PlacesMapWidget, answers: BindingResult[]) => placesMapReading(map, answers, 'en');
+const nothingDrawn = { outlines: [], lines: [], plots: [] };
+
 describe('what a map of places shows', () => {
   it('takes its answers in the order the page asks for them', () => {
     expect(bindingsOf(widget)).toEqual([outline, rows('Core'), rows('Core'), rows('ReservoirPlace'), rows('YardPlace'), windFrom]);
   });
 
   it('is each circle with its radius in metres', () => {
-    expect(placesMapReading(widget, answered()).circles).toEqual([
+    expect(readingOf(widget, answered()).circles).toEqual([
       { label: 'Core', colour: '#b45309', latitude: 25.1, longitude: 55.2, radiusMetres: 103 },
       { label: 'Built land', colour: '#78716c', latitude: 25.1, longitude: 55.2, radiusMetres: 219 },
     ]);
   });
 
   it('is each place by its number, filled where something stands on it, and filled where nothing says so', () => {
-    expect(placesMapReading(widget, answered()).places).toEqual([
+    expect(readingOf(widget, answered()).places).toEqual([
       { label: 'Reservoir', colour: '#2563eb', latitude: 25.2, longitude: 55.1, number: 1, filled: true },
       { label: 'Reservoir', colour: '#2563eb', latitude: 25.3, longitude: 55.3, number: 2, filled: false },
       { label: 'Sorting yard', colour: '#7c3aed', latitude: 25.4, longitude: 55.4, number: null, filled: true },
     ]);
   });
 
+  it('says of each entrance whether it has a mobility hub, and nothing where the model holds no answer', () => {
+    const entrance = (number: number, hubs: number | null) => ({ id: `${number}`, name: 'Entrance', latitude: 25.2, longitude: 55.1, number, hubs });
+    const map: PlacesMapWidget = {
+      type: 'placesMap', outline,
+      places: [{
+        label: 'Entrance', colour: '#0f172a', rows: rows('Entrance'), latitudeKey: 'latitude', longitudeKey: 'longitude', numberKey: 'number',
+        markedAsEntrances: true, mobilityHubKey: 'hubs', mobilityHubLabel: 'Mobility hub here',
+      }],
+    };
+
+    const { places } = readingOf(map, [null, [entrance(1, 1), entrance(2, 0), entrance(3, null)]]);
+
+    expect(places.map(({ number, hasMobilityHub }) => [number, hasMobilityHub])).toEqual([[1, true], [2, false], [3, undefined]]);
+  });
+
   it.each([[330, 150], [90, 270], [180, 0], [0, 180]])('points the arrow away from where %d degrees comes from', (from, towards) => {
-    expect(placesMapReading(widget, answered({ wind: from })).arrow).toEqual({ label: 'Wind', towardsDegrees: towards });
+    expect(readingOf(widget, answered({ wind: from })).arrow).toEqual({ label: 'Wind', towardsDegrees: towards });
   });
 
   it('leaves out what the model holds no position, radius or direction for', () => {
-    const reading = placesMapReading(widget, answered({
+    const reading = readingOf(widget, answered({
       cores: [{ ...core, coreRadius: null }],
       built: [],
       reservoirs: [{ id: 'first', name: 'First', latitude: null, longitude: 55.1, number: 1, reservoir: null }],
@@ -68,10 +86,108 @@ describe('what a map of places shows', () => {
       wind: null,
     }));
 
-    expect(reading).toEqual({ circles: [], places: [], arrow: null });
+    expect(reading).toEqual({ ...nothingDrawn, circles: [], places: [], arrow: null });
   });
 
   it('is nothing but the border for a map that names nothing else', () => {
-    expect(placesMapReading({ type: 'placesMap', outline }, [null])).toEqual({ circles: [], places: [], arrow: null });
+    expect(readingOf({ type: 'placesMap', outline }, [null])).toEqual({ ...nothingDrawn, circles: [], places: [], arrow: null });
+  });
+});
+
+describe('what a map of places shows of outlines, lines and plots', () => {
+  const plotKeys = {
+    latitudeKey: 'latitude', longitudeKey: 'longitude', widthKey: 'width', depthKey: 'depth', bearingKey: 'bearing',
+  };
+  const drawn: PlacesMapWidget = {
+    ...widget,
+    outlines: [{ label: 'Field', colour: '#94a3b8', rows: rows('Field'), shapeKey: 'boundary' }],
+    lines: [{ label: 'Channel', colour: '#64748b', rows: rows('Channel'), lineKey: 'line', widthKey: 'width' }],
+    plots: [{ label: 'Panel', colour: '#a16207', rows: rows('Panel'), ...plotKeys, colourKey: 'kindColour', wordingKey: 'kindWording' }],
+  };
+  const corners = [[55, 25], [55.1, 25], [55.1, 25.1], [55, 25]];
+  const line = [[55, 25], [55.1, 25.1]];
+  const field = { id: 'field', name: 'Field 1', boundary: JSON.stringify({ type: 'Polygon', coordinates: [corners] }) };
+  const channel = { id: 'channel', name: 'Channel 1', line: JSON.stringify({ type: 'LineString', coordinates: line }), width: 10 };
+  const panel = {
+    id: 'panel', name: 'Panel 1', latitude: 25.1, longitude: 55.2, width: 12, depth: 24, bearing: 30,
+    kindColour: '#0f766e', kindWording: JSON.stringify({ en: 'Tracking panel', nl: 'Meedraaiend paneel' }),
+  };
+  const drawnFrom = (
+    { fields = [field], channels = [channel], panels = [panel] }: { fields?: BindingResult; channels?: BindingResult; panels?: BindingResult } = {},
+    language = 'en',
+  ) => placesMapReading(drawn, [...answered().slice(0, -1), fields, channels, panels, 330], language);
+
+  it('asks for their rows after the places and before the direction', () => {
+    expect(bindingsOf(drawn)).toEqual([...bindingsOf(widget).slice(0, -1), rows('Field'), rows('Channel'), rows('Panel'), windFrom]);
+  });
+
+  it('is each outline, each line with its width and each plot with its sides and bearing, beside the circles, places and arrow', () => {
+    expect(drawnFrom()).toEqual({
+      ...readingOf(widget, answered()),
+      outlines: [{ label: 'Field', colour: '#94a3b8', corners }],
+      lines: [{ label: 'Channel', colour: '#64748b', line, widthMetres: 10 }],
+      plots: [{
+        label: 'Tracking panel', colour: '#0f766e', latitude: 25.1, longitude: 55.2, widthMetres: 12, depthMetres: 24, bearingDegrees: 30,
+      }],
+    });
+  });
+
+  it('reads a shape the model answers as an object like one it answers as text', () => {
+    const asObjects = drawnFrom({
+      fields: [{ ...field, boundary: JSON.parse(field.boundary) }],
+      channels: [{ ...channel, line: JSON.parse(channel.line) }],
+    });
+
+    expect(asObjects).toEqual(drawnFrom());
+  });
+
+  it('words a plot by its kind in the page language', () => {
+    expect(drawnFrom({}, 'nl').plots[0].label).toBe('Meedraaiend paneel');
+  });
+
+  it("gives a plot the page's own colour and label where its kind holds none", () => {
+    expect(drawnFrom({ panels: [{ ...panel, kindColour: null, kindWording: null }] }).plots[0]).toMatchObject({ label: 'Panel', colour: '#a16207' });
+  });
+
+  it('draws every plot of rows that carry no identifier', () => {
+    const { id: _, ...unidentified } = panel;
+    const entry = { ...drawn.plots![0] };
+    const twoEntries: PlacesMapWidget = { type: 'placesMap', outline, plots: [entry, entry] };
+
+    expect(readingOf(twoEntries, [null, [unidentified], [unidentified]]).plots).toHaveLength(2);
+  });
+
+  it('draws a plot that several entries list once, as the last of them says', () => {
+    const plain = { ...panel, kindColour: null, kindWording: null };
+    const floating = { ...plain, id: 'floating', name: 'Floating panel 1' };
+    const twoEntries: PlacesMapWidget = {
+      type: 'placesMap', outline,
+      plots: [
+        { label: 'Panel', colour: '#a16207', rows: rows('Panel'), ...plotKeys },
+        { label: 'Floating panel', colour: '#3f7fb5', rows: rows('FloatingPanel'), ...plotKeys },
+      ],
+    };
+
+    expect(readingOf(twoEntries, [null, [floating, plain], [floating]]).plots.map(({ label, colour }) => ({ label, colour }))).toEqual([
+      { label: 'Panel', colour: '#a16207' },
+      { label: 'Floating panel', colour: '#3f7fb5' },
+    ]);
+  });
+
+  it.each(['latitude', 'longitude', 'width', 'depth', 'bearing'])('leaves out a plot without its %s', (missing) => {
+    expect(drawnFrom({ panels: [{ ...panel, [missing]: null }, panel] }).plots).toHaveLength(1);
+  });
+
+  it.each([null, 'not a shape', JSON.stringify({ type: 'Point', coordinates: [55, 25] }), JSON.stringify({ type: 'Polygon', coordinates: [[['east', 25]]] })])(
+    'leaves out an outline and a line held as %s', (held) => {
+      const reading = drawnFrom({ fields: [{ ...field, boundary: held }], channels: [{ ...channel, line: held }] });
+
+      expect([reading.outlines, reading.lines]).toEqual([[], []]);
+    });
+
+  it('leaves out a line without a width, and one of a single point', () => {
+    const aPoint = JSON.stringify({ type: 'LineString', coordinates: [[55, 25]] });
+
+    expect(drawnFrom({ channels: [{ ...channel, width: null }, { ...channel, line: aPoint }] }).lines).toEqual([]);
   });
 });

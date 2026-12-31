@@ -27,12 +27,12 @@ public class PassedOnRequestWaitTests
     }
 
     [Fact]
-    public async Task Intake_StartedWithNoPassedOnRequestLimit_WaitsThirtyFiveSeconds()
+    public async Task Intake_StartedWithNoPassedOnRequestLimit_WaitsNinetyFiveSeconds()
     {
         await using var factory = new IntakeWebApplicationFactory();
 
         factory.Services.GetRequiredService<IntakeMyceliumClient>().WaitForAPassedOnRequest
-            .Should().Be(TimeSpan.FromSeconds(35));
+            .Should().Be(TimeSpan.FromSeconds(95));
     }
 
     [Fact]

@@ -360,6 +360,7 @@ export interface Composition {
  * and `{target}` are substituted with the judged figure and the target the range tested it against,
  * formatted by the row that renders them; a placeholder the verdict has no figure for is dropped
  * along with the space beside it, which is how the same wording serves an unassessed balance.
+ * Any other placeholder names a property of the judged Thing, such as `{panels}` or `{panels:integer}`.
  */
 export interface VerdictCandidate {
   state: string;
@@ -930,7 +931,14 @@ export interface GridMapWidget {
  *  names; a row without them is left out. A circle's `radiusKey` column is in metres, so it keeps its size on the
  *  ground at every zoom. A place is drawn as its `numberKey` number, filled where its `filledKey` column holds
  *  something and as an outline where it does not; without a `filledKey` every place is filled. `arrow` points away
- *  from the direction `fromDegrees` answers, nought north, clockwise, as a wind blows. */
+ *  from the direction `fromDegrees` answers, nought north, clockwise, as a wind blows.
+ *
+ *  `outlines`, `lines` and `plots` are row bindings too, drawn in that order over the circles. An outline's
+ *  `shapeKey` column holds a Polygon, and a line's `lineKey` column a LineString, drawn as wide on the ground as its
+ *  `widthKey` column says in metres. A plot is a rectangle around its position, `widthKey` metres along its
+ *  `bearingKey` direction and `depthKey` metres across it. A plot's `colourKey` and `wordingKey` columns, where they
+ *  hold something, stand for its `colour` and `label`, so a kind in the model gives its plots their colour and words.
+ *  A plot that several entries list is drawn once, by the last of them. */
 export interface PlacesMapWidget {
   type: 'placesMap';
   title?: string;
@@ -945,6 +953,25 @@ export interface PlacesMapWidget {
     longitudeKey: string;
     numberKey?: string;
     filledKey?: string;
+    /** These are the entrances of the study, which a person who may change it marks, moves and removes on the map. */
+    markedAsEntrances?: boolean;
+    /** A column holding 1 for an entrance with a mobility hub and 0 for one without, which a person switches under `mobilityHubLabel`. */
+    mobilityHubKey?: string;
+    mobilityHubLabel?: string;
+  }[];
+  outlines?: { label: string; colour: string; rows: Binding; shapeKey: string }[];
+  lines?: { label: string; colour: string; rows: Binding; lineKey: string; widthKey: string }[];
+  plots?: {
+    label: string;
+    colour: string;
+    rows: Binding;
+    latitudeKey: string;
+    longitudeKey: string;
+    widthKey: string;
+    depthKey: string;
+    bearingKey: string;
+    colourKey?: string;
+    wordingKey?: string;
   }[];
   arrow?: { label: string; fromDegrees: Binding };
 }
@@ -1426,6 +1453,8 @@ export type InputField = { thing?: string; via?: RelationStep[] } & (
       readOnly?: boolean;
       /** What the button that takes the stated value back for the model's own is called. */
       estimateLabel?: string;
+      /** Used only where the model gives both limits. A slider saves once it is let go. */
+      shownAs?: 'slider';
     }
   | {
       predicate: string;
@@ -1531,12 +1560,19 @@ export interface SectionCard {
   format?: NumberFormat;
   unit?: string;
   /** A sentence the specification's `translations` hold under `wordingKey`, with each figure put where the sentence names its `key`. */
-  detail?: { wordingKey: string; figures: CardDetailFigure[] };
+  detail?: CardDetail;
+  /** Drawn under `detail`; each of the two is left out on its own while one of its figures has no answer. */
+  secondDetail?: CardDetail;
   /** A `verdict` binding: the card is ticked when the model judges one of its states to hold. */
   tick?: Binding;
   /** A `verdict` binding: while the model judges one of its states to hold, a card with no reading says it is
    *  waiting for one rather than that nothing was assessed. */
   waiting?: Binding;
+}
+
+export interface CardDetail {
+  wordingKey: string;
+  figures: CardDetailFigure[];
 }
 
 export interface CardDetailFigure {

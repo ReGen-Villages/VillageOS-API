@@ -1,8 +1,8 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import type { Binding, BindingResult, DensityGridAxis, DensityGridWidget } from '@tendril-ui/tendril';
+import type { BindingResult, DensityCell, DensityGridAxis, DensityGridWidget } from '@tendril-ui/tendril';
 import type { ResolveContext } from '@tendril-ui/tendril';
-import { asRows, nullableNumber } from '@tendril-ui/tendril';
+import { asRows, densityCells, densityCellWidth, groupsByKey, nullableNumber } from '@tendril-ui/tendril';
 import { useChartBindings } from './useChartBindings';
 import { useReportDrawsNothing } from './smallPicture';
 import { useElementWidth } from '../../../hooks/useElementWidth';
@@ -11,7 +11,6 @@ import { AxisLabel, ChartLegend, ChartTooltip, HistoryWindow, SeriesTable } from
 import { FALLBACK_WIDTH } from './chartFrame';
 import { rampColour } from './chartRamp';
 import { linearScale, niceTicks } from './chartScale';
-import { groupsByKey } from './historySeries';
 import { formatNumber } from './format';
 import { rowsWithoutOverlap } from './labelRows';
 import { useChartSurface } from './useChartSurface';
@@ -28,20 +27,7 @@ const PERCENTAGE_CHARACTER_WIDTH = 6;
 const PERCENTAGE_ROW = 10;
 const PERCENTAGE_GAP = 3;
 
-type Cell = { across: number; up: number; count: number; share: number };
 type Shape = { name: string; namedAtItsEnd: boolean; colour: string; closed: boolean; points: [number, number][] };
-
-function cellsOf(groups: Map<string, number>): Cell[] {
-  let total = 0;
-  for (const count of groups.values()) total += count;
-  const cells: Cell[] = [];
-  for (const [key, count] of groups) {
-    const parts = key.split(',').map(Number);
-    if (parts.length !== 2 || parts.some(Number.isNaN)) continue;
-    cells.push({ across: parts[0], up: parts[1], count, share: total > 0 ? count / total : 0 });
-  }
-  return cells;
-}
 
 function isPoint(value: unknown): value is [number, number] {
   return Array.isArray(value) && value.length >= 2 && typeof value[0] === 'number' && typeof value[1] === 'number';
@@ -59,12 +45,6 @@ function shapeOf(value: BindingResult): { closed: boolean; points: [number, numb
   return null;
 }
 
-function widthOf(binding: Binding, axis: 'across' | 'up'): number {
-  if (binding.kind !== 'history') return 1;
-  const width = axis === 'across' ? binding.bins?.width : binding.pairedWith?.bins.width;
-  return width && width > 0 ? width : 1;
-}
-
 function rangeName(lower: number, width: number, axis: DensityGridAxis): string {
   return `${formatNumber(lower)}–${formatNumber(lower + width)}${axis.unit ? ` ${axis.unit}` : ''}`;
 }
@@ -76,15 +56,15 @@ function extentOf(values: number[]): [number, number] {
 export function DensityGrid({ widget, context }: { widget: DensityGridWidget; context: ResolveContext }) {
   const { t } = useTranslation();
   const [measure, measuredWidth] = useElementWidth();
-  const [active, setActive] = useState<Cell | null>(null);
+  const [active, setActive] = useState<DensityCell | null>(null);
   const surface = useChartSurface();
   const outlines = widget.outlines ?? [];
   const [counts, coverage, ...outlineValues] = useChartBindings([widget.cells, widget.coverage, ...outlines.map((outline) => outline.shape)], context);
 
   const byMonth = widget.cells.kind === 'history' && widget.cells.steps[0]?.fold === 'monthOfYear,cell';
-  const cells = byMonth ? [] : cellsOf(groupsByKey(counts.value));
-  const acrossWidth = widthOf(widget.cells, 'across');
-  const upWidth = widthOf(widget.cells, 'up');
+  const cells = byMonth ? [] : densityCells(groupsByKey(counts.value));
+  const acrossWidth = densityCellWidth(widget.cells, 'across');
+  const upWidth = densityCellWidth(widget.cells, 'up');
   const shapes: Shape[] = outlines.flatMap((outline, at) => {
     const shape = shapeOf(outlineValues[at]?.value ?? null);
     if (!shape) return [];
@@ -120,14 +100,14 @@ export function DensityGrid({ widget, context }: { widget: DensityGridWidget; co
   const y = linearScale([upFloor, upCeiling], [plotBottom, plotTop]);
   const height = plotBottom + AXIS_BAND;
   const figure = (share: number) => formatNumber(share, 'percent');
-  const nameOf = (cell: Cell) => `${rangeName(cell.across, acrossWidth, widget.across)}, ${rangeName(cell.up, upWidth, widget.up)}`;
+  const nameOf = (cell: DensityCell) => `${rangeName(cell.across, acrossWidth, widget.across)}, ${rangeName(cell.up, upWidth, widget.up)}`;
   const path = (shape: Shape) =>
     shape.points.map((point, at) => `${at === 0 ? 'M' : 'L'}${x(point[0]).toFixed(2)},${y(point[1]).toFixed(2)}`).join(' ') + (shape.closed ? ' Z' : '');
 
   const coverageRow = asRows(coverage.value)[0];
   const unpaired = nullableNumber(coverageRow?.unpairedSamples) ?? 0;
   const pairs = nullableNumber(coverageRow?.samples) ?? 0;
-  const mostCommon = cells.reduce<Cell | null>((most, cell) => (most && most.share >= cell.share ? most : cell), null);
+  const mostCommon = cells.reduce<DensityCell | null>((most, cell) => (most && most.share >= cell.share ? most : cell), null);
   const description = [
     widget.title ?? '',
     mostCommon ? t('widgets.densityGrid.mostCommon', { cell: nameOf(mostCommon), share: figure(mostCommon.share) }) : '',

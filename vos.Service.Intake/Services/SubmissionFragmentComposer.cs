@@ -162,9 +162,8 @@ public static class SubmissionFragmentComposer
         Relate(projectThing, predicates.Has, siteThing);
         BeArchetype(projectThing, archetypes.Project);
 
-        var contactThing = new NamedThing(
-            StableIdentity.Derive(submissionId, ContactRole),
-            Required(contact.Name, "contact.name", "a Thing is created under a name"));
+        // Never the person's own name, because a Thing's name keeps its history after the submission is cleared.
+        var contactThing = new NamedThing(StableIdentity.Derive(submissionId, ContactRole), "Contact");
         var emailAddress = Required(contact.EmailAddress, "contact.emailAddress",
             "it is where what was decided about the submission is sent").Trim();
         things.Add(new FragmentThing(
@@ -394,6 +393,7 @@ public static class SubmissionFragmentComposer
         SubmittedContact contact, string emailAddress)
     {
         var properties = new Dictionary<string, TypedValue>();
+        Write(properties, "fullName", VosTypeNames.String, string.IsNullOrWhiteSpace(contact.Name) ? null : contact.Name.Trim());
         Write(properties, "relationshipToProject", VosTypeNames.String, contact.RelationshipToProject);
         Write(properties, "emailAddress", VosTypeNames.String, emailAddress);
         Write(properties, "phoneNumber", VosTypeNames.String, contact.PhoneNumber);

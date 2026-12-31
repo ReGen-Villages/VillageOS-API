@@ -173,6 +173,33 @@ const sourcedCache = perModelCache<SourcedByName>();
 const effectiveCache = perModelCache<Readonly<Record<string, unknown>>>();
 const byReferenceCache = perModelCache<Readonly<Record<string, unknown>>>();
 
+export interface PropertyLookups {
+  lookedUp(thingId: string, name: string): void;
+  /** Told apart from a lookup, because making a row reads every value whichever of them the row's reader takes. */
+  madeARow(thingId: string, names: ReadonlySet<string>): void;
+}
+
+const lookupsTold = new WeakMap<IsChainLookup, PropertyLookups>();
+
+/** From here on, each property name looked up in the model `lookup` holds is told to `told`. */
+export function tellOfPropertiesLookedUp(lookup: IsChainLookup, told: PropertyLookups): void {
+  lookupsTold.set(lookup, told);
+}
+
+function tellOf(name: string, thing: { Id?: string }, lookup: IsChainLookup): void {
+  if (thing.Id !== undefined) lookupsTold.get(lookup)?.lookedUp(thing.Id, name);
+}
+
+function tellingOfEachName<View extends object>(view: View, thing: { Id?: string }, lookup: IsChainLookup): View {
+  if (!lookupsTold.has(lookup)) return view;
+  const tell = (name: string | symbol) => { if (typeof name === 'string') tellOf(name, thing, lookup); };
+  return new Proxy(view, {
+    get(held, name) { tell(name); return Reflect.get(held, name); },
+    has(held, name) { tell(name); return Reflect.has(held, name); },
+    getOwnPropertyDescriptor(held, name) { tell(name); return Reflect.getOwnPropertyDescriptor(held, name); },
+  });
+}
+
 export function propertyReference(reference: string): { source?: string; name: string } {
   const path = /^\{([^}]+)\}\.(.+)$/.exec(reference);
   return path ? { source: path[1], name: path[2] } : { name: reference };
@@ -216,7 +243,7 @@ export function effectiveProperties(
   thing: ResolvableThing,
   lookup: IsChainLookup,
 ): Readonly<Record<string, unknown>> {
-  return effectiveWith(thing, lookup, new Set());
+  return tellingOfEachName(effectiveWith(thing, lookup, new Set()), thing, lookup);
 }
 
 function effectiveWith(thing: ResolvableThing, lookup: IsChainLookup, visiting: Set<string>): Readonly<Record<string, unknown>> {
@@ -297,8 +324,16 @@ export function propertiesByReference(
   thing: ResolvableThing,
   lookup: IsChainLookup,
 ): Readonly<Record<string, unknown>> {
+  const row = everyValueByReference(thing, lookup);
+  if (thing.Id !== undefined) {
+    lookupsTold.get(lookup)?.madeARow(thing.Id, new Set(Object.keys(row).map((reference) => propertyReference(reference).name)));
+  }
+  return row;
+}
+
+function everyValueByReference(thing: ResolvableThing, lookup: IsChainLookup): Readonly<Record<string, unknown>> {
   return byReferenceCache(lookup, thing, () => {
-    const view: Record<string, unknown> = { ...effectiveProperties(thing, lookup) };
+    const view: Record<string, unknown> = { ...effectiveWith(thing, lookup, new Set()) };
     const parents = parentsOf(thing, lookup);
     if (!parents && !thing.InheritedOverrides) return Object.freeze(view);
     const kind = theOneKindItAgreesWith(thing, parents, lookup, new Set());
@@ -321,20 +356,23 @@ export function propertiesByReference(
 export function propertyValue(thing: ResolvableThing, reference: string, lookup: IsChainLookup): unknown {
   const { source, name } = propertyReference(reference);
   if (source === undefined) return effectiveProperties(thing, lookup)[name];
-  return sourcedValues(thing, lookup, new Set()).get(name)?.get(source)?.value;
+  return sourcedValue(thing, source, name, lookup)?.value;
 }
 
 export function sourcedValue(thing: ResolvableThing, source: string, name: string, lookup: IsChainLookup): SourcedValue | undefined {
+  tellOf(name, thing, lookup);
   return sourcedValues(thing, lookup, new Set()).get(name)?.get(source);
 }
 
 /** The identifiers of the kinds a name reaches the Thing from, the Thing itself where it declares the name first. */
 export function sourcesOf(thing: ResolvableThing, name: string, lookup: IsChainLookup): string[] {
+  tellOf(name, thing, lookup);
   return [...(sourcedValues(thing, lookup, new Set()).get(name)?.keys() ?? [])].sort();
 }
 
 /** None where the Thing holds the name itself, since its own value answers then. */
 export function pathsOfName(thing: ResolvableThing, name: string, lookup: IsChainLookup): string[] {
+  tellOf(name, thing, lookup);
   if (Object.hasOwn(thing.Properties ?? {}, name)) return [];
   return sourcesOf(thing, name, lookup).map((source) => fullPath(source, name));
 }
@@ -415,7 +453,8 @@ export function effectivePropertyTypes(
   lookup: IsChainLookup,
 ): Readonly<Record<string, string>> {
   const types = resolveTypes(thing, lookup, new Set());
-  return Object.fromEntries(Object.entries(types).filter((entry): entry is [string, string] => entry[1] !== null));
+  const known = Object.fromEntries(Object.entries(types).filter((entry): entry is [string, string] => entry[1] !== null));
+  return tellingOfEachName(known, thing, lookup);
 }
 
 function resolveTypes(thing: ResolvableThing & TypedLayer, lookup: IsChainLookup, visiting: Set<string>): Record<string, string | null> {
@@ -465,7 +504,7 @@ export function effectiveDerivedDefinitions(
   thing: { Id?: string; DerivedProperties?: Record<string, DerivedDefinition> },
   lookup: IsChainLookup,
 ): Readonly<Record<string, DerivedDefinition>> {
-  return resolveDefinitions(thing, lookup, new Set());
+  return tellingOfEachName(resolveDefinitions(thing, lookup, new Set()), thing, lookup);
 }
 
 function resolveDefinitions(

@@ -4,6 +4,7 @@ import { effectiveProperties, nullableNumber, thingIdBoundBy, type ModelIndex } 
 import { LAND_INTAKE_ROLE } from '../api/landIntakeRoles';
 import { saysNoSubmissionProposesTheSite } from '../api/refusals';
 import { siteChangesApi } from '../api/siteChangesApi';
+import { EntranceChangesProvider, type EntranceChange } from './entranceChanges';
 import { holdingEdits } from './heldEdits';
 import { StudyEditingProvider } from './studyEditing';
 import { usePlacesAskedFor } from './usePlacesAskedFor';
@@ -30,17 +31,23 @@ export function SignedInEditing({
 function EditingOneSite({ siteId, pauseMilliseconds, index, asksForPlaces, onWritten, children }: Editing) {
   const [, drawAgain] = useReducer((times: number) => times + 1, 0);
   const [writes, countAWrite] = useReducer((times: number) => times + 1, 0);
+  const written = () => {
+    onWritten();
+    countAWrite();
+  };
   const [held] = useState(() =>
     holdingEdits({
       pauseMilliseconds,
       send: (edits) => siteChangesApi.send(siteId, edits),
-      onWritten: () => {
-        onWritten();
-        countAWrite();
-      },
+      onWritten: written,
       onChanged: drawAgain,
     }),
   );
+  const changeEntrance = async (change: EntranceChange) => {
+    const entrance = await siteChangesApi.changeEntrance(siteId, change);
+    written();
+    return entrance;
+  };
 
   // The live stream brings a written change into the index, so a new index carries what was written before it.
   useEffect(() => held.readStarted()(), [held, index]);
@@ -49,7 +56,7 @@ function EditingOneSite({ siteId, pauseMilliseconds, index, asksForPlaces, onWri
   return (
     <StudyEditingProvider value={{ edit: held.edit, dropUnsent: held.dropUnsent, unsaved: held.unsaved, refusal: held.refusal }}>
       {asksForPlaces && <PlacesAskedFor siteId={siteId} writes={writes} />}
-      {children}
+      <EntranceChangesProvider value={changeEntrance}>{children}</EntranceChangesProvider>
     </StudyEditingProvider>
   );
 }

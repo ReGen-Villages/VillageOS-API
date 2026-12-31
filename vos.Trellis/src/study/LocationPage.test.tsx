@@ -765,8 +765,8 @@ describe('confirming the site', () => {
     await waitFor(() => expect(confirmed).toHaveBeenCalled());
     const [posted, ticket] = vi.mocked(intakeApi.submitWithTicket).mock.calls[0];
     expect(ticket).toBe('ticket-elevation');
+    expect(posted.contact).toEqual({ emailAddress: 'planner@example.org' });
     expect(posted).toMatchObject({
-      contact: { name: 'planner@example.org', emailAddress: 'planner@example.org' },
       site: { name: 'North field' },
       parcel: { boundarySource: 'source-imported', boundary: BORDER },
     });

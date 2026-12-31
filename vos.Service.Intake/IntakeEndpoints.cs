@@ -43,6 +43,7 @@ internal static class IntakeEndpoints
         MapStudySteps(app);
         MapFindingsReduction(app);
         MapStudyChanges(app);
+        MapEntrances(app);
         MapLayoutRequests(app);
         MapBasemapTiles(app);
         MapDocumentUpload(app);
@@ -696,7 +697,7 @@ internal static class IntakeEndpoints
 
             return await AnswerChangesAsync(context, logger, asked?.Changes, async changes =>
             {
-                var verdict = await studies.ChangeAsync(submissionId, emailAddress, changes, context.RequestAborted);
+                var verdict = await studies.ChangeAsync(submissionId, emailAddress, new InputsEdit(changes), context.RequestAborted);
                 if (verdict is not null) context.Response.Headers[SubmissionTicket.HeaderName] = tickets.Issue(emailAddress);
                 return verdict;
             }, () => NamesNoSubmission(context));
@@ -718,7 +719,7 @@ internal static class IntakeEndpoints
                 ? null
                 : await ReadJsonAsync<SiteChangesAsked>(context);
             return await AnswerChangesAsync(context, logger, asked?.Changes,
-                changes => studies.ChangeInReviewAsync(site, token!, changes, context.RequestAborted),
+                changes => studies.ChangeInReviewAsync(site, token!, new InputsEdit(changes), context.RequestAborted),
                 () => NoSubmissionProposesTheSite(context));
         }).RequireRateLimiting(SubmissionRate.SignedInPolicyName)
             .WithMetadata(new RequestSizeLimitAttribute(SubmissionLimits.MaximumChangesBytes));
@@ -808,6 +809,61 @@ internal static class IntakeEndpoints
                         Refusal.With(("changes", verdict.Refused)))))
                 : Results.Ok(new { returnedToReview = verdict.ReturnedToReview });
         });
+    }
+
+    private static void MapEntrances(WebApplication app)
+    {
+        app.MapPost("/submissions/entrances", async (
+            HttpContext context,
+            StudyChangeService studies,
+            SubmissionTicket tickets,
+            ILogger<StudyChangeService> logger) =>
+        {
+            if (TicketRefusal(context, tickets, out var presented) is { } refused)
+                return refused;
+
+            var asked = await ReadAsync<EntranceAsked>(context);
+            var (submissionId, emailAddress) = (asked?.SubmissionId, asked?.EmailAddress);
+            if (IsRefusedAsNotTheirs(context, tickets, presented, submissionId, emailAddress, out var notTheirs))
+                return notTheirs;
+
+            return await AnswerEntranceAsync(context, logger, asked?.Entrance, async edit =>
+            {
+                var verdict = await studies.ChangeAsync(submissionId, emailAddress, edit, context.RequestAborted);
+                if (verdict is not null) context.Response.Headers[SubmissionTicket.HeaderName] = tickets.Issue(emailAddress);
+                return verdict;
+            }, () => NamesNoSubmission(context));
+        }).RequireRateLimiting(SubmissionRate.PolicyName).HeldToASmallBody();
+
+        app.MapPost("/sites/{site:guid}/entrances", async (
+            Guid site,
+            HttpContext context,
+            StudyChangeService studies,
+            SignedInEditors editors,
+            ILogger<StudyChangeService> logger) =>
+        {
+            var token = MyceliumModelTokenExtensions.Bearer(context.Request.Headers.Authorization.ToString());
+            if (await SignInRefusalAsync(context, editors, token) is { } refused)
+                return refused;
+
+            return await AnswerEntranceAsync(context, logger, (await ReadAsync<SiteEntranceAsked>(context))?.Entrance,
+                edit => studies.ChangeInReviewAsync(site, token!, edit, context.RequestAborted),
+                () => NoSubmissionProposesTheSite(context));
+        }).RequireRateLimiting(SubmissionRate.SignedInPolicyName).HeldToASmallBody();
+    }
+
+    private static async Task<IResult> AnswerEntranceAsync(
+        HttpContext context, ILogger<StudyChangeService> logger, EntranceChange? asked,
+        Func<EntranceEdit, Task<StudyChangeVerdict?>> change, Func<IResult> whereNoStudyIsFound)
+    {
+        if (asked is null)
+            return Refused(context, "the request named no entrance",
+                Results.BadRequest(new Refusal(RefusalCode.FieldMissing, "'entrance' is missing.", Refusal.With(("field", "entrance")))));
+
+        return await AnswerAWriteAsync(context, logger, async () =>
+            await change(new EntranceEdit(asked)) is { } verdict
+                ? Results.Ok(new { returnedToReview = verdict.ReturnedToReview, entrance = verdict.Entrance })
+                : whereNoStudyIsFound());
     }
 
     private static void MapLayoutRequests(WebApplication app)

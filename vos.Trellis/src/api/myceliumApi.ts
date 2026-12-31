@@ -1,6 +1,12 @@
 import { apiClient } from './client';
+import type { ModelSummary } from '@tendril-ui/tendril';
 import type { RegisteredService } from '../types/mycelium';
 import i18n from '../i18n';
+
+export interface LibrarySeed {
+  name: string;
+  sizeMb: number;
+}
 
 export interface StartupProgress {
   IsLoading: boolean;
@@ -38,7 +44,10 @@ export const myceliumApi = {
   shutdown: () => apiClient.action('shut the broker down', () => apiClient.post<{ message: string }>('/api/mycelium/shutdown')),
 
   getLibrarySeeds: () =>
-    apiClient.get<{ name: string; sizeMb: number }[]>('/api/mycelium/library-seeds'),
+    apiClient.get<LibrarySeed[]>('/api/mycelium/library-seeds'),
+
+  /** The loaded models the caller may enter. */
+  getRunningModels: () => apiClient.get<ModelSummary[]>('/api/models'),
 
   loadSeed: (name: string) =>
     apiClient.action(`load seed "${name}"`, () =>

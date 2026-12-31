@@ -1,6 +1,8 @@
-import { useEffect, useRef, useState } from 'react';
-import { heldStepParameters, resolveBindingOrRefusal, type BindingResult, type ModelIndex, type ResolveContext } from '../api/dashboardApi';
-import { askedOfTheBroker, statesRead } from '../api/bindingRefresh';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import {
+  heldStepParameters, resolveBindingOrRefusal, withFiguresOfTheLoadedModel, type BindingResult, type ModelIndex, type ResolveContext,
+} from '../api/dashboardApi';
+import { askedOfTheBroker, followsTheLoadedModel, statesRead } from '../api/bindingRefresh';
 import type { Binding } from '../types/dashboard';
 import { useLatest } from './useLatest';
 
@@ -18,17 +20,18 @@ function generationOf(index: ModelIndex): number {
 }
 
 function waitOf(binding: Binding, context: ResolveContext): string {
-  if (!askedOfTheBroker(binding)) return `model:${generationOf(context.index)}`;
+  const model = followsTheLoadedModel(binding) ? `model:${generationOf(context.index)}` : '';
+  if (!askedOfTheBroker(binding)) return model;
   const versions = context.stateVersions ?? {};
   const states = statesRead(binding).map((state) => `${state}=${versions[state] ?? 0}`);
   const parameters = binding.kind === 'history' ? JSON.stringify(heldStepParameters(binding, context)) : '';
-  return `broker:${context.serverRefresh ?? 0}:${context.loadsApplied}:${states.join(',')}:${parameters}`;
+  return `${model}broker:${context.serverRefresh ?? 0}:${context.loadsApplied}:${states.join(',')}:${parameters}`;
 }
 
 /** What a binding asks and waits for, as one value that moves when — and only when — it has to be resolved
  *  again. A figure read from the loaded model follows that model; a figure the broker answers follows the
  *  states its own answer is made of, the limits a history question takes from the model, the page's cadence,
- *  and each load that replaces the page's set. */
+ *  and each load that replaces the page's set. A thing list narrowed to a state follows both. */
 function questionOf(binding: Binding | undefined, context: ResolveContext): string {
   if (!binding) return '';
   return [JSON.stringify(binding), waitOf(binding, context), context.scopeId, context.compareArchetype].join('|');
@@ -120,6 +123,12 @@ export function useBindings(bindings: (Binding | undefined)[], context: ResolveC
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [everyQuestion]);
 
-  if (resolved.key === key && resolved.states.length === bindings.length) return resolved.states;
+  const states = useMemo(
+    () => resolved.states.map((state, at) =>
+      bindings[at]?.kind === 'verdict' ? { ...state, value: withFiguresOfTheLoadedModel(state.value, context.index) } : state),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [resolved, context.index],
+  );
+  if (resolved.key === key && states.length === bindings.length) return states;
   return bindings.map((b) => ({ loading: !!b, value: null, error: false }));
 }

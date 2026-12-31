@@ -1,16 +1,16 @@
 import { useContext, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { DynamicIcon, iconNames, type IconName } from 'lucide-react/dynamic';
-import { asRows, nullableNumber, type MonthStripWidget, type ResolveContext } from '@tendril-ui/tendril';
+import {
+  answeredRanges, asRows, classHolding, groupsByKey, modelMonthNamer, nullableNumber, type MonthStripWidget, type ResolveContext,
+} from '@tendril-ui/tendril';
 import { useElementWidth } from '../../../hooks/useElementWidth';
-import { modelMonthNamer } from '../widgetWords';
 import { WidgetCard } from './WidgetCard';
 import { BulletinMonth } from './bulletinMonth';
 import { AxisLabel, AxisUnit, ChartLegend, ChartTooltip, HistoryWindow, MonthColumn, SeriesTable, ValueGridlines } from './chartChrome';
 import { frameOf } from './chartFrame';
-import { answeredRanges, classHolding } from './chartClasses';
 import { monthSlots, paddedDomain } from './chartScale';
-import { groupsByKey, monthNames } from './historySeries';
+import { monthNames } from './historySeries';
 import { formatNumber } from './format';
 import { useChartBindings } from './useChartBindings';
 

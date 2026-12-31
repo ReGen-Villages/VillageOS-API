@@ -12,6 +12,17 @@ public static class WastePlant
         double bufferMetres,
         double windFromDegrees,
         Border border,
+        WastePlantAssumptions assumptions) =>
+        Downwind(village, builtRadiusMetres, greenhouseRadiusMetres, bufferMetres, windFromDegrees, assumptions) is var place && border.Holds(place.Centre)
+            ? place
+            : null;
+
+    public static WastePlace Downwind(
+        Point village,
+        double builtRadiusMetres,
+        double greenhouseRadiusMetres,
+        double bufferMetres,
+        double windFromDegrees,
         WastePlantAssumptions assumptions)
     {
         var distance = Math.Max(builtRadiusMetres + bufferMetres, greenhouseRadiusMetres + assumptions.ClearOfGreenhousesMetres);
@@ -19,6 +30,6 @@ public static class WastePlant
         var radians = bearing * Math.PI / 180;
         var centre = new Point(village.East + distance * Math.Sin(radians), village.North + distance * Math.Cos(radians));
 
-        return border.Holds(centre) ? new WastePlace(centre, distance, bearing) : null;
+        return new WastePlace(centre, distance, bearing);
     }
 }

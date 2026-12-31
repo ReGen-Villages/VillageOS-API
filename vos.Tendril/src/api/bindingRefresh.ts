@@ -43,12 +43,22 @@ export function statesRead(binding: Binding): string[] {
     case 'ratio':
       return [...statesRead(binding.numerator), ...statesRead(binding.denominator)];
     case 'thingList':
-      return [...stepStates(binding.via), ...columnStates(binding.computed)];
+      return [...(binding.inState ? [binding.inState] : []), ...stepStates(binding.via), ...columnStates(binding.computed)];
     case 'compareEntities':
       return columnStates(binding.computed);
     default:
       return [];
   }
+}
+
+function hasAColumnAskedOfTheBroker(computed: ComputedColumn[] | undefined): boolean {
+  return (computed ?? []).some((column) => askedOfTheBroker(column.value));
+}
+
+/** A thing list with a column the broker answers does not follow the model, because each change would ask that
+ *  column again for every row. */
+export function followsTheLoadedModel(binding: Binding): boolean {
+  return binding.kind === 'thingList' ? !hasAColumnAskedOfTheBroker(binding.computed) : !askedOfTheBroker(binding);
 }
 
 /** Whether answering this binding costs a request. The rest are read from the loaded model. */
@@ -66,8 +76,9 @@ export function askedOfTheBroker(binding: Binding): boolean {
     case 'ratio':
       return askedOfTheBroker(binding.numerator) || askedOfTheBroker(binding.denominator);
     case 'thingList':
+      return statesRead(binding).length > 0 || hasAColumnAskedOfTheBroker(binding.computed);
     case 'compareEntities':
-      return (binding.computed ?? []).some((column) => askedOfTheBroker(column.value));
+      return hasAColumnAskedOfTheBroker(binding.computed);
     case 'related':
     case 'value':
     case 'working':

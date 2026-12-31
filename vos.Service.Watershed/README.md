@@ -60,8 +60,11 @@ reaches its features along `has`.
 - A line (LineString or MultiLineString) gets its `metresInside`, `crossesBorder` and `distanceFromSiteMetres`. A line
   lying along the border is not inside it, and a line crosses the border only where one of its segments passes through
   a border edge. Its distance is 0 when any part is inside.
+- A shape that holds both (GeometryCollection) gets the figures of its areas and of its lines, and the smaller of the
+  two distances.
 - The area is exact: each outline is cut where it meets the other, and the pieces lying inside the other are summed.
-  The parts of a MultiPolygon are taken not to overlap.
+  The outlines of one shape are joined first, so ground that several of them cover is counted once, and a hole counts as
+  outside only where no other outline of the shape covers it.
 - Every figure that applies is written on every run, so a changed border leaves none behind. A feature whose geometry
   cannot be read is left as it is and named in the log, and a border enclosing no area measures none.
 

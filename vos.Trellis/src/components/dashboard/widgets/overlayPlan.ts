@@ -1,6 +1,6 @@
-import type { BindingResult, BindingState, OverlayDrawing, OverlayMapWidget } from '@tendril-ui/tendril';
-import { answeredRanges, classHolding, type DrawnClass } from './chartClasses';
-import { groupsByKey, numbersByMonth } from './historySeries';
+import { answeredRanges, classHolding, groupsByKey } from '@tendril-ui/tendril';
+import type { BindingResult, BindingState, DrawnClass, OverlayDrawing, OverlayMapWidget } from '@tendril-ui/tendril';
+import { numbersByMonth } from './historySeries';
 
 /** Each drawing's figures for the twelve months, January first, as the overlay map declares them. */
 export type OverlayYear = {

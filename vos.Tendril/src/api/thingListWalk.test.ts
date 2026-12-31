@@ -54,6 +54,15 @@ describe('a list walked to from the page\'s scope', () => {
   it('lists nothing where the walk reaches no Thing of its kind', async () => {
     expect(names(await resolveBinding({ ...winds, via: [{ predicate: 'has' }] } as Binding, context('ridge')))).toEqual([]);
   });
+
+  it('answers a value a Thing only inherits from its kind, and its own where it holds one', async () => {
+    const held = index();
+    const stated: Record<string, Record<string, unknown>> = { 'wind-kind': { gusts: 1 }, 'valley-january': { gusts: 0 } };
+    const things = [...held.byId.values()].map((one) => ({ ...one, Properties: stated[one.Id] ?? {} }) as VosThing);
+    const rows = await resolveBinding(winds, { ...context(null), index: buildModelIndex(things, held.relationships) });
+
+    expect((rows as { id: string; gusts: number }[]).map(({ id, gusts }) => [id, gusts])).toEqual([['ridge-january', 1], ['valley-january', 0]]);
+  });
 });
 
 describe('a list held in a column of another', () => {

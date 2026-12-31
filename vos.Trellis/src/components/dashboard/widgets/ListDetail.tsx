@@ -1,17 +1,14 @@
 import { useMemo, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import type {
-  BindingResult, ListDetailColumnField, ListDetailField, ListDetailFiguresField, ListDetailLine, ListDetailThingsField, ListDetailWidget,
-  NumberFormat, ResolveContext, Row,
+  ListDetailColumnField, ListDetailFiguresField, ListDetailLine, ListDetailThingsField, ListDetailWidget, ResolveContext, Row,
 } from '@tendril-ui/tendril';
-import { asRows, figuresSentence, useBinding, useBindings } from '@tendril-ui/tendril';
+import { answerWords, asRows, figuresSentence, isShownOn, rowLabel, useBinding, useBindings } from '@tendril-ui/tendril';
 import { TableCell } from './DataTable';
-import { badgeTone, formatNumber } from './format';
-import { rowLabel } from './rowLabel';
+import { badgeTone } from './format';
 import { WidgetCard } from './WidgetCard';
 
 const isHeld = (cell: unknown) => cell !== undefined && cell !== null && cell !== '';
-const isShownOn = (row: Row, field: ListDetailField) => !field.shownWhere || row[field.shownWhere.key] === field.shownWhere.equals;
 
 export function ListDetail({ widget, context }: { widget: ListDetailWidget; context: ResolveContext }) {
   const { t, i18n } = useTranslation();
@@ -79,9 +76,10 @@ function ColumnField({ field, row }: { field: ListDetailColumnField; row: Row })
 }
 
 function FiguresField({ field, context }: { field: ListDetailFiguresField; context: ResolveContext }) {
+  const { i18n } = useTranslation();
   const names = Object.keys(field.figures);
   const answers = useBindings(names.map((name) => field.figures[name]), context);
-  const worded = names.map((name, at) => [name, wordOf(answers[at].value, field.format)] as const);
+  const worded = names.map((name, at) => [name, answerWords(answers[at].value, field.format, i18n.language)] as const);
   const sentence = field.wording ? figuresSentence(field.wording, Object.fromEntries(worded)) : null;
   return sentence === null ? null : <Labelled label={field.label}>{sentence}</Labelled>;
 }
@@ -120,11 +118,6 @@ function addressOf(text: string, link: ListDetailLine['link']): string | null {
   if (link === 'email') return `mailto:${text.split('@').map(encodeURIComponent).join('@')}`;
   if (link === 'telephone') return `tel:${text.replace(/[^+\d]/g, '')}`;
   return null;
-}
-
-function wordOf(figure: BindingResult, format: NumberFormat | undefined): string | null {
-  if (typeof figure === 'number') return formatNumber(figure, format);
-  return typeof figure === 'string' && figure !== '' ? figure : null;
 }
 
 function Labelled({ label, children }: { label: string | undefined; children: ReactNode }) {

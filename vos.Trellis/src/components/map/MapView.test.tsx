@@ -26,6 +26,7 @@ interface RecordedMap {
   bearing: number;
   addedLayers: { id: string; [key: string]: unknown }[];
   zoom: number;
+  bounds: { south: number; west: number; north: number; east: number };
 }
 
 interface RecordedMarker {
@@ -108,6 +109,9 @@ const mocks = vi.hoisted(() => {
         getNorth: () => this.bounds.north,
         getEast: () => this.bounds.east,
       };
+    }
+    getCenter() {
+      return { lat: (this.bounds.south + this.bounds.north) / 2, lng: (this.bounds.west + this.bounds.east) / 2 };
     }
     // maplibre validates a source against the style specification and, where it fails, fires an error
     // and adds nothing rather than throwing. A caller that then names it is the one that throws.
@@ -877,6 +881,86 @@ describe("the site's layer features", () => {
     expect(drawnFeatures().features[1].properties.colour).toMatch(/^#[0-9a-f]{6}$/i);
   });
 
+  function paintedAt(zoom: number, layer: string, property: string) {
+    const paint = maps[0].addedLayers.find(({ id }) => id === `layer-features-${layer}`)!.paint as Record<string, unknown>;
+    return drawnFeatures().features.map(({ properties }) => valueOf(paint[property], properties, zoom));
+  }
+
+  it('fills a solid feature fully, keeps the colour of a marked one, and fades another with its edge', () => {
+    render(
+      <MapView
+        {...POSITION}
+        sources={[STREETS]}
+        layerFeatures={[
+          { geometry: AREA, colour: '#2F80ED', highlighted: false, solidAcrossMetres: 10 },
+          { geometry: AREA, colour: '#2F80ED', highlighted: true, solidAcrossMetres: 10 },
+          { geometry: AREA, colour: '#2F80ED', highlighted: false, solidAcrossMetres: 10, faded: true },
+          { geometry: AREA, colour: '#2F80ED', highlighted: false },
+          { geometry: AREA, colour: '#2F80ED', highlighted: true },
+        ]}
+      />,
+    );
+    theStyleArrives();
+
+    expect(paintedAt(16, 'fill', 'fill-color')).toEqual(Array(5).fill('#2F80ED'));
+    expect(paintedAt(16, 'fill', 'fill-opacity')).toEqual([1, 1, 0.25, 0.25, 0.55]);
+    expect(paintedAt(16, 'line', 'line-color')).toEqual(['#ffffff', '#0f172a', '#ffffff', '#2F80ED', '#2F80ED']);
+    expect(paintedAt(16, 'line', 'line-opacity')).toEqual([1, 1, 0.25, 1, 1]);
+  });
+
+  it.each([
+    ['none where it is less than 4 pixels across', 14, 0],
+    ['a twelfth of it', 16, 0.93],
+    ['a twelfth of it between two whole zooms', 15.5, 0.66],
+    ['no more than a pixel', 20, 1],
+  ])('gives a solid feature an edge of %s, marked or not, and leaves the lines of the others', (_, zoom, edge) => {
+    render(
+      <MapView
+        {...POSITION}
+        sources={[STREETS]}
+        layerFeatures={[
+          { geometry: AREA, colour: '#2F80ED', highlighted: false, solidAcrossMetres: 10 },
+          { geometry: AREA, colour: '#2F80ED', highlighted: true, solidAcrossMetres: 10 },
+          { geometry: AREA, colour: '#2F80ED', highlighted: false },
+          { geometry: AREA, colour: '#2F80ED', highlighted: true },
+        ]}
+      />,
+    );
+    theStyleArrives();
+
+    const widths = paintedAt(zoom, 'line', 'line-width') as number[];
+    expect(widths[0]).toBeCloseTo(edge, 2);
+    expect(widths[1]).toBe(widths[0]);
+    expect(widths.slice(2)).toEqual([2, 4]);
+  });
+
+  function valueOf(expression: unknown, properties: Record<string, unknown>, zoom: number): unknown {
+    if (!Array.isArray(expression)) return expression;
+    const [operator, ...parts] = expression as [string, ...unknown[]];
+    const read = (part: unknown) => valueOf(part, properties, zoom);
+    const numbers = () => parts.map((part) => read(part) as number);
+    switch (operator) {
+      case 'get': return properties[parts[0] as string];
+      case '!': return !read(parts[0]);
+      case '<': return numbers()[0] < numbers()[1];
+      case '*': return numbers().reduce((product, factor) => product * factor, 1);
+      case 'min': return Math.min(...numbers());
+      case 'case': {
+        for (let at = 0; at + 1 < parts.length; at += 2) if (read(parts[at])) return read(parts[at + 1]);
+        return read(parts[parts.length - 1]);
+      }
+      case 'interpolate': {
+        const [[, base], , ...stops] = parts as [[string, number], unknown, ...unknown[]];
+        let above = 2;
+        while (above + 2 < stops.length && (stops[above] as number) < zoom) above += 2;
+        const [from, to] = [stops[above - 2] as number, stops[above] as number];
+        const [low, high] = [read(stops[above - 1]) as number, read(stops[above + 1]) as number];
+        return low + ((high - low) * (base ** (zoom - from) - 1)) / (base ** (to - from) - 1);
+      }
+      default: throw new Error(`no reading of '${operator}'`);
+    }
+  }
+
   it('takes the features off when the page shows none', () => {
     const { rerender } = render(
       <MapView {...POSITION} sources={[STREETS]} layerFeatures={[{ geometry: LINE, colour: null, highlighted: false }]} />,
@@ -887,6 +971,50 @@ describe("the site's layer features", () => {
     rerender(<MapView {...POSITION} sources={[STREETS]} layerFeatures={[]} />);
 
     expect(maps[0].sources.has('layer-features')).toBe(false);
+  });
+
+  describe('that carry a name', () => {
+    const named = [
+      { geometry: AREA, colour: '#2F80ED', highlighted: false, name: 'Orchard' },
+      { geometry: AREA, colour: '#64748b', highlighted: false },
+    ];
+    const at = (...names: (string | undefined)[]) => ({
+      lngLat: { lng: -70.6395, lat: 41.3805 },
+      features: names.map((name) => ({ properties: name === undefined ? {} : { name } })),
+    });
+    const nameShown = () => markers.filter((marker) => onTheMap(marker)
+      && (marker.options.element as HTMLElement | undefined)?.textContent === 'Orchard');
+
+    it.each(['mousemove', 'click'])('show it where the reader points or presses, under one that has none (%s)', (event) => {
+      render(<MapView {...POSITION} sources={[STREETS]} layerFeatures={named} />);
+      theStyleArrives();
+      expect(drawnFeatures().features.map(({ properties }) => (properties as { name?: string }).name)).toEqual(['Orchard', undefined]);
+
+      act(() => maps[0].fire(`${event}@layer-features-fill`, at(undefined, 'Orchard')));
+
+      expect(nameShown()).toHaveLength(1);
+      expect(nameShown()[0].position).toEqual([-70.6395, 41.3805]);
+    });
+
+    it.each([
+      ['mouseleave', undefined],
+      ['mousemove', at(undefined)],
+    ])('hide it when the reader points elsewhere (%s)', (event, payload) => {
+      render(<MapView {...POSITION} sources={[STREETS]} layerFeatures={named} />);
+      theStyleArrives();
+      act(() => maps[0].fire('mousemove@layer-features-fill', at('Orchard')));
+      expect(nameShown()).toHaveLength(1);
+
+      act(() => maps[0].fire(`${event}@layer-features-fill`, payload));
+
+      expect(nameShown()).toHaveLength(0);
+    });
+
+    it('are not listened for where no feature has a name', () => {
+      render(<MapView {...POSITION} sources={[STREETS]} layerFeatures={[named[1]]} />);
+
+      expect(maps[0].handlers.has('mousemove@layer-features-fill')).toBe(false);
+    });
   });
 });
 
@@ -908,6 +1036,20 @@ describe('the markers a page gives', () => {
     expect(drawnFor(arrow)[0].options).toMatchObject({ rotation: 150, rotationAlignment: 'map' });
   });
 
+  it('report where one the page lets a reader drag was dropped, and go back until the page draws it elsewhere', () => {
+    const onDragged = vi.fn();
+    render(<MapView {...POSITION} sources={[STREETS]} markers={[{ ...given[0], onDragged }, given[1]]} />);
+    const [dragged] = drawnFor(place);
+    expect(dragged.options.draggable).toBe(true);
+    expect(drawnFor(arrow)[0].options.draggable).toBe(false);
+
+    dragged.position = [-70.63, 41.37];
+    act(() => dragged.handlers.get('dragend')!());
+
+    expect(onDragged).toHaveBeenCalledExactlyOnceWith({ latitude: 41.37, longitude: -70.63 });
+    expect(dragged.position).toEqual([-70.64, 41.38]);
+  });
+
   it('are taken off when the page gives others', () => {
     const { rerender } = render(<MapView {...POSITION} sources={[STREETS]} markers={given} />);
 
@@ -916,6 +1058,28 @@ describe('the markers a page gives', () => {
     rerender(<MapView {...POSITION} sources={[STREETS]} markers={[]} />);
 
     expect([...drawnFor(place), ...drawnFor(arrow)]).toHaveLength(0);
+  });
+});
+
+describe('a position picked at the middle of the map', () => {
+  it('is handed over by a button, for a reader without a pointer, with a cross at the middle', () => {
+    const onPositionPick = vi.fn();
+    render(<MapView {...POSITION} sources={[STREETS]} onPositionPick={onPositionPick} pickAtMiddleLabel="Mark at the middle" />);
+    expect(screen.getByTestId('middle-of-the-map')).toBeInTheDocument();
+    maps[0].bounds = { south: 41, west: -71, north: 42, east: -70 };
+
+    fireEvent.click(screen.getByRole('button', { name: 'Mark at the middle' }));
+
+    expect(onPositionPick).toHaveBeenCalledExactlyOnceWith({ latitude: 41.5, longitude: -70.5 });
+  });
+
+  it('is offered only while the page takes a position and names the button', () => {
+    const { rerender } = render(<MapView {...POSITION} sources={[STREETS]} pickAtMiddleLabel="Mark at the middle" />);
+    expect(screen.queryByTestId('middle-of-the-map')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Mark at the middle' })).toBeNull();
+
+    rerender(<MapView {...POSITION} sources={[STREETS]} onPositionPick={() => {}} />);
+    expect(screen.queryByTestId('middle-of-the-map')).toBeNull();
   });
 });
 

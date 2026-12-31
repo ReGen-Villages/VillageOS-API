@@ -61,6 +61,8 @@ public sealed class TerrainGrid
 
     public Point Middle => new((Columns - 1) / 2.0 * CellMetres, (Rows - 1) / 2.0 * CellMetres);
 
+    public double LongestDistanceMetres => CentreOf(new(0, 0)).DistanceTo(CentreOf(new(Columns - 1, Rows - 1)));
+
     public int IndexOf(Cell cell) => cell.Row * Columns + cell.Column;
 
     public Cell CellAt(int index) => new(index % Columns, index / Columns);
@@ -73,6 +75,29 @@ public sealed class TerrainGrid
     {
         var index = IndexOf(NearestCell(point));
         return Inside[index] && Ground[index] == Placement.Ground.Buildable;
+    }
+
+    public Ground GroundAt(Point point) => Ground[IndexOf(NearestCell(point))];
+
+    public bool IsKeptClear(Point point) => GroundAt(point) != Placement.Ground.Buildable;
+
+    public double HeightAt(Point point)
+    {
+        var column = Math.Clamp(point.East / CellMetres, 0, Columns - 1);
+        var row = Math.Clamp(point.North / CellMetres, 0, Rows - 1);
+        var (west, south) = ((int)column, (int)row);
+        var (eastShare, northShare) = (column - west, row - south);
+
+        var height = 0.0;
+        foreach (var (cell, share) in new[]
+                 {
+                     (new Cell(west, south), (1 - eastShare) * (1 - northShare)),
+                     (new Cell(west + 1, south), eastShare * (1 - northShare)),
+                     (new Cell(west, south + 1), (1 - eastShare) * northShare),
+                     (new Cell(west + 1, south + 1), eastShare * northShare),
+                 })
+            if (share > 0) height += share * HeightMetres[IndexOf(cell)];
+        return height;
     }
 
     public Point CentreOf(Cell cell) => new(cell.Column * CellMetres, cell.Row * CellMetres);

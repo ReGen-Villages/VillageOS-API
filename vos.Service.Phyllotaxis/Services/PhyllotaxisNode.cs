@@ -1,10 +1,11 @@
+using vos.Service.Phyllotaxis.Placement;
 using vos.Service.Shared;
 using vos.Service.Shared.DagNode;
 using vos.Service.Shared.Roles;
 
 namespace vos.Service.Phyllotaxis.Services;
 
-// Works out the first places on the ground of the SiteStudy on its `subject` input, and why something has none.
+// Works out the places on the ground of the SiteStudy on its `subject` input, draws its village there, and says why something has no place.
 public sealed class PhyllotaxisNode(
     IHttpClientFactory httpClientFactory, ILogger<PhyllotaxisNode> logger, string myceliumUrl, LaunchToken? launchToken = null, string? apiKey = null)
     : StudyStepService(httpClientFactory, logger, myceliumUrl, launchToken, apiKey: apiKey)
@@ -25,9 +26,12 @@ public sealed class PhyllotaxisNode(
         var modelNow = await ReadModelTimeAsync(cancellationToken)
             ?? throw new FailureCanBeTriedAgainException("The model's clock could not be read, so the places are worked out later.");
         var reading = PlacementReading.Of(await ReadAsync(PlacementReading.Selector(studyId), cancellationToken), studyId);
-        var inputs = PlacementInputs.Read(await InputsOfAsync(studyId, ServiceName, cancellationToken), reading.Reservoirs.Count);
+        var study = await InputsOfAsync(studyId, ServiceName, cancellationToken);
+        var inputs = PlacementInputs.Read(study, reading.Reservoirs.Count);
+        var figures = await InputsOfEachAsync(
+            [.. reading.Elements.Select(element => element.Id)], ServiceName, cancellationToken);
 
-        var (ground, stormWaterNotLookedAt) = SiteGround.Of(reading, inputs.WaterDeeperThanMetres, inputs.WatercourseSetbackMetres, Logger);
+        var (ground, notLookedAt) = SiteGround.Of(reading, inputs.WaterDeeperThanMetres, inputs.WatercourseSetbackMetres, Logger);
         List<Role> notKnown = [];
         if (ground is null) notKnown.Add(PhyllotaxisRoles.GroundNotKnown);
         if (inputs.Village is null) notKnown.Add(PhyllotaxisRoles.VillageSizeNotKnown);
@@ -35,7 +39,39 @@ public sealed class PhyllotaxisNode(
             ? FirstPlaces.WorkOut(ground, village, inputs, reading.Reservoirs.Count)
             : FirstPlaces.None(notKnown);
 
-        await ApplyAsync(PlacesFragment.Of(reading, ground?.Frame, places, stormWaterNotLookedAt, modelNow), "the places", cancellationToken);
+        var drawing = ground is not null && inputs.Village is { } size && places.VillageCore is { } core
+            ? DrawingOf(reading, figures, study, inputs, ground, size, core, places.Reservoirs)
+            : VillageDrawing.None();
+
+        await ApplyAsync(PlacesFragment.Of(reading, ground?.Frame, places, drawing, notLookedAt, modelNow), "the places", cancellationToken);
         return NodeResult.Ok(new Dictionary<string, object?> { [SubjectPort] = subject });
+    }
+
+    private static VillageDrawing DrawingOf(
+        PlacementReading reading, IReadOnlyDictionary<Guid, StudyInputs> figures, StudyInputs study, PlacementInputs inputs, SiteGround ground,
+        VillageSize size, PlaceOnTheGround core, IReadOnlyList<PlaceOnTheGround> reservoirPlaces)
+    {
+        IReadOnlyList<Point> entrances = [.. reading.Entrances.Select(entrance => ground.Frame.At(entrance.At)).Select(point => new Point(point.X, point.Y))];
+        if (VillageRequest.Of(reading, figures, study, inputs.Drawing.Parks, entrances) is not { } request)
+            return VillageDrawing.None(PhyllotaxisRoles.VillageSizeNotKnown);
+        if (request.AsksForNothing) return VillageDrawing.None();
+
+        var downwind = inputs.WindFromDegrees is { } windFrom
+            ? WastePlant.Downwind(
+                core.Centre, size.BuiltRadiusMetres, size.BuiltWithGreenhousesRadiusMetres, inputs.WastePlantFromHomesMetres, windFrom, inputs.WastePlant).Centre
+            : (Point?)null;
+        // Only the places the study's own reservoirs stand on. The others are shown to choose from.
+        IReadOnlyList<GroundRectangle> underReservoirs =
+        [
+            .. reservoirPlaces.Take(reading.Reservoirs.Count)
+                .Select(place => new GroundRectangle(place.Centre, 2 * size.ReservoirRadiusMetres, 2 * size.ReservoirRadiusMetres, 0)),
+        ];
+        var facilities = FacilityRequest.Of(reading, figures, study, inputs.Facilities, downwind, underReservoirs);
+
+        var chosen = reading.NearestAmong(reading.Study.Id, PhyllotaxisRoles.HasStreetLayout, PhyllotaxisRoles.StreetLayouts);
+        var streetLayout = chosen == PhyllotaxisRoles.OrganicStreets ? StreetLayout.Organic
+            : chosen == PhyllotaxisRoles.AlongTheSiteBorder ? StreetLayout.AlongTheSiteBorder
+            : StreetLayout.GridOfBlocks;
+        return VillageDrawing.Of(ground, core, size.BuiltRadiusMetres, request, facilities, streetLayout, inputs.WindFromDegrees, inputs.Drawing);
     }
 }

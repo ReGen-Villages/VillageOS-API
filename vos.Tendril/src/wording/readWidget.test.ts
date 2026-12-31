@@ -313,7 +313,7 @@ describe('a widget read out for a reader with no screen', () => {
 
       expect(await readWidget(widget, holding({ boundary: { typeInfo: 'vos.GeoJson', value: JSON.stringify(boundary) }, windFrom: 330 }, 'en'))).toEqual({
         type: 'placesMap', title: 'Places', slots: [{ kind: 'value', result: boundary }, { kind: 'property', result: 330 }],
-        circles: [], places: [], arrow: { label: 'Wind', towardsDegrees: 150 },
+        circles: [], places: [], outlines: [], lines: [], plots: [], arrow: { label: 'Wind', towardsDegrees: 150 },
       });
     });
 

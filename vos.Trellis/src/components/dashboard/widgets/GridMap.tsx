@@ -1,12 +1,11 @@
 import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import type { GridMapWidget, GridValue, ResolveContext } from '@tendril-ui/tendril';
-import { MOST_CELLS_A_MAP_DRAWS, asNumber, cellCountWords, cellWords, cellsIn, gridLegend, gridOf, useBindings } from '@tendril-ui/tendril';
+import type { DrawnClass, GridMapWidget, GridValue, ResolveContext } from '@tendril-ui/tendril';
+import { MOST_CELLS_A_MAP_DRAWS, answeredRanges, asNumber, classHolding, cellCountWords, cellWords, cellsIn, gridLegend, gridOf, useBindings } from '@tendril-ui/tendril';
 import { useElementWidth } from '../../../hooks/useElementWidth';
 import { WidgetCard } from './WidgetCard';
 import { ChartTooltip, SeriesTable } from './chartChrome';
 import { rampColour } from './chartRamp';
-import { answeredRanges, classHolding, type DrawnClass } from './chartClasses';
 import { FALLBACK_WIDTH } from './chartFrame';
 import { cellBounds, extentOf, mercator, outerRingsOf, shareOnScale } from './gridGeometry';
 import { useChartSurface } from './useChartSurface';

@@ -1,8 +1,7 @@
 import { lazy, Suspense, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import type { OverlayMapWidget, ResolveContext } from '@tendril-ui/tendril';
+import { modelMonthNamer, type OverlayMapWidget, type ResolveContext } from '@tendril-ui/tendril';
 import type { BasemapSource } from '../../../types/basemap';
-import { modelMonthNamer } from '../widgetWords';
 import { BulletinMonth } from './bulletinMonth';
 import { extentOf, mercator, outerRingsOf } from './gridGeometry';
 import { MapSources } from './mapSources';

@@ -37,6 +37,42 @@ function scoreBarWidth(name: string): number {
   return parseFloat((row.querySelector('i') as HTMLElement).style.width);
 }
 
+describe('a figure the model does not hold', () => {
+  const cellsOf = (name: string) =>
+    [...(screen.getByText(name).closest('tr') as HTMLElement).querySelectorAll('td')].slice(1).map((cell) => cell.textContent);
+
+  function renderWithoutLoss(weight: number | undefined, held: Row[]) {
+    rows = held;
+    const metrics: LeaderMetric[] = [
+      { key: 'yield', label: 'Yield', weight: 1 },
+      { key: 'loss', label: 'Loss', weight, direction: 'down-good' },
+    ];
+    render(<Leaderboard widget={{ type: 'leaderboard', entities: ENTITIES, metrics }} context={{} as ResolveContext} />);
+  }
+
+  it('is drawn as a dash, and its row has no score and stands after the scored rows', () => {
+    renderWithoutLoss(1, [
+      { id: 'reservoir-a', name: 'Reservoir A', yield: 80, loss: null },
+      { id: 'reservoir-b', name: 'Reservoir B', yield: 20, loss: 60 },
+    ]);
+
+    expect(rankedNames()).toEqual(['Reservoir B', 'Reservoir A']);
+    expect(cellsOf('Reservoir A')).toEqual(['80', '—', '—']);
+  });
+
+  it('leaves the score as it is where its metric has no weight', () => {
+    renderWithoutLoss(undefined, [{ id: 'reservoir-a', name: 'Reservoir A', yield: 80, loss: null }]);
+
+    expect(cellsOf('Reservoir A')).toEqual(['80', '—', '80.0']);
+  });
+
+  it('wins no cup where no row has a score', () => {
+    renderWithoutLoss(1, [{ id: 'reservoir-a', name: 'Reservoir A', yield: 80, loss: null }]);
+
+    expect(screen.queryByText('🏆')).toBeNull();
+  });
+});
+
 describe('Leaderboard scoring direction', () => {
   it('ranks the lowest value first for a low-is-good metric with stated bounds', () => {
     renderRanking({ direction: 'down-good', best: 0, worst: 100 });

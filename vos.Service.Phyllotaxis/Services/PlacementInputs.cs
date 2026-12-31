@@ -6,6 +6,9 @@ namespace vos.Service.Phyllotaxis.Services;
 public sealed record VillageSize(
     double BuiltRadiusMetres, double CoreRadiusMetres, double BuiltWithGreenhousesRadiusMetres, double ReservoirRadiusMetres);
 
+public sealed record VillageAssumptions(
+    LayoutAssumptions Layout, StreetLayoutAssumptions Streets, ParkAssumptions Parks, double LeastShareOfTheDiagonalBetweenEntrances);
+
 public sealed record PlacementInputs(
     VillageSize? Village,
     double? WindFromDegrees,
@@ -18,20 +21,20 @@ public sealed record PlacementInputs(
     CoreAssumptions Core,
     ClearanceAssumptions WindTurbineClearance,
     TurbineAssumptions WindTurbine,
-    WastePlantAssumptions WastePlant)
+    WastePlantAssumptions WastePlant,
+    VillageAssumptions Drawing,
+    FacilityAssumptions Facilities)
 {
     public static PlacementInputs Read(StudyInputs study, int reservoirsHeld)
     {
-        double? Known(string name) => study.WaitingFor([name]).Count == 0 ? study.Number(name) : null;
-
         var windTurbine = new TurbineAssumptions(
             SteepestSlopePercent: study.Number("windTurbineSteepestSlopePercent"),
             SpacingRotorDiameters: study.Number("windTurbineSpacingRotorDiameters"),
             SmallestSpacingMetres: study.Number("energyPlaceSmallestSpacingMetres"));
 
         return new PlacementInputs(
-            VillageSizeOf(Known),
-            Known("prevailingWindFromDegrees"),
+            VillageSizeOf(study.NumberIfKnown),
+            study.NumberIfKnown("prevailingWindFromDegrees"),
             study.Number("floodHazardDepthMetres"),
             study.Number("watercourseSetbackMetres"),
             study.Number("wasteFacilityShortestDistanceFromHomesMetres"),
@@ -72,7 +75,58 @@ public sealed record PlacementInputs(
             windTurbine,
             new WastePlantAssumptions(
                 BearingFromDownwindDegrees: study.Number("wastePlantBearingFromDownwindDegrees"),
-                ClearOfGreenhousesMetres: study.Number("wastePlantToGreenhousesMetres")));
+                ClearOfGreenhousesMetres: study.Number("wastePlantToGreenhousesMetres")),
+            VillageAssumptionsOf(study),
+            new FacilityAssumptions(
+                new HubAssumptions(
+                    FarthestFromItsEntranceMetres: study.Number("mobilityHubFarthestFromItsEntranceMetres"),
+                    LongestSideMetres: study.Number("mobilityHubLongestSideMetres")),
+                new TechnicalAssumptions(
+                    FarthestFromTheVillageMetres: study.Number("technicalPlotFarthestFromTheVillageMetres"),
+                    LowestOrHighestWithinMetres: study.Number("stormWaterBasinFarthestFromTheVillageMetres"),
+                    FromHomesMetres: study.Number("wasteFacilityShortestDistanceFromHomesMetres"),
+                    LaneMetres: study.Number("accessLaneWidthMetres")),
+                new GreenhouseAssumptions(
+                    BayWidthMetres: study.Number("greenhouseBayWidthMetres"),
+                    BayLengthMetres: study.Number("greenhouseBayLengthMetres"),
+                    LandUnderBaysShare: study.Number("greenhouseLandUnderBaysShare"))));
+    }
+
+    private static VillageAssumptions VillageAssumptionsOf(StudyInputs study)
+    {
+        var longestWalkMetres = study.Number("longestWalkToAMosqueOrSoukMetres");
+        return new VillageAssumptions(
+            new LayoutAssumptions(
+                SmallestBlockSideMetres: study.Number("smallestBlockSideMetres"),
+                LongestBlockSideMetres: study.Number("longestBlockSideMetres"),
+                BlockSideStepMetres: study.Number("blockSideSearchStepMetres"),
+                LongestWalkMetres: longestWalkMetres,
+                StreetInsideBlocksMetres: study.Number("streetInsideBlocksWidthMetres"),
+                StreetBetweenNeighbourhoodsMetres: study.Number("streetBetweenNeighbourhoodsWidthMetres"),
+                LeastStreetAtAHomeMetres: study.Number("minimumStreetWidthEveryHomeFrontsMetres"),
+                DepthToWidthRatio: study.Number("plotDepthToWidthRatio"),
+                KeptClearCostFactor: study.Number("streetOverGroundKeptClearCostFactor"),
+                new BlockAssumptions(
+                    MostlyInsideShare: study.Number("blockMostlyInsideBorderShare"),
+                    LeastInsideShare: study.Number("blockLeastInsideBorderShare"),
+                    MostlyClearKeptClearShare: study.Number("blockMostlyClearGroundKeptClearShare"),
+                    MostKeptClearShare: study.Number("blockMostGroundKeptClearShare")),
+                new HomeAssumptions(
+                    DenserNearerTheMiddle: study.Number("denserHomesNearerTheMiddleWeight"),
+                    ShortestStreetBehindHomesMetres: study.Number("shortestStreetBehindHomesMetres"))),
+            // No block lies farther from the middle than the longest walk, so the streets are bent as far as that.
+            new StreetLayoutAssumptions(
+                study.Number("streetsFollowContoursFromSlopePercent"),
+                ReachMetres: longestWalkMetres,
+                new ContourStreetAssumptions(
+                    MostShiftMetres: study.Number("contourStreetMostShiftMetres"),
+                    SampleStepMetres: study.Number("contourStreetSampleStepMetres"),
+                    SmoothingPasses: (int)study.Number("contourStreetSmoothingPasses"),
+                    EaseOutMetres: study.Number("contourStreetEaseOutMetres"))),
+            new ParkAssumptions(
+                ParkShareInsideTheVillage: study.Number("parkLandInsideTheVillageShare"),
+                PlaygroundsForEachNeighbourhood: (int)study.Number("playgroundsForEachNeighbourhood")),
+            study.Number("leastShareOfTheDiagonalBetweenEntrances"));
     }
 
     private static VillageSize? VillageSizeOf(Func<string, double?> known) =>

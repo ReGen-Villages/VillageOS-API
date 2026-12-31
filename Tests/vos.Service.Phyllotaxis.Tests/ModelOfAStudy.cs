@@ -35,9 +35,10 @@ public sealed class ModelOfAStudy
         foreach (var role in new[]
                  {
                      LandIntakeRoles.SiteStudy, LandIntakeRoles.StudiedSite, LandIntakeRoles.Parcel, LandIntakeRoles.SiteLayerFeature,
-                     LandIntakeRoles.OfLayerKind, LandIntakeRoles.Reservoir, PlatformRoles.Holding,
+                     LandIntakeRoles.OfLayerKind, LandIntakeRoles.Reservoir, LandIntakeRoles.VillageEntrance, PlatformRoles.Holding,
                  }.Concat(PhyllotaxisRoles.Places).Concat(PhyllotaxisRoles.Relationships).Concat(PhyllotaxisRoles.Reasons)
-                 .Concat(PhyllotaxisRoles.GroundNotLookedAt))
+                 .Concat(PhyllotaxisRoles.GroundNotLookedAt).Concat(PhyllotaxisRoles.Drawn).Concat(PhyllotaxisRoles.Elements)
+                 .Concat(PhyllotaxisRoles.Zones).Concat(PhyllotaxisRoles.BasesInEachNeighbourhood).Concat(PhyllotaxisRoles.StreetLayouts))
         {
             _bound[role] = Guid.NewGuid();
             Put(role.Id, role.Word);
@@ -46,10 +47,20 @@ public sealed class ModelOfAStudy
         }
 
         FlowPath = Put(Guid.NewGuid(), "FlowPath", ("gridCode", 2));
-        ProtectedArea = Put(Guid.NewGuid(), "ProtectedOrSensitiveArea");
         SewerLine = Put(Guid.NewGuid(), "SewerLine");
         Relate(Bound(LandIntakeRoles.SiteStudy), Bound(PhyllotaxisRoles.KeepsOffGroundOf), FlowPath);
-        Relate(Bound(LandIntakeRoles.SiteStudy), Bound(PhyllotaxisRoles.KeepsOffGroundOf), ProtectedArea);
+        var zones = Put(Guid.NewGuid(), "groundwaterProtectionZones");
+        GroundwaterZoneA = LayerKindKeptOff("GroundwaterZoneA", zones);
+        GroundwaterZoneB = LayerKindKeptOff("GroundwaterZoneB", zones);
+        ProtectedArea = LayerKindKeptOff("ProtectedOrSensitiveArea", Put(Guid.NewGuid(), "protectedAreas"));
+        Brook = LayerKindKeptOff("BrookOrWadi", Put(Guid.NewGuid(), "brooks"));
+
+        foreach (var service in new[] { PhyllotaxisRoles.Park, PhyllotaxisRoles.Playground, PhyllotaxisRoles.School })
+            Relate(Bound(service), Is, Bound(PhyllotaxisRoles.ServiceElement));
+        foreach (var plot in new[] { PhyllotaxisRoles.WasteSortingYardPlot, PhyllotaxisRoles.UtilitiesPlot, PhyllotaxisRoles.StormWaterBasinPlot })
+            Relate(Bound(plot), Is, Bound(PhyllotaxisRoles.TechnicalPlot));
+        Write(Bound(LandIntakeRoles.VillageEntrance), LandIntakeRoles.VillageEntrance.Word, "mobilityHubs", 1);
+        Relate(Bound(LandIntakeRoles.SiteStudy), Bound(PhyllotaxisRoles.HasStreetLayout), Bound(PhyllotaxisRoles.GridOfBlocks));
 
         Study = Put(Guid.NewGuid(), "Willow Bend Site Study");
         Site = Put(Guid.NewGuid(), "Willow Bend");
@@ -68,7 +79,10 @@ public sealed class ModelOfAStudy
     public Guid Study { get; }
     public Guid Site { get; }
     public Guid FlowPath { get; }
+    public Guid GroundwaterZoneA { get; }
+    public Guid GroundwaterZoneB { get; }
     public Guid ProtectedArea { get; }
+    public Guid Brook { get; }
     public Guid SewerLine { get; }
     public IReadOnlyList<Guid> Reservoirs { get; }
 
@@ -124,7 +138,46 @@ public sealed class ModelOfAStudy
         ["villageCoreFitExponent"] = 2,
         ["wastePlantBearingFromDownwindDegrees"] = -12,
         ["wastePlantToGreenhousesMetres"] = 30,
+        ["neighbourhoods"] = 1,
+        ["villageSquareLandSquareMetres"] = 0,
+        ["leastShareOfTheDiagonalBetweenEntrances"] = 0.5,
+        ["smallestBlockSideMetres"] = 100,
+        ["longestBlockSideMetres"] = 100,
+        ["blockSideSearchStepMetres"] = 10,
+        ["longestWalkToAMosqueOrSoukMetres"] = 400,
+        ["streetInsideBlocksWidthMetres"] = 10,
+        ["streetBetweenNeighbourhoodsWidthMetres"] = 15,
+        ["minimumStreetWidthEveryHomeFrontsMetres"] = 8,
+        ["plotDepthToWidthRatio"] = 2,
+        ["streetOverGroundKeptClearCostFactor"] = 40,
+        ["blockMostlyInsideBorderShare"] = 0.3,
+        ["blockLeastInsideBorderShare"] = 0.05,
+        ["blockMostlyClearGroundKeptClearShare"] = 0.25,
+        ["blockMostGroundKeptClearShare"] = 0.6,
+        ["denserHomesNearerTheMiddleWeight"] = 0.2,
+        ["shortestStreetBehindHomesMetres"] = 30,
+        ["parkLandInsideTheVillageShare"] = 0.7,
+        ["playgroundsForEachNeighbourhood"] = 3,
+        ["streetsFollowContoursFromSlopePercent"] = 5,
+        ["contourStreetMostShiftMetres"] = 50,
+        ["contourStreetSampleStepMetres"] = 30,
+        ["contourStreetSmoothingPasses"] = 6,
+        ["contourStreetEaseOutMetres"] = 160,
+        ["mobilityHubParkingLevels"] = 3,
+        ["mobilityHubLandSquareMetres"] = 1000,
+        ["mobilityHubFarthestFromItsEntranceMetres"] = 320,
+        ["mobilityHubLongestSideMetres"] = 130,
+        ["accessLaneWidthMetres"] = 8,
+        ["technicalPlotFarthestFromTheVillageMetres"] = 900,
+        ["stormWaterBasinFarthestFromTheVillageMetres"] = 400,
+        ["foodBuildingLargestPlotHectares"] = 2,
+        ["greenhouseBayWidthMetres"] = 32,
+        ["greenhouseBayLengthMetres"] = 96,
+        ["greenhouseLandUnderBaysShare"] = 0.75,
     };
+
+    // What the study answers for each of its elements, as the server works it out.
+    public Dictionary<Guid, Dictionary<string, double?>> Figures { get; } = [];
 
     public Guid Bound(Role role) => _bound[role];
 
@@ -138,6 +191,62 @@ public sealed class ModelOfAStudy
         .. Along(Study, PlatformRoles.Holding).Where(id => _relationships.Contains(new RelationshipEnds(id, Is, Bound(kind))))
             .Select(id => PlaceHeld.Of(_things[id])).OrderBy(place => place.Number),
     ];
+
+    public IReadOnlyList<SnapshotThing> Held(Role kind) =>
+        [.. Along(Study, PlatformRoles.Holding).Where(id => _relationships.Contains(new RelationshipEnds(id, Is, Bound(kind)))).Select(id => _things[id])];
+
+    public int CountOf(Role kind) => _relationships.Count(edge => edge.Predicate == Is && edge.Target == Bound(kind));
+
+    public Guid AddHomes(string kind, double? homes, double plots, double plotSquareMetres)
+    {
+        var element = AddElement(kind, PhyllotaxisRoles.HomeElement);
+        Figures[element] = new() { ["homes"] = homes, ["plots"] = plots, ["plotSquareMetres"] = plotSquareMetres };
+        return element;
+    }
+
+    public Guid AddService(string kind, Role zone, double plots, double landSquareMetres, Role? landBasis = null)
+    {
+        var element = AddElement(kind, PhyllotaxisRoles.ServiceElement);
+        return GiveLand(element, zone, plots, landSquareMetres, landBasis);
+    }
+
+    public Guid AddService(Role service, Role zone, double plots, double landSquareMetres)
+    {
+        var element = Put(Guid.NewGuid(), $"Willow Bend {service.Word}");
+        Relate(element, Is, Bound(service));
+        Relate(Study, Bound(PlatformRoles.Holding), element);
+        return GiveLand(element, zone, plots, landSquareMetres, null);
+    }
+
+    public Guid MarkAnEntrance(long number, double east, double north) => Hold(
+        Study, LandIntakeRoles.VillageEntrance,
+        Put(Guid.NewGuid(), $"entrance {number}", ("number", number), ("longitude", At(east, north)[0]), ("latitude", At(east, north)[1])));
+
+    public void SwitchOffTheHubAt(Guid entrance) => Write(entrance, _things[entrance].Name!, "mobilityHubs", 0);
+
+    public Guid AddTechnical(string kind, double? landSquareMetres, Role? alsoOfKind = null)
+    {
+        var element = AddElement(kind, PhyllotaxisRoles.TechnicalElement);
+        if (alsoOfKind is not null) Relate(_relationships.Single(edge => edge.Subject == element && edge.Predicate == Is).Target, Is, Bound(alsoOfKind));
+        Figures[element] = new() { ["landHectares"] = landSquareMetres / 10_000 };
+        return element;
+    }
+
+    public Guid AddFoodBuilding(string kind, double landSquareMetres)
+    {
+        var element = AddElement(kind, PhyllotaxisRoles.FoodBuildingElement);
+        Figures[element] = new() { ["landHectares"] = landSquareMetres / 10_000 };
+        return element;
+    }
+
+    public Guid AddGreenhouses(string kind, double bays)
+    {
+        var element = AddElement(kind, PhyllotaxisRoles.CooledGreenhouseFarmingType);
+        Figures[element] = new() { ["greenhouseBays"] = bays };
+        return element;
+    }
+
+    public void Choose(Role streetLayout) => Relate(Study, Bound(PhyllotaxisRoles.HasStreetLayout), Bound(streetLayout));
 
     public IReadOnlyList<string> Words(Role predicate) => [.. Along(Study, predicate).Select(id => _things[id].Name!).Order(StringComparer.Ordinal)];
 
@@ -167,9 +276,11 @@ public sealed class ModelOfAStudy
     public static object Line(double fromEast, double fromNorth, double toEast, double toNorth) =>
         new { type = "LineString", coordinates = new[] { At(fromEast, fromNorth), At(toEast, toNorth) } };
 
+    public static object Collection(params object[] geometries) => new { type = "GeometryCollection", geometries };
+
     public void GiveEveryPlaceANewIdentifierAsAPromotionDoes()
     {
-        foreach (var old in PhyllotaxisRoles.Places.SelectMany(kind => Places(kind)).Select(place => place.Id))
+        foreach (var old in PhyllotaxisRoles.Places.Concat(PhyllotaxisRoles.Drawn).SelectMany(Held).Select(thing => thing.Id).ToList())
         {
             var copy = Guid.NewGuid();
             _things[copy] = _things[old] with { Id = copy };
@@ -191,6 +302,9 @@ public sealed class ModelOfAStudy
         if (path == "/api/snapshots") return Json(new SnapshotReadResult(1, Snapshot()));
         if (path == $"/api/things/{Study}/properties")
             return Json(Inputs.ToDictionary(input => $"SiteStudy.{input.Key}", input => new { Value = input.Value }));
+        if (path == "/api/things/properties")
+            return Json(Uri.UnescapeDataString(request.RequestUri.Query).Split("ids=")[1].Split('&')[0].Split(',').Select(Guid.Parse).ToDictionary(
+                id => id.ToString(), id => Figures[id].ToDictionary(figure => $"Element.{figure.Key}", figure => new { Value = figure.Value })));
         if (path == "/api/model/fragment")
         {
             var fragment = JsonDocument.Parse(request.Content!.ReadAsStringAsync().GetAwaiter().GetResult()).RootElement.Clone();
@@ -228,6 +342,33 @@ public sealed class ModelOfAStudy
     {
         if (!_things.ContainsKey(id)) Put(id, name);
         _things[id].Properties[property] = new SnapshotProperty(JsonSerializer.SerializeToElement(value), null, null);
+    }
+
+    private Guid LayerKindKeptOff(string name, Guid unknownUntilShared)
+    {
+        var kind = Put(Guid.NewGuid(), name);
+        Relate(Bound(LandIntakeRoles.SiteStudy), Bound(PhyllotaxisRoles.KeepsOffGroundOf), kind);
+        Relate(kind, Bound(PhyllotaxisRoles.LeavesUnknownUntilShared), unknownUntilShared);
+        return kind;
+    }
+
+    private Guid AddElement(string kind, Role above)
+    {
+        var archetype = Put(Guid.NewGuid(), kind);
+        Relate(archetype, Is, Bound(above));
+        var element = Put(Guid.NewGuid(), $"Willow Bend {kind}");
+        Relate(element, Is, archetype);
+        Relate(Study, Bound(PlatformRoles.Holding), element);
+        return element;
+    }
+
+    private Guid GiveLand(Guid element, Role zone, double plots, double landSquareMetres, Role? landBasis)
+    {
+        var kind = _relationships.Single(edge => edge.Subject == element && edge.Predicate == Is).Target;
+        Relate(kind, Bound(PhyllotaxisRoles.BelongsIn), Bound(zone));
+        if (landBasis is not null) Relate(kind, Bound(PhyllotaxisRoles.HasLandBasis), Bound(landBasis));
+        Figures[element] = new() { ["plots"] = plots, ["landHectares"] = landSquareMetres / 10_000 };
+        return element;
     }
 
     private Guid Hold(Guid holder, Role kind, Guid held)

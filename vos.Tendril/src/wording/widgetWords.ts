@@ -1,17 +1,10 @@
-import {
-  asNumber,
-  asRows,
-  formatNumberIn,
-  monthSpans,
-  monthsCrossing,
-  verdictSentence,
-  widgetSentences,
-  wordedText,
-  wordingIn,
-  wordsInLanguage,
-} from '@tendril-ui/tendril';
-import type { Binding, BindingResult, FigureWords, Widget, WidgetFigure } from '@tendril-ui/tendril';
-import { groupsByKey } from './widgets/historySeries';
+import { asNumber, asRows, type BindingResult } from '../api/dashboardApi';
+import { wordingIn, wordsInLanguage } from '../i18n/termWording';
+import type { Binding, Widget, WidgetFigure } from '../types/dashboard';
+import { groupsByKey } from './chartGroups';
+import { formatNumberIn } from './formatNumber';
+import { monthSpans, monthsCrossing, widgetSentences, wordedText, type FigureWords } from './monthStripWords';
+import { verdictSentence, type NamedFigures } from './verdictSentence';
 
 export interface WidgetWords {
   title: string | null;
@@ -63,7 +56,8 @@ function valueFigure(figure: WidgetFigure, answer: BindingResult, language: stri
     const held = asRows(answer)[0];
     if (held === undefined || typeof held.reads !== 'string') return null;
     const numberOrNone = (stated: unknown) => (typeof stated === 'number' ? stated : null);
-    const words = verdictSentence(held.reads, { value: numberOrNone(held.value), target: numberOrNone(held.target) }, language, figure.format, figure.unit);
+    const figures = { value: numberOrNone(held.value), target: numberOrNone(held.target), named: held.figures as NamedFigures | undefined };
+    const words = verdictSentence(held.reads, figures, language, figure.format, figure.unit);
     return words === '' ? null : { words };
   }
   const number = asNumber(answer);

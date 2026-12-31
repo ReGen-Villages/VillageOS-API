@@ -4,8 +4,10 @@ import { MemoryRouter } from 'react-router-dom';
 
 const logout = vi.fn();
 const switchModel = vi.fn();
+const openSeedLibrary = vi.fn();
+const signedIn = { role: 'admin' };
 vi.mock('../../hooks/useAuthentication', () => ({
-  useAuthentication: () => ({ logout, switchModel }),
+  useAuthentication: () => ({ logout, switchModel, openSeedLibrary, role: signedIn.role }),
 }));
 
 import { SessionControls } from './SessionControls';
@@ -22,6 +24,22 @@ describe('SessionControls', () => {
   beforeEach(() => {
     logout.mockReset();
     switchModel.mockReset();
+    openSeedLibrary.mockReset();
+    signedIn.role = 'admin';
+  });
+
+  it('offers an administrator the seed library as an action of its own', () => {
+    renderControls(false);
+    fireEvent.click(screen.getByRole('button', { name: 'Load a seed' }));
+    expect(openSeedLibrary).toHaveBeenCalledTimes(1);
+    expect(switchModel).not.toHaveBeenCalled();
+  });
+
+  it.each(['editor', 'viewer'])('offers a person with the role %s the switch and no seed library', (role) => {
+    signedIn.role = role;
+    renderControls(false);
+    expect(screen.getByRole('button', { name: 'Switch model' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Load a seed' })).toBeNull();
   });
 
   // The panel lives in the shared sidebar footer, so these controls are present on every page.
