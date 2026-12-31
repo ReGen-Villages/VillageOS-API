@@ -13,7 +13,7 @@ model, so it follows a changed assumption at once: the drive in minutes, the vol
 
 | Check | What is worked out | Unknown without |
 |---|---|---|
-| Ways for fire engines | The homes reached, and each way from an entrance and from the fire station, along streets at least as wide as the lane; homes behind one street, homes that depend on one entrance, homes the storm cuts off, and the length of street to raise | an entrance; a lane, from the rule or stated. The storm figures need the site's storm grids, and the homes behind one street need the limit on dead ends |
+| Ways for fire engines | The homes reached, and each way from an entrance and from the fire station, along streets at least as wide as the lane; homes behind one street, homes that depend on one entrance, homes the storm cuts off, and a length of street to raise that is enough to join every home | an entrance; a lane, from the rule or stated. The storm figures need the site's storm grids, and the homes behind one street need the limit on dead ends |
 | Fire water and hydrants | The flow and hours of the building that needs most, and hydrants along the streets so that no building is too far from one | a fire flow table and a hydrant spacing table that apply where the site lies |
 | Sewer | Pipes under the streets that fall towards the end point, with size, fall, depth and peak flow, where a pump is needed, and whether the largest size carries the flow | heights, people in a home, a table of pipe sizes, an end point |
 | Sensor network | Places for the devices the study includes, gateways within radio range, and a cable along the streets | the choice of sensors, the food land, the village's size |

@@ -22,8 +22,6 @@ public sealed record EmergencyRoutes(
     int HomesCutOffByTheStorm,
     double StreetToRaiseMetres)
 {
-    private const double CostOfAMetreUnderWater = 1000;
-
     // A route is measured along the streets, from the entrance's to the home's nearest point on them.
     public static EmergencyRoutes Of(
         IReadOnlyList<Street> streets, IReadOnlyList<PlanePoint> entrances, IReadOnlyList<HomesOnAPlot> plots, PlanePoint? station,
@@ -82,17 +80,21 @@ public sealed record EmergencyRoutes(
         return corners.Select(corner => (double?)lines.Min(line => line.NearestTo(corner).MetresAway)).Max();
     }
 
-    // The shortest length of street under water that has to stay open for the homes the storm cuts off.
-    private static double MetresToRaise(StreetNetwork network, IReadOnlyList<int> entrances, IEnumerable<int> cutOff, bool[] underWater)
+    // Enough to join every home the storm cuts off: the nearest first, and a street raised for one counts as dry for the next.
+    private static double MetresToRaise(StreetNetwork network, IReadOnlyList<int> entrances, IEnumerable<int> cutOff, IReadOnlyList<bool> underWater)
     {
-        var ways = network.CheapestWaysFrom(
-            entrances, piece => network.Pieces[piece].LengthMetres * (underWater[piece] ? CostOfAMetreUnderWater : 1));
-        HashSet<int> raised = [];
-        HashSet<int> walked = [];
-        foreach (var home in cutOff)
-            for (var node = home; walked.Add(node) && ways.LastPieces[node] is { } piece; node = network.Pieces[piece].OtherEnd(node))
-                if (underWater[piece])
-                    raised.Add(piece);
-        return raised.Sum(piece => network.Pieces[piece].LengthMetres);
+        var stillWet = underWater.ToArray();
+        var notJoined = cutOff.ToList();
+        var metres = 0d;
+        while (true)
+        {
+            var ways = network.CheapestWaysFrom(entrances, piece => stillWet[piece] ? network.Pieces[piece].LengthMetres : 0);
+            notJoined.RemoveAll(home => ways.Costs[home] == 0);
+            if (notJoined.Count == 0) return metres;
+
+            var node = notJoined.MinBy(home => ways.Costs[home]);
+            metres += ways.Costs[node];
+            for (; ways.LastPieces[node] is { } piece; node = network.Pieces[piece].OtherEnd(node)) stillWet[piece] = false;
+        }
     }
 }
