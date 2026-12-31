@@ -61,17 +61,17 @@ public sealed class PhyllotaxisNode(
                 core.Centre, size.BuiltRadiusMetres, size.BuiltWithGreenhousesRadiusMetres, inputs.WastePlantFromHomesMetres, windFrom, inputs.WastePlant).Centre
             : (Point?)null;
         // Only the places the study's own reservoirs stand on. The others are shown to choose from.
-        IReadOnlyList<GroundRectangle> underReservoirs =
+        IReadOnlyList<KeepClear> reservoirs =
         [
             .. reservoirPlaces.Take(reading.Reservoirs.Count)
-                .Select(place => new GroundRectangle(place.Centre, 2 * size.ReservoirRadiusMetres, 2 * size.ReservoirRadiusMetres, 0)),
+                .Select(place => new KeepClear(place.Centre, size.ReservoirRadiusMetres + inputs.Reservoir.ClearOfVillageMetres)),
         ];
-        var facilities = FacilityRequest.Of(reading, figures, study, inputs.Facilities, downwind, underReservoirs);
+        var facilities = FacilityRequest.Of(reading, figures, study, inputs.Facilities, downwind);
 
         var chosen = reading.NearestAmong(reading.Study.Id, PhyllotaxisRoles.HasStreetLayout, PhyllotaxisRoles.StreetLayouts);
         var streetLayout = chosen == PhyllotaxisRoles.OrganicStreets ? StreetLayout.Organic
             : chosen == PhyllotaxisRoles.AlongTheSiteBorder ? StreetLayout.AlongTheSiteBorder
             : StreetLayout.GridOfBlocks;
-        return VillageDrawing.Of(ground, core, size.BuiltRadiusMetres, request, facilities, streetLayout, inputs.WindFromDegrees, inputs.Drawing);
+        return VillageDrawing.Of(ground, reservoirs, core, size.BuiltRadiusMetres, request, facilities, streetLayout, inputs.WindFromDegrees, inputs.Drawing);
     }
 }

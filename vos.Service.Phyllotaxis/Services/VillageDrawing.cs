@@ -11,15 +11,15 @@ public sealed record VillageDrawing(DrawnLayout? Layout, IReadOnlyList<Role> Fou
     public static VillageDrawing None(params IReadOnlyList<Role> because) => new(null, because, []);
 
     public static VillageDrawing Of(
-        SiteGround ground, PlaceOnTheGround core, double builtRadiusMetres, VillageRequest request, FacilityRequest facilities, StreetLayout streetLayout,
-        double? windFromDegrees, VillageAssumptions assumptions)
+        SiteGround ground, IReadOnlyList<KeepClear> reservoirs, PlaceOnTheGround core, double builtRadiusMetres, VillageRequest request,
+        FacilityRequest facilities, StreetLayout streetLayout, double? windFromDegrees, VillageAssumptions assumptions)
     {
         var entrances = request.Wanted.Entrances;
         var site = new VillageSite(
             ground.Grid, ground.Border, core.Centre, builtRadiusMetres, core.SlopePercent, entrances.Count > 0 ? entrances[0] : null, windFromDegrees);
         var streets = StreetLayouts.FrameFor(streetLayout, site, assumptions.Streets);
         var village = VillageLayout.Draw(
-            new VillageGround(streets.Frame, ground.Border, ground.Grid), request.Wanted with { Facilities = facilities.Wanted }, assumptions.Layout);
+            new VillageGround(streets.Frame, ground.Border, ground.Grid) { Reservoirs = reservoirs }, request.Wanted with { Facilities = facilities.Wanted }, assumptions.Layout);
         var drawn = village.Facilities!;
 
         List<Role> because = [];
