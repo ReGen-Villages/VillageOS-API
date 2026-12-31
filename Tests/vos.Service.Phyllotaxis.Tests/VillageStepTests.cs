@@ -376,6 +376,55 @@ public class VillageStepTests
                 .And.Equal(reservoirsFirst.Places(kind).Select(place => place.ToTheMillimetre));
     }
 
+    // The ground is lowest at 300 m east, outside the circle of the built land and inside the drawn village.
+    private static ModelOfAStudy AVillageOverTheLowestGround()
+    {
+        var model = AVillage(townhomes: 1000);
+        model.SetGrid("terrainHeightGrid", (column, row) => 0.01 * new Point(50 * column, 50 * row).DistanceTo(new Point(300, 500)));
+        model.SetGrid("drainageAreaGrid", (_, _) => 0.25);
+        model.Inputs["windTurbineRotorDiameterMetres"] = 1;
+        model.Inputs["energyPlaceSmallestSpacingMetres"] = 1;
+        model.Inputs["windTurbinePlacesShown"] = 1000;
+        return model;
+    }
+
+    private static List<Point> CentresOf(ModelOfAStudy model, Role kind) =>
+        [.. model.Places(kind).Select(place => new Point(place.EastMetres, place.NorthMetres))];
+
+    [Fact]
+    public async Task A_village_placed_first_stands_on_the_ground_a_reservoir_would_have_taken()
+    {
+        var (reservoirsFirst, villageFirst) = (AVillageOverTheLowestGround(), AVillageOverTheLowestGround());
+        villageFirst.PlaceFirst(PhyllotaxisRoles.VillageFirst);
+
+        await RunAsync(reservoirsFirst);
+        await RunAsync(villageFirst);
+
+        var reservoir = CentresOf(reservoirsFirst, PhyllotaxisRoles.ReservoirPlace)[0];
+        MetresToTheNearestHome(reservoirsFirst, reservoir).Should().BeGreaterThan(69.9);
+        MetresToTheNearestHome(villageFirst, reservoir).Should().BeLessThan(60);
+    }
+
+    private static double MetresToTheNearestHome(ModelOfAStudy model, Point from) =>
+        model.Held(PhyllotaxisRoles.HomePlot).Select(FacilityStepTests.OnTheGround).Min(home => home.DistanceTo(from));
+
+    [Fact]
+    public async Task Wind_turbines_keep_clear_of_the_reservoirs_that_are_placed_after_the_village()
+    {
+        var (reservoirsFirst, villageFirst) = (AVillageOverTheLowestGround(), AVillageOverTheLowestGround());
+        villageFirst.PlaceFirst(PhyllotaxisRoles.VillageFirst);
+
+        await RunAsync(reservoirsFirst);
+        await RunAsync(villageFirst);
+
+        var reservoirs = CentresOf(villageFirst, PhyllotaxisRoles.ReservoirPlace);
+        reservoirs.Should().NotBeEmpty();
+        reservoirs[0].DistanceTo(CentresOf(reservoirsFirst, PhyllotaxisRoles.ReservoirPlace)[0]).Should().BeGreaterThan(100);
+        // The 100 m are kept from the middle of the reservoir's grid cell, which lies up to 36 m from its own middle.
+        CentresOf(villageFirst, PhyllotaxisRoles.WindTurbinePlace).Should().NotBeEmpty()
+            .And.OnlyContain(turbine => reservoirs.All(reservoir => reservoir.DistanceTo(turbine) > 100 - 36));
+    }
+
     [Fact]
     public async Task While_no_village_is_drawn_the_reservoirs_have_places_in_both_orders()
     {

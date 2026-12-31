@@ -105,15 +105,16 @@ public class VillageFacilitiesTests
         Draw(Facilities).Facilities!.ReservoirsAfterTheVillage.Should().BeNull();
     }
 
-    // The ground is lowest where a greenhouse stands when no reservoir is placed.
+    private static VillageGround SiteLowestUnderAGreenhouse()
+    {
+        var bay = Draw(Facilities).Facilities!.Greenhouses.Placed[0].OnTheGround.Middle;
+        return Site with { Grid = Grids.Build(35, 35, 30, (column, row) => 0.01 * new Point(30 * column, 30 * row).DistanceTo(bay)) };
+    }
+
     [Fact]
     public void Reservoirs_placed_after_the_village_take_ground_before_the_greenhouses_and_keep_their_distance_from_everything_drawn()
     {
-        var bay = Draw(Facilities).Facilities!.Greenhouses.Placed[0].OnTheGround.Middle;
-        var site = Site with
-        {
-            Grid = Grids.Build(35, 35, 30, (column, row) => 0.01 * new Point(30 * column, 30 * row).DistanceTo(bay)),
-        };
+        var site = SiteLowestUnderAGreenhouse();
         var before = DrawOn(site, Facilities);
 
         var village = DrawOn(site, WithReservoirsAfterTheVillage(builtRadiusMetres: 0));
@@ -126,6 +127,19 @@ public class VillageFacilitiesTests
         village.Homes.Should().Equal(before.Homes);
         village.Facilities.Hubs.Placed.Should().Equal(before.Facilities.Hubs.Placed);
         village.Facilities.Technical.Placed.Select(plot => plot.OnTheGround).Should().Equal(before.Facilities.Technical.Placed.Select(plot => plot.OnTheGround));
+    }
+
+    [Fact]
+    public void Places_that_no_reservoir_stands_on_take_no_ground_from_the_greenhouses()
+    {
+        var site = SiteLowestUnderAGreenhouse();
+        var spareOnly = WithReservoirsAfterTheVillage(builtRadiusMetres: 0);
+        spareOnly = spareOnly with { ReservoirsAfterTheVillage = spareOnly.ReservoirsAfterTheVillage! with { Held = 0 } };
+
+        var drawn = DrawOn(site, spareOnly).Facilities!;
+
+        drawn.ReservoirsAfterTheVillage.Should().HaveCount(3);
+        drawn.Greenhouses.Placed.Should().Equal(DrawOn(site, Facilities).Facilities!.Greenhouses.Placed);
     }
 
     [Fact]
