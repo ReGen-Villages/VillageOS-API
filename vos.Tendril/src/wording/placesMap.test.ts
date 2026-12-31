@@ -149,6 +149,14 @@ describe('what a map of places shows of outlines, lines and plots', () => {
     expect(drawnFrom({ panels: [{ ...panel, kindColour: null, kindWording: null }] }).plots[0]).toMatchObject({ label: 'Panel', colour: '#a16207' });
   });
 
+  it('draws every plot of rows that carry no identifier', () => {
+    const { id: _, ...unidentified } = panel;
+    const entry = { ...drawn.plots![0] };
+    const twoEntries: PlacesMapWidget = { type: 'placesMap', outline, plots: [entry, entry] };
+
+    expect(readingOf(twoEntries, [null, [unidentified], [unidentified]]).plots).toHaveLength(2);
+  });
+
   it('draws a plot that several entries list once, as the last of them says', () => {
     const plain = { ...panel, kindColour: null, kindWording: null };
     const floating = { ...plain, id: 'floating', name: 'Floating panel 1' };
