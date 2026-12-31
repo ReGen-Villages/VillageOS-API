@@ -13,21 +13,12 @@ namespace vos.Hypha.Tools.Pages;
 [McpServerToolType]
 public sealed class PageTools(ModelClients clients, PageReader reader, DeclaredInTheFirstRequest? earlier = null)
 {
-    private const string DefaultLanguage = "en";
-
     [McpServerTool(Name = "list_pages", Title = "List pages", ReadOnly = true, Idempotent = true, OpenWorld = false)]
     [Description(
         "Lists the pages the model publishes: each page's identifier, its name in the model and the title a person sees, "
         + "whether its description could be read, and the Things it compares, any of which read_page can be asked to read it for.")]
     [RequiresPolicy(MyceliumPolicy.ReadModel)]
-    [ReachesRoute("GET /api/models")]
-    [ReachesRoute("GET /api/things")]
-    [ReachesRoute("POST /api/snapshots")]
-    [ReachesRoute(PageReadRoutes.ThingsInAStateRoute)]
-    [ReachesRoute(PageReadRoutes.RangesOfAThingRoute)]
-    [ReachesRoute(PageReadRoutes.AggregateRoute)]
-    [ReachesRoute(PageReadRoutes.ReduceRoute)]
-    [ReachesRoute(PageReadRoutes.ServiceEndpointRoute)]
+    [ReachesPageReadRoutes]
     public Task<JsonElement> ListPagesAsync(
         [Description("The language names are ordered in, as a language tag such as en or de. English where none is given.")]
         string? language = null,
@@ -37,7 +28,7 @@ public sealed class PageTools(ModelClients clients, PageReader reader, DeclaredI
         InWordsAsync(async () =>
         {
             var reads = await MyceliumPageReads.WithholdingPersonalDetailsAsync(await clients.ForAsync(model));
-            var asked = language ?? DefaultLanguage;
+            var asked = language ?? InputTools.DefaultLanguage;
             var pages = new JsonArray();
             foreach (var page in await reader.ListPagesAsync(asked, reads, cancellation))
             {
@@ -64,14 +55,7 @@ public sealed class PageTools(ModelClients clients, PageReader reader, DeclaredI
         + "kinds of the Thing declare, the value is absent, and the widget's propertiesTwoKindsDeclare names each kind's full "
         + "path, which the page should write instead.")]
     [RequiresPolicy(MyceliumPolicy.ReadModel)]
-    [ReachesRoute("GET /api/models")]
-    [ReachesRoute("GET /api/things")]
-    [ReachesRoute("POST /api/snapshots")]
-    [ReachesRoute(PageReadRoutes.ThingsInAStateRoute)]
-    [ReachesRoute(PageReadRoutes.RangesOfAThingRoute)]
-    [ReachesRoute(PageReadRoutes.AggregateRoute)]
-    [ReachesRoute(PageReadRoutes.ReduceRoute)]
-    [ReachesRoute(PageReadRoutes.ServiceEndpointRoute)]
+    [ReachesPageReadRoutes]
     [ReachesRoute("GET /api/things/{id:guid}/properties/by-path/{*path}")]
 #if VOS_PAGE_VIEW_IS_BUILT
     [McpMeta("ui", JsonValue = PageView.NamedInAToolsMetadata)]
@@ -93,7 +77,7 @@ public sealed class PageTools(ModelClients clients, PageReader reader, DeclaredI
         {
             var mycelium = await clients.ForAsync(model);
             var reads = await MyceliumPageReads.WithholdingPersonalDetailsAsync(mycelium);
-            var asked = language ?? DefaultLanguage;
+            var asked = language ?? InputTools.DefaultLanguage;
             var (pageId, scopeIds) = await PageAndScopesAsync(reader, page, scopes ?? [], asked, reads, cancellation);
             if (!PageView.IsDrawnBy(connected, earlier))
                 return InText(Answered(Worded(await reader.ReadPageAsync(pageId, scopeIds, asked, reads, cancellation)), reads));
@@ -129,20 +113,13 @@ public sealed class PageTools(ModelClients clients, PageReader reader, DeclaredI
         + "is held and which way the figure moves with it. It gives no sentence: the model's own wording for a figure is "
         + "written in a page, which read_page reads.")]
     [RequiresPolicy(MyceliumPolicy.ReadModel)]
-    [ReachesRoute("GET /api/models")]
-    [ReachesRoute("GET /api/things")]
-    [ReachesRoute("POST /api/snapshots")]
-    [ReachesRoute(PageReadRoutes.ThingsInAStateRoute)]
-    [ReachesRoute(PageReadRoutes.RangesOfAThingRoute)]
-    [ReachesRoute(PageReadRoutes.AggregateRoute)]
-    [ReachesRoute(PageReadRoutes.ReduceRoute)]
-    [ReachesRoute(PageReadRoutes.ServiceEndpointRoute)]
+    [ReachesPageReadRoutes]
     public Task<JsonElement> ExplainAsync(
         [Description("The Thing, by its identifier or its name.")]
         string thing,
         [Description("The name of the property to explain, as the model names it.")]
         string figure,
-        [Description("The language numbers and input names are written in, as a language tag such as en or de. English where none is given.")]
+        [Description(InputTools.WhichLanguage)]
         string? language = null,
         [Description(ModelClients.ParameterDescription)]
         string? model = null,
@@ -151,7 +128,7 @@ public sealed class PageTools(ModelClients clients, PageReader reader, DeclaredI
         {
             var mycelium = await clients.ForAsync(model);
             var reads = await MyceliumPageReads.WithholdingPersonalDetailsAsync(mycelium);
-            var explained = await reader.ExplainAsync(await reads.ThingAskedAsync(thing), figure, language ?? DefaultLanguage, reads, cancellation);
+            var explained = await reader.ExplainAsync(await reads.ThingAskedAsync(thing), figure, language ?? InputTools.DefaultLanguage, reads, cancellation);
             return Answered(JsonNode.Parse(explained)!.AsObject(), reads);
         });
 

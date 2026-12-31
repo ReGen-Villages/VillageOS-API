@@ -2006,6 +2006,44 @@ public class MyceliumClientTests
     }
 
     [Fact]
+    public Task Bug10864_The_model_is_read_at_a_time_whose_zone_offset_carries_a_plus_sign() =>
+        ATimeAheadOfUniversalTimeArrivesWholeAsync((client, time) => client.GetModelAtTimeAsync(time));
+
+    [Fact]
+    public Task Bug10864_A_Thing_is_read_at_a_time_whose_zone_offset_carries_a_plus_sign() =>
+        ATimeAheadOfUniversalTimeArrivesWholeAsync((client, time) => client.GetThingAtTimeAsync(Guid.NewGuid(), time));
+
+    // A local time is written with the zone of the machine, so the test names the zone rather than take the one it runs in.
+    private static async Task ATimeAheadOfUniversalTimeArrivesWholeAsync(Func<MyceliumClient, DateTime, Task> readAsync)
+    {
+        var zoneOfTheMachine = Environment.GetEnvironmentVariable("TZ");
+        try
+        {
+            Environment.SetEnvironmentVariable("TZ", "Asia/Kolkata");
+            TimeZoneInfo.ClearCachedData();
+            var time = new DateTime(2026, 5, 17, 12, 0, 0, DateTimeKind.Local);
+            var written = time.ToString("O");
+            written.Should().EndWith("+05:30");
+            HttpRequestMessage? captured = null;
+            var (client, _) = NewClient(req =>
+            {
+                if (req.RequestUri!.AbsolutePath == TokenRoute.Path) return TokenResponse(ServiceToken);
+                captured = req;
+                return JsonResponse("{}");
+            });
+
+            await readAsync(client, time);
+
+            WebUtility.UrlDecode(captured!.RequestUri!.Query).Should().Be($"?timestamp={written}");
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("TZ", zoneOfTheMachine);
+            TimeZoneInfo.ClearCachedData();
+        }
+    }
+
+    [Fact]
     public async Task GetEngineMetricsAsync_CallsTheSummaryRoute()
     {
         HttpRequestMessage? captured = null;
