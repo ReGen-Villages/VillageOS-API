@@ -3686,7 +3686,10 @@
     const values = reached.map((t2) => binding.property ? propertyValue(t2, binding.property, context.index) : t2.Name).filter((v) => v != null && v !== "");
     if (!values.length) return null;
     if (values.length === 1 && typeof values[0] === "number") return values[0];
-    return [...new Set(values.map(String))].sort(namesInOrder(context)).join(", ");
+    const distinct = [...new Set(values.map(String))];
+    if (distinct.length === 1) return distinct[0];
+    const words = distinct.map((value) => wordsInLanguage(wordingIn(value) ?? void 0, context.language ?? BASE_LANGUAGE) ?? value);
+    return words.sort(namesInOrder(context)).join(", ");
   }
   async function resolveValue(binding, context) {
     const reached = await thingsReached(binding.thing, binding.via, context);
@@ -4222,6 +4225,7 @@
           widget.outline,
           ...(widget.circles ?? []).map((circle) => circle.rows),
           ...(widget.places ?? []).map((place) => place.rows),
+          ...[...widget.outlines ?? [], ...widget.lines ?? [], ...widget.plots ?? []].map((drawn) => drawn.rows),
           widget.arrow?.fromDegrees
         ];
       case "profileLine":
@@ -6032,23 +6036,76 @@
   }
 
   // vos.Tendril/src/wording/placesMap.ts
-  function placesMapReading(widget, answers) {
-    const { circles = [], places = [], arrow } = widget;
+  function placesMapReading(widget, answers, language) {
+    const { circles = [], places = [], outlines = [], lines = [], plots = [], arrow } = widget;
     const placesFrom = 1 + circles.length;
-    const fromDegrees = arrow ? nullableNumber(answers[placesFrom + places.length]) : null;
+    const outlinesFrom = placesFrom + places.length;
+    const linesFrom = outlinesFrom + outlines.length;
+    const plotsFrom = linesFrom + lines.length;
+    const plotRows = plots.map((_, at) => asRows(answers[plotsFrom + at]));
+    const lastEntryListing = new Map(plotRows.flatMap((rows, at) => rows.map(({ id }) => [id, at])));
+    const fromDegrees = arrow ? nullableNumber(answers[plotsFrom + plots.length]) : null;
     return {
       circles: circles.flatMap(({ label, colour, latitudeKey, longitudeKey, radiusKey }, at) => asRows(answers[1 + at]).flatMap((row) => {
         const [latitude, longitude, radiusMetres] = [latitudeKey, longitudeKey, radiusKey].map((key) => nullableNumber(row[key]));
         return latitude === null || longitude === null || radiusMetres === null ? [] : [{ label, colour, latitude, longitude, radiusMetres }];
       })),
-      places: places.flatMap(({ label, colour, latitudeKey, longitudeKey, numberKey, filledKey }, at) => asRows(answers[placesFrom + at]).flatMap((row) => {
+      places: places.flatMap(({ label, colour, latitudeKey, longitudeKey, numberKey, filledKey, mobilityHubKey }, at) => asRows(answers[placesFrom + at]).flatMap((row) => {
         const [latitude, longitude] = [latitudeKey, longitudeKey].map((key) => nullableNumber(row[key]));
         if (latitude === null || longitude === null) return [];
         const number2 = numberKey ? nullableNumber(row[numberKey]) : null;
-        return [{ label, colour, latitude, longitude, number: number2, filled: filledKey === void 0 || Boolean(row[filledKey]) }];
+        const hubs = mobilityHubKey ? nullableNumber(row[mobilityHubKey]) : null;
+        return [{
+          label,
+          colour,
+          latitude,
+          longitude,
+          number: number2,
+          filled: filledKey === void 0 || Boolean(row[filledKey]),
+          ...hubs !== null && { hasMobilityHub: hubs > 0 }
+        }];
       }).sort((one, other) => (one.number ?? 0) - (other.number ?? 0))),
+      outlines: outlines.flatMap(({ label, colour, shapeKey }, at) => asRows(answers[outlinesFrom + at]).flatMap((row) => {
+        const shape = geometryHeld(row[shapeKey]);
+        const corners = shape?.type === "Polygon" && Array.isArray(shape.coordinates) ? positionsIn(shape.coordinates[0]) : [];
+        return corners.length === 0 ? [] : [{ label, colour, corners }];
+      })),
+      lines: lines.flatMap(({ label, colour, lineKey, widthKey }, at) => asRows(answers[linesFrom + at]).flatMap((row) => {
+        const shape = geometryHeld(row[lineKey]);
+        const line = shape?.type === "LineString" ? positionsIn(shape.coordinates) : [];
+        const widthMetres = nullableNumber(row[widthKey]);
+        return line.length < 2 || widthMetres === null ? [] : [{ label, colour, line, widthMetres }];
+      })),
+      plots: plots.flatMap(({ label, colour, latitudeKey, longitudeKey, widthKey, depthKey, bearingKey, colourKey, wordingKey }, at) => plotRows[at].filter(({ id }) => id === void 0 || lastEntryListing.get(id) === at).flatMap((row) => {
+        const [latitude, longitude, widthMetres, depthMetres, bearingDegrees] = [latitudeKey, longitudeKey, widthKey, depthKey, bearingKey].map((key) => nullableNumber(row[key]));
+        if (latitude === null || longitude === null || widthMetres === null || depthMetres === null || bearingDegrees === null) return [];
+        const words = wordingKey === void 0 ? null : wordingIn(row[wordingKey]);
+        const colourOfItsKind = colourKey === void 0 ? null : row[colourKey];
+        return [{
+          label: wordsInLanguage(words ?? void 0, language) ?? label,
+          colour: typeof colourOfItsKind === "string" && colourOfItsKind !== "" ? colourOfItsKind : colour,
+          latitude,
+          longitude,
+          widthMetres,
+          depthMetres,
+          bearingDegrees
+        }];
+      })),
       arrow: arrow && fromDegrees !== null ? { label: arrow.label, towardsDegrees: (fromDegrees + 180) % 360 } : null
     };
+  }
+  function geometryHeld(held2) {
+    if (typeof held2 !== "string") return held2 !== null && typeof held2 === "object" ? held2 : null;
+    try {
+      const parsed = JSON.parse(held2);
+      return parsed !== null && typeof parsed === "object" ? parsed : null;
+    } catch {
+      return null;
+    }
+  }
+  function positionsIn(coordinates) {
+    const isPosition = (point) => Array.isArray(point) && Number.isFinite(point[0]) && Number.isFinite(point[1]);
+    return Array.isArray(coordinates) && coordinates.every(isPosition) ? coordinates : [];
   }
 
   // vos.Tendril/src/wording/monthStripWords.ts
@@ -6220,9 +6277,9 @@
       worded: grid ? { ...cellCountWords(grid, language), legend: legend ? { floor: worded(legend.floor), ceiling: worded(legend.ceiling) } : null } : null
     };
   }
-  async function readPlacesMap(widget, context) {
+  async function readPlacesMap(widget, context, language) {
     const slots = await slotsBeside(widget, [], context);
-    return { slots, ...placesMapReading(widget, slots.map((slot) => slot.result)) };
+    return { slots, ...placesMapReading(widget, slots.map((slot) => slot.result), language) };
   }
   async function readRaisedSurface(widget, context, language) {
     const slots = await slotsBeside(widget, [], context);
