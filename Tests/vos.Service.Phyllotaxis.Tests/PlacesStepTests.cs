@@ -6,6 +6,7 @@ using vos.Service.Phyllotaxis.Services;
 using vos.Service.Shared;
 using vos.Service.Shared.DagNode;
 using vos.Service.Shared.Roles;
+using vos.Service.Shared.Subscriptions;
 using vos.Tests.Shared;
 using Xunit;
 
@@ -16,6 +17,7 @@ public class PlacesStepTests
     private const double Close = 1e-6;
     private const string FlowingWater = "runoffClassOneInHundredBuiltOverGrid";
     private const string StandingWater = "standingWaterOneInHundredBuiltOverGrid";
+    private const string TurbinesThatFit = "windTurbinePlacesThatFit";
 
     [Fact]
     public async Task The_core_is_drawn_in_the_middle_of_level_ground_with_its_height_and_slope()
@@ -54,6 +56,44 @@ public class PlacesStepTests
         var places = model.Places(PhyllotaxisRoles.WindTurbinePlace);
         places.Select(place => place.Number).Should().Equal(1, 2, 3);
         places.Select(place => place.ToTheMillimetre).Should().Equal((1000.0, 0.0, 12.0, 1.0), (1000.0, 500.0, 12.0, 1.0), (1000.0, 1000.0, 12.0, 1.0));
+    }
+
+    // Three on the eastern border, two between them 400 m farther west and three 400 m west of those.
+    [Theory]
+    [InlineData(1)]
+    [InlineData(3)]
+    [InlineData(10)]
+    public async Task The_study_is_told_how_many_wind_turbines_have_a_place_whatever_number_it_shows(int shown)
+    {
+        var model = new ModelOfAStudy { Inputs = { ["windTurbinePlacesShown"] = shown } };
+
+        await RunAsync(model);
+
+        model.Thing(model.Study).StatedWholeNumber(TurbinesThatFit).Should().Be(8);
+        model.Places(PhyllotaxisRoles.WindTurbinePlace).Should().HaveCount(Math.Min(shown, 8));
+    }
+
+    [Fact]
+    public async Task Where_no_wind_turbine_has_a_place_the_study_is_told_nought()
+    {
+        var model = new ModelOfAStudy { Inputs = { ["windTurbineToBuiltLandMetres"] = 1_000 } };
+
+        await RunAsync(model);
+
+        model.Thing(model.Study).StatedWholeNumber(TurbinesThatFit).Should().Be(0);
+        model.Places(PhyllotaxisRoles.WindTurbinePlace).Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task The_number_of_wind_turbines_with_a_place_is_cleared_when_the_ground_is_not_known_any_more()
+    {
+        var model = new ModelOfAStudy();
+        await RunAsync(model);
+
+        model.TakeAway("terrainHeightGrid");
+        await RunAsync(model);
+
+        model.Thing(model.Study).Properties[TurbinesThatFit].Value.ValueKind.Should().Be(JsonValueKind.Null);
     }
 
     [Fact]
