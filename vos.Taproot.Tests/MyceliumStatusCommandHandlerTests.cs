@@ -90,6 +90,21 @@ public class MyceliumStatusCommandHandlerTests
     }
 
     [Fact]
+    public async Task Bug10888_Endpoints_as_the_route_answers_them_are_listed_with_nothing_unknown()
+    {
+        _myceliumMock.Setup(b => b.GetEndpointsAsync()).ReturnsAsync(Parse("""
+            [{ "ObjectId": "0b0f6a52-6a0e-4a0f-9a53-0d6a3f3f7c11", "Name": "EchoConnection", "Subdomain": "echo",
+               "ServicePort": "5601", "AcceptsAnonymousCallers": false, "Stats": {} }]
+            """));
+
+        await ExecuteHandler("endpoints");
+
+        var output = _writer.ToString();
+        Assert.Contains("echo", output);
+        Assert.DoesNotContain("unknown", output);
+    }
+
+    [Fact]
     public async Task Endpoints_MissingFields_FallsBackToUnknown()
     {
         _myceliumMock.Setup(b => b.GetEndpointsAsync()).ReturnsAsync(Parse("[{}]"));
