@@ -3055,11 +3055,15 @@
     const named = figures.named ?? {};
     const substituted = reads.replace(PLACEHOLDER, (written, name, ownFormat) => {
       const figureFormat = ownFormat ?? format;
-      if (!isTheJudgedFigure(name)) return Object.hasOwn(named, name) ? formatNumberIn(named[name], figureFormat, language) : written;
+      if (!isTheJudgedFigure(name)) return Object.hasOwn(named, name) ? namedFigureIn(named[name], figureFormat, language) : written;
       const figure = name === "value" ? figures.value : figures.target;
       return figure === null ? "" : `${formatNumberIn(figure, figureFormat, language)}${unit ? ` ${unit}` : ""}`;
     });
     return substituted.replace(/\s{2,}/g, " ").trim();
+  }
+  function namedFigureIn(held2, format, language) {
+    if (typeof held2 === "string") return wordsInLanguage(wordingIn(held2) ?? void 0, language) ?? held2;
+    return formatNumberIn(held2, format, language);
   }
 
   // vos.Tendril/src/api/compareNames.ts
@@ -3762,8 +3766,9 @@
   function figuresOf(thing, names, index) {
     const properties = effectiveProperties(thing, index);
     const declared = [properties, effectivePropertyTypes(thing, index), effectiveDerivedDefinitions(thing, index)];
-    return Object.fromEntries(names.filter((name) => declared.some((held2) => Object.hasOwn(held2, name))).map((name) => [name, nullableNumber(properties[name])]));
+    return Object.fromEntries(names.filter((name) => declared.some((held2) => Object.hasOwn(held2, name))).map((name) => [name, textHeld(properties[name]) ?? nullableNumber(properties[name])]));
   }
+  var textHeld = (value) => typeof value === "string" && value !== "" ? value : null;
   async function resolveOrigin(binding, context) {
     const carrying = await thingsReached(binding.thing, binding.via, context);
     return Promise.all(carrying.map(async (thing) => {
