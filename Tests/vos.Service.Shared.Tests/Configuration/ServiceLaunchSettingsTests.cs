@@ -213,11 +213,11 @@ public class ServiceLaunchSettingsTests
     }
 
     [Fact]
-    public void WaitForAPassedOnRequest_WithNoPassedOnRequestLimitGiven_IsThirtyFiveSeconds()
+    public void WaitForAPassedOnRequest_WithNoPassedOnRequestLimitGiven_IsNinetyFiveSeconds()
     {
         var result = ServiceLaunchSettings.Parse(["--port=7111", "--myceliumUrl=https://localhost:7243"]);
 
-        result!.WaitForAPassedOnRequest.Should().Be(TimeSpan.FromSeconds(35));
+        result!.WaitForAPassedOnRequest.Should().Be(TimeSpan.FromSeconds(95));
     }
 
     [Fact]

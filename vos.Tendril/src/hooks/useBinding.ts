@@ -1,5 +1,7 @@
-import { useEffect, useRef, useState } from 'react';
-import { heldStepParameters, resolveBindingOrRefusal, type BindingResult, type ModelIndex, type ResolveContext } from '../api/dashboardApi';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import {
+  heldStepParameters, resolveBindingOrRefusal, withFiguresOfTheLoadedModel, type BindingResult, type ModelIndex, type ResolveContext,
+} from '../api/dashboardApi';
 import { askedOfTheBroker, followsTheLoadedModel, statesRead } from '../api/bindingRefresh';
 import type { Binding } from '../types/dashboard';
 import { useLatest } from './useLatest';
@@ -121,6 +123,12 @@ export function useBindings(bindings: (Binding | undefined)[], context: ResolveC
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [everyQuestion]);
 
-  if (resolved.key === key && resolved.states.length === bindings.length) return resolved.states;
+  const states = useMemo(
+    () => resolved.states.map((state, at) =>
+      bindings[at]?.kind === 'verdict' ? { ...state, value: withFiguresOfTheLoadedModel(state.value, context.index) } : state),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [resolved, context.index],
+  );
+  if (resolved.key === key && states.length === bindings.length) return states;
   return bindings.map((b) => ({ loading: !!b, value: null, error: false }));
 }

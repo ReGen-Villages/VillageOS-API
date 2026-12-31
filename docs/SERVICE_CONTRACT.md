@@ -27,7 +27,7 @@ Mycelium starts a service with these flags (a service ignores ones it doesn't ne
 | `--myceliumUrl` | Mycelium base URL |
 | `--issuer` / `--audience` | Expected JWT issuer/audience (validation must match what Mycelium signs) |
 | `--serviceCallLimitSeconds` | How long Mycelium waits for the service to answer a service call, in whole seconds (15 by default), so a service can keep its own waits shorter |
-| `--passedOnRequestLimitSeconds` | The same for a request Mycelium passes on to the service from another (30 by default). A service reads either limit as none when it is absent or unusable, and is free to keep a limit of its own or none |
+| `--passedOnRequestLimitSeconds` | The same for a request Mycelium passes on to the service from another (90 by default). A service reads either limit as none when it is absent or unusable, and is free to keep a limit of its own or none |
 | `--scheme=https` | Passed only when Mycelium runs with `Https:Only` on. It then addresses the service at `https://localhost:<port>`, so a service given this flag must answer `/handle`, `/health`, `/stats` and `/shutdown` over HTTPS; a self-registration naming an `http://` address is refused with `400`. The shared C# host does not act on the flag |
 
 Plain service-specific flags (such as `--mode=consumes`) are passed through verbatim.

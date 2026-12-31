@@ -1846,6 +1846,7 @@ export const en = {
     changeOffStep: "Choose a value in steps of {{step}}, starting at {{least}}.",
     changeNotOffered: "This choice is not offered here.",
     changesRaisedTogether: "Raise one share at a time.",
+    noBorder: "The site has no border yet. Draw the border first, then mark the entrances on it.",
     signInRequired: "Sign in to change this study.",
     mayNotChange: "Your account may not change this study.",
     siteNotSubmitted: "No submission was found for this site.",

@@ -17,23 +17,10 @@ public class LayoutRequestTests : SignedInStudyTests
     private static readonly string ThisAddress = BrokerSnapshot.AddressOn("Willow Bend");
     private static readonly DateTimeOffset ModelInstant = new(2031, 5, 4, 12, 0, 0, TimeSpan.Zero);
 
-    private static async Task<HttpResponseMessage> AskAsSubmitterAsync(
-        IntakeWebApplicationFactory factory, HttpClient client, string submissionId, string? ticketFor = null)
-    {
-        var address = ticketFor ?? ThisAddress;
-        (await client.PostAsJsonAsync("/submissions/verification", new { emailAddress = address })).EnsureSuccessStatusCode();
-        var exchanged = await client.PostAsJsonAsync("/submissions/ticket",
-            new { emailAddress = address, code = factory.Mailer.CodeSentTo(address) });
-        exchanged.EnsureSuccessStatusCode();
-        var ticket = (await exchanged.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("ticket").GetString()!;
-
-        using var request = new HttpRequestMessage(HttpMethod.Post, "/submissions/layout-request")
-        {
-            Content = JsonContent.Create(new { submissionId, emailAddress = ThisAddress }),
-        };
-        request.Headers.Add(SubmissionTicket.HeaderName, ticket);
-        return await client.SendAsync(request);
-    }
+    private static Task<HttpResponseMessage> AskAsSubmitterAsync(
+        IntakeWebApplicationFactory factory, HttpClient client, string submissionId, string? ticketFor = null) =>
+        PostWithATicketAsync(
+            factory, client, "/submissions/layout-request", new { submissionId, emailAddress = ThisAddress }, ticketFor ?? ThisAddress);
 
     private static async Task<HttpResponseMessage> AskAsReviewerAsync(HttpClient client, string? token, Guid? site = null)
     {

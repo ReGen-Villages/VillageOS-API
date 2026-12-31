@@ -124,6 +124,16 @@ public class StudyInputsTests
         inputs.WaitingFor(["population", "domesticWaterLitresPerResidentPerDay"]).Should().BeEmpty();
     }
 
+    [Theory]
+    [InlineData("""{ "SiteStudy.homes": { "Value": 12.5 } }""", 12.5)]
+    [InlineData("""{ "SiteStudy.homes": { "Value": 0 } }""", 0.0)]
+    [InlineData("""{ "SiteStudy.homes": { "Value": null } }""", null)]
+    [InlineData("""{ "SiteStudy.plots": { "Value": 3 } }""", null)]
+    public void A_number_that_is_withheld_or_not_carried_is_unknown_and_nought_is_not(string answered, double? expected)
+    {
+        Reading(answered).NumberIfKnown("homes").Should().Be(expected);
+    }
+
     // The route wraps every value in an envelope, and a value answered bare is read as itself rather than
     // refused: the envelope is the route's shape, not the reader's requirement.
     [Fact]

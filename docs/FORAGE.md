@@ -417,7 +417,7 @@ a division is later put on the site or on its Place.
 
 **A lookup is bounded twice.** A provider that accepts the connection and then goes quiet is ended by
 Mycelium's limit on the request it passes on. Forage's own wait ends a lookup the broker never
-answers at all: `--passedOnRequestLimitSeconds` plus 5 seconds (30 seconds plus 5 when no limit is
+answers at all: `--passedOnRequestLimitSeconds` plus 5 seconds (90 seconds plus 5 when no limit is
 given), so the broker, which holds the limit, always gives up first. Resolve region also gives
 each lookup only the time its own call has left, so the step answers inside Mycelium's limit on a
 passed-on request; a lookup not answered by then is given up, and the step answers the site's address

@@ -42,6 +42,16 @@ public abstract class StudyStepService : DagNodeService
     protected async Task<StudyInputs> InputsOfAsync(Guid thingId, string serviceName, CancellationToken cancellationToken) =>
         new(await GetAsync(MyceliumRoutes.ThingProperties(thingId), cancellationToken) ?? Empty, serviceName);
 
+    // One request for all, and a Thing the model no longer holds answers with nothing known.
+    protected async Task<IReadOnlyDictionary<Guid, StudyInputs>> InputsOfEachAsync(
+        IReadOnlyCollection<Guid> thingIds, string serviceName, CancellationToken cancellationToken)
+    {
+        if (thingIds.Count == 0) return new Dictionary<Guid, StudyInputs>();
+        var answer = await GetAsync(MyceliumRoutes.PropertiesOfThings(thingIds), cancellationToken) ?? Empty;
+        return thingIds.ToDictionary(
+            id => id, id => new StudyInputs(answer.TryGetProperty(id.ToString(), out var properties) ? properties : Empty, serviceName));
+    }
+
     protected async Task<IReadOnlyList<Reading>> SeriesAsync(Guid siteId, string series, CancellationToken cancellationToken)
     {
         var answer = await GetAsync($"/api/things/{siteId}/properties/{Uri.EscapeDataString(series)}/observations", cancellationToken);

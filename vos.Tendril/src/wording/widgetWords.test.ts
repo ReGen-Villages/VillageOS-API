@@ -119,6 +119,13 @@ describe('widgetWords', () => {
     expect(words.title).toBe('Hot and very dry (180 mm)');
   });
 
+  it('puts the figures that a held state\'s words name by their property into those words', () => {
+    const headline: Widget = { type: 'columns', title: '{climate}', series: [{ label: 'High', value: highs }], figures: [{ key: 'climate', value: climate }] };
+    const held = [{ state: 'HotClimate', reads: 'Hot on {hotDays:integer} days', value: null, target: null, figures: { hotDays: 90 } }];
+
+    expect(widgetWords(headline, [null, null, held], 'en', spanned).title).toBe('Hot on 90 days');
+  });
+
   it('leaves the title out whole where a verdict it names holds no state', () => {
     const headline: Widget = { type: 'columns', title: '{climate} and {rain}', series: [{ label: 'High', value: highs }], figures: [{ key: 'climate', value: climate }, { key: 'rain', value: rain }] };
 

@@ -1,4 +1,5 @@
 using System.Net;
+using System.Net.Http.Json;
 using System.Security.Claims;
 using System.Text.Json;
 using vos.Tests.Shared;
@@ -57,4 +58,17 @@ public abstract class SignedInStudyTests
     };
 
     protected List<Asked> Fragments => _asked.Where(asked => asked.Path == "/api/model/fragment").ToList();
+
+    private protected static async Task<HttpResponseMessage> PostWithATicketAsync(
+        IntakeWebApplicationFactory factory, HttpClient client, string route, object body, string ticketFor)
+    {
+        (await client.PostAsJsonAsync("/submissions/verification", new { emailAddress = ticketFor })).EnsureSuccessStatusCode();
+        var exchanged = await client.PostAsJsonAsync("/submissions/ticket", new { emailAddress = ticketFor, code = factory.Mailer.CodeSentTo(ticketFor) });
+        exchanged.EnsureSuccessStatusCode();
+        var ticket = (await exchanged.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("ticket").GetString()!;
+
+        using var request = new HttpRequestMessage(HttpMethod.Post, route) { Content = JsonContent.Create(body) };
+        request.Headers.Add(SubmissionTicket.HeaderName, ticket);
+        return await client.SendAsync(request);
+    }
 }

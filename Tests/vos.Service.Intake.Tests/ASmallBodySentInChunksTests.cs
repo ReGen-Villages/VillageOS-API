@@ -24,6 +24,7 @@ public class ASmallBodySentInChunksTests
         { "/submissions/ticket", RefusalCode.EmailAddressMissing },
         { "/submissions/findings", RefusalCode.ReferenceAndAddressNeeded },
         { "/submissions/changes", RefusalCode.ReferenceAndAddressNeeded },
+        { "/submissions/entrances", RefusalCode.ReferenceAndAddressNeeded },
         { "/submissions/layout-request", RefusalCode.ReferenceAndAddressNeeded },
     };
 
@@ -36,7 +37,7 @@ public class ASmallBodySentInChunksTests
     {
         await using var factory = ServedByKestrel();
         using var client = SendingInChunks(factory);
-        var ticket = route is "/submissions/findings" or "/submissions/changes" or "/submissions/layout-request" ? await TicketForAsync(factory, client) : null;
+        var ticket = route is "/submissions/findings" or "/submissions/changes" or "/submissions/entrances" or "/submissions/layout-request" ? await TicketForAsync(factory, client) : null;
         var body = AnswerableBodyFor(route, padding: new string('x', (int)CapOf(route)));
 
         var stated = await PostAsync(client, route, new StringContent(body, Encoding.UTF8, "application/json"), ticket);
@@ -87,7 +88,7 @@ public class ASmallBodySentInChunksTests
         "/submissions/plots-in-view" => new { southLatitude = 25.0, westLongitude = 55.4, northLatitude = 25.1, eastLongitude = 55.5, zoom = 17, padding },
         "/submissions/verification" => new { emailAddress = Address, padding },
         "/submissions/ticket" => new { emailAddress = Address, code = "000000", padding },
-        "/submissions/findings" or "/submissions/changes" or "/submissions/layout-request" => new { submissionId = "a-submission", emailAddress = Address, padding },
+        "/submissions/findings" or "/submissions/changes" or "/submissions/entrances" or "/submissions/layout-request" => new { submissionId = "a-submission", emailAddress = Address, padding },
         _ => throw new ArgumentOutOfRangeException(nameof(route), route, "not a small-body route"),
     });
 

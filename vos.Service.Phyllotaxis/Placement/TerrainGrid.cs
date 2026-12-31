@@ -75,6 +75,27 @@ public sealed class TerrainGrid
         return Inside[index] && Ground[index] == Placement.Ground.Buildable;
     }
 
+    public bool IsKeptClear(Point point) => Ground[IndexOf(NearestCell(point))] != Placement.Ground.Buildable;
+
+    public double HeightAt(Point point)
+    {
+        var column = Math.Clamp(point.East / CellMetres, 0, Columns - 1);
+        var row = Math.Clamp(point.North / CellMetres, 0, Rows - 1);
+        var (west, south) = ((int)column, (int)row);
+        var (eastShare, northShare) = (column - west, row - south);
+
+        var height = 0.0;
+        foreach (var (cell, share) in new[]
+                 {
+                     (new Cell(west, south), (1 - eastShare) * (1 - northShare)),
+                     (new Cell(west + 1, south), eastShare * (1 - northShare)),
+                     (new Cell(west, south + 1), (1 - eastShare) * northShare),
+                     (new Cell(west + 1, south + 1), eastShare * northShare),
+                 })
+            if (share > 0) height += share * HeightMetres[IndexOf(cell)];
+        return height;
+    }
+
     public Point CentreOf(Cell cell) => new(cell.Column * CellMetres, cell.Row * CellMetres);
 
     public Cell NearestCell(Point point) =>

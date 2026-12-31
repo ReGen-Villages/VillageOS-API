@@ -11,7 +11,7 @@ import type { NumberFormat, VerdictCandidate, VerdictRow } from '../types/dashbo
 import { ORIGIN_KINDS, type OriginKind } from '../types/vos';
 import { formatNumberIn } from './formatNumber';
 import { originSentence } from './originSentence';
-import { verdictSentence } from './verdictSentence';
+import { verdictSentence, type NamedFigures } from './verdictSentence';
 
 /** A figure as a card shows it: the word a binding resolved to, or the number in the widget's format. */
 export function figureText(value: BindingResult, format: NumberFormat | undefined, language: string): string {
@@ -75,7 +75,7 @@ export function verdictReadings(row: VerdictRow, verdicts: Row[], language: stri
         state: String(verdict.state),
         sentence: verdictSentence(
           typeof verdict.reads === 'string' ? verdict.reads : '',
-          { value: nullableNumber(verdict.value), target: nullableNumber(verdict.target) },
+          { value: nullableNumber(verdict.value), target: nullableNumber(verdict.target), named: verdict.figures as NamedFigures | undefined },
           language,
           row.format,
           row.unit,

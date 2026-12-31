@@ -46,6 +46,7 @@ import { valueOrigin } from '../utils/propertyOrigin';
 import { findRange } from '../utils/rangeHelpers';
 import { tendrilWord } from '../i18n/words';
 import { wordingIn, wordsInLanguage } from '../i18n/termWording';
+import { propertiesNamedIn, type NamedFigures } from '../wording/verdictSentence';
 import { BASE_LANGUAGE } from '../i18n/languages';
 import { compareNamesIn } from './compareNames';
 import { BINDS_PREDICATE_NAME, PAGE_ROLE_ID, PREDICATE_ROLE_ID } from './platformRoles';
@@ -1107,18 +1108,39 @@ async function resolveVerdict(binding: Extract<Binding, { kind: 'verdict' }>, co
       const levers = candidate.levers && judgedAgainst
         ? leversFor(judgedAgainst.PropertyName, judgedAgainst.Operator, thing, context.index)
         : [];
+      const reads = candidate.reads ?? wordsInLanguage(wordingIn(range?.Wording) ?? undefined, context.language ?? BASE_LANGUAGE);
+      const named = propertiesNamedIn(reads ?? '');
       return {
         state: candidate.state,
-        reads: candidate.reads ?? wordsInLanguage(wordingIn(range?.Wording) ?? undefined, context.language ?? BASE_LANGUAGE),
+        reads,
         property: judgedAgainst ? judgedAgainst.PropertyName : null,
         operator: judgedAgainst ? judgedAgainst.Operator : null,
         target: judgedAgainst ? nullableNumber(judgedAgainst.Value) : null,
         value: judgedAgainst ? nullableNumber(properties[judgedAgainst.PropertyName]) : null,
         ...(levers.length ? { levers } : {}),
+        ...(named.length ? { figures: figuresOf(thing, named, context.index), figuresOn: thing.Id } : {}),
       };
     });
   }));
   return verdictsOf.flat();
+}
+
+function figuresOf(thing: VosThing, names: string[], index: ModelIndex): NamedFigures {
+  const properties = effectiveProperties(thing, index);
+  const declared = [properties, effectivePropertyTypes(thing, index), effectiveDerivedDefinitions(thing, index)];
+  return Object.fromEntries(names
+    .filter((name) => declared.some((held) => Object.hasOwn(held, name)))
+    .map((name) => [name, nullableNumber(properties[name])]));
+}
+
+/** A held state is asked again only when a state changes, so the figures its wording names are read here. */
+export function withFiguresOfTheLoadedModel(verdicts: BindingResult, index: ModelIndex): BindingResult {
+  const rows = asRows(verdicts);
+  if (!rows.some((row) => row.figures)) return verdicts;
+  return rows.map((row) => {
+    const thing = row.figures ? index.byId.get(String(row.figuresOn)) : undefined;
+    return thing ? { ...row, figures: figuresOf(thing, propertiesNamedIn(String(row.reads)), index) } : row;
+  });
 }
 
 async function resolveOrigin(binding: Extract<Binding, { kind: 'origin' }>, context: ResolveContext): Promise<BindingResult> {

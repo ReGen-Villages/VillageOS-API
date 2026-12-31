@@ -63,6 +63,12 @@ describe('the verdicts a row reads as', () => {
     expect(short).toMatchObject({ state: 'Short', sentence: '9,3 days against a target of 14,0 days' });
   });
 
+  it('puts the figures a verdict names by their property into the wording', () => {
+    const [short] = verdictReadings(row, [{ state: 'Short', reads: 'short, with {springs:integer} springs', figures: { springs: 3 } }], 'en');
+
+    expect(short.sentence).toBe('short, with 3 springs');
+  });
+
   it('words each input a verdict offers with the wording of the direction it must move', () => {
     const [short] = verdictReadings(row, [{ state: 'Short', reads: 'short', value: 9, target: 14, levers: [stored, drawn, inflow] }], 'de');
 
