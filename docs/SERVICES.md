@@ -1173,7 +1173,8 @@ A handler usually reacts to model changes (via subscriptions, §5.1) and writes 
 an embedded contract schema (§9) before the call. The first four surface failures as an
 `HttpRequestException` carrying the `StatusCode`; the last two answer with a `BrokerAnswer` instead:
 whether the broker accepted the request, the broker's words, whether the request can be tried again
-(a status of 500 or more, or the broker not reached), and the broker's `Retry-After`.
+(a status of 500 or more, or the broker not reached), and the broker's `Retry-After`. Tributary's own
+client also states whether the broker had no room for the readings, in which case nothing was written.
 
 | Helper | Write kind | Route | Returns |
 |---|---|---|---|

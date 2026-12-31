@@ -114,20 +114,21 @@ public class MyceliumClient : MyceliumClientBase, IEndpointMyceliumClient
 
                 var error = await response.Content.ReadAsStringAsync(cancellationToken);
                 var refusal = PlatformAnswer.RefusalOf(response.StatusCode, error);
-                if (response.StatusCode != HttpStatusCode.ServiceUnavailable
-                    || response.Headers.RetryAfter?.Delta is not { } wait
-                    || wait > LongestWaitForARefusedBatch)
+                var waitForRoom = response.StatusCode == HttpStatusCode.ServiceUnavailable ? response.Headers.RetryAfter?.Delta : null;
+                if (waitForRoom is not { } wait || wait > LongestWaitForARefusedBatch)
                 {
                     Logger.LogWarning("Failed to submit {Count} observations to thing {ThingId}. Status: {StatusCode}. Error: {Error}",
                         samples.Count, thingId, response.StatusCode, error);
-                    return new BrokerAnswer(false, refusal, CanBeTriedAgain: RegistrationAnswer.MaySucceedLater(response.StatusCode));
+                    return new BrokerAnswer(false, refusal, CanBeTriedAgain: RegistrationAnswer.MaySucceedLater(response.StatusCode),
+                        HadNoRoom: waitForRoom is not null);
                 }
 
                 if (attempt == MostAttemptsAtOneBatch)
                 {
                     Logger.LogWarning("Dropped {Count} observations to thing {ThingId}: the broker's readings queue was still full after {Attempts} attempts. Error: {Error}",
                         samples.Count, thingId, attempt, error);
-                    return new BrokerAnswer(false, $"The broker's readings queue was still full after {attempt} attempts: {refusal}", CanBeTriedAgain: true);
+                    return new BrokerAnswer(false, $"The broker's readings queue was still full after {attempt} attempts: {refusal}",
+                        CanBeTriedAgain: true, HadNoRoom: true);
                 }
 
                 Logger.LogInformation("The broker's readings queue is full; sending {Count} observations to thing {ThingId} again in {Seconds} seconds",

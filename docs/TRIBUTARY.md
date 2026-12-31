@@ -592,6 +592,10 @@ Tributary's contract is **fetch-and-shape**:
    waits the seconds given and sends the same batch again, a bounded number of times, and only then
    drops it and reports the ingest as failed. A refusal that names no wait, or a wait too long for the
    retries to fit inside the call the broker is waiting on, is not sent again.
+   Where the broker still had no room, Tributary answers the call with 503, and the step answers it as try
+   again: nothing of the batch was written. Any other refused write of readings fails for good with 400, also
+   where the broker was not reached, because a value could otherwise stand twice. Readings about Things an
+   endpoint only finds and never creates can also be tried again after those.
 
    **The deadline.** When Mycelium passes `--passedOnRequestLimitSeconds`, Tributary gives each request
    it is passed one deadline: that limit minus 2 seconds from when it arrives. It is the shared

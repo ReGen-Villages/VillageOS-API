@@ -197,8 +197,9 @@ public class ObservationIngestService
 
             if (samples.Count > 0)
             {
-                if (RefusalOf(await _myceliumClient.SubmitObservationsAsync(entityId, samples, cancellationToken)) is { } refused)
-                    return new ObservationIngestResult(false, entitiesTouched, observationsSubmitted, refused, name);
+                var answer = await _myceliumClient.SubmitObservationsAsync(entityId, samples, cancellationToken);
+                if (RefusalOf(answer) is { } refused)
+                    return new ObservationIngestResult(false, entitiesTouched, observationsSubmitted, refused, name, CanBeTriedAgain: answer.HadNoRoom);
                 observationsSubmitted += samples.Count;
             }
         }
@@ -315,9 +316,13 @@ public class ObservationIngestService
             return new ObservationIngestResult(false, 1, 0, $"The broker did not store the history: {refused.Refusal}", null,
                 CanBeTriedAgain: refused.CanBeTriedAgain);
 
-        if (current.Count > 0
-            && RefusalOf(await _myceliumClient.SubmitObservationsAsync(subjectId, current, cancellationToken)) is { } refusedNow)
-            return new ObservationIngestResult(false, 1, 0, refusedNow, null);
+        if (current.Count > 0)
+        {
+            // Only a refusal for lack of room is certain to have written nothing; after any other, a second try could write a value twice.
+            var answer = await _myceliumClient.SubmitObservationsAsync(subjectId, current, cancellationToken);
+            if (RefusalOf(answer) is { } refusedNow)
+                return new ObservationIngestResult(false, 1, 0, refusedNow, null, CanBeTriedAgain: answer.HadNoRoom);
+        }
 
         IReadOnlyList<string> valuesLeftOut = [];
         if (plan.Writes.Count > 0)

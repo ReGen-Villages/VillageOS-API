@@ -1015,7 +1015,8 @@ is judged (the discovery drawing's *Judge history* box), which moves its current
 readings and works out again the derived values that read them.
 When the server's readings queue is full it refuses the readings and says when to send them again;
 Tributary waits that long and sends them again, a few times at most, and stops if the call it is part
-of has been given up. Tributary fetches and reshapes; it computes nothing. A
+of has been given up. Where there is still no room, the pipeline box fails so it may be tried again.
+Tributary fetches and reshapes; it computes nothing. A
 reply the provider refused is carried back with the provider's own status and words, and with the
 wait the provider asked for where it gave one.
 
