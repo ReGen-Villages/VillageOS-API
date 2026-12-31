@@ -159,6 +159,7 @@ public class EarlierSiteStepTests
         Source(things, HazardPortal, "https://hazard.test/{divisionCode}/{hazardCode}.json");
         things.Stating(RiverRecord, "historyYears", 2).Stating(RiverRecord, "yearsPerSlice", 1).Stating(RiverRecord, "firstSharedYear", 2017)
             .Stating(FlowRecord, "historyYears", 2).Stating(FlowRecord, "yearsPerSlice", 2)
+            .Stating(RiverRecord, "daysUntilYearCounts", 0).Stating(FlowRecord, "daysUntilYearCounts", 0)
             .Relate(RiverRecord, "yearsComparedBy", "flow")
             .Relate(HazardPortal, CoverageWords.ResolvesOnto, "Assessment");
         foreach (var figure in new[] { "squareLatitude", "squareLongitude", "squareHeight" })
