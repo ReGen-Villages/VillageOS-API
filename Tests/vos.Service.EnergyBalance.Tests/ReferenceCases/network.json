@@ -1,0 +1,170 @@
+[
+  {
+    "homesPerTransformer": 20,
+    "homePeakKilowatts": 2.0,
+    "feederMetres": 150,
+    "powerFactor": 0.92,
+    "voltageDropPercent": 0.2858
+  },
+  {
+    "homesPerTransformer": 20,
+    "homePeakKilowatts": 2.0,
+    "feederMetres": 150,
+    "powerFactor": 1.0,
+    "voltageDropPercent": 0.1695
+  },
+  {
+    "homesPerTransformer": 20,
+    "homePeakKilowatts": 2.0,
+    "feederMetres": 300,
+    "powerFactor": 0.92,
+    "voltageDropPercent": 0.4464
+  },
+  {
+    "homesPerTransformer": 20,
+    "homePeakKilowatts": 2.0,
+    "feederMetres": 300,
+    "powerFactor": 1.0,
+    "voltageDropPercent": 0.299
+  },
+  {
+    "homesPerTransformer": 20,
+    "homePeakKilowatts": 4.0,
+    "feederMetres": 150,
+    "powerFactor": 0.92,
+    "voltageDropPercent": 0.5734
+  },
+  {
+    "homesPerTransformer": 20,
+    "homePeakKilowatts": 4.0,
+    "feederMetres": 150,
+    "powerFactor": 1.0,
+    "voltageDropPercent": 0.3401
+  },
+  {
+    "homesPerTransformer": 20,
+    "homePeakKilowatts": 4.0,
+    "feederMetres": 300,
+    "powerFactor": 0.92,
+    "voltageDropPercent": 0.8968
+  },
+  {
+    "homesPerTransformer": 20,
+    "homePeakKilowatts": 4.0,
+    "feederMetres": 300,
+    "powerFactor": 1.0,
+    "voltageDropPercent": 0.6006
+  },
+  {
+    "homesPerTransformer": 40,
+    "homePeakKilowatts": 2.0,
+    "feederMetres": 150,
+    "powerFactor": 0.92,
+    "voltageDropPercent": 0.5587
+  },
+  {
+    "homesPerTransformer": 40,
+    "homePeakKilowatts": 2.0,
+    "feederMetres": 150,
+    "powerFactor": 1.0,
+    "voltageDropPercent": 0.3283
+  },
+  {
+    "homesPerTransformer": 40,
+    "homePeakKilowatts": 2.0,
+    "feederMetres": 300,
+    "powerFactor": 0.92,
+    "voltageDropPercent": 0.8673
+  },
+  {
+    "homesPerTransformer": 40,
+    "homePeakKilowatts": 2.0,
+    "feederMetres": 300,
+    "powerFactor": 1.0,
+    "voltageDropPercent": 0.5768
+  },
+  {
+    "homesPerTransformer": 40,
+    "homePeakKilowatts": 4.0,
+    "feederMetres": 150,
+    "powerFactor": 0.92,
+    "voltageDropPercent": 1.1245
+  },
+  {
+    "homesPerTransformer": 40,
+    "homePeakKilowatts": 4.0,
+    "feederMetres": 150,
+    "powerFactor": 1.0,
+    "voltageDropPercent": 0.6609
+  },
+  {
+    "homesPerTransformer": 40,
+    "homePeakKilowatts": 4.0,
+    "feederMetres": 300,
+    "powerFactor": 0.92,
+    "voltageDropPercent": 1.7495
+  },
+  {
+    "homesPerTransformer": 40,
+    "homePeakKilowatts": 4.0,
+    "feederMetres": 300,
+    "powerFactor": 1.0,
+    "voltageDropPercent": 1.163
+  },
+  {
+    "homesPerTransformer": 80,
+    "homePeakKilowatts": 2.0,
+    "feederMetres": 150,
+    "powerFactor": 0.92,
+    "voltageDropPercent": 1.1097
+  },
+  {
+    "homesPerTransformer": 80,
+    "homePeakKilowatts": 2.0,
+    "feederMetres": 150,
+    "powerFactor": 1.0,
+    "voltageDropPercent": 0.649
+  },
+  {
+    "homesPerTransformer": 80,
+    "homePeakKilowatts": 2.0,
+    "feederMetres": 300,
+    "powerFactor": 0.92,
+    "voltageDropPercent": 1.7195
+  },
+  {
+    "homesPerTransformer": 80,
+    "homePeakKilowatts": 2.0,
+    "feederMetres": 300,
+    "powerFactor": 1.0,
+    "voltageDropPercent": 1.139
+  },
+  {
+    "homesPerTransformer": 80,
+    "homePeakKilowatts": 4.0,
+    "feederMetres": 150,
+    "powerFactor": 0.92,
+    "voltageDropPercent": 2.248
+  },
+  {
+    "homesPerTransformer": 80,
+    "homePeakKilowatts": 4.0,
+    "feederMetres": 150,
+    "powerFactor": 1.0,
+    "voltageDropPercent": 1.3154
+  },
+  {
+    "homesPerTransformer": 80,
+    "homePeakKilowatts": 4.0,
+    "feederMetres": 300,
+    "powerFactor": 0.92,
+    "voltageDropPercent": 3.5
+  },
+  {
+    "homesPerTransformer": 80,
+    "homePeakKilowatts": 4.0,
+    "feederMetres": 300,
+    "powerFactor": 1.0,
+    "voltageDropPercent": 2.3156
+  }
+]
