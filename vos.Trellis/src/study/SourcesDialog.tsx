@@ -104,7 +104,7 @@ function Licence({ licence }: { licence: ListedLicence }) {
         : 'study.sources.answers.no',
   );
   return (
-    <div className="ml-3 mt-1 text-xs">
+    <div className="ms-3 mt-1 text-xs">
       {licence.termsAddress === null ? (
         <span>{licence.name}</span>
       ) : (

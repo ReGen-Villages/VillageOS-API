@@ -93,7 +93,7 @@ export function ChoiceScreen({
           <div className="flex items-center text-xs text-zinc-600 dark:text-zinc-400 px-3 py-1 mb-1 border-b border-zinc-200 dark:border-zinc-700">
             <button
               onClick={() => toggleSort('name')}
-              className="flex-1 text-left hover:text-zinc-900 dark:hover:text-zinc-200 transition-colors"
+              className="flex-1 text-start hover:text-zinc-900 dark:hover:text-zinc-200 transition-colors"
             >
               {t('authentication.columnName')} {sortArrow('name')}
             </button>
@@ -106,7 +106,7 @@ export function ChoiceScreen({
           </div>
         )}
 
-        <div className="max-h-80 overflow-y-auto space-y-1 pr-1">
+        <div className="max-h-80 overflow-y-auto space-y-1 pe-1">
           {shownChoices.length === 0 ? (
             <p className="text-sm text-zinc-500 text-center py-4">{search ? noMatch : noneAvailable}</p>
           ) : (
@@ -115,11 +115,11 @@ export function ChoiceScreen({
                 key={key}
                 onClick={() => onChoose(key)}
                 disabled={loading}
-                className="w-full flex items-center px-3 py-2 bg-zinc-50 dark:bg-zinc-700 hover:bg-zinc-200 dark:hover:bg-zinc-600 disabled:bg-zinc-300 dark:disabled:bg-zinc-600 disabled:cursor-not-allowed text-zinc-900 dark:text-white text-left rounded transition-colors text-sm"
+                className="w-full flex items-center px-3 py-2 bg-zinc-50 dark:bg-zinc-700 hover:bg-zinc-200 dark:hover:bg-zinc-600 disabled:bg-zinc-300 dark:disabled:bg-zinc-600 disabled:cursor-not-allowed text-zinc-900 dark:text-white text-start rounded transition-colors text-sm"
               >
                 <span className="flex-1 font-medium truncate">{label}</span>
                 {sizeMb !== undefined && (
-                  <span className="text-zinc-600 dark:text-zinc-400 text-xs ml-2 w-20 text-right shrink-0">
+                  <span className="text-zinc-600 dark:text-zinc-400 text-xs ms-2 w-20 text-right shrink-0">
                     {t('common.megabytes', { value: sizeMb })}
                   </span>
                 )}

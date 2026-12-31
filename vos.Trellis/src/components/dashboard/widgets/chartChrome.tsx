@@ -95,7 +95,7 @@ export function FigureTable({ caption, columns, rows, isCaptionHidden }: Figures
       <tbody>
         {rows.map((row) => (
           <tr key={row.name} className="border-t border-zinc-200 dark:border-zinc-700">
-            <th scope="row" className="px-1.5 py-1 text-left font-medium">{row.name}</th>
+            <th scope="row" className="px-1.5 py-1 text-start font-medium">{row.name}</th>
             {row.cells.map((cell, at) => <td key={at} className="px-1.5 py-1 text-right">{cell}</td>)}
           </tr>
         ))}

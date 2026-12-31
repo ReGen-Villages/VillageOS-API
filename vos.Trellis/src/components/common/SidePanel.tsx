@@ -7,7 +7,7 @@ interface Props {
   /** Which side of the work the panel stands on. Everything that differs between the two —
    *  which side the handle is on, which way the chevron points, which border is drawn — follows
    *  from this, so a caller never states the same fact twice. */
-  side: 'left' | 'right';
+  side: 'start' | 'end';
   bounds: Omit<PanelWidthBounds, 'handleSide'>;
   labels: { expand: string; collapse: string; resize: string };
   /** What to call this panel, drawn at its head and announced as its region. Required, because a
@@ -29,9 +29,9 @@ interface Props {
  */
 export function SidePanel({ side, bounds, labels, name, headerControls, children }: Props) {
   const [isFolded, setIsFolded] = useState(false);
-  const panel = usePanelWidth({ ...bounds, handleSide: side === 'left' ? 'right' : 'left' });
+  const panel = usePanelWidth({ ...bounds, handleSide: side === 'start' ? 'end' : 'start' });
 
-  const pointsAway = side === 'left' ? isFolded : !isFolded;
+  const pointsAway = side === 'start' ? isFolded : !isFolded;
   const Chevron = pointsAway ? ChevronRight : ChevronLeft;
 
   const heading = !isFolded && (
@@ -55,7 +55,7 @@ export function SidePanel({ side, bounds, labels, name, headerControls, children
 
   return (
     <>
-      {side === 'right' && handle}
+      {side === 'end' && handle}
       <aside
         aria-label={name}
         // Through a variable, so the dragged width applies only from a tablet up; set inline it would
@@ -63,13 +63,13 @@ export function SidePanel({ side, bounds, labels, name, headerControls, children
         style={isFolded ? undefined : ({ '--panel-width': `${panel.width}px` } as React.CSSProperties)}
         className={clsx(
           'w-full max-h-40 md:max-h-none flex-shrink-0 flex flex-col border-zinc-200 dark:border-zinc-700',
-          side === 'left' ? 'border-b md:border-b-0 md:border-r' : 'border-t md:border-t-0 md:border-l',
+          side === 'start' ? 'border-b md:border-b-0 md:border-e' : 'border-t md:border-t-0 md:border-s',
           // Folded, it is the width of the control that opens it again and nothing else.
           isFolded ? 'md:w-9' : 'md:w-(--panel-width)',
         )}
       >
         <div className="flex items-center gap-1 p-1.5 border-b border-zinc-200 dark:border-zinc-700">
-          {side === 'left' && heading}
+          {side === 'start' && heading}
           <button
             type="button"
             onClick={() => setIsFolded(!isFolded)}
@@ -77,15 +77,15 @@ export function SidePanel({ side, bounds, labels, name, headerControls, children
             aria-label={isFolded ? labels.expand : labels.collapse}
             className="rounded p-1 text-zinc-500 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-800"
           >
-            <Chevron size={15} />
+            <Chevron size={15} className="rtl:-scale-x-100" />
           </button>
-          {side === 'right' && heading}
+          {side === 'end' && heading}
           {!isFolded && headerControls}
         </div>
 
         {!isFolded && <div className="flex-1 min-h-0 flex flex-col overflow-hidden">{children}</div>}
       </aside>
-      {side === 'left' && handle}
+      {side === 'start' && handle}
     </>
   );
 }

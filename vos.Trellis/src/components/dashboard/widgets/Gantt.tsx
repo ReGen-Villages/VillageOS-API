@@ -34,7 +34,7 @@ export function Gantt({ widget, context }: { widget: GanttWidget; context: Resol
           {widget.ticks && (
             <div className="grid mb-1" style={{ gridTemplateColumns: '66px 1fr' }}>
               <div />
-              <div className="flex justify-between text-[10px] text-zinc-400 dark:text-zinc-500">
+              <div dir="ltr" className="flex justify-between text-[10px] text-zinc-400 dark:text-zinc-500">
                 {widget.ticks.map((t) => (
                   <span key={t}>{t}</span>
                 ))}
@@ -44,7 +44,7 @@ export function Gantt({ widget, context }: { widget: GanttWidget; context: Resol
           {rows.map((r) => (
             <div key={r.row} className="grid items-center h-[22px]" style={{ gridTemplateColumns: '66px 1fr' }}>
               <div className="text-[11px] font-semibold text-zinc-600 dark:text-zinc-300">{r.row}</div>
-              <div className="relative h-4 bg-zinc-100 dark:bg-zinc-700 rounded">
+              <div dir="ltr" className="relative h-4 bg-zinc-100 dark:bg-zinc-700 rounded">
                 {r.bars.map((b, i) => (
                   <div
                     key={i}

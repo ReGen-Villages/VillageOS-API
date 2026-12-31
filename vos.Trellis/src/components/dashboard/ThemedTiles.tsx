@@ -187,7 +187,7 @@ export function ThemedTiles({
                   type="button"
                   onClick={() => setView({ kind: 'widget', tile: view.tile, card: at })}
                   aria-label={t('tiles.open', { title: widget.title ?? '' })}
-                  className="absolute top-3 right-3 rounded-md p-1.5 text-zinc-400 hover:bg-zinc-100 hover:text-zinc-700 dark:hover:bg-zinc-700 dark:hover:text-zinc-200"
+                  className="absolute top-3 end-3 rounded-md p-1.5 text-zinc-400 hover:bg-zinc-100 hover:text-zinc-700 dark:hover:bg-zinc-700 dark:hover:text-zinc-200"
                 >
                   <Maximize2 size={14} aria-hidden="true" />
                 </button>
@@ -262,7 +262,7 @@ function ChartTile({
         event.preventDefault();
         press();
       }}
-      className="cursor-pointer rounded-lg border border-zinc-200 bg-white p-3 text-left hover:border-zinc-400 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 dark:border-zinc-700 dark:bg-zinc-800"
+      className="cursor-pointer rounded-lg border border-zinc-200 bg-white p-3 text-start hover:border-zinc-400 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 dark:border-zinc-700 dark:bg-zinc-800"
     >
       <SmallPicture.Provider value={picture}>
         <WidgetRenderer key={timesAsked} widget={widget} context={context} />
@@ -323,7 +323,7 @@ function ThemeCard({
   const absent = figures === null ? null : absentReading(section, figures);
   const face = theme?.colour ?? NEUTRAL_FACE;
   const ink = inkFor(face) === 'dark' ? 'text-zinc-800' : 'text-white';
-  const shape = `flex min-h-32 flex-col gap-2 rounded-2xl p-4 text-left ${ink}`;
+  const shape = `flex min-h-32 flex-col gap-2 rounded-2xl p-4 text-start ${ink}`;
 
   const content = (
     <>
@@ -406,7 +406,7 @@ function StripEntry({ tile, name, figures }: { tile: Tile; name: string; figures
       />
       <span className="text-zinc-600 dark:text-zinc-400">{name}</span>
       {figures !== null && (
-        <span className="ml-auto font-semibold tabular-nums text-zinc-900 dark:text-zinc-100">
+        <span className="ms-auto font-semibold tabular-nums text-zinc-900 dark:text-zinc-100">
           {readingWords(tile.section, figures, (absent) => t(absent))}
         </span>
       )}

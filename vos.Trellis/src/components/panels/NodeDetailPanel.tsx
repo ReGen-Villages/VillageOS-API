@@ -316,7 +316,7 @@ function CollapsiblePropertyGroup({ label, count, onNavigate, expanded, onToggle
         <span className="text-[10px] text-zinc-600 shrink-0">({count})</span>
       </div>
       {expanded && (
-        <div className="ml-4">
+        <div className="ms-4">
           <EditablePropertyList
             properties={properties}
             entityId={entityId}
@@ -442,7 +442,7 @@ function LogicalChildrenSection({ thingId, relationships, allThings, hasGeometry
         <button
           key={child.Id}
           onClick={() => onSelectNode(child.Id)}
-          className="block w-full text-left py-1 text-xs hover:bg-zinc-200 dark:hover:bg-zinc-800 rounded px-1"
+          className="block w-full text-start py-1 text-xs hover:bg-zinc-200 dark:hover:bg-zinc-800 rounded px-1"
         >
           <span className="text-purple-400">{child.Name || formatGuid(child.Id)}</span>
         </button>

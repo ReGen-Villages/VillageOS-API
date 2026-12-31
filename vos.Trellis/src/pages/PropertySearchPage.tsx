@@ -266,7 +266,7 @@ export function PropertySearchPage() {
                       {m.ownerType === 'thing' && (
                         <button
                           onClick={() => loadHistory(m)}
-                          className="ml-auto text-zinc-600 hover:text-zinc-300 opacity-0 group-hover:opacity-100 transition-opacity flex-shrink-0"
+                          className="ms-auto text-zinc-600 hover:text-zinc-300 opacity-0 group-hover:opacity-100 transition-opacity flex-shrink-0"
                           title={t('propertySearch.viewHistory')}
                         >
                           {t('propertySearch.historyLink')}

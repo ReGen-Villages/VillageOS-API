@@ -253,7 +253,7 @@ export function DashboardPage() {
             target="_blank"
             rel="noopener noreferrer"
             title={t('dashboard.actions.swagger')}
-            className="ml-2 p-1.5 rounded text-zinc-500 hover:text-zinc-200 hover:bg-zinc-700 transition-colors"
+            className="ms-2 p-1.5 rounded text-zinc-500 hover:text-zinc-200 hover:bg-zinc-700 transition-colors"
           >
             <FileCode2 size={14} />
           </a>

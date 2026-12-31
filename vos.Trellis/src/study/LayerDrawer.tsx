@@ -78,9 +78,9 @@ export function LayerDrawer({
                       <li key={feature.id} aria-label={feature.name} className="mt-1">
                         <span>{feature.name}</span>
                         {feature.figures.length === 0 ? (
-                          <span className="ml-2 text-zinc-600 dark:text-zinc-300">{t('study.drawer.notYet')}</span>
+                          <span className="ms-2 text-zinc-600 dark:text-zinc-300">{t('study.drawer.notYet')}</span>
                         ) : (
-                          <dl className="ml-2 grid grid-cols-[auto_auto] gap-x-2 text-xs">
+                          <dl className="ms-2 grid grid-cols-[auto_auto] gap-x-2 text-xs">
                             {feature.figures.map((figure) => (
                               <Figure key={figure.key} figure={figure} />
                             ))}

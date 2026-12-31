@@ -162,7 +162,7 @@ function DesignWidget({
           type="button"
           aria-label={t('design.canvas.selectWidget', { title })}
           onClick={onSelect}
-          className="min-w-0 flex-1 truncate text-left hover:text-zinc-900 dark:hover:text-zinc-100"
+          className="min-w-0 flex-1 truncate text-start hover:text-zinc-900 dark:hover:text-zinc-100"
         >
           {t(`design.palette.kind.${widget.type}`)} · {title}
         </button>

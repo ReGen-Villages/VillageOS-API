@@ -83,7 +83,7 @@ export function FigurePanel({
             <h2 className="text-[11px] font-semibold uppercase tracking-wide text-zinc-500 dark:text-zinc-400">{title}</h2>
             <div className="text-4xl font-bold tracking-tight tabular-nums text-zinc-900 dark:text-white leading-none mt-1.5">
               {formatNumber(breakdown?.value ?? null, format)}
-              {unit && <span className="text-base text-zinc-400 dark:text-zinc-500 font-semibold ml-1.5">{unit}</span>}
+              {unit && <span className="text-base text-zinc-400 dark:text-zinc-500 font-semibold ms-1.5">{unit}</span>}
             </div>
             {footnote && <div className="text-[11.5px] text-zinc-400 dark:text-zinc-500 mt-1.5">{footnote}</div>}
           </div>

@@ -174,7 +174,7 @@ export function EdgeDetailPanel({ relationship: relationship, allThings, onClose
           onClick={() => onDeleteRelationship(relationship.Id)}
           className="w-full text-center py-1.5 text-xs text-red-400 hover:bg-red-900/20 rounded"
         >
-          <Trash2 size={12} className="inline mr-1" /> {t('panels.edge.deleteRelationship')}
+          <Trash2 size={12} className="inline me-1" /> {t('panels.edge.deleteRelationship')}
         </button>
       </div>
     </div>

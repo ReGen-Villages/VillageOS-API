@@ -119,7 +119,7 @@ export function PipelineToolbar({
         </button>
       )}
       {savedId && runs.length > 0 && (
-        <div className="flex items-center gap-1 ml-2">
+        <div className="flex items-center gap-1 ms-2">
           <History size={14} className="text-zinc-400" />
           <select
             onChange={(e) => onSelectRun(e.target.value)}
@@ -148,7 +148,7 @@ export function PipelineToolbar({
       ) : savedId ? (
         <span className="text-xs text-green-600">{t('pipeline.saved')}</span>
       ) : null}
-      {error && <span className="text-xs text-red-500 ml-2">{error}</span>}
+      {error && <span className="text-xs text-red-500 ms-2">{error}</span>}
     </div>
   );
 }
