@@ -433,6 +433,19 @@ public class FacilityStepTests
         metres.Should().NotBeEmpty().And.OnlyContain(distance => distance >= 299.9);
     }
 
+    // The circle keeps 300 m free round the middle of the village, and the residence reaches past the 100 m of built land in it.
+    [Fact]
+    public async Task No_wind_turbine_stands_nearer_to_a_service_in_which_people_live_than_to_a_home()
+    {
+        var model = AVillageWithAWindTurbineAtEveryFreeGridPoint();
+        model.Inputs["windTurbineToBuiltLandMetres"] = 200;
+        model.AddService("ElderlyResidence", PhyllotaxisRoles.OutsideTheCore, plots: 1, landSquareMetres: 10_000, alsoOfKind: PhyllotaxisRoles.LivedInService);
+
+        var metres = await MetresFromEachWindTurbineToTheNearest(PhyllotaxisRoles.ServicePlot, model);
+
+        metres.Should().NotBeEmpty().And.OnlyContain(distance => distance >= 199.9);
+    }
+
     [Theory]
     [InlineData("park")]
     [InlineData("playground")]

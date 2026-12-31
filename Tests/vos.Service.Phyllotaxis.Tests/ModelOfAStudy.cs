@@ -206,9 +206,10 @@ public sealed class ModelOfAStudy
         return element;
     }
 
-    public Guid AddService(string kind, Role zone, double plots, double landSquareMetres, Role? landBasis = null)
+    public Guid AddService(string kind, Role zone, double plots, double landSquareMetres, Role? landBasis = null, Role? alsoOfKind = null)
     {
         var element = AddElement(kind, PhyllotaxisRoles.ServiceElement);
+        if (alsoOfKind is not null) MakeItsKindAlso(alsoOfKind, element);
         return GiveLand(element, zone, plots, landSquareMetres, landBasis);
     }
 
@@ -229,10 +230,13 @@ public sealed class ModelOfAStudy
     public Guid AddTechnical(string kind, double? landSquareMetres, Role? alsoOfKind = null)
     {
         var element = AddElement(kind, PhyllotaxisRoles.TechnicalElement);
-        if (alsoOfKind is not null) Relate(_relationships.Single(edge => edge.Subject == element && edge.Predicate == Is).Target, Is, Bound(alsoOfKind));
+        if (alsoOfKind is not null) MakeItsKindAlso(alsoOfKind, element);
         Figures[element] = new() { ["landHectares"] = landSquareMetres / 10_000 };
         return element;
     }
+
+    private void MakeItsKindAlso(Role kind, Guid element) =>
+        Relate(_relationships.Single(edge => edge.Subject == element && edge.Predicate == Is).Target, Is, Bound(kind));
 
     public Guid AddFoodBuilding(string kind, double landSquareMetres)
     {

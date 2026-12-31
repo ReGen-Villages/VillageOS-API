@@ -26,6 +26,7 @@ public static class PhyllotaxisRoles
     public static readonly Role Park = Named("park");
     public static readonly Role Playground = Named("playground");
     public static readonly Role School = Named("school");
+    public static readonly Role LivedInService = Named("livedInService");
     public static readonly Role TechnicalElement = Named("technicalElement");
     public static readonly Role OdorousFacility = Named("odorousFacility");
     public static readonly Role HighGroundFacility = Named("highGroundFacility");
@@ -98,8 +99,8 @@ public static class PhyllotaxisRoles
 
     public static readonly IReadOnlyList<Role> Elements =
     [
-        HomeElement, ServiceElement, Park, Playground, School, TechnicalElement, OdorousFacility, HighGroundFacility, FoodBuildingElement,
-        CooledGreenhouseFarmingType,
+        HomeElement, ServiceElement, Park, Playground, School, LivedInService, TechnicalElement, OdorousFacility, HighGroundFacility,
+        FoodBuildingElement, CooledGreenhouseFarmingType,
     ];
 
     public static readonly IReadOnlyList<Role> Zones = [InTheCore, BesideTheCore, OutsideTheCore];
