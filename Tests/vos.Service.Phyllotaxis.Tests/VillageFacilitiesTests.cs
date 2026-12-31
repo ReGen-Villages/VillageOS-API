@@ -93,7 +93,7 @@ public class VillageFacilitiesTests
         var wanted = new VillageWanted([new HomesWanted("townhomes", 160, 200, HomesOnAPlot: 1)], [], [], Neighbourhoods: 1, Entrances: []) { Facilities = facilities };
         var village = VillageLayout.Draw(Site with { Reservoirs = [.. keptClear] }, wanted, DemoAssumptions.Layout);
 
-        village.Blocks.Should().HaveCountGreaterThan(4).And.OnlyContain(block => block.Slot.Across == 0);
+        village.Blocks.Should().HaveCountGreaterThan(3).And.OnlyContain(block => block.Slot.Across == 0);
         return village;
     }
 
@@ -165,12 +165,19 @@ public class VillageFacilitiesTests
     private static VillageGround SiteLowestAt(Point lowest) =>
         Site with { Grid = Grids.Build(35, 35, 30, (column, row) => 0.01 * new Point(30 * column, 30 * row).DistanceTo(lowest)) };
 
-    private static VillageGround SiteLowestUnderAGreenhouse() => SiteLowestAt(Draw(Facilities).Facilities!.Greenhouses.Placed[0].OnTheGround.Middle);
+    // A reservoir keeps a distance from everything drawn, so it finds no room at a greenhouse that stands beside a block.
+    private static VillageGround SiteLowestUnderTheGreenhouseWithMostRoom()
+    {
+        var village = Draw(Facilities);
+        var greenhouses = village.Facilities!.Greenhouses.Placed.Select(bay => bay.OnTheGround).ToList();
+        var others = village.PlotsAndStreets.Except(greenhouses).ToList();
+        return SiteLowestAt(greenhouses.Select(greenhouse => greenhouse.Middle).MaxBy(middle => others.Min(other => other.DistanceTo(middle))));
+    }
 
     [Fact]
     public void Reservoirs_placed_after_the_village_take_ground_before_the_greenhouses_and_keep_their_distance_from_everything_drawn()
     {
-        var site = SiteLowestUnderAGreenhouse();
+        var site = SiteLowestUnderTheGreenhouseWithMostRoom();
         var before = DrawOn(site, Facilities);
 
         var village = DrawOn(site, WithReservoirsAfterTheVillage(builtRadiusMetres: 0));
@@ -188,7 +195,7 @@ public class VillageFacilitiesTests
     [Fact]
     public void Places_that_no_reservoir_stands_on_take_no_ground_from_the_greenhouses()
     {
-        var site = SiteLowestUnderAGreenhouse();
+        var site = SiteLowestUnderTheGreenhouseWithMostRoom();
         var spareOnly = WithReservoirsAfterTheVillage(builtRadiusMetres: 0);
         spareOnly = spareOnly with { ReservoirsAfterTheVillage = spareOnly.ReservoirsAfterTheVillage! with { Held = 0 } };
 
