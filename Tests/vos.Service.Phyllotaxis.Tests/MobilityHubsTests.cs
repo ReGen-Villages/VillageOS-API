@@ -56,6 +56,29 @@ public class MobilityHubsTests
         (hub.Middle.North - hub.WidthMetres / 2).Should().BeInRange(110 - 0.01, 115 + 0.01);
     }
 
+    // The street turns east at 110 m north, and the ground on both sides of its first part is taken.
+    [Fact]
+    public void A_hub_stands_past_the_bend_of_its_street()
+    {
+        var bent = South with { Street = Street.Along([new Point(500, 10), new Point(500, 110), new Point(900, 110)], 10) };
+
+        var hub = Place(5_000, [bent], new GroundRectangle(new Point(500, 60), 100, 200, 0)).Placed.Should().ContainSingle().Subject.OnTheGround;
+
+        hub.Middle.North.Should().BeApproximately(110 + 5 + 25, 1e-9);
+        hub.Middle.East.Should().BeInRange(501, 560);
+    }
+
+    [Fact]
+    public void No_hub_stands_past_the_end_of_its_street()
+    {
+        var ending = South with { Street = Street.Along([new Point(500, 10), new Point(500, 110)], 10) };
+
+        var placement = Place(5_000, [ending], new GroundRectangle(new Point(500, 60), 100, 200, 0));
+
+        placement.Placed.Should().BeEmpty();
+        placement.EntrancesWithoutRoom.Should().Equal(1);
+    }
+
     [Fact]
     public void A_hub_without_room_near_its_entrance_is_named_and_not_put_farther_away()
     {
