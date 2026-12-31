@@ -287,9 +287,11 @@ runs.
 
 **Then from the source itself.** Beneath everything the subject supplies, the source's own values fill
 placeholders by name, so a registration declaring `granularity` addresses `{granularity}`; a source
-declaring `historyYears` is given `{startDate}` and `{endDate}`, the latest that many complete
-calendar years, 1 January to 31 December, judged by the site's own date where it states
-`utcOffsetSeconds` and twelve hours behind UTC otherwise, where a year ends last. The year is read from
+declaring `historyYears` and `daysUntilYearCounts` is given `{startDate}` and `{endDate}`, the latest
+that many complete calendar years, 1 January to 31 December. A year counts `daysUntilYearCounts` days
+after it ends, because an archive runs some days behind: with 7, from 8 January. The day is judged in UTC
+and not by the site's offset, so every site asks for the same years at one moment. A source missing
+either number is given no dates, and its call is refused naming them. The year is read from
 the wall clock, because an archive holds the years that actually happened whatever time the model is
 anchored to; and a source reaching Things along the predicate the
 `ProvidedVariable` role binds is given `{variables}`, each Thing's `providerName` joined with commas
