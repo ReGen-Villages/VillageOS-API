@@ -121,7 +121,7 @@ public class FacilityStepTests
         model.Words(PhyllotaxisRoles.FoundNoPlaceBecause).Should().Equal("mobilityHubDoesNotFit");
     }
 
-    private static async Task<(GroundRectangle Park, IReadOnlyList<GroundRectangle> Plants)> ParkAndPlants(int plants, Role? first = null)
+    private static async Task<(IReadOnlyList<GroundRectangle> Parks, IReadOnlyList<GroundRectangle> Plants)> ParksAndPlants(int plants, Role? first = null)
     {
         var model = AVillage();
         model.AddService("SportAndRecreation", PhyllotaxisRoles.OutsideTheCore, plots: 1, landSquareMetres: 4000);
@@ -130,30 +130,30 @@ public class FacilityStepTests
 
         await VillageStepTests.RunAsync(model);
 
-        return (OnTheGround(model.Held(PhyllotaxisRoles.ServicePlot).Should().ContainSingle().Subject),
-            [.. model.Held(PhyllotaxisRoles.TechnicalPlot).Select(OnTheGround)]);
+        return ([.. model.Held(PhyllotaxisRoles.ServicePlot).Select(OnTheGround)], [.. model.Held(PhyllotaxisRoles.TechnicalPlot).Select(OnTheGround)]);
     }
 
     [Fact]
     public async Task A_study_that_chose_no_order_beside_the_village_has_the_parks_first()
     {
-        var alone = await ParkAndPlants(plants: 0);
+        var alone = await ParksAndPlants(plants: 0);
 
-        var (park, plants) = await ParkAndPlants(plants: 12);
+        var (parks, plants) = await ParksAndPlants(plants: 12);
 
-        park.Should().Be(alone.Park);
+        parks.Should().ContainSingle().And.Equal(alone.Parks);
         plants.Should().HaveCount(12);
-        (await ParkAndPlants(plants: 12, first: PhyllotaxisRoles.ParksFirst)).Park.Should().Be(alone.Park);
+        (await ParksAndPlants(plants: 12, first: PhyllotaxisRoles.ParksFirst)).Parks.Should().Equal(alone.Parks);
     }
 
     [Fact]
-    public async Task A_study_that_places_the_plants_first_has_a_plant_on_the_ground_the_park_would_have()
+    public async Task A_study_that_places_the_plants_first_has_a_plant_on_the_ground_of_its_park_which_then_finds_no_place()
     {
-        var alone = await ParkAndPlants(plants: 0);
+        var parkAlone = (await ParksAndPlants(plants: 0)).Parks.Should().ContainSingle().Subject;
 
-        var (_, plants) = await ParkAndPlants(plants: 12, first: PhyllotaxisRoles.PlantsFirst);
+        var (parks, plants) = await ParksAndPlants(plants: 12, first: PhyllotaxisRoles.PlantsFirst);
 
-        plants.Should().HaveCount(12).And.Contain(plant => plant.Overlaps(alone.Park));
+        plants.Should().HaveCount(12).And.Contain(plant => plant.Overlaps(parkAlone));
+        parks.Should().BeEmpty();
     }
 
     [Fact]
