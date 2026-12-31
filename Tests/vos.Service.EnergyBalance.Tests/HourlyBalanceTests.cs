@@ -72,6 +72,10 @@ public class HourlyBalanceTests
     }
 
     [Fact]
+    public void A_day_in_which_no_hour_uses_electricity_is_refused() =>
+        FluentActions.Invoking(() => new DemandShape(new double[24])).Should().Throw<ArgumentException>().WithMessage("*at least one hour*");
+
+    [Fact]
     public void Each_year_counts_the_same_however_many_hours_it_holds()
     {
         HourInTheBalance[] hours = [.. Day(2024, _ => 2), .. Day(2024, _ => 2), .. Day(2025, _ => 0)];
