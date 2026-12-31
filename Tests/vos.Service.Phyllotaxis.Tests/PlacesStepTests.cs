@@ -139,6 +139,7 @@ public class PlacesStepTests
         var model = new ModelOfAStudy();
         await RunAsync(model);
 
+        model.ModelTime = ModelOfAStudy.Now.AddMinutes(1);
         await RunAsync(model);
 
         var again = model.Fragments[1];
@@ -471,6 +472,11 @@ public class PlacesStepTests
         response.Result.Should().Be(NodeResponse.Failed);
         response.Error.Should().Contain("reservoirPlaceDrainageWeight");
     }
+
+    [Fact]
+    public void Plots_let_go_are_asked_for_from_the_element_they_are_a_plot_for() =>
+        PlacementReading.Selector(Guid.NewGuid()).Traverse!.Should()
+            .Contain(rule => rule.PredicateRole == PhyllotaxisRoles.PlotFor.Id && rule.Direction == "incoming");
 
     private static Task<NodeResponse> RunAsync(ModelOfAStudy model, Guid? study = null)
     {

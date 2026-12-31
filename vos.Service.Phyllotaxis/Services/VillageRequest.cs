@@ -46,7 +46,7 @@ public sealed record VillageRequest(VillageWanted Wanted, IReadOnlyDictionary<st
             services.Add(new(
                 element, KeyOf(element), ZoneOf(reading, element), (int)plots, landHectares * SquareMetresPerHectare / plots,
                 reading.NearestAmong(element.Id, PhyllotaxisRoles.HasLandBasis, PhyllotaxisRoles.BasesInEachNeighbourhood) is not null,
-                reading.IsOfKind(element.Id, PhyllotaxisRoles.LivedInService)));
+                reading.Model.IsOfKind(element.Id, PhyllotaxisRoles.LivedInService)));
         }
 
         double LandOf(string key) => services.Where(service => service.Key == key).Sum(service => service.Plots * service.SquareMetresEach);
@@ -63,7 +63,7 @@ public sealed record VillageRequest(VillageWanted Wanted, IReadOnlyDictionary<st
             .. ParksAndPlaygrounds.InsideTheVillage(LandOf(ParksAndPlaygrounds.Park), LandOf(ParksAndPlaygrounds.Playground), neighbourhoods, parks),
             .. In(VillageZone.BesideTheCore),
         ];
-        var school = buildings.FirstOrDefault(service => reading.IsOfKind(service.Element.Id, PhyllotaxisRoles.School))?.Key;
+        var school = buildings.FirstOrDefault(service => reading.Model.IsOfKind(service.Element.Id, PhyllotaxisRoles.School))?.Key;
         IReadOnlyList<BesideWanted> beside =
         [
             .. In(VillageZone.OutsideTheCore).Select(service => new BesideWanted(service, school)),
@@ -80,8 +80,8 @@ public sealed record VillageRequest(VillageWanted Wanted, IReadOnlyDictionary<st
         return new VillageRequest(asked, reading.HomeElements.Concat(reading.ServiceElements).ToDictionary(KeyOf, element => new VillageElement(element.Id, element.KindName)));
 
         string KeyOf(HeldElement element) =>
-            reading.IsOfKind(element.Id, PhyllotaxisRoles.Park) ? ParksAndPlaygrounds.Park
-            : reading.IsOfKind(element.Id, PhyllotaxisRoles.Playground) ? ParksAndPlaygrounds.Playground
+            reading.Model.IsOfKind(element.Id, PhyllotaxisRoles.Park) ? ParksAndPlaygrounds.Park
+            : reading.Model.IsOfKind(element.Id, PhyllotaxisRoles.Playground) ? ParksAndPlaygrounds.Playground
             : element.Id.ToString();
     }
 

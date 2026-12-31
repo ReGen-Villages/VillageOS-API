@@ -89,6 +89,7 @@ public sealed class ModelOfAStudy
     public IReadOnlyList<Guid> Reservoirs { get; }
 
     public bool AnswersTheModelClock { get; set; } = true;
+    public DateTimeOffset ModelTime { get; set; } = Now;
     public HttpStatusCode FragmentStatus { get; set; } = HttpStatusCode.OK;
     public List<string> Asked { get; } = [];
     public List<JsonElement> Fragments { get; } = [];
@@ -316,7 +317,7 @@ public sealed class ModelOfAStudy
         var path = request.RequestUri!.AbsolutePath;
         Asked.Add(path);
         if (path == "/api/time")
-            return AnswersTheModelClock ? Json(new { now = Now, rate = 1.0 }) : new HttpResponseMessage(HttpStatusCode.ServiceUnavailable);
+            return AnswersTheModelClock ? Json(new { now = ModelTime, rate = 1.0 }) : new HttpResponseMessage(HttpStatusCode.ServiceUnavailable);
         if (path == "/api/snapshots") return Json(new SnapshotReadResult(1, Snapshot()));
         if (path == $"/api/things/{Study}/properties")
             return Json(Inputs.ToDictionary(input => $"SiteStudy.{input.Key}", input => new { Value = input.Value }));

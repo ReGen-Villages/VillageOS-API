@@ -1,3 +1,5 @@
+using vos.Service.Shared.Geometry;
+
 namespace vos.Service.Phyllotaxis.Placement;
 
 public readonly record struct SunSample(int DayOfYear, int Hour, double ElevationRadians, double AzimuthRadians, double ElevationSine);
@@ -99,8 +101,8 @@ public static class Sun
     private static double HeightNear(TerrainGrid grid, double column, double row)
     {
         var nearest = new Cell(
-            Math.Clamp(TerrainGrid.RoundHalfUp(column), 0, grid.Columns - 1),
-            Math.Clamp(TerrainGrid.RoundHalfUp(row), 0, grid.Rows - 1));
+            Math.Clamp(Rounding.HalfUp(column), 0, grid.Columns - 1),
+            Math.Clamp(Rounding.HalfUp(row), 0, grid.Rows - 1));
         return grid.HeightMetres[grid.IndexOf(nearest)];
     }
 

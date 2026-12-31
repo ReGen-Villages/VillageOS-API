@@ -27,6 +27,11 @@ public sealed record StoredGrid(
         }
     }
 
+    public static StoredGrid? HeightsOf(SnapshotThing site) =>
+        Read(site, "terrainHeightGrid") is { CellSizeMetres: > 0, Rows: > 0, Columns: > 0 } heights && heights.LaidOutAs(heights) ? heights : null;
+
+    public StoredGrid? OnTheSameCells(SnapshotThing thing, string property) => Read(thing, property) is { } grid && grid.LaidOutAs(this) ? grid : null;
+
     public bool LaidOutAs(StoredGrid other) =>
         Rows == other.Rows && Columns == other.Columns && Values.Count == other.Rows * other.Columns
         && Math.Abs(OriginLatitude - other.OriginLatitude) < SamePosition && Math.Abs(OriginLongitude - other.OriginLongitude) < SamePosition

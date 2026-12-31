@@ -48,10 +48,11 @@ public sealed class StudyReading
 
     // The bindings are followed after what the study and its site hold, so that walk does not spread from the kinds the roles bind.
     // A predicate that stands on a kind is followed after the bindings. Tables apply in a place round the site, and the places are
-    // walked after what the study and its site hold, so that what a town or a country holds is not read.
+    // walked after what the study and its site hold, so that what a town or a country holds is not read. What the study let go is
+    // found from the held Thing it stands for.
     public static SubscriptionSelector Selector(
-        Guid studyId, IReadOnlyList<Role> roles, IReadOnlyList<Role> relationships, IReadOnlyList<Role> followedFromTheKinds,
-        IReadOnlyList<Role> tablesOfThePlace) => new()
+        Guid studyId, IReadOnlyList<Role> roles, IReadOnlyList<Role> relationships, IReadOnlyList<Role> standsForAHeldThing,
+        IReadOnlyList<Role> followedFromTheKinds, IReadOnlyList<Role> tablesOfThePlace) => new()
     {
         Ids = [studyId, .. RoleBindings.Identifiers(RolesOfEveryReading.Concat(roles).Distinct())],
         Names = [RoleBindings.BindsPredicateName, PlatformPredicates.Is],
@@ -60,6 +61,7 @@ public sealed class StudyReading
         [
             new TraverseRule { PredicateRole = LandIntakeRoles.StudiedSite.Id },
             new TraverseRule { PredicateRole = PlatformRoles.Holding.Id },
+            .. standsForAHeldThing.Select(role => new TraverseRule { PredicateRole = role.Id, Direction = "incoming" }),
             .. tablesOfThePlace.Count > 0 ? [new TraverseRule { PredicateRole = LandIntakeRoles.PlaceNesting.Id, Depth = PlacesDeep }] : Array.Empty<TraverseRule>(),
             RoleBindings.FollowBindings,
             .. followedFromTheKinds.Select(role => new TraverseRule { PredicateRole = role.Id }),
@@ -81,6 +83,9 @@ public sealed class StudyReading
         identifiers.Select(id => _things.GetValueOrDefault(id)).OfType<SnapshotThing>();
 
     public IEnumerable<SnapshotThing> Along(SnapshotThing subject, Role predicate) => Things(TargetsOf(subject.Id, predicate));
+
+    // Of the kind itself and of no kind under it, whether the study holds it or has let it go.
+    public IEnumerable<SnapshotThing> OfNearestKind(Role kind) => _things.Values.Where(thing => _targets[(thing.Id, Is)].Contains(_bound[kind]));
 
     // Of the kind itself or of any kind under it.
     public IEnumerable<SnapshotThing> HeldBy(SnapshotThing? holder, Role kind) =>

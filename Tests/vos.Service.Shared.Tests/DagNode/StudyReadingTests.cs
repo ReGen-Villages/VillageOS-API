@@ -90,7 +90,7 @@ public class StudyReadingTests
     [Fact]
     public void The_selector_asks_for_each_role_once_and_carries_the_relationships_named()
     {
-        var selector = StudyReading.Selector(_model.Study, [.. TestRoles, PlatformRoles.Holding], [OfSpecies, PlatformRoles.Holding], [OfSpecies], []);
+        var selector = StudyReading.Selector(_model.Study, [.. TestRoles, PlatformRoles.Holding], [OfSpecies, PlatformRoles.Holding], [], [OfSpecies], []);
 
         selector.Ids.Should().OnlyHaveUniqueItems().And.Contain([_model.Study, Tree.Id, LandIntakeRoles.StudiedSite.Id]);
         selector.Relationships!.Select(rule => rule.PredicateRole).OfType<Guid>().Should()
@@ -102,11 +102,33 @@ public class StudyReadingTests
     [Fact]
     public void The_places_round_the_site_are_walked_for_tables_after_what_the_study_and_its_site_hold()
     {
-        var selector = StudyReading.Selector(_model.Study, TestRoles, [], [], [Bench]);
+        var selector = StudyReading.Selector(_model.Study, TestRoles, [], [], [], [Bench]);
 
         selector.BoundTypes.Should().Equal(Bench.Id);
         selector.Traverse!.Select(rule => rule.PredicateRole).Should()
             .Equal(LandIntakeRoles.StudiedSite.Id, PlatformRoles.Holding.Id, LandIntakeRoles.PlaceNesting.Id, null);
+    }
+
+    [Fact]
+    public void What_the_study_let_go_is_looked_for_from_what_it_holds_and_before_the_kinds_are_read()
+    {
+        var selector = StudyReading.Selector(_model.Study, TestRoles, [OfSpecies], [OfSpecies], [], []);
+
+        selector.Traverse!.Select(rule => (rule.PredicateRole, rule.Direction)).Should().Equal(
+            (LandIntakeRoles.StudiedSite.Id, "outgoing"), (PlatformRoles.Holding.Id, "outgoing"), (OfSpecies.Id, "incoming"), (null, "outgoing"));
+    }
+
+    [Fact]
+    public void Things_of_a_nearest_kind_are_found_whether_the_study_holds_them_or_not_and_without_those_of_a_kind_under_it()
+    {
+        var oak = _model.Put(Guid.NewGuid(), "Oak");
+        _model.Relate(oak, _model.Is, _model.Bound(Tree));
+        _model.Hold(_model.Study, oak, _model.Put(Guid.NewGuid(), "an oak"));
+        var held = _model.Hold(_model.Study, _model.Bound(Tree), _model.Put(Guid.NewGuid(), "a tree"));
+        var letGo = _model.Put(Guid.NewGuid(), "a tree let go");
+        _model.Relate(letGo, _model.Is, _model.Bound(Tree));
+
+        Read().OfNearestKind(Tree).Select(thing => thing.Id).Should().BeEquivalentTo([oak, held, letGo]);
     }
 
     private StudyReading Read() => StudyReading.Of(_model.Document(), _model.Study, TestRoles, "the trees");

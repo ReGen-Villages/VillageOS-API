@@ -41,7 +41,7 @@ public sealed class StormBasinReading
     private bool VillageIsDrawn => _model.Study.StatedInstant("layoutWorkedOutAt") is not null;
 
     public static SubscriptionSelector Selector(Guid studyId) =>
-        StudyReading.Selector(studyId, Roles, [.. RainfallReading.Relationships, UsesRainfallTable], [], RainfallReading.Kinds);
+        StudyReading.Selector(studyId, Roles, [.. RainfallReading.Relationships, UsesRainfallTable], [], [], RainfallReading.Kinds);
 
     public static StormBasinReading Of(SnapshotDocument snapshot, Guid studyId, StudyInputs study) =>
         new(snapshot, StudyReading.Of(snapshot, studyId, Roles, "the storm water basin"), study);

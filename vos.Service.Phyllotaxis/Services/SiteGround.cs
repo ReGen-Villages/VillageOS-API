@@ -10,43 +10,35 @@ public sealed record SiteGround(TerrainGrid Grid, LocalFrame Frame, Border Borde
     private const double SquareMetresPerHectare = 10_000;
     private const string GeometryProperty = "geometry";
 
-    private sealed record SiteGrids(StoredGrid Heights, StoredGrid Slopes, StoredGrid Drainage, StoredGrid? RunoffClasses, StoredGrid? WaterDepths)
+    private sealed record SiteGrids(StoredGrid Heights, StoredGrid Slopes, StoredGrid Drainage, StormWater Storm)
     {
-        private readonly StoredGrid[] _held = [.. new[] { Heights, Slopes, Drainage, RunoffClasses, WaterDepths }.OfType<StoredGrid>()];
-
-        public bool AreKnownAt(int cell) => _held.All(grid => double.IsFinite(grid.Values[cell]));
+        public bool AreKnownAt(int cell) =>
+            double.IsFinite(Heights.Values[cell]) && double.IsFinite(Slopes.Values[cell]) && double.IsFinite(Drainage.Values[cell]) && Storm.HasNoGapAt(cell);
     }
 
     public static (SiteGround? Ground, IReadOnlyList<Role> NotLookedAt) Of(
         PlacementReading reading, double waterDeeperThanMetres, double watercourseSetbackMetres, ILogger logger)
     {
-        var heights = GridOf(reading.Site, "terrainHeightGrid");
-        StoredGrid? OnTheSameCells(string property) =>
-            heights is not null && GridOf(reading.Site, property) is { } grid && grid.LaidOutAs(heights) ? grid : null;
+        if (reading.Model.Site is not { } site || StoredGrid.HeightsOf(site) is not { } heights)
+            return (null, [PhyllotaxisRoles.FlowingStormWater, PhyllotaxisRoles.StandingStormWater]);
 
-        var slopes = OnTheSameCells("terrainSlopeGrid");
-        var drainage = OnTheSameCells("drainageAreaGrid");
-        var runoffClasses = OnTheSameCells("runoffClassOneInHundredBuiltOverGrid");
-        var waterDepths = OnTheSameCells("standingWaterOneInHundredBuiltOverGrid");
-
+        var storm = new StormWater(site, heights, reading.RunoffCodesKeptOff, waterDeeperThanMetres);
         List<Role> notLookedAt = [];
-        if (runoffClasses is null) notLookedAt.Add(PhyllotaxisRoles.FlowingStormWater);
-        if (waterDepths is null) notLookedAt.Add(PhyllotaxisRoles.StandingStormWater);
-        if (reading.Border is not { } border || heights is null || slopes is null || drainage is null) return (null, notLookedAt);
+        if (!storm.KnowsWhereWaterFlows) notLookedAt.Add(PhyllotaxisRoles.FlowingStormWater);
+        if (!storm.KnowsWhereWaterStands) notLookedAt.Add(PhyllotaxisRoles.StandingStormWater);
+        if (reading.Border is not { } border || heights.OnTheSameCells(site, "terrainSlopeGrid") is not { } slopes
+            || heights.OnTheSameCells(site, "drainageAreaGrid") is not { } drainage) return (null, notLookedAt);
 
         var frame = LocalFrame.Of(heights);
         var layers = LayersOf(reading.LayerFeaturesKeptOff, frame, logger);
         if (layers.Count < reading.LayerFeaturesKeptOff.Count) notLookedAt.Add(PhyllotaxisRoles.SharedShapeNotRead);
         var reachOfALine = watercourseSetbackMetres + heights.CellSizeMetres / 2;
-        bool Floods(int cell) =>
-            runoffClasses is not null && reading.RunoffCodesKeptOff.Contains(runoffClasses.Values[cell])
-            || waterDepths is not null && waterDepths.Values[cell] > waterDeeperThanMetres;
         Ground GroundAt(int cell, PlanePoint centre) =>
             layers.Any(layer => Covers(layer, centre, reachOfALine)) ? Ground.ProtectedZone
-            : Floods(cell) ? Ground.Floods
+            : storm.Covers(cell) ? Ground.Floods
             : Ground.Buildable;
 
-        var ground = Laid(new SiteGrids(heights, slopes, drainage, runoffClasses, waterDepths), frame, [.. border.Select(frame.At)], GroundAt);
+        var ground = Laid(new SiteGrids(heights, slopes, drainage, storm), frame, [.. border.Select(frame.At)], GroundAt);
         return (ground, notLookedAt);
     }
 
@@ -67,9 +59,6 @@ public sealed record SiteGround(TerrainGrid Grid, LocalFrame Frame, Border Borde
             [.. inside.Select((isInside, cell) => isInside ? groundAt(cell, CentreOf(cell)) : Ground.Buildable)]);
         return new SiteGround(terrain, frame, border, CircleRadius.OfArea(new PlaneShape([new PlanePolygon(corners, [])]).AreaSquareMetres));
     }
-
-    private static StoredGrid? GridOf(SnapshotThing? site, string property) =>
-        site is not null && StoredGrid.Read(site, property) is { CellSizeMetres: > 0, Rows: > 0, Columns: > 0 } grid && grid.LaidOutAs(grid) ? grid : null;
 
     private static List<LayerGeometry> LayersOf(IReadOnlyList<SnapshotThing> features, LocalFrame frame, ILogger logger)
     {

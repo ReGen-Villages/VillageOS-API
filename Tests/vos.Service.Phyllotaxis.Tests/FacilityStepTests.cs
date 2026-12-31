@@ -543,6 +543,7 @@ public class FacilityStepTests
         await VillageStepTests.RunAsync(model);
         model.Thing(model.Study).StatedWholeNumber(PlacesFragment.OverlappingPlots).Should().Be(0);
 
+        model.ModelTime = ModelOfAStudy.Now.AddMinutes(1);
         await VillageStepTests.RunAsync(model);
 
         var again = model.Fragments[1];

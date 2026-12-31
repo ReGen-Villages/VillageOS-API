@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.Json;
 using vos.Service.Shared.Roles;
 using vos.Service.Shared.Subscriptions;
@@ -24,9 +25,9 @@ public sealed record WrittenValue(string TypeInfo, object? Value)
     public object Written() => new { typeInfo = TypeInfo, value = Value };
 }
 
-// Found again by its kind, what it stands for along the predicate, and its number.
+// Found again by its kind, what it stands for along the predicate, and its number, which the only one of its kind does without.
 public sealed record NumberedThing(
-    Role Kind, long Number, string Words, IReadOnlyDictionary<string, WrittenValue> Values, (Role Predicate, Guid? Target)? StandsFor = null);
+    Role Kind, long? Number, string Words, IReadOnlyDictionary<string, WrittenValue> Values, (Role Predicate, Guid? Target)? StandsFor = null);
 
 // Everything one run of a study step writes, in one request: only what differs from what the model holds.
 public sealed class StudyFragment(StudyReading reading)
@@ -34,6 +35,7 @@ public sealed class StudyFragment(StudyReading reading)
     private const string NumberProperty = "number";
 
     private readonly string _studyName = reading.Study.Name ?? reading.Study.Id.ToString();
+    private readonly IReadOnlySet<Guid> _held = reading.TargetsOf(reading.Study.Id, PlatformRoles.Holding).ToHashSet();
     private readonly Dictionary<string, object> _ofTheStudy = [];
     private readonly List<object> _things = [];
     private readonly List<RelationshipEnds> _relationships = [];
@@ -45,14 +47,15 @@ public sealed class StudyFragment(StudyReading reading)
         if (!Holds(reading.Study, property, value)) _ofTheStudy[property] = value.Written();
     }
 
-    // The study holds these and no others of the kinds. The identifiers come back in the order of the Things.
+    // The study holds these and no others of the kinds. The identifiers come back in the order of the Things. What a Thing let go
+    // stands for stays, because that is how it is found again.
     public IReadOnlyList<Guid> HoldOnly(IReadOnlyList<Role> kinds, IReadOnlyList<NumberedThing> things)
     {
-        var held = kinds.SelectMany(kind => reading.HeldBy(reading.Study, kind).Select(thing => (Kind: kind, Thing: thing))).ToList();
-        var found = held.ToLookup(one => (one.Kind, one.Thing.StatedWholeNumber(NumberProperty)), one => one.Thing);
+        var known = kinds.SelectMany(kind => reading.OfNearestKind(kind).Select(thing => (Kind: kind, Thing: thing))).ToList();
+        var found = known.ToLookup(one => (one.Kind, one.Thing.StatedWholeNumber(NumberProperty)), one => one.Thing);
 
         var identifiers = things.Select(thing => Hold(thing, found[(thing.Kind, thing.Number)])).ToList();
-        _retractions.AddRange(held.Select(one => one.Thing.Id).Distinct().Except(identifiers).Select(HeldByTheStudy));
+        _retractions.AddRange(known.Select(one => one.Thing.Id).Where(_held.Contains).Except(identifiers).Select(HeldByTheStudy));
         return identifiers;
     }
 
@@ -73,10 +76,10 @@ public sealed class StudyFragment(StudyReading reading)
     {
         var target = thing.StandsFor?.Target;
         var derived = StableIdentifier.DeriveVersion5(
-            reading.Study.Id, target is null ? $"{thing.Kind.Word}:{thing.Number}" : $"{thing.Kind.Word}:{target}:{thing.Number}");
+            reading.Study.Id, string.Join(':', new[] { thing.Kind.Word, target?.ToString(), thing.Number?.ToString(CultureInfo.InvariantCulture) }.OfType<string>()));
         // Not by the derived identifier alone, because a promotion gives every Thing it copies a new one.
-        var already = sameNumber.Where(held => thing.StandsFor is not { } standsFor || TargetOf(held, standsFor.Predicate) == target)
-            .OrderByDescending(held => held.Id == derived).ThenBy(held => held.Id).FirstOrDefault();
+        var already = sameNumber.Where(known => thing.StandsFor is not { } standsFor || TargetOf(known, standsFor.Predicate) == target)
+            .OrderByDescending(known => _held.Contains(known.Id)).ThenByDescending(known => known.Id == derived).ThenBy(known => known.Id).FirstOrDefault();
         var identifier = already?.Id ?? derived;
 
         var changed = thing.Values.Append(new(NumberProperty, WrittenValue.Whole(thing.Number)))

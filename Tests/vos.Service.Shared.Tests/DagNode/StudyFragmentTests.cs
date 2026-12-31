@@ -133,6 +133,20 @@ public class StudyFragmentTests
     }
 
     [Fact]
+    public void The_only_Thing_of_its_kind_needs_no_number()
+    {
+        var theTree = ATree(1, 4.5) with { Number = null, Words = "tree" };
+
+        var written = Write(fragment => fragment.HoldOnly([Tree], [theTree])).Things.Should().ContainSingle().Subject;
+
+        written.GetProperty("Id").GetGuid().Should().Be(StableIdentifier.DeriveVersion5(_model.Study, "tree"));
+        written.GetProperty("Properties").EnumerateObject().Select(property => property.Name).Should().Equal("heightMetres");
+
+        var promoted = _model.Hold(_model.Study, _model.Bound(Tree), _model.Put(Guid.NewGuid(), "the tree", ("heightMetres", 4.5)));
+        Write(fragment => fragment.HoldOnly([Tree], [theTree]).Should().Equal(promoted)).Things.Should().BeEmpty();
+    }
+
+    [Fact]
     public void A_figure_of_the_study_is_written_only_where_it_differs()
     {
         _model.Put(_model.Study, "Willow Bend Site Study", ("trees", 3), ("shade", 0.5), ("oldest", 80), ("newest", null));

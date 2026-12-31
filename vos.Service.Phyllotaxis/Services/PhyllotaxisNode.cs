@@ -72,7 +72,8 @@ public sealed class PhyllotaxisNode(
             .. reservoirPlaces.Take(reading.Reservoirs.Count)
                 .Select(place => new KeepClear(place.Centre, size.ReservoirRadiusMetres + inputs.Reservoir.ClearOfVillageMetres)),
         ];
-        if (reading.NearestAmong(reading.Study.Id, PhyllotaxisRoles.HasPlacingOrder, PhyllotaxisRoles.PlacingOrders) == PhyllotaxisRoles.VillageFirst)
+        var studyId = reading.Model.Study.Id;
+        if (reading.NearestAmong(studyId, PhyllotaxisRoles.HasPlacingOrder, PhyllotaxisRoles.PlacingOrders) == PhyllotaxisRoles.VillageFirst)
         {
             reservoirs = [];
             var wanted = new ReservoirsWanted(core.Centre, size.BuiltRadiusMetres, size.ReservoirRadiusMetres, reading.Reservoirs.Count, inputs.Reservoir);
@@ -80,10 +81,10 @@ public sealed class PhyllotaxisNode(
         }
 
         var firstBesideTheVillage = reading.NearestAmong(
-            reading.Study.Id, PhyllotaxisRoles.HasPlacingOrderBesideTheVillage, PhyllotaxisRoles.PlacingOrdersBesideTheVillage);
+            studyId, PhyllotaxisRoles.HasPlacingOrderBesideTheVillage, PhyllotaxisRoles.PlacingOrdersBesideTheVillage);
         facilities = facilities with { Wanted = facilities.Wanted with { PlantsBeforeParks = firstBesideTheVillage == PhyllotaxisRoles.PlantsFirst } };
 
-        var chosen = reading.NearestAmong(reading.Study.Id, PhyllotaxisRoles.HasStreetLayout, PhyllotaxisRoles.StreetLayouts);
+        var chosen = reading.NearestAmong(studyId, PhyllotaxisRoles.HasStreetLayout, PhyllotaxisRoles.StreetLayouts);
         var streetLayout = chosen == PhyllotaxisRoles.OrganicStreets ? StreetLayout.Organic
             : chosen == PhyllotaxisRoles.AlongTheSiteBorder ? StreetLayout.AlongTheSiteBorder
             : StreetLayout.GridOfBlocks;

@@ -87,7 +87,7 @@ public sealed class InfrastructureReading
         new(snapshot, StudyReading.Of(snapshot, studyId, EcotoneRoles.All, "the checks of the village"), study);
 
     public static SubscriptionSelector Selector(Guid studyId) =>
-        StudyReading.Selector(studyId, EcotoneRoles.All, EcotoneRoles.Relationships, [EcotoneRoles.KeepsOffGroundOf], EcotoneRoles.Tables);
+        StudyReading.Selector(studyId, EcotoneRoles.All, EcotoneRoles.Relationships, [], [EcotoneRoles.KeepsOffGroundOf], EcotoneRoles.Tables);
 
     // Whose figures the checks read: what the homes are plots for, and the parts of a village that a check depends on.
     public IReadOnlyList<Guid> ElementsRead =>
