@@ -115,15 +115,16 @@ public class VillageFacilitiesTests
     public void Bug10879_A_plant_that_smells_stands_downwind_beside_a_long_village_and_keeps_its_distance_from_every_home()
     {
         var digester = new TechnicalWanted("digester", 1_000, TechnicalPlace.Downwind);
+        var downwind = new Point(Middle.East + 250, Middle.North);
 
         var village = DrawALongVillage(Facilities with
         {
-            HubsAtEntrances = [], Technical = [digester], FoodBuildings = [], Greenhouses = [], Downwind = new Point(Middle.East + 250, Middle.North),
+            HubsAtEntrances = [], Technical = [digester], FoodBuildings = [], Greenhouses = [], Downwind = downwind,
         });
 
         var plot = village.Facilities!.Technical.Placed.Should().ContainSingle().Subject.OnTheGround;
-        plot.Middle.East.Should().BeGreaterThan(Middle.East);
-        plot.Middle.DistanceTo(Middle).Should().BeLessThan(FarthestCornerFromTheMiddle(village));
+        plot.Middle.DistanceTo(downwind).Should().BeLessThan(30);
+        downwind.DistanceTo(Middle).Should().BeLessThan(FarthestCornerFromTheMiddle(village) - 30);
         village.Homes.Should().OnlyContain(home => home.OnTheGround.DistanceTo(plot) >= 100);
     }
 
@@ -165,27 +166,21 @@ public class VillageFacilitiesTests
     private static VillageGround SiteLowestAt(Point lowest) =>
         Site with { Grid = Grids.Build(35, 35, 30, (column, row) => 0.01 * new Point(30 * column, 30 * row).DistanceTo(lowest)) };
 
-    // A reservoir keeps a distance from everything drawn, so it finds no room at a greenhouse that stands beside a block.
-    private static VillageGround SiteLowestUnderTheGreenhouseWithMostRoom()
-    {
-        var village = Draw(Facilities);
-        var greenhouses = village.Facilities!.Greenhouses.Placed.Select(bay => bay.OnTheGround).ToList();
-        var others = village.PlotsAndStreets.Except(greenhouses).ToList();
-        return SiteLowestAt(greenhouses.Select(greenhouse => greenhouse.Middle).MaxBy(middle => others.Min(other => other.DistanceTo(middle))));
-    }
+    // So many bays that they surround the village, and a reservoir near it has to take the ground of some.
+    private static readonly IReadOnlyList<GreenhousesWanted> GreenhousesAllRound = [new("soil", 60)];
 
     [Fact]
     public void Reservoirs_placed_after_the_village_take_ground_before_the_greenhouses_and_keep_their_distance_from_everything_drawn()
     {
-        var site = SiteLowestUnderTheGreenhouseWithMostRoom();
-        var before = DrawOn(site, Facilities);
+        var site = SiteLowestAt(new Point(Middle.East - 250, Middle.North));
+        var before = DrawOn(site, Facilities with { Greenhouses = GreenhousesAllRound });
 
-        var village = DrawOn(site, WithReservoirsAfterTheVillage(builtRadiusMetres: 0));
+        var village = DrawOn(site, WithReservoirsAfterTheVillage(builtRadiusMetres: 0) with { Greenhouses = GreenhousesAllRound });
 
         var reservoirs = village.Facilities!.ReservoirsAfterTheVillage!;
         reservoirs.Should().HaveCount(3);
         before.Facilities!.Greenhouses.Placed.Should().Contain(greenhouse => greenhouse.OnTheGround.DistanceTo(reservoirs[0].Centre) < 70);
-        village.Facilities.Greenhouses.Placed.Should().HaveCount(5);
+        village.Facilities.Greenhouses.Placed.Should().HaveCount(60);
         reservoirs.Take(2).SelectMany(reservoir => village.PlotsAndStreets.Where(piece => piece.DistanceTo(reservoir.Centre) < 70)).Should().BeEmpty();
         village.Homes.Should().Equal(before.Homes);
         village.Facilities.Hubs.Placed.Should().Equal(before.Facilities.Hubs.Placed);
@@ -195,14 +190,14 @@ public class VillageFacilitiesTests
     [Fact]
     public void Places_that_no_reservoir_stands_on_take_no_ground_from_the_greenhouses()
     {
-        var site = SiteLowestUnderTheGreenhouseWithMostRoom();
-        var spareOnly = WithReservoirsAfterTheVillage(builtRadiusMetres: 0);
+        var site = SiteLowestAt(new Point(Middle.East - 250, Middle.North));
+        var spareOnly = WithReservoirsAfterTheVillage(builtRadiusMetres: 0) with { Greenhouses = GreenhousesAllRound };
         spareOnly = spareOnly with { ReservoirsAfterTheVillage = spareOnly.ReservoirsAfterTheVillage! with { Held = 0 } };
 
         var drawn = DrawOn(site, spareOnly).Facilities!;
 
         drawn.ReservoirsAfterTheVillage.Should().HaveCount(3);
-        drawn.Greenhouses.Placed.Should().Equal(DrawOn(site, Facilities).Facilities!.Greenhouses.Placed);
+        drawn.Greenhouses.Placed.Should().Equal(DrawOn(site, Facilities with { Greenhouses = GreenhousesAllRound }).Facilities!.Greenhouses.Placed);
     }
 
     [Fact]
