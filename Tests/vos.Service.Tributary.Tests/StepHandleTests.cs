@@ -184,6 +184,19 @@ public class StepHandleTests
     }
 
     [Fact]
+    public async Task Bug10881_A_step_whose_endpoint_states_a_setting_twice_names_both_in_its_answer()
+    {
+        var endpoint = ReadingEndpoint.Replace(
+            "\"Endpoint.httpMethod\":", "\"Other.url\": {\"Value\":\"https://api.test/other\"}, \"Endpoint.httpMethod\":");
+
+        var (answer, recorder) = await StepAsync(CallFor(Guid.NewGuid()), endpoint: endpoint);
+
+        answer.GetProperty("error").GetString().Should().Be(
+            "400: Endpoint thing has ambiguous properties for url: Endpoint.url, Other.url.");
+        recorder.ProviderAddresses.Should().BeEmpty();
+    }
+
+    [Fact]
     public async Task A_step_request_with_no_call_fails_saying_so()
     {
         var (answer, recorder) = await StepAsync(call: null);
