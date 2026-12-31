@@ -1040,8 +1040,11 @@ async function resolveRelated(binding: Extract<Binding, { kind: 'related' }>, co
     .filter((v) => v != null && v !== '');
   if (!values.length) return null;
   if (values.length === 1 && typeof values[0] === 'number') return values[0];
+  const distinct = [...new Set(values.map(String))];
+  if (distinct.length === 1) return distinct[0];
+  const words = distinct.map((value) => wordsInLanguage(wordingIn(value) ?? undefined, context.language ?? BASE_LANGUAGE) ?? value);
   // Sorted so a cell naming several Things reads the same on every refresh, whatever order the relationships arrive in.
-  return [...new Set(values.map(String))].sort(namesInOrder(context)).join(', ');
+  return words.sort(namesInOrder(context)).join(', ');
 }
 
 async function resolveValue(binding: Extract<Binding, { kind: 'value' }>, context: ResolveContext): Promise<BindingResult> {

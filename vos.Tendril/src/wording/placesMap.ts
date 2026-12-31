@@ -59,6 +59,8 @@ export function placesMapReading(widget: PlacesMapWidget, answers: readonly Bind
   const outlinesFrom = placesFrom + places.length;
   const linesFrom = outlinesFrom + outlines.length;
   const plotsFrom = linesFrom + lines.length;
+  const plotRows = plots.map((_, at) => asRows(answers[plotsFrom + at]));
+  const lastEntryListing = new Map(plotRows.flatMap((rows, at) => rows.map(({ id }) => [id, at] as const)));
   const fromDegrees = arrow ? nullableNumber(answers[plotsFrom + plots.length]) : null;
   return {
     circles: circles.flatMap(({ label, colour, latitudeKey, longitudeKey, radiusKey }, at) =>
@@ -92,7 +94,7 @@ export function placesMapReading(widget: PlacesMapWidget, answers: readonly Bind
         return line.length < 2 || widthMetres === null ? [] : [{ label, colour, line, widthMetres }];
       })),
     plots: plots.flatMap(({ label, colour, latitudeKey, longitudeKey, widthKey, depthKey, bearingKey, colourKey, wordingKey }, at) =>
-      asRows(answers[plotsFrom + at]).flatMap((row) => {
+      plotRows[at].filter(({ id }) => id === undefined || lastEntryListing.get(id) === at).flatMap((row) => {
         const [latitude, longitude, widthMetres, depthMetres, bearingDegrees] =
           [latitudeKey, longitudeKey, widthKey, depthKey, bearingKey].map((key) => nullableNumber(row[key]));
         if (latitude === null || longitude === null || widthMetres === null || depthMetres === null || bearingDegrees === null) return [];

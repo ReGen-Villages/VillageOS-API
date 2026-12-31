@@ -937,7 +937,8 @@ export interface GridMapWidget {
  *  `shapeKey` column holds a Polygon, and a line's `lineKey` column a LineString, drawn as wide on the ground as its
  *  `widthKey` column says in metres. A plot is a rectangle around its position, `widthKey` metres along its
  *  `bearingKey` direction and `depthKey` metres across it. A plot's `colourKey` and `wordingKey` columns, where they
- *  hold something, stand for its `colour` and `label`, so a kind in the model gives its plots their colour and words. */
+ *  hold something, stand for its `colour` and `label`, so a kind in the model gives its plots their colour and words.
+ *  A plot that several entries list is drawn once, by the last of them. */
 export interface PlacesMapWidget {
   type: 'placesMap';
   title?: string;
