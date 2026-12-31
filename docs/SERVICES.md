@@ -1148,7 +1148,8 @@ not a word on the endpoint, and it declares the keys it requires — so an
 endpoint that cannot satisfy its kind is refused before anything is called,
 naming what is missing. `TokenExchangeAuthentication` gets a credential or reuses one;
 `OffsetPaging` reads a source page by page and gathers every page before
-reshaping the answer; `BinaryResponse` reads the body as bytes.
+reshaping the answer; `BinaryResponse` reads the body as bytes; `ZippedLinesResponse`
+reads a zip archive and keeps the lines that hold a stated text.
 
 Reaching no kind for a role is a valid answer meaning the plain behaviour — no
 credential, no paging, a text body — and is what the root `Endpoint` template

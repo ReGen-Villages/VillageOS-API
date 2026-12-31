@@ -326,6 +326,14 @@ byte-level read (`ReadAsByteArrayAsync`) wrapped in a base64 JSON envelope:
 - Reaching no kind through `readsBodyAs` keeps the plain text body; `JsonResponse` is the
   explicit spelling of the same default.
 
+**A zip archive of lines.** Some providers publish one large file for the whole world: a zip archive whose
+files hold one JSON document in each line. An endpoint that reaches the **`ZippedLinesResponse`** kind through
+`readsBodyAs` states in `keepsLinesHolding` the text a line must hold to be kept. Tributary reads the archive
+line by line and answers a JSON array of the lines it kept, which the `responseTransform` reshapes like any other
+JSON answer. With `cachesBy → DiskCache` the kept lines are what is stored, not the archive. A body that is no
+archive fails the call and is not stored, and a provider's refusal is passed on in its own words.
+`BulkFileHandleTests` checks this.
+
 **Accept negotiation.** The optional `acceptHeader` key sets the outbound `Accept`
 header for providers that answer in the format asked for (an ImageServer answering `image/tiff`, or
 `https://httpbin.org/image` answering with the format the caller asks for). The dedicated
@@ -594,8 +602,14 @@ Tributary's contract is **fetch-and-shape**:
    retries to fit inside the call the broker is waiting on, is not sent again.
    Where the broker still had no room, Tributary answers the call with 503, and the step answers it as try
    again: nothing of the batch was written. Any other refused write of readings fails for good with 400, also
-   where the broker was not reached, because a value could otherwise stand twice. Readings about Things an
-   endpoint only finds and never creates can also be tried again after those.
+   where the broker was not reached, because a value could otherwise stand twice.
+
+   **Readings about Things the model already holds.** A registration, or a template of its, can also name the
+   property its entities are found by, along the predicate the `foundBy` role binds: the target is a Thing whose
+   `namedProperty` holds the property's name. A reading then lands on the one Thing of the entity kind that states
+   the reading's `name` in that property, and no Thing is created. A name that no Thing states, or that two
+   state, is left out, and the names left out are logged. Such a call can be tried again after every failure that
+   may pass, also where the broker was not reached. `BulkFileHandleTests` and `EntityKindTests` check this.
 
    **The deadline.** When Mycelium passes `--passedOnRequestLimitSeconds`, Tributary gives each request
    it is passed one deadline: that limit minus 2 seconds from when it arrives. It is the shared

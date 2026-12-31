@@ -130,6 +130,7 @@ public class EndpointCallChecksTests
     [Theory]
     [InlineData(null, false)]
     [InlineData("JsonResponse", false)]
+    [InlineData("ZippedLinesResponse", false)]
     [InlineData("BinaryResponse", true)]
     public void TryBodyKind_KindThisServiceImplements_SaysWhetherTheBodyIsBytes(string? name, bool expectBinary)
     {
