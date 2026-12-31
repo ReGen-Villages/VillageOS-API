@@ -465,6 +465,7 @@ export const ar: WithArabicPluralForms<Resources> = {
       value: "القيمة",
     },
     placesMap: {
+      groups: 'ما تعرضه الخريطة',
       mark: 'التحديد على الخريطة: {{label}}',
       howToMark: 'اضغط على الخريطة عند الحدود. باستخدام لوحة المفاتيح، حرّك الخريطة بمفاتيح الأسهم، ثم استخدم «التحديد في وسط الخريطة».',
       howToMove: 'اسحب علامة على الخريطة لنقلها.',
@@ -1136,6 +1137,9 @@ export const ar: WithArabicPluralForms<Resources> = {
       markedAsEntrances: 'يحدد شخص هذه المواقع بوصفها المداخل',
       mobilityHubKey: 'مركز التنقل من',
       mobilityHubLabel: 'نص مفتاح مركز التنقل',
+      group: 'المجموعة، بمفتاحها',
+      startsOff: 'متوقفة حتى يشغّلها أحد',
+      widthMetres: 'عرض واحد بالأمتار للجميع',
       fromDegrees: 'الاتجاه الذي يأتي منه',
       latitude: 'خط العرض',
       longitude: 'خط الطول',

@@ -11,7 +11,9 @@ import type { DrawnLayerFeature, DrawnMarker } from '../../map/MapView';
 import { FALLBACK_WIDTH } from './chartFrame';
 import { EntranceMarkingControls } from './EntranceMarkingControls';
 import { extentOf, mercator, outerRingsOf } from './gridGeometry';
+import { storedMapGroupSwitches, storeMapGroupSwitch } from './mapGroupSwitches';
 import { MapSources } from './mapSources';
+import { PlacesMapLegend } from './PlacesMapLegend';
 import { useChartBindings } from './useChartBindings';
 import { useEntranceMarking } from './useEntranceMarking';
 import { WidgetCard } from './WidgetCard';
@@ -23,8 +25,8 @@ const SHARE_THE_SITE_FILLS = 0.8;
 const CLOSEST_OPENING_ZOOM = 17;
 const MARKER_CLASSES = 'grid h-6 w-6 place-items-center rounded-full border-2 text-xs font-semibold shadow';
 const ARROW_COLOUR = '#0f172a';
-// The ring outside the white edge makes that edge visible on a white page.
-const PLOT_SWATCH_CLASSES = 'h-3 w-3 border border-white ring-1 ring-zinc-400';
+
+const browserStorage = () => localStorage;
 
 function zoomHolding(border: readonly BoundaryPoint[], width: number): number {
   const points = border.map((point) => mercator(point.latitude, point.longitude));
@@ -76,26 +78,44 @@ export function PlacesMap({ widget, context }: { widget: PlacesMapWidget; contex
   const border = useMemo(
     () => (outerRingsOf(outline)[0] ?? []).map(pointHeld),
     [outline]);
+  const [switched, setSwitched] = useState(() => storedMapGroupSwitches(browserStorage));
+  const switchGroup = (key: string, isOn: boolean) => {
+    setSwitched((held) => ({ ...held, [key]: isOn }));
+    storeMapGroupSwitch(browserStorage, key, isOn);
+  };
+  const groupsOff = useMemo(
+    () => new Set((widget.groups ?? []).filter(({ key, startsOff }) => !(switched[key] ?? !startsOff)).map(({ key }) => key)),
+    [widget.groups, switched]);
+  const shown = useMemo<PlacesMapReading>(() => {
+    const isShown = ({ group }: { group?: string }) => group === undefined || !groupsOff.has(group);
+    const { circles, places, outlines, lines, plots, arrow } = reading;
+    return {
+      circles: circles.filter(isShown), places: places.filter(isShown), outlines: outlines.filter(isShown),
+      lines: lines.filter(isShown), plots: plots.filter(isShown), arrow,
+    };
+  }, [reading, groupsOff]);
   const areas = useMemo(
     () => [
       // First, because whatever is drawn under a circle takes on its colour.
-      ...reading.circles.map((circle) => ({ ...circle, solidAcrossMetres: undefined, corners: circleOfRadiusAround(circle, circle.radiusMetres) })),
-      ...reading.outlines.map((area) => ({ ...area, solidAcrossMetres: undefined, corners: area.corners.map(pointHeld) })),
-      ...reading.lines.flatMap((area) => {
+      ...shown.circles.map((circle) => ({ ...circle, solidAcrossMetres: undefined, rings: [circleOfRadiusAround(circle, circle.radiusMetres)] })),
+      ...shown.outlines.map((area) => ({
+        ...area, solidAcrossMetres: undefined, rings: [area.corners, ...(area.holes ?? [])].map((ring) => ring.map(pointHeld)),
+      })),
+      ...shown.lines.flatMap((area) => {
         const corners = groundAlong(area.line.map(pointHeld), area.widthMetres);
-        return enclosesLand(corners) ? [{ ...area, solidAcrossMetres: undefined, corners }] : [];
+        return enclosesLand(corners) ? [{ ...area, solidAcrossMetres: undefined, rings: [corners] }] : [];
       }),
-      ...reading.plots.map((plot) => ({
+      ...shown.plots.map((plot) => ({
         ...plot,
         solidAcrossMetres: Math.min(plot.widthMetres, plot.depthMetres),
-        corners: rectangleAround(plot, plot.widthMetres, plot.depthMetres, plot.bearingDegrees),
+        rings: [rectangleAround(plot, plot.widthMetres, plot.depthMetres, plot.bearingDegrees)],
       })),
     ],
-    [reading]);
+    [shown]);
   const [markedLabel, setMarkedLabel] = useState<string | null>(null);
   const layerFeatures = useMemo<DrawnLayerFeature[]>(
-    () => areas.map(({ label, colour, solidAcrossMetres, corners }) => ({
-      geometry: polygonAround(corners),
+    () => areas.map(({ label, colour, solidAcrossMetres, rings }) => ({
+      geometry: polygonWithin(rings),
       colour,
       name: label,
       solidAcrossMetres,
@@ -110,7 +130,7 @@ export function PlacesMap({ widget, context }: { widget: PlacesMapWidget; contex
   // Not while marking is on, because a drag can end as a press on the map, which would mark another entrance.
   const draggedLabel = marking.isOn || marking.outcome?.kind === 'sending' ? undefined : entranceLabel;
   const markers = useMemo(() => {
-    const { places, arrow } = reading;
+    const { places, arrow } = shown;
     const drawn = places.map((place) => {
       const { label, number } = place;
       const marker = placeMarker(place);
@@ -119,7 +139,7 @@ export function PlacesMap({ widget, context }: { widget: PlacesMapWidget; contex
     if (!arrow || !enclosesLand(border)) return drawn;
     const element = markerElement(arrow.label, '↑', { text: ARROW_COLOUR, ground: 'white', edge: ARROW_COLOUR });
     return [...drawn, { ...northWestOf(border), element, turnedDegrees: arrow.towardsDegrees }];
-  }, [reading, border, draggedLabel, move]);
+  }, [shown, border, draggedLabel, move]);
 
   if (!enclosesLand(border)) {
     return (
@@ -130,7 +150,9 @@ export function PlacesMap({ widget, context }: { widget: PlacesMapWidget; contex
   }
 
   const middle = middleOfExtent(border);
-  const named = new Map([...reading.circles, ...reading.places, ...reading.outlines, ...reading.lines, ...reading.plots].map(({ label, colour }) => [label, colour]));
+  const named = new Map([...reading.circles, ...reading.places, ...reading.outlines, ...reading.lines, ...reading.plots]
+    .map(({ label, colour, group }) => [label, { label, colour, group }]));
+  const groupsHoldingSomething = new Set([...named.values()].map(({ group }) => group));
   const labelsWithAreas = new Set(areas.map(({ label }) => label));
   const labelsOfPlots = new Set(reading.plots.map(({ label }) => label));
   return (
@@ -165,33 +187,14 @@ export function PlacesMap({ widget, context }: { widget: PlacesMapWidget; contex
           marking={marking}
         />
       )}
-      <ul className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-[11px] text-zinc-500 dark:text-zinc-400">
-        {[...named].map(([label, colour]) => (
-          <li key={label} className="inline-flex items-center gap-1.5">
-            <i className={`inline-block ${labelsOfPlots.has(label) ? PLOT_SWATCH_CLASSES : 'h-2.5 w-2.5 rounded-full'}`} style={{ background: colour }} aria-hidden="true" />
-            {labelsWithAreas.has(label) ? (
-              <button
-                type="button"
-                aria-pressed={label === markedLabel}
-                className="aria-pressed:text-zinc-900 aria-pressed:underline dark:aria-pressed:text-zinc-100"
-                onFocus={() => setMarkedLabel(label)}
-                onMouseEnter={() => setMarkedLabel(label)}
-                onClick={() => setMarkedLabel(label)}
-                onBlur={() => setMarkedLabel(null)}
-                onMouseLeave={() => setMarkedLabel(null)}
-              >
-                {label}
-              </button>
-            ) : label}
-          </li>
-        ))}
-        {reading.arrow && (
-          <li className="inline-flex items-center gap-1.5">
-            <i className="inline-block not-italic" style={{ transform: `rotate(${reading.arrow.towardsDegrees}deg)` }} aria-hidden="true">↑</i>
-            {reading.arrow.label}
-          </li>
-        )}
-      </ul>
+      <PlacesMapLegend
+        entries={[...named.values()].map((entry) => ({ ...entry, hasAreas: labelsWithAreas.has(entry.label), isPlot: labelsOfPlots.has(entry.label) }))}
+        groups={(widget.groups ?? []).filter(({ key }) => groupsHoldingSomething.has(key)).map(({ key, label }) => ({ key, label, isOn: !groupsOff.has(key) }))}
+        arrow={reading.arrow}
+        markedLabel={markedLabel}
+        onMark={setMarkedLabel}
+        onSwitch={switchGroup}
+      />
     </WidgetCard>
   );
 }
@@ -200,7 +203,6 @@ function pointHeld([longitude, latitude]: GroundPosition): BoundaryPoint {
   return { latitude, longitude };
 }
 
-function polygonAround(corners: readonly BoundaryPoint[]): Polygon {
-  const closedRing = [...corners, corners[0]].map((corner) => [corner.longitude, corner.latitude]);
-  return { type: 'Polygon', coordinates: [closedRing] };
+function polygonWithin(rings: readonly BoundaryPoint[][]): Polygon {
+  return { type: 'Polygon', coordinates: rings.map((ring) => [...ring, ring[0]].map((corner) => [corner.longitude, corner.latitude])) };
 }

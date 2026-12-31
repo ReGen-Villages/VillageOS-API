@@ -419,6 +419,7 @@ export const it: PartialResources = {
       value: 'Valore',
     },
     placesMap: {
+      groups: 'Che cosa mostra la mappa',
       mark: 'Segna sulla mappa: {{label}}',
       howToMark: 'Premi sulla mappa vicino al confine. Con la tastiera, sposta la mappa con le frecce, poi usa «Segna al centro della mappa».',
       howToMove: 'Trascina un segno sulla mappa per spostarlo.',
@@ -1054,6 +1055,9 @@ export const it: PartialResources = {
       markedAsEntrances: 'Una persona segna questi come gli ingressi',
       mobilityHubKey: 'Centro di mobilità da',
       mobilityHubLabel: 'Testo dell’interruttore per il centro di mobilità',
+      group: 'Gruppo, dalla sua chiave',
+      startsOff: 'Disattivato finché qualcuno non lo attiva',
+      widthMetres: 'Una larghezza in metri per tutte',
       fromDegrees: 'Direzione da cui viene',
       latitude: 'Latitudine',
       longitude: 'Longitudine',

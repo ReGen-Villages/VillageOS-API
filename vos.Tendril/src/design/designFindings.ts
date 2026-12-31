@@ -31,6 +31,8 @@ export const DESIGN_FINDING_CODES = [
   'widgetBoundToNothing',
   'mapReadsAChartShape',
   'mapOutlineIsNotAValue',
+  'mapEntryNamesAnUnknownGroup',
+  'entrancesInAMapGroup',
   'gridOverTheMostAMapDraws',
   'nameOrTitleHeldByAPage',
   'replacesAPageTheSeedPublished',
@@ -219,6 +221,7 @@ export function checkDesign(specification: DashboardSpecification, name: string,
       }
 
       checkTheBindingsOf(widget, context, where, report, rowKind);
+      if (widget.type === 'placesMap') checkTheGroupsOf(widget, where, report);
       if (widget.type === 'gridMap') {
         for (const grid of [widget.grid, widget.over?.grid]) if (grid) checkTheGridSize(grid, context, where, report);
       }
@@ -242,6 +245,15 @@ function checkTheBindingsOf(widget: Widget, context: DesignCheckContext, where: 
   }
   if ((widget.type === 'gridMap' || widget.type === 'placesMap' || widget.type === 'overlayMap') && widget.outline && widget.outline.kind !== 'value')
     report.refuse('mapOutlineIsNotAValue', where);
+}
+
+function checkTheGroupsOf(widget: Extract<Widget, { type: 'placesMap' }>, where: Where, { refuse }: Report) {
+  const { groups = [], circles = [], places = [], outlines = [], lines = [], plots = [] } = widget;
+  const listed = new Set(groups.map(({ key }) => key));
+  for (const { group } of [...circles, ...places, ...outlines, ...lines, ...plots]) {
+    if (group !== undefined && !listed.has(group)) refuse('mapEntryNamesAnUnknownGroup', where, group);
+  }
+  if (places.some(({ markedAsEntrances, group }) => markedAsEntrances && group !== undefined)) refuse('entrancesInAMapGroup', where);
 }
 
 function propertyOfTheValue(binding: Binding, context: DesignCheckContext): PropertyCandidate | undefined {

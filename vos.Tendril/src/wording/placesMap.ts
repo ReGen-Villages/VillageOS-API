@@ -2,9 +2,13 @@ import { asRows, nullableNumber, type BindingResult } from '../api/dashboardApi'
 import { wordingIn, wordsInLanguage } from '../i18n/termWording';
 import type { PlacesMapWidget } from '../types/dashboard';
 
-interface OnTheGround {
+interface Drawn {
   label: string;
   colour: string;
+  group?: string;
+}
+
+interface OnTheGround extends Drawn {
   latitude: number;
   longitude: number;
 }
@@ -23,15 +27,12 @@ export interface PlaceOnTheGround extends OnTheGround {
 /** Longitude, then latitude, as GeoJson holds them. */
 export type GroundPosition = [number, number];
 
-export interface OutlineOnTheGround {
-  label: string;
-  colour: string;
+export interface OutlineOnTheGround extends Drawn {
   corners: GroundPosition[];
+  holes?: GroundPosition[][];
 }
 
-export interface LineOnTheGround {
-  label: string;
-  colour: string;
+export interface LineOnTheGround extends Drawn {
   line: GroundPosition[];
   widthMetres: number;
 }
@@ -63,12 +64,12 @@ export function placesMapReading(widget: PlacesMapWidget, answers: readonly Bind
   const lastEntryListing = new Map(plotRows.flatMap((rows, at) => rows.map(({ id }) => [id, at] as const)));
   const fromDegrees = arrow ? nullableNumber(answers[plotsFrom + plots.length]) : null;
   return {
-    circles: circles.flatMap(({ label, colour, latitudeKey, longitudeKey, radiusKey }, at) =>
+    circles: circles.flatMap(({ label, colour, group, latitudeKey, longitudeKey, radiusKey }, at) =>
       asRows(answers[1 + at]).flatMap((row) => {
         const [latitude, longitude, radiusMetres] = [latitudeKey, longitudeKey, radiusKey].map((key) => nullableNumber(row[key]));
-        return latitude === null || longitude === null || radiusMetres === null ? [] : [{ label, colour, latitude, longitude, radiusMetres }];
+        return latitude === null || longitude === null || radiusMetres === null ? [] : [{ label, colour, group, latitude, longitude, radiusMetres }];
       })),
-    places: places.flatMap(({ label, colour, latitudeKey, longitudeKey, numberKey, filledKey, mobilityHubKey }, at) =>
+    places: places.flatMap(({ label, colour, group, latitudeKey, longitudeKey, numberKey, filledKey, markedAsEntrances, mobilityHubKey }, at) =>
       asRows(answers[placesFrom + at]).flatMap((row) => {
         const [latitude, longitude] = [latitudeKey, longitudeKey].map((key) => nullableNumber(row[key]));
         if (latitude === null || longitude === null) return [];
@@ -76,24 +77,26 @@ export function placesMapReading(widget: PlacesMapWidget, answers: readonly Bind
         const hubs = mobilityHubKey ? nullableNumber(row[mobilityHubKey]) : null;
         return [{
           label, colour, latitude, longitude, number,
+          group: markedAsEntrances ? undefined : group,
           filled: filledKey === undefined || Boolean(row[filledKey]),
           ...(hubs !== null && { hasMobilityHub: hubs > 0 }),
         }];
       }).sort((one, other) => (one.number ?? 0) - (other.number ?? 0))),
-    outlines: outlines.flatMap(({ label, colour, shapeKey }, at) =>
+    outlines: outlines.flatMap(({ label, colour, group, shapeKey }, at) =>
       asRows(answers[outlinesFrom + at]).flatMap((row) => {
         const shape = geometryHeld(row[shapeKey]);
-        const corners = shape?.type === 'Polygon' && Array.isArray(shape.coordinates) ? positionsIn(shape.coordinates[0]) : [];
-        return corners.length === 0 ? [] : [{ label, colour, corners }];
+        const [corners = [], ...inner] = shape?.type === 'Polygon' && Array.isArray(shape.coordinates) ? shape.coordinates.map(positionsIn) : [];
+        const holes = inner.filter((hole) => hole.length > 0);
+        return corners.length === 0 ? [] : [{ label, colour, group, corners, ...(holes.length > 0 && { holes }) }];
       })),
-    lines: lines.flatMap(({ label, colour, lineKey, widthKey }, at) =>
+    lines: lines.flatMap(({ label, colour, group, lineKey, widthKey, widthMetres: statedMetres }, at) =>
       asRows(answers[linesFrom + at]).flatMap((row) => {
         const shape = geometryHeld(row[lineKey]);
         const line = shape?.type === 'LineString' ? positionsIn(shape.coordinates) : [];
-        const widthMetres = nullableNumber(row[widthKey]);
-        return line.length < 2 || widthMetres === null ? [] : [{ label, colour, line, widthMetres }];
+        const widthMetres = widthKey === undefined ? statedMetres ?? null : nullableNumber(row[widthKey]);
+        return line.length < 2 || widthMetres === null ? [] : [{ label, colour, group, line, widthMetres }];
       })),
-    plots: plots.flatMap(({ label, colour, latitudeKey, longitudeKey, widthKey, depthKey, bearingKey, colourKey, wordingKey }, at) =>
+    plots: plots.flatMap(({ label, colour, group, latitudeKey, longitudeKey, widthKey, depthKey, bearingKey, colourKey, wordingKey }, at) =>
       plotRows[at].filter(({ id }) => id === undefined || lastEntryListing.get(id) === at).flatMap((row) => {
         const [latitude, longitude, widthMetres, depthMetres, bearingDegrees] =
           [latitudeKey, longitudeKey, widthKey, depthKey, bearingKey].map((key) => nullableNumber(row[key]));
@@ -103,7 +106,7 @@ export function placesMapReading(widget: PlacesMapWidget, answers: readonly Bind
         return [{
           label: wordsInLanguage(words ?? undefined, language) ?? label,
           colour: typeof colourOfItsKind === 'string' && colourOfItsKind !== '' ? colourOfItsKind : colour,
-          latitude, longitude, widthMetres, depthMetres, bearingDegrees,
+          group, latitude, longitude, widthMetres, depthMetres, bearingDegrees,
         }];
       })),
     arrow: arrow && fromDegrees !== null ? { label: arrow.label, towardsDegrees: (fromDegrees + 180) % 360 } : null,
