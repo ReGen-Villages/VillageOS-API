@@ -45,13 +45,10 @@ public static class Greenhouses
         var frame = StreetFrame.Straight(village.Middle, bearingDegrees);
         var (stepAlong, stepAcross) = (assumptions.BayWidthMetres + assumptions.GapMetres, assumptions.BayLengthMetres + assumptions.GapMetres);
         var (mostAlong, mostAcross) = ((int)(grid.LongestDistanceMetres / stepAlong), (int)(grid.LongestDistanceMetres / stepAcross));
-        return (from along in Enumerable.Range(-mostAlong, 2 * mostAlong + 1)
+        return village.OutsideTheBlocksNearestFirst(
+                from along in Enumerable.Range(-mostAlong, 2 * mostAlong + 1)
                 from across in Enumerable.Range(-mostAcross, 2 * mostAcross + 1)
-                let middle = frame.ToGround(new(along * stepAlong, across * stepAcross))
-                let distance = middle.DistanceTo(village.Middle)
-                where distance >= village.ReachMetres
-                orderby distance
-                select middle)
-            .Select(middle => new GroundRectangle(middle, assumptions.BayWidthMetres, assumptions.BayLengthMetres, bearingDegrees));
+                select frame.ToGround(new(along * stepAlong, across * stepAcross)))
+            .Select(place => new GroundRectangle(place.Middle, assumptions.BayWidthMetres, assumptions.BayLengthMetres, bearingDegrees));
     }
 }

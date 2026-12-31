@@ -185,10 +185,8 @@ public sealed class VillageLayout
     // The blocks stand too, so that nothing is placed in the gardens behind the homes.
     private VillageFacilities FacilitiesOf(Trial trial, IEnumerable<GroundRectangle> standing, IReadOnlyList<Street> streets, FacilitiesWanted wanted)
     {
-        var middle = _ground.Frame.ToGround(new(0, 0));
         var blocks = trial.Taken.Select(block => _ground.OnTheGround(trial.Grid.RectangleOf(block.Slot))).ToList();
-        var village = new VillageDrawnSoFar(
-            middle, blocks.SelectMany(block => block.Corners).Max(middle.DistanceTo), [.. trial.Homes.Placed.Select(home => home.OnTheGround)], streets);
+        var village = new VillageDrawnSoFar(_ground.Frame.ToGround(new(0, 0)), blocks, [.. trial.Homes.Placed.Select(home => home.OnTheGround)], streets);
         return new VillageFacilities(new FreeGround(_ground, [.. standing, .. blocks]), _ground, village, wanted);
     }
 

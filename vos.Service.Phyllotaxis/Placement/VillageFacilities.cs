@@ -41,7 +41,7 @@ internal sealed class VillageFacilities(FreeGround free, VillageGround ground, V
 {
     public (HubPlacement Hubs, TechnicalPlacement Technical) PlaceHubsAndPlants(IReadOnlyList<EntranceStreet> entrances) => (
         MobilityHubs.Place(free, [.. wanted.HubsAtEntrances.Select(position => entrances[position])], wanted.HubSquareMetresEach, wanted.Assumptions.Hubs),
-        TechnicalPlots.Place(free, ground.Grid, village, wanted.Technical, wanted.Downwind, wanted.Assumptions.Technical));
+        TechnicalPlots.Place(free, ground, village, wanted.Technical, wanted.Downwind, wanted.Assumptions.Technical));
 
     public (IReadOnlyList<ReservoirPlace>? Reservoirs, FoodBuildingPlacement FoodBuildings, GreenhousePlacement Greenhouses) PlaceReservoirsAndFoodLand(
         IEnumerable<GroundRectangle> besideTheVillage)
@@ -49,7 +49,7 @@ internal sealed class VillageFacilities(FreeGround free, VillageGround ground, V
         foreach (var plot in besideTheVillage) free.Take(plot);
         return (
             wanted.ReservoirsAfterTheVillage is { } reservoirs ? PlaceReservoirs(reservoirs) : null,
-            FoodBuildings.Place(free, ground.Grid, village, wanted.FoodBuildings, wanted.Assumptions.Technical.LaneMetres),
+            FoodBuildings.Place(free, ground, village, wanted.FoodBuildings, wanted.Assumptions.Technical.LaneMetres),
             Greenhouses.Place(
                 free, ground.Grid, village, ground.Frame.BearingBeforeTheBendDegrees, wanted.Greenhouses, wanted.Assumptions.Greenhouses));
     }
