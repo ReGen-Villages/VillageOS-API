@@ -39,9 +39,12 @@ public sealed class PhyllotaxisNode(
             ? FirstPlaces.WorkOut(ground, village, inputs, reading.Reservoirs.Count)
             : FirstPlaces.None(notKnown);
 
-        var drawing = ground is not null && inputs.Village is { } size && places.VillageCore is { } core
-            ? DrawingOf(reading, figures, study, inputs, ground, size, core, places.Reservoirs)
-            : VillageDrawing.None();
+        var drawing = VillageDrawing.None();
+        if (ground is not null && inputs.Village is { } size && places.VillageCore is { } core)
+        {
+            drawing = DrawingOf(reading, figures, study, inputs, ground, size, core, places.Reservoirs);
+            places = places.WithWindTurbines(ground, inputs, drawing.Layout?.HomePlots ?? []);
+        }
 
         await ApplyAsync(PlacesFragment.Of(reading, ground?.Frame, places, drawing, notLookedAt, modelNow), "the places", cancellationToken);
         return NodeResult.Ok(new Dictionary<string, object?> { [SubjectPort] = subject });
