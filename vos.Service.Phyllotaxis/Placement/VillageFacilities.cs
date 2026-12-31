@@ -14,6 +14,8 @@ public sealed record FacilitiesWanted(
 {
     // None where the reservoirs have their places before the village is drawn.
     public ReservoirsWanted? ReservoirsAfterTheVillage { get; init; }
+
+    public bool PlantsBeforeParks { get; init; }
 }
 
 // Held is how many the study has. The other places are only shown to choose from.
@@ -36,23 +38,29 @@ public sealed record DrawnFacilities(
         Technical.Placed.Select(plot => plot.Lane).Concat(FoodBuildings.Placed.Select(building => building.Lane)).OfType<Street>();
 }
 
-// Hubs and plants choose before the parks beside the village, because a park fits in more places. What stands on food land chooses last.
+// A hub has to stand near its entrance, so hubs choose first. A park has to touch the village and a plant does not, so parks choose before plants
+// unless the study wants it otherwise. What stands on food land chooses last.
 internal sealed class VillageFacilities(FreeGround free, VillageGround ground, VillageDrawnSoFar village, FacilitiesWanted wanted)
 {
-    public (HubPlacement Hubs, TechnicalPlacement Technical) PlaceHubsAndPlants(IReadOnlyList<EntranceStreet> entrances) => (
-        MobilityHubs.Place(free, [.. wanted.HubsAtEntrances.Select(position => entrances[position])], wanted.HubSquareMetresEach, wanted.Assumptions.Hubs),
-        TechnicalPlots.Place(free, ground.Grid, village, wanted.Technical, wanted.Downwind, wanted.Assumptions.Technical));
-
-    public (IReadOnlyList<ReservoirPlace>? Reservoirs, FoodBuildingPlacement FoodBuildings, GreenhousePlacement Greenhouses) PlaceReservoirsAndFoodLand(
-        IEnumerable<GroundRectangle> besideTheVillage)
+    public (DrawnFacilities Drawn, ServicePlacement Parks) Place(
+        IReadOnlyList<EntranceStreet> entrances, Func<IEnumerable<GroundRectangle>, ServicePlacement> placeParksClearOf)
     {
-        foreach (var plot in besideTheVillage) free.Take(plot);
-        return (
-            wanted.ReservoirsAfterTheVillage is { } reservoirs ? PlaceReservoirs(reservoirs) : null,
-            FoodBuildings.Place(free, ground.Grid, village, wanted.FoodBuildings, wanted.Assumptions.Technical.LaneMetres),
-            Greenhouses.Place(
-                free, ground.Grid, village, ground.Frame.BearingBeforeTheBendDegrees, wanted.Greenhouses, wanted.Assumptions.Greenhouses));
+        var hubs = MobilityHubs.Place(
+            free, [.. wanted.HubsAtEntrances.Select(position => entrances[position])], wanted.HubSquareMetresEach, wanted.Assumptions.Hubs);
+        var plants = wanted.PlantsBeforeParks ? PlacePlants() : null;
+        var parks = placeParksClearOf([.. hubs.Placed.Select(hub => hub.OnTheGround), .. plants?.PlotsAndLanes ?? []]);
+        foreach (var park in parks.Placed) free.Take(park.OnTheGround);
+        plants ??= PlacePlants();
+
+        var reservoirs = wanted.ReservoirsAfterTheVillage is { } reservoirsWanted ? PlaceReservoirs(reservoirsWanted) : null;
+        var foodBuildings = FoodBuildings.Place(free, ground, village, wanted.FoodBuildings, wanted.Assumptions.Technical.LaneMetres);
+        var greenhouses = Greenhouses.Place(
+            free, ground.Grid, village, ground.Frame.BearingBeforeTheBendDegrees, wanted.Greenhouses, wanted.Assumptions.Greenhouses);
+        return (new DrawnFacilities(hubs, plants, reservoirs, foodBuildings, greenhouses), parks);
     }
+
+    private TechnicalPlacement PlacePlants() =>
+        TechnicalPlots.Place(free, ground, village, wanted.Technical, wanted.Downwind, wanted.Assumptions.Technical);
 
     private IReadOnlyList<ReservoirPlace> PlaceReservoirs(ReservoirsWanted reservoirs)
     {

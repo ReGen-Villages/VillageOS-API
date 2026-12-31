@@ -39,7 +39,7 @@ public sealed class ModelOfAStudy
                  }.Concat(PhyllotaxisRoles.Places).Concat(PhyllotaxisRoles.Relationships).Concat(PhyllotaxisRoles.Reasons)
                  .Concat(PhyllotaxisRoles.GroundNotLookedAt).Concat(PhyllotaxisRoles.Drawn).Concat(PhyllotaxisRoles.Elements)
                  .Concat(PhyllotaxisRoles.Zones).Concat(PhyllotaxisRoles.BasesInEachNeighbourhood).Concat(PhyllotaxisRoles.StreetLayouts)
-                 .Concat(PhyllotaxisRoles.PlacingOrders))
+                 .Concat(PhyllotaxisRoles.PlacingOrders).Concat(PhyllotaxisRoles.PlacingOrdersBesideTheVillage))
         {
             _bound[role] = Guid.NewGuid();
             Put(role.Id, role.Word);
@@ -256,10 +256,14 @@ public sealed class ModelOfAStudy
 
     public void Choose(Role streetLayout) => Relate(Study, Bound(PhyllotaxisRoles.HasStreetLayout), Bound(streetLayout));
 
-    public void PlaceFirst(Role placingOrder)
+    public void PlaceFirst(Role placingOrder) => ChooseInstead(PhyllotaxisRoles.HasPlacingOrder, placingOrder);
+
+    public void PlaceFirstBesideTheVillage(Role placingOrder) => ChooseInstead(PhyllotaxisRoles.HasPlacingOrderBesideTheVillage, placingOrder);
+
+    private void ChooseInstead(Role predicate, Role choice)
     {
-        _relationships.RemoveWhere(edge => edge.Subject == Study && edge.Predicate == Bound(PhyllotaxisRoles.HasPlacingOrder));
-        Relate(Study, Bound(PhyllotaxisRoles.HasPlacingOrder), Bound(placingOrder));
+        _relationships.RemoveWhere(edge => edge.Subject == Study && edge.Predicate == Bound(predicate));
+        Relate(Study, Bound(predicate), Bound(choice));
     }
 
     public IReadOnlyList<string> Words(Role predicate) => [.. Along(Study, predicate).Select(id => _things[id].Name!).Order(StringComparer.Ordinal)];

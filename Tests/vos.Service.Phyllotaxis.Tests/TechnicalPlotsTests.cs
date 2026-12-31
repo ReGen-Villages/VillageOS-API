@@ -4,10 +4,11 @@ using Xunit;
 
 namespace vos.Service.Phyllotaxis.Tests;
 
-// The village reaches 100 m from its middle, where two streets cross that run from border to border.
+// The village is one block of 200 by 200 m, where two streets cross that run from border to border.
 public class TechnicalPlotsTests
 {
     private static readonly Point Middle = new(1500, 1500);
+    private static readonly GroundRectangle Block = new(Middle, 200, 200, 0);
     private static readonly TechnicalAssumptions Demo = new(
         FarthestFromTheVillageMetres: 900, LowestOrHighestWithinMetres: 400, FromHomesMetres: 300, LaneMetres: 8);
     private static readonly IReadOnlyList<GroundRectangle> Homes = [new(new Point(1550, 1550), 60, 60, 0), new(new Point(1450, 1450), 60, 60, 0)];
@@ -16,13 +17,14 @@ public class TechnicalPlotsTests
 
     private static TechnicalPlacement Place(
         IReadOnlyList<TechnicalWanted> wanted, Point? downwind = null, Func<int, int, double>? height = null, Func<int, int, Ground>? ground = null,
-        IReadOnlyList<Street>? streets = null)
+        IReadOnlyList<Street>? streets = null, GroundRectangle? block = null)
     {
         streets ??= Crossing;
+        block ??= Block;
         var village = new VillageGround(
             StreetFrame.Straight(Middle, 0), Grids.Rectangle(10, 10, 2970, 2970), Grids.Build(100, 100, 30, height ?? ((_, _) => 0), ground: ground));
-        var free = new FreeGround(village, [.. Homes, .. streets.SelectMany(street => street.Pieces)]);
-        return TechnicalPlots.Place(free, village.Grid, new VillageDrawnSoFar(Middle, 100, Homes, streets), wanted, downwind, Demo);
+        var free = new FreeGround(village, [.. Homes, block, .. streets.SelectMany(street => street.Pieces)]);
+        return TechnicalPlots.Place(free, village, new VillageDrawnSoFar(Middle, [block], Homes, streets), wanted, downwind, Demo);
     }
 
     private static TechnicalWanted Wanted(TechnicalPlace place, double squareMetres = 2_000, string facility = "facility") => new(facility, squareMetres, place);
@@ -32,13 +34,44 @@ public class TechnicalPlotsTests
     {
         var plot = Place([Wanted(TechnicalPlace.BesideTheVillage)]).Placed.Should().ContainSingle().Subject.OnTheGround;
 
-        plot.Middle.DistanceTo(Middle).Should().BeInRange(100, 200);
+        Block.DistanceTo(plot.Middle).Should().BeInRange(0, 40);
         (plot.WidthMetres * plot.DepthMetres).Should().BeApproximately(2_000, 1e-6);
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(30)]
+    [InlineData(75)]
+    public void The_long_side_of_a_plot_runs_along_the_side_of_the_nearest_block(double bearing)
+    {
+        var block = Block with { BearingDegrees = bearing };
+
+        var plot = Place([Wanted(TechnicalPlace.BesideTheVillage)], block: block).Placed.Should().ContainSingle().Subject.OnTheGround;
+
+        plot.WidthMetres.Should().BeGreaterThan(plot.DepthMetres);
+        ((plot.BearingDegrees - bearing) % 90).Should().BeApproximately(0, 1e-9);
+        double MetresFromTheSide(double alongTheWidth, double alongTheDepth) =>
+            Math.Min(block.DistanceTo(plot.At(alongTheWidth, alongTheDepth)), block.DistanceTo(plot.At(-alongTheWidth, -alongTheDepth)));
+        MetresFromTheSide(0, 0.5).Should().BeLessThan(MetresFromTheSide(0.5, 0));
+    }
+
+    // The ground rises to the east, and the block is 1,400 m long from south to north and 100 m wide.
+    [Fact]
+    public void How_far_a_plot_may_stand_from_the_village_counts_from_the_nearest_block()
+    {
+        var placed = Place(
+            [Wanted(TechnicalPlace.LowestGround), Wanted(TechnicalPlace.HighestGround)], height: (column, _) => column,
+            block: new GroundRectangle(Middle, 1400, 100, 0)).Placed;
+
+        placed.Select(plot => plot.OnTheGround.Middle.East).Should().SatisfyRespectively(
+            basin => basin.Should().BeInRange(1050, 1150), mesh => mesh.Should().BeInRange(1850, 1950));
     }
 
     [Theory]
     [InlineData(1000, 0)]
     [InlineData(0, -1000)]
+    [InlineData(200, 0)]
+    [InlineData(0, -200)]
     public void A_plant_that_smells_stands_downwind_and_clear_of_every_home(double east, double north)
     {
         var plot = Place([Wanted(TechnicalPlace.Downwind)], new Point(Middle.East + east, Middle.North + north)).Placed.Should().ContainSingle().Subject.OnTheGround;

@@ -46,10 +46,14 @@ public static class PhyllotaxisRoles
     public static readonly Role ReservoirsFirst = Named("reservoirsFirst");
     public static readonly Role VillageFirst = Named("villageFirst");
 
+    public static readonly Role ParksFirst = Named("parksFirst");
+    public static readonly Role PlantsFirst = Named("plantsFirst");
+
     public static readonly Role BelongsIn = Named("belongsIn");
     public static readonly Role HasLandBasis = Named("hasLandBasis");
     public static readonly Role HasStreetLayout = Named("hasStreetLayout");
     public static readonly Role HasPlacingOrder = Named("hasPlacingOrder");
+    public static readonly Role HasPlacingOrderBesideTheVillage = Named("hasPlacingOrderBesideTheVillage");
     public static readonly Role PlotFor = Named("plotFor");
     public static readonly Role StandsIn = Named("standsIn");
     public static readonly Role BesideEntrance = Named("besideEntrance");
@@ -112,10 +116,12 @@ public static class PhyllotaxisRoles
 
     public static readonly IReadOnlyList<Role> PlacingOrders = [ReservoirsFirst, VillageFirst];
 
+    public static readonly IReadOnlyList<Role> PlacingOrdersBesideTheVillage = [ParksFirst, PlantsFirst];
+
     public static readonly IReadOnlyList<Role> Relationships =
     [
         StandsOn, FoundNoPlaceBecause, KeepsOffGroundOf, DidNotLookAt, LeavesUnknownUntilShared, BelongsIn, HasLandBasis, HasStreetLayout, PlotFor, StandsIn,
-        BesideEntrance, FoundNoPlotFor, HasPlacingOrder,
+        BesideEntrance, FoundNoPlotFor, HasPlacingOrder, HasPlacingOrderBesideTheVillage,
     ];
 
     public static readonly IReadOnlyList<Role> Reasons =

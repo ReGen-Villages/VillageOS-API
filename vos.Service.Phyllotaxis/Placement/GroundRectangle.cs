@@ -32,6 +32,15 @@ public sealed record GroundRectangle(Point Middle, double WidthMetres, double De
         return toTheMiddle < metres || toTheMiddle < metres + HalfDiagonalMetres && DistanceTo(point) < metres;
     }
 
+    public bool IsNearerThan(double metres, GroundRectangle other) =>
+        Middle.DistanceTo(other.Middle) < metres + HalfDiagonalMetres + other.HalfDiagonalMetres && DistanceTo(other) < metres;
+
+    public double BearingOfTheSideFacing(Point point)
+    {
+        var from = StreetFrame.Straight(Middle, BearingDegrees).FromGround(point);
+        return Math.Abs(from.Along) - WidthMetres / 2 > Math.Abs(from.Across) - DepthMetres / 2 ? BearingDegrees + 90 : BearingDegrees;
+    }
+
     public bool Holds(Point point) => Middle.DistanceTo(point) <= HalfDiagonalMetres && DistanceTo(point) == 0;
 
     public bool CanReachWithin(double metres, Point point) => Middle.DistanceTo(point) < WidthMetres / 2 + metres;

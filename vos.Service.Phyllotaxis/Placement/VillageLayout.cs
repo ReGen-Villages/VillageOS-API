@@ -156,18 +156,12 @@ public sealed class VillageLayout
         ];
         IReadOnlyList<Street> streetsOnTheGround = [.. streets.Select(street => street.OnTheGround(_ground.Frame)), .. outside];
         var facilities = _wanted.Facilities is { } facilitiesWanted ? FacilitiesOf(trial, standing, streetsOnTheGround, facilitiesWanted) : null;
-        var hubsAndPlants = facilities?.PlaceHubsAndPlants([.. fromEntrances.Select((joined, position) => new EntranceStreet(position, joined.Entrance, joined.Street))]);
-        IEnumerable<GroundRectangle> hubsPlantsAndLanes = hubsAndPlants is not { } placed ? [] :
-        [
-            .. placed.Hubs.Placed.Select(hub => hub.OnTheGround),
-            .. placed.Technical.Placed.SelectMany(plot => (plot.Lane?.Pieces ?? []).Prepend(plot.OnTheGround)),
-        ];
-        var beside = BesideTheVillage.Place(
-            _ground, trial.Grid, trial.Taken, [.. _wanted.Beside.Select(land => (land.Wanted, BlockOf(land.NearService, trial)))], [.. standing, .. hubsPlantsAndLanes]);
-        var placedLast = facilities?.PlaceReservoirsAndFoodLand(beside.Placed.Select(plot => plot.OnTheGround));
-        var drawnFacilities = hubsAndPlants is { } outsideTheBlocks && placedLast is { } last
-            ? new DrawnFacilities(outsideTheBlocks.Hubs, outsideTheBlocks.Technical, last.Reservoirs, last.FoodBuildings, last.Greenhouses)
-            : null;
+        IReadOnlyList<EntranceStreet> entrances = [.. fromEntrances.Select((joined, position) => new EntranceStreet(position, joined.Entrance, joined.Street))];
+        ServicePlacement ParksClearOf(IEnumerable<GroundRectangle> hubsAndPlants) => BesideTheVillage.Place(
+            _ground, trial.Grid, trial.Taken, [.. _wanted.Beside.Select(land => (land.Wanted, BlockOf(land.NearService, trial)))], [.. standing, .. hubsAndPlants]);
+        var placed = facilities?.Place(entrances, ParksClearOf);
+        var drawnFacilities = placed?.Drawn;
+        var beside = placed?.Parks ?? ParksClearOf([]);
 
         return new DrawnVillage(
             trial.Grid.SideMetres,
@@ -185,10 +179,8 @@ public sealed class VillageLayout
     // The blocks stand too, so that nothing is placed in the gardens behind the homes.
     private VillageFacilities FacilitiesOf(Trial trial, IEnumerable<GroundRectangle> standing, IReadOnlyList<Street> streets, FacilitiesWanted wanted)
     {
-        var middle = _ground.Frame.ToGround(new(0, 0));
         var blocks = trial.Taken.Select(block => _ground.OnTheGround(trial.Grid.RectangleOf(block.Slot))).ToList();
-        var village = new VillageDrawnSoFar(
-            middle, blocks.SelectMany(block => block.Corners).Max(middle.DistanceTo), [.. trial.Homes.Placed.Select(home => home.OnTheGround)], streets);
+        var village = new VillageDrawnSoFar(_ground.Frame.ToGround(new(0, 0)), blocks, [.. trial.Homes.Placed.Select(home => home.OnTheGround)], streets);
         return new VillageFacilities(new FreeGround(_ground, [.. standing, .. blocks]), _ground, village, wanted);
     }
 

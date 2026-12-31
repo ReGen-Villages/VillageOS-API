@@ -121,6 +121,41 @@ public class FacilityStepTests
         model.Words(PhyllotaxisRoles.FoundNoPlaceBecause).Should().Equal("mobilityHubDoesNotFit");
     }
 
+    private static async Task<(IReadOnlyList<GroundRectangle> Parks, IReadOnlyList<GroundRectangle> Plants)> ParksAndPlants(int plants, Role? first = null)
+    {
+        var model = AVillage();
+        model.AddService("SportAndRecreation", PhyllotaxisRoles.OutsideTheCore, plots: 1, landSquareMetres: 4000);
+        for (var number = 1; number <= plants; number++) model.AddTechnical($"Plant{number}", landSquareMetres: 1500);
+        if (first is not null) model.PlaceFirstBesideTheVillage(first);
+
+        await VillageStepTests.RunAsync(model);
+
+        return ([.. model.Held(PhyllotaxisRoles.ServicePlot).Select(OnTheGround)], [.. model.Held(PhyllotaxisRoles.TechnicalPlot).Select(OnTheGround)]);
+    }
+
+    [Fact]
+    public async Task A_study_that_chose_no_order_beside_the_village_has_the_parks_first()
+    {
+        var alone = await ParksAndPlants(plants: 0);
+
+        var (parks, plants) = await ParksAndPlants(plants: 12);
+
+        parks.Should().ContainSingle().And.Equal(alone.Parks);
+        plants.Should().HaveCount(12);
+        (await ParksAndPlants(plants: 12, first: PhyllotaxisRoles.ParksFirst)).Parks.Should().Equal(alone.Parks);
+    }
+
+    [Fact]
+    public async Task A_study_that_places_the_plants_first_has_a_plant_on_the_ground_of_its_park_which_then_finds_no_place()
+    {
+        var parkAlone = (await ParksAndPlants(plants: 0)).Parks.Should().ContainSingle().Subject;
+
+        var (parks, plants) = await ParksAndPlants(plants: 12, first: PhyllotaxisRoles.PlantsFirst);
+
+        plants.Should().HaveCount(12).And.Contain(plant => plant.Overlaps(parkAlone));
+        parks.Should().BeEmpty();
+    }
+
     [Fact]
     public async Task Each_technical_plant_gets_a_plot_for_its_element_and_the_land_without_an_element_a_plot_of_its_own_kind()
     {
