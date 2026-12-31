@@ -844,8 +844,9 @@ would overstate output by more than a third.
 **Each input reads the best source the model holds.** EnergyBalance sizes the panels, the turbines and
 the battery until the model holds arrays or generators, and counts those as they stand from then on. The
 demand is what the residents and the parts of the village use until somebody states a consumption;
-0.03 is the loss in the network. One set of energy ranges judges the balance throughout. A site whose
-country has no electricity figure reads as not assessed.
+0.03 is the loss in the network. One set of energy ranges judges the balance throughout. Where
+the site's country has no electricity figure and nobody has stated a consumption, the balance reads as not
+assessed.
 
 ### What the land could support
 
