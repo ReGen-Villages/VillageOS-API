@@ -28,7 +28,7 @@ public sealed record FirstPlaces(
         var reservoirs = ReservoirPlaces.Pick(
             grid, candidates, ground.Border, grid.Middle, middleOfTheVillage, village.BuiltRadiusMetres, village.ReservoirRadiusMetres, inputs.Reservoir);
         var keepClear = TurbinePlaces.AroundVillageAndReservoirs(grid, core.Cell, village.BuiltRadiusMetres, reservoirs, inputs.WindTurbineClearance);
-        var turbines = TurbinePlaces.Pick(grid, inputs.WindTurbineSpacingMetres, keepClear, inputs.WindTurbine);
+        var turbines = TurbinePlaces.Pick(grid, ground.Border, inputs.WindTurbineSpacingMetres, keepClear, inputs.WindTurbine);
         var (wastePlant, noWastePlantBecause) = WastePlantOf(ground, village, inputs, middleOfTheVillage);
 
         List<Role> because = [];

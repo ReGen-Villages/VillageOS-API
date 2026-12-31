@@ -30,7 +30,8 @@ public sealed record PlacementInputs(
         var windTurbine = new TurbineAssumptions(
             SteepestSlopePercent: study.Number("windTurbineSteepestSlopePercent"),
             SpacingRotorDiameters: study.Number("windTurbineSpacingRotorDiameters"),
-            SmallestSpacingMetres: study.Number("energyPlaceSmallestSpacingMetres"));
+            SmallestSpacingMetres: study.Number("energyPlaceSmallestSpacingMetres"),
+            ClearOfParcelEdgeMetres: study.Number("windTurbineToParcelEdgeMetres"));
 
         return new PlacementInputs(
             VillageSizeOf(study.NumberIfKnown),

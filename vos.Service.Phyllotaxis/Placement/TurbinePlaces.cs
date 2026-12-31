@@ -26,6 +26,7 @@ public static class TurbinePlaces
 
     public static IReadOnlyList<TurbinePlace> Pick(
         TerrainGrid grid,
+        Border border,
         double spacingMetres,
         IReadOnlyList<KeepClear> keepClear,
         TurbineAssumptions assumptions)
@@ -40,7 +41,7 @@ public static class TurbinePlaces
             var cell = grid.CellAt(index);
             var centre = grid.CentreOf(cell);
             if (keepClear.Any(circle => circle.Centre.DistanceTo(centre) < circle.RadiusMetres)) continue;
-            if (picked.All(other => other.Centre.DistanceTo(centre) >= spacingMetres))
+            if (picked.All(other => other.Centre.DistanceTo(centre) >= spacingMetres) && border.HoldsCircle(centre, assumptions.ClearOfParcelEdgeMetres))
                 picked.Add(new TurbinePlace(cell, centre, grid.HeightMetres[index]));
         }
 
