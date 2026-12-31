@@ -145,6 +145,31 @@ public class EmergencyRoutesTests
     }
 
     [Fact]
+    public void A_street_raised_for_one_home_counts_as_dry_for_the_next()
+    {
+        var streets = new[] { StreetOf(8, (0, 0), (60, 0)), StreetOf(8, (0, 0), (0, 60)), StreetOf(8, (60, 0), (0, 60)) };
+
+        RoutesOf(streets, [new(0, 0)], [HomesAt(65, 0), HomesAt(0, 65)], isUnderWater: point => Math.Min(point.X, point.Y) < 1)
+            .StreetToRaiseMetres.Should().BeApproximately(60, 1e-6);
+    }
+
+    // Raising the four streets that meet in the middle would be enough, with 140 metres.
+    [Fact]
+    public void The_street_to_raise_is_enough_to_join_every_home_and_can_be_longer_than_the_least()
+    {
+        const double Bend = 29.489578808;
+        var streets = new[]
+        {
+            StreetOf(8, (-35, 0), (35, 0)), StreetOf(8, (0, 35), (0, -35)),
+            StreetOf(8, (-35, 0), (-Bend, Bend), (0, 35)), StreetOf(8, (0, 35), (Bend, Bend), (35, 0)),
+            StreetOf(8, (35, 0), (Bend, -Bend), (0, -35)), StreetOf(8, (0, -35), (-Bend, -Bend), (-35, 0)),
+        };
+
+        RoutesOf(streets, [new(-35, 0)], [HomesAt(0, 45), HomesAt(0, -45), HomesAt(45, 0)], isUnderWater: _ => true)
+            .StreetToRaiseMetres.Should().BeApproximately(180, 1e-3);
+    }
+
+    [Fact]
     public void The_drive_is_measured_from_the_station()
     {
         RoutesOf([MainStreet], [WestEntrance], [HomesAt(20, 20), HomesAt(300, 20)], station: new(250, -20))
