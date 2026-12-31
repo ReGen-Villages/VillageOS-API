@@ -65,7 +65,7 @@ public class BulkFileHandleTests : IDisposable
         "{\"id\":\"" + id + "\",\"name\":\"" + name + "\",\"isArchetype\":false,\"properties\":{\"" + property
         + "\":{\"value\":\"" + text + "\",\"typeInfo\":\"vos.String\",\"mode\":null}},\"states\":[],\"relationships\":[]}";
 
-    private HttpResponseMessage TheRegistration()
+    private HttpResponseMessage TheRegistration(bool kindRequiresTheLinesToKeep)
     {
         var (binds, isPredicate, observed, entityKind, foundBy) = (Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid());
         var (readsBodyAs, cachesBy, zippedLines, diskCache, code) = (Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid());
@@ -75,7 +75,7 @@ public class BulkFileHandleTests : IDisposable
                 Thing(observed, "observed"), Thing(LandIntakeRoles.Observed.Id, "Observed"),
                 Thing(entityKind, "entityKind"), Thing(LandIntakeRoles.EntityKind.Id, "EntityKind"), Thing(_placeKind, "Place"),
                 Thing(foundBy, "foundBy"), Thing(FoundByRole, "FoundBy"), Stating(code, "Place code", "namedProperty", "code"),
-                Thing(readsBodyAs, EndpointKindRoles.ResponseBody), Thing(zippedLines, "ZippedLinesResponse", "keepsLinesHolding"),
+                Thing(readsBodyAs, EndpointKindRoles.ResponseBody), Thing(zippedLines, "ZippedLinesResponse", kindRequiresTheLinesToKeep ? ["keepsLinesHolding"] : []),
                 Thing(cachesBy, EndpointKindRoles.Caching), Thing(diskCache, "DiskCache", "cacheTtl"),
             ],
             [
@@ -87,7 +87,7 @@ public class BulkFileHandleTests : IDisposable
 
     private async Task<TributaryWebApplicationFactory> FactoryAsync(
         Func<HttpResponseMessage> file, string properties = Properties, Func<HttpResponseMessage>? onWrite = null,
-        Func<HttpResponseMessage>? onReadOfThePlaces = null, Func<HttpResponseMessage>? onRelate = null,
+        Func<HttpResponseMessage>? onReadOfThePlaces = null, Func<HttpResponseMessage>? onRelate = null, bool kindRequiresTheLinesToKeep = true,
         params (Guid Id, string Code)[] morePlaces)
     {
         var factory = new TributaryWebApplicationFactory { CacheDirectory = _cacheDirectory };
@@ -104,7 +104,7 @@ public class BulkFileHandleTests : IDisposable
             if (request.Method == HttpMethod.Post && path == "/api/snapshots")
                 return body.Contains(_placeKind.ToString(), StringComparison.OrdinalIgnoreCase)
                     ? onReadOfThePlaces?.Invoke() ?? Snapshot(morePlaces.Prepend((_poland, "POL")).Select(place => Stating(place.Item1, "Place " + place.Item2, "code", place.Item2)), [])
-                    : TheRegistration();
+                    : TheRegistration(kindRequiresTheLinesToKeep);
             if (request.Method == HttpMethod.Post && path == "/api/model/fragment")
             {
                 if (onRelate is not null) return onRelate();
@@ -268,7 +268,8 @@ public class BulkFileHandleTests : IDisposable
     public async Task A_registration_with_two_texts_for_the_lines_to_keep_is_refused_before_the_call()
     {
         await using var factory = await FactoryAsync(
-            () => AZipOf(Wanted), Properties.Replace("\"Endpoint.timeout\"", "\"Other.keepsLinesHolding\": {\"Value\":\"coal\"}, \"Endpoint.timeout\""));
+            () => AZipOf(Wanted), Properties.Replace("\"Endpoint.timeout\"", "\"Other.keepsLinesHolding\": {\"Value\":\"coal\"}, \"Endpoint.timeout\""),
+            kindRequiresTheLinesToKeep: false);
         using var client = factory.CreateClient();
 
         var answer = await client.PostAsJsonAsync("/handle", new { endpointName = "EP" });
