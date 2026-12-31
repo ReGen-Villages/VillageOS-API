@@ -3986,6 +3986,8 @@ on its own study. Where no source for the value is recorded, the table says so.
 | `agrivoltaicGroundCoverShare` | 0.35 | The share of the ground that panels over crops cover, by which the harvest under them falls | No source recorded |
 | `networkLossPercent` | 3 % | The electricity lost in the village's own network, added to the demand | A power-flow calculation of one village gave 2.6 to 3.9 % |
 | `hourlyBalanceYearsRequested` | 3 years | The latest complete years of climate the hourly balance reads | No source recorded |
+| `unservedDemandPercent` | 1 % | The most of the demand that may go unserved before more panels and turbines are added | No source recorded |
+| `largestGenerationOverbuild` | 3 | The most that is generated in a year, as a multiple of the demand and what the battery loses | No source recorded |
 | `domesticWaterLitresPerResidentPerDay` | 163 litres | The household water one resident uses a day | A study of residential water demand in a desert city measured 155 to 171 litres a day |
 | `irrigationDemandM3PerHectarePerYear` | 5,000 m³ | The water a hectare of growing land takes in a year | No source recorded |
 | `roofRainCollectedPercent` | 80 % | The share of the rain falling on roofs that can be collected | A runoff coefficient of 0.9 is published for waterproofed roofs, and tiled roofs measure much lower; a rainwater harvesting standard is still to be found |
@@ -4073,10 +4075,11 @@ radiation and the height of the sun. It multiplies that by the panels' rated pow
 `1 − solarSoilingLoss`. The rated power, what is lost between panel and meter, and what dust takes stay
 separate inputs, so leaving a loss out is a visible omission.
 
-**What is built.** Where the building model holds no arrays and no generators, the step sizes the panels,
-the turbines and the battery until no more than `unservedDemandPercent` of the demand goes unserved, or
-until `largestGenerationOverbuild` is reached. What the roofs cannot carry is not built elsewhere and shows
-as a shortfall. Panels stand over crops only where `rooftopSolarSharePercent` is set below 100.
+**What is built.** Where the building model holds no arrays and no generators, the step sizes the
+battery from the demand, then adds panels and turbines until no more than `unservedDemandPercent` of the
+demand goes unserved, or until `largestGenerationOverbuild` is reached. What the roofs cannot carry
+is not built elsewhere and shows as a shortfall. Panels stand over crops only where
+`rooftopSolarSharePercent` is set below 100.
 
 **Verdict.** Net positive at 100% or more, short of target below it, not assessed while unknown. A
 site that generates at least what it uses is net positive by definition. Three ranges on the study
