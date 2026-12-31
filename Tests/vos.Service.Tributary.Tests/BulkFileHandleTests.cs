@@ -222,7 +222,7 @@ public class BulkFileHandleTests : IDisposable
     [Fact]
     public async Task A_write_the_broker_has_no_room_for_can_be_tried_again()
     {
-        await using var factory = await FactoryAsync(() => AZipOf(Wanted), onWrite: () => ReadingsQueueFull("5"));
+        await using var factory = await FactoryAsync(() => AZipOf(Wanted), onWrite: () => ReadingsQueueFull(retryAfter: null));
         using var client = factory.CreateClient();
 
         var answer = await client.PostAsJsonAsync("/handle", new { endpointName = "EP" });

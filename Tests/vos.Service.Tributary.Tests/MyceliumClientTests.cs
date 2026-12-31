@@ -449,6 +449,22 @@ public class MyceliumClientTests
 
         answer.Accepted.Should().BeFalse();
         answer.Refusal.Should().Be("The broker could not be reached: connection refused");
+        answer.CanBeTriedAgain.Should().BeTrue();
+    }
+
+    [Theory]
+    [InlineData(HttpStatusCode.ServiceUnavailable, true)]
+    [InlineData(HttpStatusCode.TooManyRequests, true)]
+    [InlineData(HttpStatusCode.Forbidden, false)]
+    [InlineData(HttpStatusCode.BadRequest, false)]
+    public async Task A_refused_readings_write_says_whether_it_can_be_tried_again(HttpStatusCode status, bool canBeTriedAgain)
+    {
+        var sut = CreateClient(new MockHttpMessageHandler(_ => new HttpResponseMessage(status)));
+
+        var answer = await sut.SubmitObservationsAsync(Guid.NewGuid(), OneReading());
+
+        answer.Accepted.Should().BeFalse();
+        answer.CanBeTriedAgain.Should().Be(canBeTriedAgain);
     }
 
     [Fact]

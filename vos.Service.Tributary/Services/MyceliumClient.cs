@@ -120,14 +120,14 @@ public class MyceliumClient : MyceliumClientBase, IEndpointMyceliumClient
                 {
                     Logger.LogWarning("Failed to submit {Count} observations to thing {ThingId}. Status: {StatusCode}. Error: {Error}",
                         samples.Count, thingId, response.StatusCode, error);
-                    return new BrokerAnswer(false, refusal);
+                    return new BrokerAnswer(false, refusal, CanBeTriedAgain: RegistrationAnswer.MaySucceedLater(response.StatusCode));
                 }
 
                 if (attempt == MostAttemptsAtOneBatch)
                 {
                     Logger.LogWarning("Dropped {Count} observations to thing {ThingId}: the broker's readings queue was still full after {Attempts} attempts. Error: {Error}",
                         samples.Count, thingId, attempt, error);
-                    return new BrokerAnswer(false, $"The broker's readings queue was still full after {attempt} attempts: {refusal}");
+                    return new BrokerAnswer(false, $"The broker's readings queue was still full after {attempt} attempts: {refusal}", CanBeTriedAgain: true);
                 }
 
                 Logger.LogInformation("The broker's readings queue is full; sending {Count} observations to thing {ThingId} again in {Seconds} seconds",
@@ -153,7 +153,7 @@ public class MyceliumClient : MyceliumClientBase, IEndpointMyceliumClient
         catch (Exception ex)
         {
             Logger.LogError(ex, "Error submitting observations to thing {ThingId}", thingId);
-            return new BrokerAnswer(false, $"The broker could not be reached: {ex.Message}");
+            return new BrokerAnswer(false, $"The broker could not be reached: {ex.Message}", CanBeTriedAgain: true);
         }
     }
 
