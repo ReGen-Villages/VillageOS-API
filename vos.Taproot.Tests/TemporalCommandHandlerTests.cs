@@ -83,6 +83,21 @@ public class TemporalCommandHandlerTests
         _myceliumMock.Verify(b => b.GetPropertyVersionsAsync(thingId, "status", null, null), Times.Once);
     }
 
+    [Theory]
+    [InlineData("history {0} status yesterday")]
+    [InlineData("history {0} status 2026-01-15T12:00:00Z yesterday")]
+    [InlineData("mutations model yesterday")]
+    [InlineData("mutations thing {0} yesterday")]
+    [InlineData("mutations {0} yesterday")]
+    [InlineData("mutations relationship {0} yesterday")]
+    public async Task Bug10889_A_start_or_end_that_cannot_be_read_is_refused_and_nothing_is_asked(string command)
+    {
+        await ExecuteHandler(string.Format(command, Guid.NewGuid()));
+
+        Assert.Contains("Invalid timestamp: yesterday", _writer.ToString());
+        Assert.Empty(_myceliumMock.Invocations);
+    }
+
     [Fact]
     public async Task Temporal_History_InvalidThingId_ShowsError()
     {
