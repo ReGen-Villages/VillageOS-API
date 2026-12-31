@@ -49,6 +49,7 @@ public static class EcotoneRoles
     public static readonly Role DeviceKind = Named("deviceKind");
     public static readonly Role JoinsGateway = Named("joinsGateway");
     public static readonly Role NotReachedByFireEngines = Named("notReachedByFireEngines");
+    public static readonly Role UsesTable = Named("usesTable");
 
     public static readonly IReadOnlyList<Role> Plots =
         [HomePlot, ServicePlot, MobilityHubPlot, TechnicalPlot, GreenhousePlot, FoodBuildingPlot];
@@ -63,7 +64,8 @@ public static class EcotoneRoles
 
     public static readonly IReadOnlyList<Role> Relationships =
     [
-        PlotFor, StandsOn, KeepsOffGroundOf, DeviceKind, JoinsGateway, NotReachedByFireEngines, LandIntakeRoles.AppliesIn, LandIntakeRoles.PlaceNesting,
+        PlotFor, StandsOn, KeepsOffGroundOf, DeviceKind, JoinsGateway, NotReachedByFireEngines, UsesTable, LandIntakeRoles.AppliesIn,
+        LandIntakeRoles.PlaceNesting,
     ];
 
     public static readonly IReadOnlyList<Role> All =
