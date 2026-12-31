@@ -70,6 +70,8 @@ public class TechnicalPlotsTests
     [Theory]
     [InlineData(1000, 0)]
     [InlineData(0, -1000)]
+    [InlineData(200, 0)]
+    [InlineData(0, -200)]
     public void A_plant_that_smells_stands_downwind_and_clear_of_every_home(double east, double north)
     {
         var plot = Place([Wanted(TechnicalPlace.Downwind)], new Point(Middle.East + east, Middle.North + north)).Placed.Should().ContainSingle().Subject.OnTheGround;
