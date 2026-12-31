@@ -583,10 +583,12 @@ describe('localizeSpecification over a placesMap widget', () => {
         latitudeKey: 'latitude', longitudeKey: 'longitude', widthKey: 'width', depthKey: 'depth', bearingKey: 'bearing',
       }],
       arrow: { label: 'wind', fromDegrees: { kind: 'const', value: 330 } },
+      groups: [{ key: 'water', label: 'water', startsOff: true }],
     };
     const words = {
       Places: 'Lugares', 'filled is used': 'lleno en uso', core: 'centro', spring: 'manantial',
       field: 'campo', channel: 'canal', panel: 'módulo', wind: 'viento', 'hub here': 'centro de movilidad aquí',
+      water: 'agua',
     };
 
     const localized = localizeSpecification(
@@ -594,7 +596,9 @@ describe('localizeSpecification over a placesMap widget', () => {
 
     const { circles, places, outlines, lines, plots } = localized;
     const named = [circles, places, outlines, lines, plots].map((drawn) => drawn?.[0].label);
-    expect([localized.title, localized.hint, ...named, localized.arrow?.label, places?.[0].mobilityHubLabel]).toEqual(Object.values(words));
+    expect([localized.title, localized.hint, ...named, localized.arrow?.label, places?.[0].mobilityHubLabel, localized.groups?.[0].label])
+      .toEqual(Object.values(words));
+    expect(localized.groups).toEqual([{ key: 'water', label: 'agua', startsOff: true }]);
   });
 });
 

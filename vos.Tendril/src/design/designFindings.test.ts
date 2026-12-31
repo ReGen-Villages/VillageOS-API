@@ -210,6 +210,22 @@ describe('a widget', () => {
     }
   });
 
+  it('refuses a map of places that names a group it does not list, or puts the entrances in a group', () => {
+    const rows: Binding = { kind: 'thingList', archetype: 'Spring' };
+    const position = { latitudeKey: 'latitude', longitudeKey: 'longitude' };
+    const map = (place: { group?: string; markedAsEntrances?: boolean }): Widget => ({
+      type: 'placesMap', title: 'm', outline: { kind: 'value', thing: '$scope', property: 'boundary' },
+      groups: [{ key: 'water', label: 'Water' }],
+      places: [{ label: 'Spring', colour: '#2563eb', rows, ...position, ...place }],
+    });
+    const aboutGroups = (place: Parameters<typeof map>[0]) => codes(page(map(place))).filter((code) => /Group/.test(code));
+
+    expect(aboutGroups({ group: 'water' })).toEqual([]);
+    expect(aboutGroups({ markedAsEntrances: true })).toEqual([]);
+    expect(aboutGroups({ group: 'fire' })).toEqual(['refusal:mapEntryNamesAnUnknownGroup:fire']);
+    expect(aboutGroups({ group: 'water', markedAsEntrances: true })).toEqual(['refusal:entrancesInAMapGroup']);
+  });
+
   it('warns about a map bound to a grid larger than a map draws, when a Thing of the kind holds one', () => {
     const gridOf = (rows: number, columns: number) => ({
       originLatitude: 25, originLongitude: 55, cellSizeMetres: 30, latitudeStepDegrees: 0.001, longitudeStepDegrees: 0.001,
