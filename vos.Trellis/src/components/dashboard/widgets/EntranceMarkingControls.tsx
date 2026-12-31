@@ -52,7 +52,7 @@ export function EntranceMarkingControls({ label, hubLabel, entrances, marking }:
           </span>
         ))}
       </div>
-      {(isOn || entrances.length > 0) &&<p className="mt-1">{t(isOn ? 'widgets.placesMap.howToMark' : 'widgets.placesMap.howToMove')}</p>}
+      {(isOn || entrances.length > 0) && <p className="mt-1">{t(isOn ? 'widgets.placesMap.howToMark' : 'widgets.placesMap.howToMove')}</p>}
       <p role="status" className="mt-1">
         {isSending && t('widgets.placesMap.sending')}
         {outcome?.kind === 'marked' && t('widgets.placesMap.marked', { name: `${label} ${outcome.number}` })}
