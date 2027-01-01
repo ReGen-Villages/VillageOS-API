@@ -1787,6 +1787,7 @@ export const ar: WithArabicPluralForms<Resources> = {
       stop: "إيقاف عمليات تشغيلها",
       stopBody: "توقف كل تشغيل يخص الأشياء التي تصل إليها",
       services: "الخدمات",
+      callsService: "الخدمة: {{name}}",
       noConnections: "لا توجد اتصالات في النموذج. حمّل بذرة خط الأنابيب.",
       portCount_one: "منفذ واحد",
       portCount_other: "{{count}} منافذ",

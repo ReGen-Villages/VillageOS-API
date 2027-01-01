@@ -1677,6 +1677,7 @@ export const fr: PartialResources = {
       stop: "Arrêter leurs exécutions",
       stopBody: "Arrête chaque exécution portant sur les Choses qui l’atteignent",
       services: "Services",
+      callsService: "Service : {{name}}",
       noConnections: "Aucune connexion dans le modèle. Chargez la seed du pipeline.",
       portCount_one: "{{count}} port",
       portCount_other: "{{count}} ports",

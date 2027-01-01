@@ -1677,6 +1677,7 @@ export const nl: PartialResources = {
       stop: "Hun runs stoppen",
       stopBody: "Stopt elke run over de Dingen die hem bereiken",
       services: "Diensten",
+      callsService: "Dienst: {{name}}",
       noConnections: "Geen verbindingen in het model. Laad de pijplijn-seed.",
       portCount_one: "{{count}} poort",
       portCount_other: "{{count}} poorten",

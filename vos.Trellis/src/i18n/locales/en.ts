@@ -1677,6 +1677,7 @@ export const en = {
       stop: "Stop their runs",
       stopBody: "Stops every run about the Things that reach it",
       services: "Services",
+      callsService: "Service: {{name}}",
       noConnections: "No connections in the model. Load the pipeline seed.",
       portCount_one: "{{count}} port",
       portCount_other: "{{count}} ports",

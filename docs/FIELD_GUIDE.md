@@ -1151,8 +1151,9 @@ The **Pipelines** page in the console is the editor.
   its kind's ports, and the stop row a **stop node** (chapter 42); each is offered only where the model
   binds its kind. The pipeline rows leave out the open pipeline, any draft of a live pipeline, and, on
   an open draft, the live pipeline it revises. The **services** stand under the outputs: clicking
-  one drops a node bound to its connection, with the typed ports the service declares. Under its name
-  each service says what it does, where its `explanation` states that (chapter 43). Only a service
+  one drops a node bound to its connection, with the typed ports the service declares. Each
+  entry shows the connection's name, then which service it calls, and under that what the service does, where its
+  `explanation` states that (chapter 43). Only a service
   that declares at least one port is listed, so the platform's own connections (the orchestrator
   and Delta), which declare none, are not.
 - **A boundary node stands for its catalyst or its outcome**, read through roles, never by name. The

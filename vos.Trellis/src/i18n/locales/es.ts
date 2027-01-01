@@ -1677,6 +1677,7 @@ export const es: PartialResources = {
       stop: "Detener sus ejecuciones",
       stopBody: "Detiene cada ejecución sobre las Cosas que lo alcanzan",
       services: "Servicios",
+      callsService: "Servicio: {{name}}",
       noConnections: "No hay conexiones en el modelo. Cargue la semilla de canalizaciones.",
       portCount_one: "{{count}} puerto",
       portCount_other: "{{count}} puertos",
