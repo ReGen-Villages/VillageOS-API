@@ -73,6 +73,22 @@ public class TheHistoryOfAPropertyIsReadTests
     }
 
     [Fact]
+    public async Task A_history_that_ended_and_was_resumed_says_so_and_a_source_not_known_here_is_passed_on()
+    {
+        await using var server = await StartAsync(AModelAnswering(HistoryPath, """
+            {"name":"Upper spring","more":false,"samples":[
+              {"value":null,"observedAt":"2026-09-01T00:00:00Z","source":"historyEnded"},
+              {"value":null,"observedAt":"2026-09-02T00:00:00Z","source":"historyResumed"},
+              {"value":3,"observedAt":"2026-09-03T00:00:00Z","source":"forecast"}]}
+            """));
+
+        var read = await ReadAsync(server, ("thing", "Upper spring"), ("property", "flow"));
+
+        read.GetProperty("values").EnumerateArray().Select(value => value.GetProperty("kind").GetString())
+            .Should().Equal("history ended", "history resumed", "forecast");
+    }
+
+    [Fact]
     public async Task The_limit_and_the_window_are_sent_to_the_platform_in_universal_time()
     {
         await using var server = await StartAsync(AModelAnswering(HistoryPath, Samples(2)));
@@ -312,7 +328,7 @@ public class TheHistoryOfAPropertyIsReadTests
             ? Json("""{"error":"Property not found: flow"}""", HttpStatusCode.NotFound)
             : AnUpperSpring(request)));
 
-        (await RefusalAsync(server, ("thing", UpperSpring), ("property", "flow"))).Should().NotBeEmpty();
+        (await RefusalAsync(server, ("thing", UpperSpring), ("property", "flow"))).Should().Contain("Property not found: flow");
     }
 
     [Theory]

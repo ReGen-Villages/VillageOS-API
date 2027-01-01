@@ -72,8 +72,8 @@ public class ThePastIsAskedForWithOptionsTests
     [InlineData("--by=month --function=Median", "Average, Min, Max, Sum or Count")]
     [InlineData("--by=month --function=Average --limit=5", "--limit")]
     [InlineData("2026-04-01T00:00:00Z --by=month --function=Average", "up to now")]
-    [InlineData("--limit=five", "--limit")]
-    [InlineData("--limit=0", "--limit")]
+    [InlineData("--limit=five", "a whole number above 0")]
+    [InlineData("--limit=0", "a whole number above 0")]
     public async Task Options_of_a_history_that_cannot_be_followed_are_refused_and_nothing_is_asked(string options, string said)
     {
         var printed = await RunAsync($"history {_reservoir} quantity {FirstOfMarch} {options}");
@@ -213,6 +213,64 @@ public class ThePastIsAskedForWithOptionsTests
         (await RunAsync($"changes {FirstOfMarch} --kind=Reservoir")).Should().StartWith("Error:").And.Contain("--within");
 
         _mycelium.Verify(client => client.ListChangesAsync(It.IsAny<JsonNode>()), Times.Never);
+    }
+
+    private void TheSelectionHolds(string things) =>
+        _mycelium.Setup(client => client.ReadSelectionAsync(It.IsAny<JsonNode>()))
+            .ReturnsAsync(Read($$$"""{"snapshot":{"things":[{{{things}}}]}}"""));
+
+    [Fact]
+    public async Task Changes_of_named_Things_are_asked_for_every_property_they_and_their_kinds_declare()
+    {
+        TheChangesAre();
+        TheSelectionHolds("""{"Name":"North reservoir","Properties":{"quantity":{}}},{"Name":"Reservoir","Properties":{"capacity":{}}}""");
+
+        await RunAsync($"changes {FirstOfMarch} --things={_reservoir}");
+
+        var selection = QuestionSentWith(nameof(MyceliumClient.ReadSelectionAsync));
+        Texts(selection, "ids").Should().Equal(_reservoir.ToString());
+        selection["includeIsAncestors"]!.GetValue<bool>().Should().BeTrue();
+        Texts(ChangesAsked(), "Properties").Should().BeEquivalentTo("capacity", "quantity");
+    }
+
+    [Fact]
+    public async Task Changes_of_Things_whose_kinds_declare_no_property_are_refused()
+    {
+        TheSelectionHolds("""{"Name":"North reservoir","Properties":{}}""");
+
+        (await RunAsync($"changes {FirstOfMarch} --things={_reservoir}"))
+            .Should().StartWith("Error:").And.Contain("declare no property");
+
+        _mycelium.Verify(client => client.ListChangesAsync(It.IsAny<JsonNode>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task More_named_Things_than_one_request_takes_are_refused_and_nothing_is_asked()
+    {
+        var many = string.Join(",", Enumerable.Range(0, 1001).Select(_ => Guid.NewGuid()));
+
+        (await RunAsync($"changes {FirstOfMarch} --things={many}")).Should().StartWith("Error:").And.Contain("Name fewer");
+
+        _mycelium.Invocations.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task A_kind_that_has_no_Things_is_refused()
+    {
+        _mycelium.Setup(client => client.GetThingsAsync(It.IsAny<ThingListNarrowing>())).ReturnsAsync(Read("[]"));
+
+        (await RunAsync($"changes {FirstOfMarch} --kind=Reservoir"))
+            .Should().StartWith("Error:").And.Contain("No Thing of kind 'Reservoir' was found");
+
+        _mycelium.Verify(client => client.ListChangesAsync(It.IsAny<JsonNode>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task A_past_read_without_an_instant_is_refused_with_its_usage()
+    {
+        (await RunAsync($"at {_reservoir}")).Should().StartWith("Error:").And.Contain("Usage: temporal at");
+
+        _mycelium.Invocations.Should().BeEmpty();
     }
 
     [Fact]

@@ -133,6 +133,18 @@ public class StatesAndRangesAreReadTests
             .Should().Contain("ends before it begins");
     }
 
+    [Theory]
+    [InlineData("state_history", "state")]
+    [InlineData("find_things", "in_state")]
+    public async Task A_state_whose_name_cannot_stand_in_an_address_is_refused_with_the_reason(string tool, string argument)
+    {
+        await using var server = await StartAsync(ASpringWithStates());
+        var asked = new List<(string, object?)> { (argument, "..") };
+        if (tool == "state_history") asked.Add(("thing", "Upper spring"));
+
+        (await RefusalAsync(server, tool, [.. asked])).Should().Contain("'..' cannot be asked for by name");
+    }
+
     [Fact]
     public async Task Each_range_says_its_condition_where_it_comes_from_and_whether_it_holds_now()
     {
