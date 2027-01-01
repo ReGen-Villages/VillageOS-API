@@ -250,7 +250,7 @@ export function Heatmap({ widget, context }: { widget: HeatmapWidget; context: R
                 <g key={name}>
                   <path data-curve={name} d={path} fill="none" stroke="var(--chart-ink)" strokeWidth={3} opacity={0.5} />
                   <path d={path} fill="none" stroke="var(--card-bg)" strokeWidth={1.5} />
-                  <AxisLabel x={x(firstMonth + 1)} y={y(hours[firstMonth] ?? 0) + labelBelow} fontSize={10} fill="var(--chart-ink)">
+                  <AxisLabel x={x(firstMonth + 1)} y={y(hours[firstMonth] ?? 0) + labelBelow} fontSize={10} textAnchor="start" fill="var(--chart-ink)">
                     {t(`widgets.heatmap.${name}`)}
                   </AxisLabel>
                 </g>

@@ -2,7 +2,7 @@
  *  for a planner and another for the person whose land it is about. */
 import { useCallback, useEffect, useId, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import type { ResolveContext } from '@tendril-ui/tendril';
+import { SCROLL_BAR_CLASS, type ResolveContext } from '@tendril-ui/tendril';
 import type { DashboardSection } from '@tendril-ui/tendril';
 import { sectionGrid } from '../../utils/gridLayout';
 import { Bulletin } from './Bulletin';
@@ -119,10 +119,11 @@ type SectionProperties = {
 
 function SectionGrid({ section, context, isWide, openDetail, entityToChoose }: SectionProperties & { isWide: boolean }) {
   const grid = sectionGrid(section, isWide);
+  const scrolling = grid.gridAutoRows ? `overflow-auto ${SCROLL_BAR_CLASS}` : '';
   return (
     <div className="grid gap-3.5" style={{ gridTemplateColumns: grid.gridTemplateColumns, gridAutoRows: grid.gridAutoRows }}>
       {section.widgets.map((widget, i) => (
-        <div key={i} className="grid min-w-0 min-h-0" style={grid.cells[i]}>
+        <div key={i} className={`grid min-w-0 min-h-0 ${scrolling}`} style={grid.cells[i]}>
           <WidgetRenderer widget={widget} context={context} openDetail={openDetail} entityToChoose={entityToChoose} />
         </div>
       ))}

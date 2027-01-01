@@ -4,7 +4,7 @@ import type { ProfileLineWidget, ProfilePoint, ResolveContext } from '@tendril-u
 import { profileFigures, profilePoints, profileSpanOf, profileWords, useBindings } from '@tendril-ui/tendril';
 import { useElementWidth } from '../../../hooks/useElementWidth';
 import { WidgetCard } from './WidgetCard';
-import { ChartTooltip, SeriesTable } from './chartChrome';
+import { AxisLabel, ChartTooltip, SeriesTable } from './chartChrome';
 import { FALLBACK_WIDTH } from './chartFrame';
 import { linearScale, niceTicks, paddedDomain } from './chartScale';
 import { extentOf } from './gridGeometry';
@@ -91,15 +91,15 @@ export function ProfileLine({ widget, context }: { widget: ProfileLineWidget; co
           {niceTicks(floor, ceiling, TICKS).filter((tick) => tick >= floor && tick <= ceiling).map((tick) => (
             <g key={`value-${tick}`}>
               <line x1={LEFT_GUTTER} x2={width - RIGHT_GUTTER} y1={y(tick)} y2={y(tick)} stroke="var(--chart-grid)" strokeWidth={1} />
-              <text x={LEFT_GUTTER - 6} y={y(tick) + 3.5} fontSize={10} textAnchor="end" fill="var(--chart-ink-muted)" className="tabular-nums">
+              <AxisLabel x={LEFT_GUTTER - 6} y={y(tick) + 3.5} fontSize={10} textAnchor="end" fill="var(--chart-ink-muted)" className="tabular-nums">
                 {formatNumber(tick)}
-              </text>
+              </AxisLabel>
             </g>
           ))}
           {niceTicks(0, furthest, TICKS).filter((tick) => tick <= furthest).map((tick) => (
-            <text key={`distance-${tick}`} x={x(tick)} y={TOP_GUTTER + PLOT_HEIGHT + 14} fontSize={10} textAnchor="middle" fill="var(--chart-ink-muted)" className="tabular-nums">
+            <AxisLabel key={`distance-${tick}`} x={x(tick)} y={TOP_GUTTER + PLOT_HEIGHT + 14} fontSize={10} textAnchor="middle" fill="var(--chart-ink-muted)" className="tabular-nums">
               {distance(tick)}
-            </text>
+            </AxisLabel>
           ))}
           {runsOf(points).map((run) => (
             <path

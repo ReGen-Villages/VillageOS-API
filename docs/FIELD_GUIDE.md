@@ -3107,7 +3107,8 @@ reader chooses that Thing; it then opens in a pop-up with every other section na
 behind stays in use. A section with `drawer: true` is a tab of the page's drawer, named by the section's
 title; a page without a drawer draws the section in its place. A section's `layout` sets how its widgets sit:
 `kpi-strip` in equal columns,
-`split` in two weighted columns, `single` at full width, `grid` each where its own placement says, and
+`split` in two weighted columns, `single` at full width, `grid` each where its own placement says,
+scrolling inside its place where it needs more height on a wide screen, and
 `bulletin` one at a time, in order, as pages. In a bulletin each widget's title is the page's title
 and its `hint` the line under it, with forward and back controls and which page of how many.
 A bulletin holds the month shown for every page and keeps it when the reader turns the page. It may

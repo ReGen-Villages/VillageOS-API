@@ -53,5 +53,6 @@ export * from './wording/widgetWords';
 export * from './widgets/ActionList';
 export * from './widgets/AskedFields';
 export * from './widgets/RecordForm';
+export { SCROLL_BAR_CLASS } from './widgets/roleClasses';
 export * from './widgets/shareMoves';
 export * from './widgets/writeRequest';
