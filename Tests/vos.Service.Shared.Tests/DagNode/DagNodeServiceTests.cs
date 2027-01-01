@@ -87,6 +87,25 @@ public class DagNodeServiceTests
         JsonSerializer.Serialize(response).Should().Be("""{"result":"fail","outputs":{"call":"North"},"error":"400: lat out of range"}""");
     }
 
+    public static TheoryData<NodeFailedException, string> FailuresOfAKind() => new()
+    {
+        { new NodeFailedException("the reading was replaced", kind: FailureKinds.SomethingChanged),
+            """{"result":"fail","outputs":{},"error":"the reading was replaced","kind":"somethingChanged"}""" },
+        { new FailureCanBeTriedAgainException("the platform is down", kind: FailureKinds.NotReached),
+            """{"result":"fail","outputs":{},"error":"the platform is down","retry":{},"kind":"notReached"}""" },
+    };
+
+    [Theory]
+    [MemberData(nameof(FailuresOfAKind))]
+    public async Task A_step_that_names_the_kind_of_its_failure_answers_with_it(NodeFailedException failure, string answer)
+    {
+        var (node, _) = BuildNode(_ => throw new InvalidOperationException("no HTTP expected"), throwing: failure);
+
+        var response = await node.HandleNodeAsync(Envelope(inputs: """{"message":"hi"}"""), PassedOnRequestDeadline.None(CancellationToken.None));
+
+        JsonSerializer.Serialize(response).Should().Be(answer);
+    }
+
     [Fact]
     public void A_port_says_it_takes_a_collection_only_when_it_does()
     {
