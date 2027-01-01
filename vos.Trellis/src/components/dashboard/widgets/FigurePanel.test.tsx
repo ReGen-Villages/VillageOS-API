@@ -3,6 +3,7 @@ import { render, screen, fireEvent, within } from '@testing-library/react';
 import type { Binding } from '@tendril-ui/tendril';
 import { buildModelIndex, type ResolveContext } from '@tendril-ui/tendril';
 import type { FigureBreakdown } from '../../../api/figureBreakdown';
+import { expectKeptApart } from '../../../testKeptApart';
 
 let answer: { loading: boolean; breakdown: FigureBreakdown | null } = { loading: false, breakdown: null };
 
@@ -46,6 +47,12 @@ describe('a figure opened up', () => {
     expect(screen.getByText('CATCH-1')).toBeInTheDocument();
     expect(screen.getByText('CATCH-2')).toBeInTheDocument();
     expect(screen.getByText('2 things behind this figure', { exact: false })).toBeInTheDocument();
+  });
+
+  it('Bug 10872: keeps the unit apart from its number in both reading directions', () => {
+    show(COUNTED, { unit: 'km' });
+
+    expectKeptApart(screen.getByText('km'));
   });
 
   it("names the model's own words for what the figure counts", () => {

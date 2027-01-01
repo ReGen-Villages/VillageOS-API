@@ -49,7 +49,7 @@ function WorkingRowView({
         <span className="text-sm font-semibold text-zinc-700 dark:text-zinc-200">{row.label}</span>
         <span className="text-lg font-bold tabular-nums text-zinc-900 dark:text-white">
           {formatNumber(figure, row.format)}
-          {row.unit && <span className="text-xs text-zinc-400 dark:text-zinc-500 font-semibold ms-1">{row.unit}</span>}
+          {row.unit && <span className="text-xs text-zinc-400 dark:text-zinc-500 font-semibold ms-1"><bdi>{row.unit}</bdi></span>}
         </span>
       </div>
 

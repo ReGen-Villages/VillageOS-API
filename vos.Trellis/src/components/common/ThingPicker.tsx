@@ -81,7 +81,7 @@ function EntityPicker<T extends PickerItem>({ items, value, onChange, placeholde
               className="w-full text-start px-3 py-1.5 text-sm hover:bg-zinc-100 dark:hover:bg-zinc-700 text-zinc-900 dark:text-zinc-100"
             >
               {item.Name}
-              <span className="ms-2 text-xs text-zinc-400">{item.Id.substring(0, 8)}</span>
+              <span className="ms-2 text-xs text-zinc-400"><bdi>{item.Id.substring(0, 8)}</bdi></span>
             </button>
           ))}
           {total > filtered.length && (

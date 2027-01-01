@@ -3,6 +3,7 @@ import { render, screen } from '@testing-library/react';
 import { WorkingList } from './WorkingList';
 import type { WorkingWidget } from '@tendril-ui/tendril';
 import type { ResolveContext } from '@tendril-ui/tendril';
+import { expectKeptApart } from '../../../testKeptApart';
 
 vi.mock('react-i18next', () => ({
   useTranslation: () => ({ t: (key: string) => key, i18n: { language: 'en' } }),
@@ -34,6 +35,17 @@ function widgetShowing(label: string): WorkingWidget {
 const anyContext = {} as ResolveContext;
 
 describe('WorkingList', () => {
+  it('Bug 10872: keeps the unit apart from its number in both reading directions', () => {
+    resolved.set('property', 110.5);
+    resolved.set('working', []);
+    const widget = widgetShowing('Distance');
+    widget.rows[0].unit = 'km';
+
+    render(<WorkingList widget={widget} context={anyContext} />);
+
+    expectKeptApart(screen.getByText('km'));
+  });
+
   it('shows the formula the model holds and every input it reads', () => {
     resolved.set('property', 110.5);
     resolved.set('working', [
