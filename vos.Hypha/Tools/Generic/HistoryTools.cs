@@ -65,9 +65,8 @@ public sealed class HistoryTools(ModelClients clients)
     {
         if ((thing is null) == (relationship is null)) throw new McpException(ThingTools.ThingOrRelationship);
 
-        var question = new Question(property, PastInstant.Read(from, "from"), PastInstant.Read(to, "to"), ListingLimits.For(limit));
-        if (question is { From: { } begins, To: { } ends } && ends < begins)
-            throw new McpException("The window ends before it begins.");
+        var (begins, ends) = PastInstant.Window(from, to);
+        var question = new Question(property, begins, ends, ListingLimits.For(limit));
         var steps = StepsOf(by, function, question, relationship is not null);
 
         var mycelium = await clients.ForAsync(model);

@@ -81,6 +81,9 @@ public class WhatEachCallOfTheClientSendsTests
         [$"GET /api/things/{Id}/states"] = client => client.GetStatesAsync(AnyId),
         [$"GET /api/things/{Id}/state-transitions?from={FromSent}&to={ToSent}"] = client => client.GetStateTransitionsAsync(AnyId, From, To),
         [$"GET /api/things/{Id}/states/{Named}/occurrences?from={FromSent}&to={ToSent}"] = client => client.GetStateOccurrencesAsync(AnyId, AnyName, From, To),
+        [$"GET /api/things/{Id}/state-transitions?from={FromSent}&limit=5"] = client => client.GetStateTransitionsAsync(AnyId, From, null, 5),
+        [$"GET /api/things/{Id}/states/{Named}/occurrences?to={ToSent}&limit=5"] =
+            client => client.GetStateOccurrencesAsync(AnyId, AnyName, null, To, 5),
         ["""POST /api/ranges/validate {"Criteria":"level = 1"}"""] = client => client.ValidateCriteriaAsync("level = 1"),
         [$"GET /api/states/{Named}/things?type=Spring&includeArchetypes=true&limit=5"] =
             client => client.GetThingsInStateAsync(AnyName, new StateListNarrowing(Type: "Spring", IncludeArchetypes: true, Limit: 5)),
