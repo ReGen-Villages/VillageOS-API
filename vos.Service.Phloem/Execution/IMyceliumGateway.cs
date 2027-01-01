@@ -62,7 +62,7 @@ public interface IMyceliumGateway
     // carries the outputs, which a resumed run reads back from the model. A waiting status writes the watch's two
     // relationships in the same commit; any other status retracts them there, so a wait never outlives its node run.
     Task SetNodeRunStatusAsync(Guid runId, Guid nodeId, string nodeName, string status, string? error, CancellationToken cancellationToken, int? index = null, int total = 0,
-        IReadOnlyDictionary<string, JsonElement>? outputs = null, Guid? decision = null, Watch? watch = null, bool ranOverNoItems = false);
+        IReadOnlyDictionary<string, JsonElement>? outputs = null, Guid? decision = null, Watch? watch = null, bool ranOverNoItems = false, int? timesAsked = null);
 
     Task SetStatusOfADeletedNodesRunAsync(Guid nodeRunId, string status, string? error, Watch? watch, CancellationToken cancellationToken);
 

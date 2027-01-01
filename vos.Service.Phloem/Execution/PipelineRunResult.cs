@@ -50,6 +50,13 @@ public sealed record NodeRunResult(
 {
     [JsonIgnore]
     public bool RanOverNoItems => Items is { Count: 0 };
+
+    [JsonIgnore]
+    public IReadOnlyList<AttemptRecord> AttemptsMade { get; init; } = [];
+
+    // A save that found something changed: the steps before it calculate again before it is called again.
+    [JsonIgnore]
+    public bool CalculateAgain { get; init; }
 }
 
 public sealed record ItemNumber(int Index, int Total);

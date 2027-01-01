@@ -111,6 +111,59 @@ public class CalculatingAgainTests
         gateway.CalledSoFar().Should().Equal([.. OneRound, .. OneRound]);
     }
 
+    [Fact]
+    public async Task Calculating_again_may_take_the_path_that_was_not_taken_before()
+    {
+        var (fixture, pipelineId) = TestGraphs.DecisionPipeline(acceptWhen: "outputs.out = 'store'");
+        fixture.State(fixture.Get("DecideSvc"), ModelNames.ProposesWrites, true);
+        fixture.State(fixture.Get("NotifySvc"), ModelNames.SavesProposals, true);
+        fixture.TriesAgain(fixture.Get("Notify"), PipelineRoles.SomethingChanged, (ModelNames.Attempts, 5));
+        var decided = 0;
+        var gateway = new FakeGateway(fixture.Build())
+        {
+            OnCall = (subdomain, _) => subdomain switch
+            {
+                "decide" => Answering(++decided == 1 ? "store" : "give back"),
+                "notify" => FailureOfKind(FailureKinds.SomethingChanged),
+                _ => Answering("given back"),
+            },
+        };
+
+        var result = await new PipelineExecutor(gateway, NullLogger<PipelineExecutor>.Instance).RunAsync(pipelineId, Seed(), CancellationToken.None);
+
+        gateway.CalledSoFar().Should().Equal("decide", "notify", "decide", "return");
+        result.Success.Should().BeTrue();
+        result.Nodes.Single(node => node.Name == "Notify").Status.Should().Be(RunStatus.NotTaken);
+    }
+
+    [Fact]
+    public async Task A_step_that_runs_once_per_item_calculates_again_for_the_items_it_is_handed_then()
+    {
+        var drawing = TestGraphs.SavePipeline(secondProposes: true, secondMayBeCalledAgain: false);
+        drawing.Fixture.State(drawing.Fixture.PortOf(drawing.Second, "in", "in"), ModelNames.Collection, true);
+        drawing.Fixture.TriesAgain(drawing.Second, PipelineRoles.NotReached, (ModelNames.Attempts, 2));
+        drawing.Fixture.TriesAgain(drawing.Save, PipelineRoles.SomethingChanged, (ModelNames.Attempts, 5));
+        var (levels, saves) = (0, 0);
+        var gateway = new FakeGateway(drawing.Fixture.Build())
+        {
+            OnCall = (subdomain, envelope) => subdomain switch
+            {
+                "level" => new(200, JsonSerializer.Serialize(new
+                    { result = "success", outputs = new { @out = ++levels == 1 ? new[] { "north 1", "south 1" } : ["north 2", "south 2"] } })),
+                "draw" => Answering($"drew {envelope.GetProperty("inputs").GetProperty("in").GetString()}"),
+                _ => ++saves == 1 ? FailureOfKind(FailureKinds.SomethingChanged) : Answering("saved"),
+            },
+        };
+
+        var result = await new PipelineExecutor(gateway, NullLogger<PipelineExecutor>.Instance).RunAsync(drawing.PipelineId, Seed(), CancellationToken.None);
+
+        result.Success.Should().BeTrue();
+        gateway.Envelopes.Last(sent => sent.Subdomain == "save").Envelope.GetProperty("inputs").GetProperty("in").EnumerateArray()
+            .Select(drawn => drawn.GetString()).Should().Equal("drew north 2", "drew south 2");
+        gateway.AttemptsRecorded.Where(recorded => recorded.NodeId == drawing.Second.Id).Select(recorded => (recorded.Index, recorded.Attempt.Number))
+            .Should().BeEquivalentTo([(0, 1), (1, 1), (0, 2), (1, 2)]);
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]

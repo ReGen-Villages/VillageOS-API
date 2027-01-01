@@ -240,7 +240,7 @@ public sealed class MyceliumGateway : MyceliumClientBase, IMyceliumGateway, IAsy
     }
 
     public async Task SetNodeRunStatusAsync(Guid runId, Guid nodeId, string nodeName, string status, string? error, CancellationToken cancellationToken, int? index = null, int total = 0,
-        IReadOnlyDictionary<string, JsonElement>? outputs = null, Guid? decision = null, Watch? watch = null, bool ranOverNoItems = false)
+        IReadOnlyDictionary<string, JsonElement>? outputs = null, Guid? decision = null, Watch? watch = null, bool ranOverNoItems = false, int? timesAsked = null)
     {
         var nodeRunId = NodeRunIdOf(runId, nodeId, index);
         var (watched, retracted) = await WatchEdgesAsync(nodeRunId, status, watch, cancellationToken);
@@ -261,7 +261,7 @@ public sealed class MyceliumGateway : MyceliumClientBase, IMyceliumGateway, IAsy
                 [ModelNames.Decision] = decision?.ToString(),
             };
             // After a failed first write an attempt may already have written the count.
-            if (firstTried) properties[ModelNames.Attempts] = null;
+            if (firstTried || timesAsked is not null) properties[ModelNames.Attempts] = timesAsked?.ToString(CultureInfo.InvariantCulture);
             foreach (var (name, instant) in DeadlinesOf(status, watch)) properties[name] = instant;
             if (index is int idx)
             {
@@ -284,6 +284,7 @@ public sealed class MyceliumGateway : MyceliumClientBase, IMyceliumGateway, IAsy
         var changed = ChangedOnANodeRun(status, error, outputs, decision);
         foreach (var (name, instant) in DeadlinesOf(status, watch)) changed[name] = instant;
         if (ranOverNoItems) changed[ModelNames.Total] = NoItems;
+        if (timesAsked is { } asked) changed[ModelNames.Attempts] = asked.ToString(CultureInfo.InvariantCulture);
         await WriteFragmentAsync(NodeRunName(nodeName, index), [(nodeRunId, NodeRunName(nodeName, index), changed)],
             watched, retracted, cancellationToken);
     }
@@ -466,7 +467,8 @@ public sealed class MyceliumGateway : MyceliumClientBase, IMyceliumGateway, IAsy
             var record = new NodeRecord(nodeStatus, OutputsOf(held), AttemptsOf(graph, held),
                 held.PropertyString(ModelNames.Error),
                 Decision: Guid.TryParse(held.PropertyString(ModelNames.Decision), out var decision) ? decision : null,
-                Watching: WatchOf(graph, held) is { AwaitedId: null, RangeId: null } ? null : WatchOf(graph, held));
+                Watching: WatchOf(graph, held) is { AwaitedId: null, RangeId: null } ? null : WatchOf(graph, held),
+                TimesAsked: int.TryParse(held.PropertyString(ModelNames.Attempts), out var asked) ? asked : null);
             if (UndeletedTarget(graph, held, PipelineRoles.NodeRunOf) is not { } nodeId)
             {
                 ofDeletedNodes.Add(new DeletedNodesRun(held.Id, record));

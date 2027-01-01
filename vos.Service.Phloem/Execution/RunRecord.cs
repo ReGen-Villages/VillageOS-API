@@ -8,8 +8,10 @@ public sealed record AttemptRecord(int Number, DateTimeOffset StartedUtc, DateTi
 
 // What the model holds of one node in one run: its node run's status, the outputs it answered, the attempts it made,
 // the error it failed with, the decision it named, and each item's own record, with its number, when it ran once per item.
+// TimesAsked counts every call the node made, and is null for a node whose calls are not counted.
 public sealed record NodeRecord(string Status, IReadOnlyDictionary<string, JsonElement> Outputs, IReadOnlyList<AttemptRecord>? Attempts = null,
-    string? Error = null, IReadOnlyList<NodeRecord>? Items = null, Guid? Decision = null, ItemNumber? Number = null, Watch? Watching = null)
+    string? Error = null, IReadOnlyList<NodeRecord>? Items = null, Guid? Decision = null, ItemNumber? Number = null, Watch? Watching = null,
+    int? TimesAsked = null)
 {
     public IReadOnlyList<AttemptRecord> AttemptsMade => Attempts ?? [];
 }

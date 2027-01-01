@@ -140,6 +140,10 @@ public sealed class DagNode
 
     public bool MayBeCalledAgain { get; init; }
 
+    public bool ProposesWrites { get; init; }
+
+    public bool SavesProposals { get; init; }
+
     public IEnumerable<DagPort> OutputPorts => Ports.Where(p => p.IsOutput);
 
     // A node with more than one is refused before it runs.

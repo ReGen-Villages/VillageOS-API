@@ -56,7 +56,8 @@ public static class ModelNames
     public const string CallFailedWith = "__CallFailedWith";
     public const string Outputs = "outputs";
     public const string StartedRun = "startedRun";
-    // On a node, how many attempts its policy allows; on a node run, how many were made. An attempt carries its number.
+    // On a node, how many attempts its policy allows; on a node run, how many were made, or how often a step that
+    // proposes and has no policy was asked. An attempt carries its number.
     public const string Attempts = "attempts";
     public const string Number = "number";
     public const string PauseMinutes = "pauseMinutes";
@@ -71,6 +72,9 @@ public static class ModelNames
     // A service that answers a repeated call for the same run, node and item with its first answer, so a call a restart
     // caught before it answered may be made again.
     public const string MayBeCalledAgain = "mayBeCalledAgain";
+    // A service that writes nothing itself and answers what it proposes to write, so it may always calculate again.
+    public const string ProposesWrites = "proposesWrites";
+    public const string SavesProposals = "savesProposals";
     // The out port that carries what a service proposes to write, as the platform signed it.
     public const string Proposal = "proposal";
     public const string Rehearsal = "rehearsal";

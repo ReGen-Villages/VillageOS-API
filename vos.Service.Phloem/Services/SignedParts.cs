@@ -9,9 +9,18 @@ namespace vos.Service.Phloem.Services;
 public static class SignedParts
 {
     private const string Kind = "vos-part";
+    private const string ProposedThings = "proposedThings";
 
     public static JsonElement LeftOutOf(JsonElement value) =>
         HoldsOne(value) ? PayloadMapping.ToElement(Without(value)) : value;
+
+    // True for a value read back from the model in which a part was left out.
+    public static bool LacksOne(JsonElement value) => value.ValueKind switch
+    {
+        JsonValueKind.Array => value.EnumerateArray().Any(LacksOne),
+        JsonValueKind.Object => value.EnumerateObject().Any(member => member.NameEquals(ProposedThings) || LacksOne(member.Value)),
+        _ => false,
+    };
 
     private static bool HoldsOne(JsonElement value) => value.ValueKind switch
     {
@@ -39,7 +48,7 @@ public static class SignedParts
         var fragment = Member(Decoded(part.Split('.')[1]), "fragment");
         return new JsonObject
         {
-            ["proposedThings"] = CountOf(Member(fragment, "Things")),
+            [ProposedThings] = CountOf(Member(fragment, "Things")),
             ["proposedRelationships"] = CountOf(Member(fragment, "Relationships")),
         };
     }

@@ -247,7 +247,7 @@ public class MyceliumGatewayTests
         var ofFailureKind = model.Playing("onKind", PipelineRoles.OfFailureKind);
         var notReached = model.Playing("The far side is silent", PipelineRoles.NotReached);
         var (run, node) = (model.Thing("PipelineRun", (ModelNames.Status, RunStatus.Running)), model.Thing("Save"));
-        var nodeRun = model.Thing("NodeRun Save", (ModelNames.Status, RunStatus.Trying));
+        var nodeRun = model.Thing("NodeRun Save", (ModelNames.Status, RunStatus.Trying), (ModelNames.Attempts, "2"));
         GraphThing Attempt(int number) => model.Thing($"Attempt {number}", (ModelNames.Number, $"{number}"),
             (ModelNames.StartedUtc, "2026-10-30T12:00:00Z"), (ModelNames.FinishedUtc, "2026-10-30T12:00:01Z"), (ModelNames.Status, RunStatus.Failed));
         var (first, second) = (Attempt(1), Attempt(2));
@@ -261,6 +261,22 @@ public class MyceliumGatewayTests
         var record = await gateway.ReadRunRecordAsync(run.Id, CancellationToken.None);
 
         record!.Nodes[node.Id].AttemptsMade.Select(attempt => attempt.Kind).Should().Equal(null, FailureKinds.NotReached);
+        record.Nodes[node.Id].TimesAsked.Should().Be(2);
+    }
+
+    [Fact]
+    public async Task SetNodeRunStatusAsync_WritesHowOftenAStepWasAsked_WithItsFirstRecordAndWithEachLaterOne()
+    {
+        var (runId, nodeId) = (Guid.NewGuid(), Guid.NewGuid());
+        var (gateway, handler) = NewGateway();
+        await gateway.CreateRunAsync(runId, Guid.NewGuid(), CancellationToken.None);
+
+        await gateway.SetNodeRunStatusAsync(runId, nodeId, "Level", RunStatus.Running, null, CancellationToken.None, timesAsked: 1);
+        await gateway.SetNodeRunStatusAsync(runId, nodeId, "Level", RunStatus.Running, null, CancellationToken.None, timesAsked: 2);
+
+        var nodeRun = (await CreatedThings(handler))[1];
+        nodeRun.GetProperty("properties").GetProperty(ModelNames.Attempts).GetProperty("value").GetString().Should().Be("1");
+        (await PropertiesWrittenSinceCreation(handler, nodeRun.GetProperty("id").GetGuid())).Should().Contain((ModelNames.Attempts, "2"));
     }
 
     private static readonly Guid BindsPredicateId = Guid.Parse("77777777-7777-7777-7777-777777777777");

@@ -186,6 +186,8 @@ public static class PipelineDagBuilder
             ItemsAtOnce = Judged(problems, () => AtLeastOneOf(nodeThing, ModelNames.ItemsAtOnce, "holds", "items at once"), null),
             Rehearses = UpTheIsChain(graph, service).Any(kind => kind.CarriesFlag(ModelNames.Rehearses)),
             MayBeCalledAgain = UpTheIsChain(graph, service).Any(kind => kind.CarriesFlag(ModelNames.MayBeCalledAgain)),
+            ProposesWrites = UpTheIsChain(graph, service).Any(kind => kind.CarriesFlag(ModelNames.ProposesWrites)),
+            SavesProposals = UpTheIsChain(graph, service).Any(kind => kind.CarriesFlag(ModelNames.SavesProposals)),
             OnItemError = string.Equals(nodeThing.PropertyString(ModelNames.OnItemError), ModelNames.OnItemErrorContinue, StringComparison.OrdinalIgnoreCase)
                 ? ModelNames.OnItemErrorContinue
                 : ModelNames.OnItemErrorFail,

@@ -775,6 +775,55 @@ public sealed class PipelineExecutor
         public Dictionary<Guid, IReadOnlyList<AttemptRecord>> Trying { get; } = new();
         // Once-per-item nodes read back part way through, with each item's record by its number.
         public Dictionary<Guid, IReadOnlyDictionary<int, NodeRecord>> ItemsMade { get; } = new();
+        public Dictionary<Guid, int> TimesAsked { get; } = new();
+
+        // An attempt carries its own number, so only a step that makes none is counted here.
+        public int? AskedOnceMore(DagNode node) =>
+            node is { ProposesWrites: true, Retries: null } ? TimesAsked[node.NodeId] = TimesAsked.GetValueOrDefault(node.NodeId) + 1 : null;
+
+        // The steps before a save that calculate again: each one startsWith holds for and every step between it and the save.
+        // A step whose path was not taken is judged again too, because the new answers may take it.
+        public (IReadOnlyList<DagNode> Steps, string? Refusal) StepsToCalculateAgain(PipelineDag dag, DagNode save, Func<DagNode, bool> startsWith)
+        {
+            bool NotTaken(DagNode node) => Results.TryGetValue(node.NodeId, out var result) && result.Status == RunStatus.NotTaken;
+            bool HasAnswered(DagNode node) => !NotTaken(node) && (Results.ContainsKey(node.NodeId) || ItemsMade.ContainsKey(node.NodeId));
+            bool HasBegun(DagNode node) => HasAnswered(node) || Trying.ContainsKey(node.NodeId) || Waiting.ContainsKey(node.NodeId);
+
+            var before = Upstream(dag, save.NodeId);
+            var first = dag.Nodes.Where(node => before.Contains(node.NodeId) && HasBegun(node) && startsWith(node))
+                .Select(node => node.NodeId).ToHashSet();
+            if (first.Count == 0) return ([], null);
+
+            var after = Downstream(dag, first);
+            var again = dag.Nodes.Where(node => first.Contains(node.NodeId) || after.Contains(node.NodeId) && before.Contains(node.NodeId)).ToList();
+            if (again.FirstOrDefault(node => Waiting.ContainsKey(node.NodeId)) is { } waiting)
+                return ([], $"'{waiting.Name}' is waiting for its Thing");
+            if (again.FirstOrDefault(node => HasAnswered(node) && !node.ProposesWrites && !node.MayBeCalledAgain) is { } calledOnce)
+                return ([], $"'{calledOnce.Name}' may not be called again");
+            return ([.. again.Union(dag.Nodes.Where(node => after.Contains(node.NodeId) && NotTaken(node)))], null);
+        }
+
+        // Attempts already made are kept, so the next ones are numbered after them.
+        public void TakeBack(PipelineDag dag, IEnumerable<DagNode> steps)
+        {
+            foreach (var id in steps.Select(step => step.NodeId))
+            {
+                if (Results.Remove(id, out var settled))
+                {
+                    if (settled.Items is { } items)
+                        ItemsMade[id] = items.Where(item => item.Number is not null).ToDictionary(item => item.Number!.Index, item => ToMakeAgain(item.AttemptsMade));
+                    else
+                        Trying[id] = settled.AttemptsMade;
+                }
+                else if (ItemsMade.TryGetValue(id, out var made))
+                {
+                    ItemsMade[id] = made.ToDictionary(item => item.Key, item => ToMakeAgain(item.Value.AttemptsMade));
+                }
+                foreach (var wire in dag.WiresOutOf(id)) Deliveries.Remove(wire);
+            }
+        }
+
+        private static NodeRecord ToMakeAgain(IReadOnlyList<AttemptRecord> attemptsMade) => new(RunStatus.Trying, NoOutputs, attemptsMade);
 
         // Answers whether anything carried on from the node, so an answer that reaches no wire can end the run.
         public bool Settle(PipelineDag dag, NodeRunResult result)
@@ -800,6 +849,7 @@ public sealed class PipelineExecutor
         foreach (var node in dag.Nodes)
         {
             if (!record.Nodes.TryGetValue(node.NodeId, out var recorded)) continue;
+            if (recorded.TimesAsked is { } asked) progress.TimesAsked[node.NodeId] = asked;
             var caught = recorded.Status is RunStatus.Running or RunStatus.Interrupted;
             var mayBeCalledAgain = node.MayBeCalledAgain || aPersonSaysCaughtCallsMayBeMadeAgain;
             if (caught && recorded.Items is { Count: > 0 } items)
@@ -824,8 +874,8 @@ public sealed class PipelineExecutor
             }
             var result = new NodeRunResult(node.NodeId, node.Name, recorded.Status, recorded.Outputs, recorded.Error,
                 Items: recorded.Items?.Select(item => new NodeRunResult(node.NodeId, node.Name, item.Status, item.Outputs, item.Error, Decision: item.Decision,
-                    Number: item.Number)).ToList(),
-                Decision: recorded.Decision);
+                    Number: item.Number) { AttemptsMade = item.AttemptsMade }).ToList(),
+                Decision: recorded.Decision) { AttemptsMade = recorded.AttemptsMade };
             if (recorded.Status == RunStatus.Waiting)
             {
                 progress.Waiting[node.NodeId] = result;
@@ -840,6 +890,18 @@ public sealed class PipelineExecutor
             progress.Settle(dag, result);
         }
 
+        // No record holds what a step proposed, so a save not made yet has nothing to save until those steps calculate again.
+        foreach (var save in dag.Nodes.Where(node => node.SavesProposals && !progress.Results.ContainsKey(node.NodeId)))
+        {
+            var (steps, refusal) = progress.StepsToCalculateAgain(dag, save, node =>
+                (progress.Results.GetValueOrDefault(node.NodeId) ?? progress.Waiting.GetValueOrDefault(node.NodeId)) is { } result
+                    ? LacksAProposal(result)
+                    : node.ProposesWrites);
+            if (refusal is not null)
+                return (progress, $"The steps before '{save.Name}' must calculate again and {refusal}, so the run cannot {goingOn}.");
+            progress.TakeBack(dag, steps);
+        }
+
         if (record.OfDeletedNodes.Any(nodeRun => nodeRun.Record.Status is RunStatus.Running or RunStatus.Trying or RunStatus.Interrupted))
             return (progress, $"The node the run was at when the orchestrator stopped is deleted, so the run cannot {goingOn}.");
 
@@ -850,17 +912,23 @@ public sealed class PipelineExecutor
         return (progress, missing is null ? null : $"The record of '{missing.Name}' is missing, so the run cannot {goingOn} without running it again.");
     }
 
-    private static HashSet<Guid> Downstream(PipelineDag dag, IEnumerable<Guid> from)
+    private static bool LacksAProposal(NodeRunResult result) =>
+        result.Outputs.Values.Any(SignedParts.LacksOne) || result.Items is { } items && items.Any(LacksAProposal);
+
+    private static HashSet<Guid> Downstream(PipelineDag dag, IEnumerable<Guid> from) =>
+        Reached(from, node => dag.WiresOutOf(node).Select(wire => wire.To.Node.NodeId));
+
+    private static HashSet<Guid> Upstream(PipelineDag dag, Guid from) =>
+        Reached([from], node => dag.WiresInto(node).Select(wire => wire.From.Node.NodeId));
+
+    private static HashSet<Guid> Reached(IEnumerable<Guid> from, Func<Guid, IEnumerable<Guid>> next)
     {
         var reached = new HashSet<Guid>();
         var frontier = new Stack<Guid>(from);
         while (frontier.Count > 0)
-        {
-            var node = frontier.Pop();
-            foreach (var wire in dag.WiresOutOf(node))
-                if (reached.Add(wire.To.Node.NodeId))
-                    frontier.Push(wire.To.Node.NodeId);
-        }
+            foreach (var node in next(frontier.Pop()))
+                if (reached.Add(node))
+                    frontier.Push(node);
         return reached;
     }
 
@@ -965,23 +1033,51 @@ public sealed class PipelineExecutor
             };
         }
 
+        void ReleaseItemsAlong(DagWire wire, NodeRunResult result, bool eachItemWentOn)
+        {
+            var items = ItemsAlong(wire);
+            if (!eachItemWentOn)
+                foreach (var item in WireDeliveries.ItemsAlong(dag, wire, result, Clock))
+                    items.Send(item);
+            items.End(handsOnNoItems: WireDeliveries.HandsOnNoItems(dag, wire, result, Clock));
+        }
+
         void ReleaseItems(NodeRunResult result, bool eachItemWentOn)
         {
-            foreach (var wire in ItemWiresOutOf(dag.Node(result.NodeId)!))
-            {
-                var items = ItemsAlong(wire);
-                if (!eachItemWentOn)
-                    foreach (var item in WireDeliveries.ItemsAlong(dag, wire, result, Clock))
-                        items.Send(item);
-                items.End(handsOnNoItems: WireDeliveries.HandsOnNoItems(dag, wire, result, Clock));
-            }
+            foreach (var wire in ItemWiresOutOf(dag.Node(result.NodeId)!)) ReleaseItemsAlong(wire, result, eachItemWentOn);
         }
 
         foreach (var settled in results.Values.ToList())
             ReleaseItems(settled, eachItemWentOn: false);
 
+        var pending = dag.Nodes.Where(Unsettled).ToList();
+
+        string? CalculateAgainFor(NodeRunResult failedSave)
+        {
+            var save = dag.Node(failedSave.NodeId)!;
+            var (steps, refusal) = progress.StepsToCalculateAgain(dag, save, node => node.ProposesWrites);
+            if (refusal is not null) return $"{failedSave.Error} The steps before it cannot calculate again: {refusal}.";
+            if (steps.Count == 0) return failedSave.Error;
+
+            progress.TakeBack(dag, steps);
+            progress.Trying[save.NodeId] = failedSave.AttemptsMade;
+            pending.AddRange([.. steps, save]);
+            // The steps have read the items handed to them before, so those are handed to them afresh.
+            foreach (var wire in steps.SelectMany(step => dag.WiresInto(step.NodeId).Concat(dag.WiresOutOf(step.NodeId))).Where(itemWires.Contains).ToList())
+            {
+                itemsAlong.Remove(wire);
+                if (results.TryGetValue(wire.From.Node.NodeId, out var settled)) ReleaseItemsAlong(wire, settled, eachItemWentOn: false);
+            }
+            return null;
+        }
+
         async Task TakeAsync(NodeRunResult result)
         {
+            if (result.CalculateAgain && !halted && stopped is null)
+            {
+                if (CalculateAgainFor(result) is not { } whyNot) return;
+                result = result with { Error = whyNot };
+            }
             ReleaseItems(result, eachItemWentOn: result.Items is not null && SendsEachItemOn(dag.Node(result.NodeId)!));
             if (result.Status == RunStatus.Waiting)
             {
@@ -1006,7 +1102,6 @@ public sealed class PipelineExecutor
         }
 
         using var gate = new SemaphoreSlim(_maxConcurrency);
-        var pending = dag.Nodes.Where(Unsettled).ToList();
         var calling = new Dictionary<Task<NodeRunResult>, DagNode>();
 
         async Task TakeTheNextAnswerAsync()
@@ -1054,7 +1149,7 @@ public sealed class PipelineExecutor
                     calling[RunNodeGuardedAsync(gate, dag, node, rid, DeliveredInto(dag, node, deliveries), runParams,
                         progress.Trying.TryGetValue(node.NodeId, out var made) ? made : [],
                         progress.ItemsMade.TryGetValue(node.NodeId, out var itemsMade) ? itemsMade : NoItemsMade,
-                        rehearsal, items, SendingEachItemOn(node), cancellationToken)] = node;
+                        rehearsal, items, SendingEachItemOn(node), progress.AskedOnceMore(node), cancellationToken)] = node;
                 }
 
                 if (notTaken.Count > 0 || starting.Any(node => ItemWiresOutOf(node).Any())) continue;
@@ -1289,14 +1384,14 @@ public sealed class PipelineExecutor
         SemaphoreSlim gate, PipelineDag dag, DagNode node, Guid runId,
         IReadOnlyDictionary<DagWire, WireDelivery> deliveries, JsonElement runParams,
         IReadOnlyList<AttemptRecord> attemptsMade, IReadOnlyDictionary<int, NodeRecord> itemsMade, bool rehearsal, ItemsOnAWire? items,
-        Action<NodeRunResult>? answered, CancellationToken cancellationToken)
+        Action<NodeRunResult>? answered, int? timesAsked, CancellationToken cancellationToken)
     {
         if (items is not null && !await items.AreHandedOnAsync(cancellationToken))
             return new NodeRunResult(node.NodeId, node.Name, RunStatus.NotTaken, NoOutputs, null);
         await gate.WaitAsync(cancellationToken);
         try
         {
-            return await RunNodeAsync(dag, node, runId, deliveries, runParams, attemptsMade, itemsMade, rehearsal, items?.Reader, answered, cancellationToken);
+            return await RunNodeAsync(dag, node, runId, deliveries, runParams, attemptsMade, itemsMade, rehearsal, items?.Reader, answered, timesAsked, cancellationToken);
         }
         finally
         {
@@ -1523,11 +1618,11 @@ public sealed class PipelineExecutor
         PipelineDag dag, DagNode node, Guid runId,
         IReadOnlyDictionary<DagWire, WireDelivery> deliveries, JsonElement runParams,
         IReadOnlyList<AttemptRecord> attemptsMade, IReadOnlyDictionary<int, NodeRecord> itemsMade, bool rehearsal, ChannelReader<NumberedItem>? items,
-        Action<NodeRunResult>? answered, CancellationToken cancellationToken)
+        Action<NodeRunResult>? answered, int? timesAsked, CancellationToken cancellationToken)
     {
         // Mark the node (aggregate) running before its service is called so the editor animates it live; the terminal status
         // is written by RunAsync from the value returned here.
-        await BestEffort(() => _gateway.SetNodeRunStatusAsync(runId, node.NodeId, node.Name, RunStatus.Running, null, cancellationToken), "persist node running");
+        await BestEffort(() => _gateway.SetNodeRunStatusAsync(runId, node.NodeId, node.Name, RunStatus.Running, null, cancellationToken, timesAsked: timesAsked), "persist node running");
 
         // Boundary nodes never call a service: an Input node projects the run's params onto its output ports
         // (which then flow downstream via wires); an Output node is a sink — its inputs are collected as the
@@ -1821,20 +1916,24 @@ public sealed class PipelineExecutor
 
         FailureRule? RuleFor(string? kind) => kind is null ? null : policy.ByKind.GetValueOrDefault(kind);
         var attempts = attemptsMade.ToList();
-        int MadeOf(string? kind) => attempts.Count(attempt => attempt.Kind == kind);
+        // A step that succeeded and is asked to calculate again has all its tries again.
+        var counted = attempts.Skip(attempts.FindLastIndex(attempt => attempt.Status == RunStatus.Succeeded) + 1).ToList();
+        int MadeOf(string? kind) => counted.Count(attempt => attempt.Kind == kind);
 
-        var tryingCountedFrom = attempts.Count > 0 ? attempts[0].StartedUtc : Clock.GetUtcNow();
-        if (attempts.Count > 0)
+        var tryingCountedFrom = counted.Count > 0 ? counted[0].StartedUtc : Clock.GetUtcNow();
+        if (counted.Count > 0)
         {
-            var (last, next) = (attempts[^1], MadeOf(attempts[^1].Kind) + 1);
+            var (last, next) = (counted[^1], MadeOf(counted[^1].Kind) + 1);
             var pause = RuleFor(last.Kind)?.PauseBefore(next, askedSeconds: null, Clock.Rate, TimeSpan.MaxValue)?.Length ?? policy.PauseBefore(next, 0);
             await PauseWithoutAPlaceAsync(place, runId, last.FinishedUtc + pause, cancellationToken);
         }
 
+        NodeRunResult? foundSomethingChanged = null;
         while (true)
         {
             if (StopOf(runId) is { } stop)
                 return new NodeRunResult(node.NodeId, node.Name, RunStatus.Cancelled, NoOutputs, stop.Reason);
+            if (foundSomethingChanged is not null) return foundSomethingChanged with { CalculateAgain = true };
             var started = NowOnBothClocks();
             var outcome = await CallOnceAsync(node, runId, inputs, index, rehearsal, cancellationToken);
             var finished = NowOnBothClocks();
@@ -1848,17 +1947,25 @@ public sealed class PipelineExecutor
             {
                 var attempt = new AttemptRecord(attempts.Count + 1, started.Model, finished.Model, outcome.Result.Status, outcome.Result.Error, kind);
                 attempts.Add(attempt);
+                counted.Add(attempt);
                 await BestEffort(() => _gateway.RecordAttemptAsync(runId, node.NodeId, index, attempt, cancellationToken), "record attempt");
             }
-            if (await EndedWithItsSubjectAsync(runId, subject, outcome.Result, cancellationToken) is { } ended) return ended;
+            var result = outcome.Result with { AttemptsMade = attempts };
+            if (await EndedWithItsSubjectAsync(runId, subject, result, cancellationToken) is { } ended) return ended;
             var made = MadeOf(kind);
-            if (rule is null && !outcome.CanBeTriedAgain || made >= (rule?.Attempts ?? policy.Attempts)) return outcome.Result;
+            if (rule is null && !outcome.CanBeTriedAgain || made >= (rule?.Attempts ?? policy.Attempts)) return result;
+            // The same parts would be refused again. The steps before the save calculated for every item, so one item cannot ask them to.
+            if (node.SavesProposals && kind == FailureKinds.SomethingChanged)
+            {
+                if (index is not null) return result;
+                foundSomethingChanged = result;
+            }
 
             var timeLeft = tryingCountedFrom + policy.TryingTime - finished.Model;
             var nextPause = outcome.NothingSent ? policy.PauseAfterNothingWasSent(outcome.AskedSeconds, Clock.Rate, timeLeft)
                 : rule is not null ? rule.PauseBefore(made + 1, outcome.AskedSeconds, Clock.Rate, timeLeft)
                 : policy.PauseBefore(made + 1, Random.Shared.NextDouble(), outcome.AskedSeconds, Clock.Rate, timeLeft);
-            if (nextPause is not { } pause) return outcome.Result;
+            if (nextPause is not { } pause) return result;
             await BestEffort(() => _gateway.SetNodeRunStatusAsync(runId, node.NodeId, node.Name, RunStatus.Trying, null, cancellationToken, index, total), "persist node trying");
             await PauseWithoutAPlaceAsync(place, runId, finished.Model + pause.Length, cancellationToken);
             if (pause.CountsInRealTime) tryingCountedFrom += NowOnBothClocks().ModelAheadOfRealSince(finished);
