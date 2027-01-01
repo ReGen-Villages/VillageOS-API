@@ -32,6 +32,18 @@ public class RelationshipsAreMadeAndRemovedTests
     }
 
     [Fact]
+    public async Task A_relationship_whose_predicate_calls_a_connection_without_a_service_is_shown_with_the_connection_and_no_service()
+    {
+        _model.DeclareAPredicateCallingAConnectionWithoutAService("surveys", "Survey connection");
+        await using var server = await _model.ServerAsync();
+
+        var change = (await PreviewAsync(server, "relate", Relating("Gauge 1", "surveys", "North reservoir"))).GetProperty("change");
+
+        change.GetProperty("calls").GetProperty("connection").GetString().Should().Be("Survey connection");
+        change.GetProperty("calls").GetProperty("service").ValueKind.Should().Be(JsonValueKind.Null);
+    }
+
+    [Fact]
     public async Task A_relationship_agreed_to_is_written_and_answered_with_the_identifier_the_platform_gave_it()
     {
         await using var server = await _model.ServerAsync();

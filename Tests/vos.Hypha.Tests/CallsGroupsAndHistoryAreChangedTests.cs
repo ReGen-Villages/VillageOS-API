@@ -199,6 +199,32 @@ public class CallsGroupsAndHistoryAreChangedTests
         _model.Writes.Should().BeEmpty();
     }
 
+    [Fact]
+    public async Task A_property_that_keeps_one_of_several_readings_is_shown_with_how_many_that_is()
+    {
+        _model.Hold(_model.Spring, "flow", "4", "vos.Double");
+        _model.KeepHistory(_model.Spring, "flow", "SampledByObservations");
+        await using var server = await _model.ServerAsync();
+
+        var change = await ShownAsync(server, "set_history_kept", TheFlow("CurrentOnly"));
+
+        change.GetProperty("from").GetProperty("mode").GetString().Should().Be("SampledByObservations");
+        change.GetProperty("from").GetProperty("number").GetInt32().Should().Be(10);
+    }
+
+    [Fact]
+    public async Task Keeping_every_value_again_is_shown_with_what_was_not_kept_until_now_staying_lost()
+    {
+        _model.Hold(_model.Spring, "flow", "4", "vos.Double");
+        _model.KeepHistory(_model.Spring, "flow", "CurrentOnly");
+        await using var server = await _model.ServerAsync();
+
+        var change = await ShownAsync(server, "set_history_kept", TheFlow("FullHistory"));
+
+        change.GetProperty("to").GetProperty("mode").GetString().Should().Be("FullHistory");
+        change.GetProperty("lost").GetString().Should().Contain("not kept until now stay lost");
+    }
+
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
