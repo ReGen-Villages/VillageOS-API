@@ -80,7 +80,7 @@ public class StateCommandHandler
         var resolved = await _resolver.ResolveThingAsync(args[0]);
         if (!resolved.IsSuccess)
             throw new CommandRefusedException(resolved.ErrorMessage);
-        var (from, to) = ParseWindow(args, 1);
+        var (from, to) = TimeArguments.Window(args, 1);
 
         var answer = await _client.GetStateTransitionsAsync(resolved.Id, from, to);
         var thingName = answer.GetStringOrDefault("ThingName");
@@ -119,7 +119,7 @@ public class StateCommandHandler
         var resolved = await _resolver.ResolveThingAsync(args[0]);
         if (!resolved.IsSuccess)
             throw new CommandRefusedException(resolved.ErrorMessage);
-        var (from, to) = ParseWindow(args, 2);
+        var (from, to) = TimeArguments.Window(args, 2);
 
         var stateName = args[1];
         var answer = await _client.GetStateOccurrencesAsync(resolved.Id, stateName, from, to);
@@ -143,20 +143,6 @@ public class StateCommandHandler
             var exited = occurrence.GetStringOrDefault("ExitedAt", "");
             _writer.WriteLine($"{occurrence.GetStringOrDefault("EnteredAt")} -> {(exited.Length > 0 ? exited : "still in it")}");
         }
-    }
-
-    private static (DateTime? From, DateTime? To) ParseWindow(string[] args, int startIndex)
-    {
-        DateTime? from = null;
-        DateTime? to = null;
-        for (var index = startIndex; index < args.Length && index < startIndex + 2; index++)
-        {
-            if (!Timestamps.TryParse(args[index], out var parsed))
-                throw new CommandRefusedException($"Invalid timestamp: {args[index]}{Environment.NewLine}{Timestamps.ExpectedForm}");
-            if (index == startIndex) from = parsed;
-            else to = parsed;
-        }
-        return (from, to);
     }
 
     private void WriteWindow(JsonElement coverage, string heading) =>
