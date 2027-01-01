@@ -46,6 +46,18 @@ public class SignedPartsTests
         WithoutParts($"\"{APart(things: 0, relationships: 3)}\"").Should().Be("""{"proposedThings":0,"proposedRelationships":3}""");
     }
 
+    [Fact]
+    public void A_part_in_a_list_is_replaced()
+    {
+        WithoutParts($"""["north","{APart()}"]""").Should().Be("""["north",{"proposedThings":2,"proposedRelationships":1}]""");
+    }
+
+    [Theory]
+    [InlineData("""["north",{"proposedThings":2,"proposedRelationships":1}]""", true)]
+    [InlineData("""["north",{"level":2}]""", false)]
+    public void A_list_read_back_says_whether_a_part_was_left_out_of_it(string json, bool lacksOne) =>
+        SignedParts.LacksOne(JsonDocument.Parse(json).RootElement).Should().Be(lacksOne);
+
     public static TheoryData<string> WhatIsNoPart() => new()
     {
         """{ "level" : 1.50, "note": "north.weir.gauge" }""",

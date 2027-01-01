@@ -295,4 +295,42 @@ public class CalculatingAgainTests
         gateway.CalledSoFar().Should().BeEmpty();
         gateway.RunError.Should().Contain("'Draw' may not be called again");
     }
+
+    [Fact]
+    public async Task A_restart_that_lost_a_proposal_ends_the_run_when_a_step_in_between_waits_for_its_Thing()
+    {
+        var (drawing, gateway, executor) = Arrange(_ => Answering("saved"), rules: (PipelineRoles.NotReached, 3));
+        var runId = RecordedRun(drawing, gateway, Calculated(), new NodeRecord(RunStatus.Waiting, new Dictionary<string, JsonElement>()), TriedOnce());
+
+        await CarriedOnToItsEndAsync(gateway, executor, runId);
+
+        gateway.CalledSoFar().Should().BeEmpty();
+        gateway.RunError.Should().Contain("'Draw' is waiting for its Thing");
+    }
+
+    [Fact]
+    public async Task A_restart_part_way_through_the_items_of_a_step_calculates_the_finished_items_again_too()
+    {
+        var drawing = TestGraphs.SavePipeline(secondProposes: true, secondMayBeCalledAgain: true);
+        drawing.Fixture.State(drawing.Fixture.PortOf(drawing.Second, "in", "in"), ModelNames.Collection, true);
+        drawing.Fixture.TriesAgain(drawing.Save, PipelineRoles.NotReached, (ModelNames.Attempts, 3));
+        var gateway = new FakeGateway(drawing.Fixture.Build())
+        {
+            OnCall = (subdomain, envelope) => subdomain switch
+            {
+                "level" => new(200, JsonSerializer.Serialize(new { result = "success", outputs = new { @out = new[] { "north", "south" } } })),
+                "draw" => Answering($"drew {envelope.GetProperty("inputs").GetProperty("in").GetString()}"),
+                _ => Answering("saved"),
+            },
+        };
+        var halfDone = new NodeRecord(RunStatus.Running, new Dictionary<string, JsonElement>(),
+            Items: [new NodeRecord(RunStatus.Succeeded, ALostPart(), Number: new ItemNumber(0, 2))]);
+        var runId = RecordedRun(drawing, gateway, Calculated(), halfDone, TriedOnce());
+
+        await CarriedOnToItsEndAsync(gateway, Running(gateway), runId);
+
+        gateway.RunStatusOf(runId).Should().Be(RunStatus.Succeeded);
+        gateway.Envelopes.Last(sent => sent.Subdomain == "save").Envelope.GetProperty("inputs").GetProperty("in").EnumerateArray()
+            .Select(drawn => drawn.GetString()).Should().Equal("drew north", "drew south");
+    }
 }

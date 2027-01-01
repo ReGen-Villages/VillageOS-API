@@ -134,6 +134,15 @@ public class ModelBridgeSaveTests
     }
 
     [Fact]
+    public async Task A_refusal_that_is_no_JSON_is_of_the_kind_its_status_says()
+    {
+        var response = await SavingAsync(new Platform(() => Answering(400, "the gauge is closed")), "\"only.part.a\"");
+
+        Assert.Equal(NodeResponse.Failed, response.Result);
+        Assert.Equal(FailureKinds.RefusedByARule, response.Kind);
+    }
+
+    [Fact]
     public async Task A_wait_the_platform_asks_for_is_passed_on()
     {
         var busy = Answering(503, "{}");
