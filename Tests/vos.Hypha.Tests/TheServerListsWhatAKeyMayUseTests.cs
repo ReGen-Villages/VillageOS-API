@@ -20,7 +20,7 @@ public class TheServerListsWhatAKeyMayUseTests
         await using var server = await StartAsync(MyceliumFor(() => "viewer", AnsweringModels));
 
         (await server.ListedToolNamesAsync()).Should().BeEquivalentTo(
-            ["list_models", "describe_model", "find_things", "list_relationships", "walk", "get_thing", "read_property", "read_at", "read_history", "what_changed", "list_pages", "read_page", "explain", "list_inputs", "compare"]);
+            ["list_models", "describe_model", "find_things", "list_relationships", "walk", "get_thing", "read_property", "read_at", "read_history", "what_changed", "state_history", "list_ranges", "list_pages", "read_page", "explain", "list_inputs", "compare"]);
 
         var answer = await server.Client.CallToolAsync("list_models");
         answer.IsError.Should().NotBe(true);

@@ -2,8 +2,6 @@ using System.Net;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using FluentAssertions;
-using ModelContextProtocol.Protocol;
-using vos.Tests.Shared;
 using Xunit;
 using static vos.Hypha.Tests.AThingAndOnePropertyAreReadTests;
 using static vos.Hypha.Tests.ServerUnderTest;
@@ -40,22 +38,11 @@ public class TheHistoryOfAPropertyIsReadTests
     internal static Func<HttpRequestMessage, HttpResponseMessage> AModelHoldingOneMeasuredFlow() =>
         AModelAnswering(HistoryPath, Samples(1));
 
-    private static ValueTask<CallToolResult> AskAsync(ServerUnderTest server, params (string Name, object? Value)[] arguments) =>
-        server.Client.CallToolAsync("read_history", arguments.ToDictionary(argument => argument.Name, argument => argument.Value));
+    private static Task<JsonElement> ReadAsync(ServerUnderTest server, params (string Name, object? Value)[] arguments) =>
+        AskingATool.AnswerAsync(server, "read_history", arguments);
 
-    private static async Task<JsonElement> ReadAsync(ServerUnderTest server, params (string Name, object? Value)[] arguments)
-    {
-        var answer = await AskAsync(server, arguments);
-        answer.IsError.Should().NotBe(true, TextOf(answer));
-        return JsonSerializer.SerializeToElement(answer.StructuredContent);
-    }
-
-    private static async Task<string> RefusalAsync(ServerUnderTest server, params (string Name, object? Value)[] arguments)
-    {
-        var answer = await AskAsync(server, arguments);
-        answer.IsError.Should().BeTrue();
-        return TextOf(answer);
-    }
+    private static Task<string> RefusalAsync(ServerUnderTest server, params (string Name, object? Value)[] arguments) =>
+        AskingATool.RefusalAsync(server, "read_history", arguments);
 
     private static IEnumerable<string?> Notes(JsonElement read) => read.GetProperty("notes").EnumerateArray().Select(note => note.GetString());
 

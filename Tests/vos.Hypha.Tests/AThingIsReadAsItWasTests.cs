@@ -3,7 +3,6 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Web;
 using FluentAssertions;
-using ModelContextProtocol.Protocol;
 using vos.Hypha.Registry;
 using Xunit;
 using static vos.Hypha.Tests.AThingsRelationshipsAreListedAndWalkedTests;
@@ -95,22 +94,11 @@ public class AThingIsReadAsItWasTests
 
     internal static Task<ServerUnderTest> ServerOn(APast past) => StartAsync(MyceliumFor(() => "viewer", past.Answer));
 
-    private static ValueTask<CallToolResult> AskAsync(ServerUnderTest server, params (string Name, object? Value)[] arguments) =>
-        server.Client.CallToolAsync("read_at", arguments.ToDictionary(argument => argument.Name, argument => argument.Value));
+    private static Task<JsonElement> ReadAsync(ServerUnderTest server, params (string Name, object? Value)[] arguments) =>
+        AskingATool.AnswerAsync(server, "read_at", arguments);
 
-    private static async Task<JsonElement> ReadAsync(ServerUnderTest server, params (string Name, object? Value)[] arguments)
-    {
-        var answer = await AskAsync(server, arguments);
-        answer.IsError.Should().NotBe(true, TextOf(answer));
-        return JsonSerializer.SerializeToElement(answer.StructuredContent);
-    }
-
-    private static async Task<string> RefusalAsync(ServerUnderTest server, params (string Name, object? Value)[] arguments)
-    {
-        var answer = await AskAsync(server, arguments);
-        answer.IsError.Should().BeTrue();
-        return TextOf(answer);
-    }
+    private static Task<string> RefusalAsync(ServerUnderTest server, params (string Name, object? Value)[] arguments) =>
+        AskingATool.RefusalAsync(server, "read_at", arguments);
 
     private static IEnumerable<(string? Name, string Value, string? From)> Values(JsonElement read) =>
         read.GetProperty("properties").EnumerateArray().Select(property => (

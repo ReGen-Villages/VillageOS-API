@@ -76,21 +76,13 @@ public class WhatChangedIsListedTests
     }
 
     private static ValueTask<CallToolResult> AskAsync(ServerUnderTest server, params (string Name, object? Value)[] arguments) =>
-        server.Client.CallToolAsync("what_changed", arguments.ToDictionary(argument => argument.Name, argument => argument.Value));
+        AskingATool.AskAsync(server, "what_changed", arguments);
 
-    private static async Task<JsonElement> ReadAsync(ServerUnderTest server, params (string Name, object? Value)[] arguments)
-    {
-        var answer = await AskAsync(server, arguments);
-        answer.IsError.Should().NotBe(true, TextOf(answer));
-        return JsonSerializer.SerializeToElement(answer.StructuredContent);
-    }
+    private static Task<JsonElement> ReadAsync(ServerUnderTest server, params (string Name, object? Value)[] arguments) =>
+        AskingATool.AnswerAsync(server, "what_changed", arguments);
 
-    private static async Task<string> RefusalAsync(ServerUnderTest server, params (string Name, object? Value)[] arguments)
-    {
-        var answer = await AskAsync(server, arguments);
-        answer.IsError.Should().BeTrue();
-        return TextOf(answer);
-    }
+    private static Task<string> RefusalAsync(ServerUnderTest server, params (string Name, object? Value)[] arguments) =>
+        AskingATool.RefusalAsync(server, "what_changed", arguments);
 
     [Fact]
     public async Task Each_changed_value_says_what_it_was_before_and_after()
