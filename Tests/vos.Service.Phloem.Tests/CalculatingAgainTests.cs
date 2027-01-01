@@ -3,6 +3,7 @@ using FluentAssertions;
 using Microsoft.Extensions.Logging.Abstractions;
 using vos.Service.Phloem.Execution;
 using vos.Service.Phloem.Model;
+using vos.Service.Shared;
 using vos.Service.Shared.DagNode;
 using vos.Service.Shared.Roles;
 using vos.Tests.Shared;
@@ -29,8 +30,10 @@ public class CalculatingAgainTests
                 ? answerOfTheSave(Interlocked.Increment(ref saves))
                 : Answering($"{subdomain} {Interlocked.Increment(ref answers)}"),
         };
-        return (drawing, gateway, new PipelineExecutor(gateway, NullLogger<PipelineExecutor>.Instance));
+        return (drawing, gateway, Running(gateway));
     }
+
+    private static PipelineExecutor Running(FakeGateway gateway) => new(gateway, NullLogger<PipelineExecutor>.Instance, new ModelClock());
 
     private static NodeCallResult Answering(string value) => new(200, JsonSerializer.Serialize(new { result = "success", outputs = new { @out = value } }));
 
@@ -129,7 +132,7 @@ public class CalculatingAgainTests
             },
         };
 
-        var result = await new PipelineExecutor(gateway, NullLogger<PipelineExecutor>.Instance).RunAsync(pipelineId, Seed(), CancellationToken.None);
+        var result = await Running(gateway).RunAsync(pipelineId, Seed(), CancellationToken.None);
 
         gateway.CalledSoFar().Should().Equal("decide", "notify", "decide", "return");
         result.Success.Should().BeTrue();
@@ -155,7 +158,7 @@ public class CalculatingAgainTests
             },
         };
 
-        var result = await new PipelineExecutor(gateway, NullLogger<PipelineExecutor>.Instance).RunAsync(drawing.PipelineId, Seed(), CancellationToken.None);
+        var result = await Running(gateway).RunAsync(drawing.PipelineId, Seed(), CancellationToken.None);
 
         result.Success.Should().BeTrue();
         gateway.Envelopes.Last(sent => sent.Subdomain == "save").Envelope.GetProperty("inputs").GetProperty("in").EnumerateArray()
