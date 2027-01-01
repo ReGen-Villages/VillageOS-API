@@ -1306,6 +1306,16 @@ takes the service's answer. Any other answer from the service is final, a refusa
 the node run holds, and the node run stands at *trying* between attempts. A node that gives up fails
 like any other.
 
+A node may also hold a **rule for each kind of failure**: something changed, not reached, refused by a rule,
+or no right. Each rule has its own number of attempts and its own pause, in real seconds because a person
+may be waiting. A kind without a rule follows the node's retry policy.
+
+Some steps only calculate. They answer with what they **propose** to write, and one later step saves all
+proposals together (chapter 44). When the save finds that something a proposal relied on has changed, and the
+save has a rule for that kind, the steps before it calculate again and the save is tried with their new
+proposals. The same happens after a restart, because a run's record never holds a proposal, only how many
+Things and relationships it would write.
+
 When a call fails and the Thing the run is about has been deleted, the run ends: nothing further is called,
 and the run is recorded *cancelled*, saying the Thing was deleted. A Thing that Phloem may no longer read is not
 taken for deleted, and its run goes on.
@@ -1413,7 +1423,9 @@ Phloem assembles a node's inputs from wires and run parameters only. **ModelBrid
 that reaches the model: in *read* mode it outputs a named property of a named Thing — an inherited
 value or a derived total resolves like any other — and in *write* mode it writes its input onto a
 named Thing's property as a Fact, so every range that reads it is judged. Read, compute, write is
-three nodes in a row.
+three nodes in a row. In *save* mode it saves what several steps before it calculated, all of it or none.
+Each part is judged by the rights of the service that calculated it, and saving the same parts a second
+time writes nothing twice.
 
 ### 45. The playground
 A generator produces a small seed of example services and pipelines that exercise every feature

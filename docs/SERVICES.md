@@ -1311,7 +1311,14 @@ POST /handle                                     {
 A `fail` answer may also carry `"retry": {}`, optionally with `"afterSeconds": n`, to say the failure can
 be tried again (§16.3), and with `"nothingSent": true` where the step only waited, for its turn at an
 outside provider or for a call already under way; a C# node throws `FailureCanBeTriedAgainException` to answer so, and
-`NodeFailedException` for a `fail` answer that carries outputs.
+`NodeFailedException` for a `fail` answer that carries outputs. Either exception may also name the `kind`
+of the failure, one of `somethingChanged`, `notReached`, `refusedByARule` and `noRight` (`FailureKinds`), and
+a node can have a rule of its own for each kind (§16.3).
+
+A service whose kind carries `proposesWrites` writes nothing itself. Its answer holds a `proposal` beside
+`outputs`, the platform signs it, and the orchestrator hands the signed part on as the output `proposal`. A
+service whose kind carries `savesProposals` saves such parts, as ModelBridge does in its save mode
+([`MODELBRIDGE.md`](MODELBRIDGE.md)).
 
 A request is a node invocation **only when it carries both `runId` and `nodeId`**. Anything else is a
 graph or http body the service handles as its own; the two never collide. A rehearsal adds
@@ -1617,7 +1624,9 @@ write failed written whole with its next status and the time it started; a Thing
 out port marked `produces` is related from the node run along the predicate the `ProducedThing` role
 binds, all that one answer named in one fragment, so none is related when the broker refuses one; the
 run itself keeps `parameters` as given, and the fragment that writes `finishedUtc` when it ends also
-retracts the relationship that holds it, unless a report on it is still owed.
+retracts the relationship that holds it, unless a report on it is still owed. No text the orchestrator
+writes into the model holds a signed part: the number of Things and relationships it proposes stands in
+its place, as `proposedThings` and `proposedRelationships`.
 
 **The broker retires finished runs.** The orchestrator reads no finished run and deletes none. The run
 kind's template declares, along the predicate the `RetiringState` role binds, the state a run must be
@@ -1685,6 +1694,33 @@ written `attempts` that is not a whole number, or a written `pauseMinutes`, `pau
 `pauseSpread` or `tryingMinutes` that is not a number, refuses the drawing, naming the box, the setting
 and the value; one left out or blank means no retries, or that setting's default.
 
+**A rule for each kind of failure.** A node may hold rules along the predicate the `holdsFailureRule` role
+binds. Each names one kind of failure along the predicate the `ofFailureKind` role binds, and carries
+`attempts`, with optional `pauseSeconds` and `pauseGrowth`. A failure of a kind that has a rule is tried
+again by that rule, whether or not the answer carried `retry`. A call that never reached its service, or a
+server error, is of the kind `notReached`. Each rule counts only the attempts that failed as its kind, the
+first one included, and its pause is taken in real seconds. The node's `tryingMinutes` holds for all kinds
+together. A kind without a rule, and a failure that names no kind, follow the node's own policy. An attempt
+that counted against a rule is related to its kind along the same predicate, so the count goes on after a
+restart. A rule without `attempts`, one that names no kind the orchestrator knows, a second rule for one
+kind, or a number out of range refuses the drawing.
+
+**Calculating again.** When a save fails as `somethingChanged` and its rule for that kind has attempts left,
+sending the same parts again cannot succeed. After the rule's pause, every step before the save that
+proposes writes calculates again, with every step between it and the save, and then the save is called with
+the new parts. A step whose path was not taken before is judged again too, because the new answers may take
+it.
+
+- A step between them that has answered and declares neither `proposesWrites` nor `mayBeCalledAgain` is not
+  called twice. The save then fails with its own error, which names that step. A step between them that
+  waits for a Thing ends it the same way.
+- A save that runs once per item has nothing calculated again, because the steps before it calculated for
+  every item.
+- The attempts made before are kept, and the next ones are numbered after them. A step that succeeded and
+  calculates again has all its attempts again.
+- A step that proposes writes and has no policy keeps the number of times it was asked in its node run's
+  `attempts`, so the record shows how often a run calculated.
+
 **After a restart.** The orchestrator holds each run along the predicate the `holdsRun` role binds, from the Thing the
 `Orchestrator` role binds, from its first write until it finishes, so on start, and when the broker hands it a
 further model, it reads that model's runs under way rather than every run ever recorded. It carries a trying node run on, and each item of a once-per-item node
@@ -1694,6 +1730,9 @@ middle of a call is called again when its service, or a kind above it, says `may
 otherwise the run fails, saying the call may have reached a service that does not say it may be called
 again, and the caught node is recorded `interrupted`. A start or end node caught mid-step runs again; a
 tell, follow-on or stop node caught mid-step fails the run, because what it does may already be done.
+Because no record holds a signed part, a run whose save was not made yet calls the steps whose proposal is
+missing once more, with every step between them and the save, under the rules of calculating again; where
+one of those may not be called twice, the run fails and names it.
 A run that already ended is left alone. Queued runs go back in the order of their `queueNumber`,
 behind the runs carried on, and a queued run whose pipeline is deleted is recorded refused.
 
