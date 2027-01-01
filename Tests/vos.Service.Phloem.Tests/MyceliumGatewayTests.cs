@@ -244,6 +244,7 @@ public class MyceliumGatewayTests
         var holdsNodeRun = model.Playing("keepsNodeRun", PipelineRoles.HoldsNodeRun);
         var holdsAttempt = model.Playing("keepsAttempt", PipelineRoles.HoldsAttempt);
         var nodeRunOf = model.Playing("recordsStep", PipelineRoles.NodeRunOf);
+        model.Playing("recordsPipeline", PipelineRoles.RunOf);
         var ofFailureKind = model.Playing("onKind", PipelineRoles.OfFailureKind);
         var notReached = model.Playing("The far side is silent", PipelineRoles.NotReached);
         var (run, node) = (model.Thing("PipelineRun", (ModelNames.Status, RunStatus.Running)), model.Thing("Save"));

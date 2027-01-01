@@ -876,7 +876,7 @@ public class PipelineModelTests
         PipelineDagBuilder.Build(twice.Fixture.Build(), twice.PipelineId).Problems
             .Should().ContainMatch("*'Echo' has more than one rule for notReached*");
         PipelineDagBuilder.Build(unknown.Fixture.Build(), unknown.PipelineId).Problems
-            .Should().ContainMatch("*'Echo on flooded' names no kind of failure*");
+            .Should().ContainMatch("*'Echo on flooded' of node 'Echo' names no kind of failure*");
     }
 
     [Theory]
