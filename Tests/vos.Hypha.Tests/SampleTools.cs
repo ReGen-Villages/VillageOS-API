@@ -28,7 +28,7 @@ public sealed class SampleTools(MyceliumClient mycelium)
     {
         var named = (await mycelium.GetThingAsync(thing))?.GetProperty("Name").GetString();
         var confirmed = await Confirmation.AskAsync(
-            call, $"Delete the Thing named {named}.", destroys: true, confirm_digest, cancellationToken);
+            call, $"Delete the Thing named {named}.", confirm_digest, cancellationToken);
         if (!confirmed.MayWrite) return confirmed.Refusal;
 
         await mycelium.DeleteThingAsync(thing);
@@ -43,7 +43,7 @@ public sealed class SampleTools(MyceliumClient mycelium)
         [Description("The digest a first call answered with.")] string? confirm_digest = null)
     {
         var confirmed = await Confirmation.AskAsync(
-            call, $"Set level to {value}.", destroys: false, confirm_digest, cancellationToken);
+            call, $"Set level to {value}.", confirm_digest, cancellationToken);
         if (!confirmed.MayWrite) return confirmed.Refusal;
 
         await mycelium.SetPropertyAsync(thing, "level", "string", value);

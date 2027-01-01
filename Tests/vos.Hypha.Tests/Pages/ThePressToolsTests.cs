@@ -521,7 +521,7 @@ public class ThePressToolsTests
     {
         await using var server = await StartAsync(MyceliumFor(() => "editor", ModelTakingPresses().Answer));
         var arguments = Pressing(Capped);
-        arguments["reason"] = "  " + new string('a', PressTools.LongestReason) + "  ";
+        arguments["reason"] = "  " + new string('a', ActivityReport.LongestReason) + "  ";
 
         var answer = await server.Client.CallToolAsync("press", arguments);
         answer.IsError.Should().NotBe(true, TextOf(answer));

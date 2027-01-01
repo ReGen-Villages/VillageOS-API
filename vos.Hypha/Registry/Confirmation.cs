@@ -31,7 +31,7 @@ public static class Confirmation
     private const string Question = "confirm";
 
     public static async Task<Confirmed> AskAsync(
-        RequestContext<CallToolRequestParams> call, string preview, bool destroys, string? digestGiven,
+        RequestContext<CallToolRequestParams> call, string preview, string? digestGiven,
         CancellationToken cancellationToken, string restsOn = "")
     {
         var digest = DigestOf(preview, restsOn);
@@ -55,10 +55,7 @@ public static class Confirmation
         if (canAskThePerson)
             return Answered(Accepted(await call.Server.ElicitAsync(asking, cancellationToken)), personWasAsked: true);
 
-        if (!destroys || digestGiven == digest)
-            return Answered(ConfirmationAnswer.Yes);
-
-        return Answered(ConfirmationAnswer.ShownButNotAsked);
+        return Answered(digestGiven == digest ? ConfirmationAnswer.Yes : ConfirmationAnswer.ShownButNotAsked);
     }
 
     // What a change rests on is agreed to with it but is too long to put in the question the person is asked.

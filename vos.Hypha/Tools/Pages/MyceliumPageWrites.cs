@@ -92,7 +92,7 @@ public sealed class MyceliumPageWrites(MyceliumClient mycelium, ActivityReport r
             async () => SequenceNumberOfTheStamp = await mycelium.WriteFactAsync(thing, property, at));
     }
 
-    public void RecordAction(string description, bool succeeded) => _reports.Add(report.ReportAsync(WithTheReason(description), succeeded));
+    public void RecordAction(string description, bool succeeded) => _reports.Add(report.ReportAsync(ActivityReport.WithTheReason(description, reason), succeeded));
 
     private async Task ReportedAsync(string description, Func<Task> write)
     {
@@ -107,8 +107,6 @@ public sealed class MyceliumPageWrites(MyceliumClient mycelium, ActivityReport r
             RecordAction(description, succeeded);
         }
     }
-
-    private string WithTheReason(string description) => $"{description}, through an assistant, because: {QuotedText.Of(reason)}";
 
     private static Guid Identifier(string asked, string what) =>
         Guid.TryParseExact(asked, "D", out var identifier) ? identifier : throw new InvalidOperationException(NotAnIdentifier(what, asked));

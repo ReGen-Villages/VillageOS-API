@@ -471,23 +471,24 @@ with `[RequiresBoundRole]`, which makes that check before the tool runs.
 
 ### Asking the person before a change
 
-`Confirmation.AskAsync` takes the text describing what will change and answers whether to write.
+No tool writes a change the person has not seen, also one that only adds. `Agreement.AskAsync` takes the text
+describing what will change, and the answer to give while nothing is written. Where that answer comes back as
+`NotWritten`, the tool returns it and writes nothing. With `preview` true it always does.
 
 | The chat application | What happens |
 | --- | --- |
 | Speaks the protocol's newest revision | The call is answered with the text, and the chat application calls again with the person's answer |
 | Speaks an older revision and can ask the person | The server sends the text as a request of its own and waits for the answer |
-| Cannot ask the person, and the change destroys nothing | The change is written at once |
-| Cannot ask the person, and the change destroys | The call is answered with the text and a digest of it. A second call carrying that digest in `confirm_digest` writes the change if the text would still be the same; otherwise it is answered with the new text and the new digest |
+| Cannot ask the person | The call is answered with the text and a digest of it. A second call carrying that digest in `confirm_digest` writes the change if the text would still be the same; otherwise it is answered with the new text and the new digest |
 
-A tool that destroys takes an optional `confirm_digest` parameter and passes it to `AskAsync`. When the
-answer's `MayWrite` is false, return its `Refusal`.
+Every tool that changes the model takes `preview`, true where it is left out, and an optional `confirm_digest`.
+`send_submission` has no `preview` and calls `Confirmation.AskAsync` itself.
 
 ### Reporting a change
 
-After a tool has written, `ActivityReport.ReportAsync` tells the Mycelium what was done, so the people a
-model names are told that a change came through this program. A report the Mycelium does not take is logged
-and never fails the tool.
+`ActivityReport.WriteAsync` makes the write and tells the Mycelium what was done, with the person's reason, so
+the people a model names are told that a change came through this program. A write the platform refuses is
+reported as failed. A report the Mycelium does not take is logged and never fails the tool.
 
 ### Prompts
 
