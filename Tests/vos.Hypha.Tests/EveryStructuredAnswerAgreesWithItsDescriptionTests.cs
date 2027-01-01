@@ -15,7 +15,7 @@ public class EveryStructuredAnswerAgreesWithItsDescriptionTests
     public static TheoryData<string> StructuredTools => new()
     {
         "find_things", "describe_model", "get_thing", "read_property", "read_at", "read_history", "what_changed",
-        "state_history", "list_ranges", "list_relationships", "walk",
+        "state_history", "list_ranges", "list_relationships", "walk", "platform_status", "list_requests",
     };
 
     private static Func<HttpRequestMessage, HttpResponseMessage> AModelToDescribe() =>
@@ -50,6 +50,8 @@ public class EveryStructuredAnswerAgreesWithItsDescriptionTests
                 new() { ["since"] = "2026-09-20", ["kind"] = "Reservoir" }),
             "state_history" or "list_ranges" => (await StartAsync(StatesAndRangesAreReadTests.ASpringWithStates()),
                 new() { ["thing"] = "Upper spring" }),
+            "platform_status" => (await StartAsync(ThePlatformsStatusIsReadTests.APlatform()), new()),
+            "list_requests" => (await StartAsync(TheRequestsOfTheLastDayAreListedTests.AModelWithOneRequest()), new()),
             "read_history" => (await StartAsync(TheHistoryOfAPropertyIsReadTests.AModelHoldingOneMeasuredFlow()),
                 new() { ["property"] = "flow", ["thing"] = AThingAndOnePropertyAreReadTests.UpperSpring }),
             "list_relationships" => (await AThingsRelationshipsAreListedAndWalkedTests.ServerOn(hillside.Model),

@@ -29,7 +29,7 @@ public class EveryRouteMyceliumAnswersIsStatedByAToolOrExcludedTests : IClassFix
     {
         var listed = EveryListedRoute();
 
-        listed.Should().Contain(entry => entry.Route == "GET /api/time", "the exclusions must be read, or the test passes over nothing");
+        listed.Should().Contain(entry => entry.Route == "POST /api/time", "the exclusions must be read, or the test passes over nothing");
         RouteCoverage.NotOnMycelium(_engine.Routes, listed).Should().BeEmpty();
     }
 
