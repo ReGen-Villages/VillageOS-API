@@ -41,6 +41,15 @@ describe('the class names a stylesheet lacks', () => {
     expect(missingFrom(themed, ['text-[color:var(--tendril-muted,var(--color-zinc-500))]'])).toEqual([]);
   });
 
+  it('reads and finds a class for a part of an element, as the stylesheet escapes it', () => {
+    const bar = '[&::-webkit-scrollbar]:w-2';
+    const written = '.\\[\\&\\:\\:-webkit-scrollbar\\]\\:w-2::-webkit-scrollbar{width:.5rem}';
+
+    expect(classNamesIn(`<div className="${bar}">`)).toEqual([bar]);
+    expect(missingFrom(written, [bar])).toEqual([]);
+    expect(missingFrom(stylesheet, [bar])).toEqual([bar]);
+  });
+
   it('does not take a longer class for a shorter one it begins with', () => {
     expect(missingFrom(stylesheet, ['min-w-4'])).toEqual(['min-w-4']);
   });
