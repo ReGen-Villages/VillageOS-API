@@ -21,7 +21,14 @@ internal sealed class AModelTakingChanges
     private readonly HashSet<Guid> _kinds = [];
     private readonly Dictionary<Guid, (Guid Subject, Guid Predicate, Guid Target)> _ends = [];
     private readonly Dictionary<(Guid Holder, string Property), string> _properties = [];
+    private readonly Dictionary<(Guid Holder, string Name), (string Condition, string? Bounds)> _ranges = [];
+    private readonly HashSet<(Guid Thing, string Condition)> _met = [];
+    private readonly Guid _rangeKind;
+    private readonly Guid _judges;
+    private readonly Guid _watches;
+    private readonly Guid _gaugeConnection;
 
+    public Guid IsPredicate => _held.Is;
     public Guid SpringKind { get; }
     public Guid Contains { get; }
     public Guid Feeds { get; }
@@ -36,6 +43,9 @@ internal sealed class AModelTakingChanges
     public Guid SpringFeedsReservoir { get; }
     public Guid ContactOfTheSpring { get; }
 
+    public const string AConditionThePlatformCannotRead = "flow <";
+
+    public List<Guid> Judged { get; } = [];
     public List<WriteSent> Writes { get; } = [];
     public List<JsonNode> Reported { get; } = [];
     public Func<WriteSent, HttpResponseMessage?> Refusing { get; set; } = _ => null;
@@ -63,12 +73,20 @@ internal sealed class AModelTakingChanges
         Relate(_held.Thing("stateRecord", new Guid("100fdd31-d006-5024-b3d2-9a59dd8d2d64")), binds, StateRecord);
         Relate(_held.Thing("notifiedConnection", ServiceCalls.NotifiedConnectionRole), binds, notifies);
 
-        var gaugeConnection = _held.Thing("Gauge connection");
+        _gaugeConnection = _held.Thing("Gauge connection");
         var gaugeService = _held.Thing("Gauge service");
-        Relate(gaugeConnection, _held.Is, connectionKind);
+        Relate(_gaugeConnection, _held.Is, connectionKind);
         Relate(gaugeService, _held.Is, serviceKind);
-        Relate(gaugeConnection, runsOn, gaugeService);
-        Relate(Reads, notifies, gaugeConnection);
+        Relate(_gaugeConnection, runsOn, gaugeService);
+        Relate(Reads, notifies, _gaugeConnection);
+
+        _rangeKind = Kind("Range");
+        _judges = _held.Thing("judges");
+        _watches = _held.Thing("watches");
+        Relate(_held.Thing("range", new Guid("c081de17-c325-55b7-99ca-16fb835ae545")), binds, _rangeKind);
+        Relate(_held.Thing("judgedThing", new Guid("63d59765-a9b7-53b8-8a2b-0de3899add18")), binds, _judges);
+        Relate(_held.Thing("stateWatch", new Guid("03590900-eb28-55bf-9731-e9a0c03dce82")), binds, _watches);
+        Relate(_held.Thing("serviceOfAConnection", new Guid("8d474436-c6b3-565d-901f-5ef043ee6fb5")), binds, runsOn);
 
         Hillside = _held.Thing("Hillside");
         Reservoir = _held.Thing("North reservoir");
@@ -108,13 +126,28 @@ internal sealed class AModelTakingChanges
         _properties[(holder, property)] =
             $$"""{"Path":"{{property}}","Value":{{value}},"Type":"{{type}}","IsInherited":{{(inherited ? "true" : "false")}},"InheritedFrom":null}""";
 
+    public void HoldRange(Guid holder, string name, string condition, string? bounds = null) => _ranges[(holder, name)] = (condition, bounds);
+
+    public void Meets(Guid thing, params string[] conditions) => _met.UnionWith(conditions.Select(condition => (thing, condition)));
+
+    public Guid DeclareRange(string name, Guid judged, bool watchedByTheGauge = false)
+    {
+        var declaring = Thing(name, _rangeKind);
+        Relate(declaring, _judges, judged);
+        if (watchedByTheGauge) Relate(_gaugeConnection, _watches, declaring);
+        return declaring;
+    }
+
     public Task<ServerUnderTest> ServerAsync(string role = "editor") =>
         StartAsync(MyceliumFor(() => role, request => Answer(request) ?? new HttpResponseMessage(HttpStatusCode.NotFound)));
 
     private HttpResponseMessage? Answer(HttpRequestMessage request)
     {
         var path = request.RequestUri!.AbsolutePath;
+        if (path == "/api/ranges/validate") return Validated(request);
+        if (path.EndsWith("/criteria/verdicts")) return Verdicts(Guid.Parse(path.Split('/')[^3]), request);
         if (request.Method != HttpMethod.Get && path != "/api/snapshots") return Written(request, path);
+        if (path.EndsWith("/ranges")) return Json(RangesOf(Guid.Parse(path.Split('/')[^2]), ofAThing: path.StartsWith("/api/things/")).ToJsonString());
 
         var asked = HttpUtility.ParseQueryString(request.RequestUri.Query);
         if (path == "/api/model/declarations") return Json($$"""{"Declarations":{{Declarations}}}""");
@@ -137,6 +170,54 @@ internal sealed class AModelTakingChanges
             return Json(answered.ToJsonString());
         }
         return _held.Answer(request);
+    }
+
+    private static HttpResponseMessage Validated(HttpRequestMessage request)
+    {
+        var readable = JsonNode.Parse(request.Content!.ReadAsStringAsync().Result)!["Criteria"]!.GetValue<string>() != AConditionThePlatformCannotRead;
+        return Json(new JsonObject { ["isValid"] = readable, ["error"] = readable ? null : "A value is missing after <." }.ToJsonString());
+    }
+
+    private HttpResponseMessage Verdicts(Guid thing, HttpRequestMessage request)
+    {
+        Judged.Add(thing);
+        var conditions = JsonNode.Parse(request.Content!.ReadAsStringAsync().Result)!["Texts"]!.AsArray().Select(text => text!.GetValue<string>());
+        return Json(new JsonObject
+        {
+            ["verdicts"] = new JsonArray([.. conditions.Select(condition => (JsonNode)(_met.Contains((thing, condition)) ? "holds" : "doesNotHold"))]),
+        }.ToJsonString());
+    }
+
+    private JsonObject RangesOf(Guid holder, bool ofAThing)
+    {
+        var answered = new JsonObject { ["OwnRanges"] = OwnRangesOf(holder) };
+        if (ofAThing) answered["InheritedRanges"] = InheritedRangesOf(holder);
+        return answered;
+    }
+
+    private JsonArray OwnRangesOf(Guid holder) =>
+    [
+        .. _ranges.Where(held => held.Key.Holder == holder).Select(held => new JsonObject
+        {
+            ["Name"] = held.Key.Name, ["Criteria"] = held.Value.Condition,
+            ["Bindings"] = held.Value.Bounds is { } bounds
+                ? new JsonArray(new JsonObject { ["PropertyName"] = "flow", ["BoundsDescription"] = bounds })
+                : new JsonArray(),
+        }),
+    ];
+
+    private JsonArray InheritedRangesOf(Guid holder) =>
+    [
+        .. _ends.Values.Where(end => end.Subject == holder && end.Predicate == _held.Is).Select(end => new JsonObject
+        {
+            ["SourceName"] = NameOf(end.Target), ["Ranges"] = OwnRangesOf(end.Target), ["Inherited"] = InheritedRangesOf(end.Target),
+        }),
+    ];
+
+    private string NameOf(Guid thing)
+    {
+        using var reading = new HttpRequestMessage(HttpMethod.Get, $"{MyceliumUrl}/api/things/{thing}");
+        return JsonNode.Parse(_held.Answer(reading)!.Content.ReadAsStringAsync().Result)!["Name"]!.GetValue<string>();
     }
 
     private List<JsonNode> OfTheKind(string kind)

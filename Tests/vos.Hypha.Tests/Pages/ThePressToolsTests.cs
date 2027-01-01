@@ -43,7 +43,7 @@ public class ThePressToolsTests
             ["list_models", "describe_model", "find_things", "list_relationships", "walk", "get_thing", "read_property", "read_at", "read_history", "what_changed", "state_history", "list_ranges", "platform_status", "list_requests", "list_pages", "read_page", "explain", "list_actions", "press",
              "check_form", "publish_page", "list_inputs", "compare", "set_input", "set_shared_input", "reset_input",
              "create_thing", "rename_thing", "add_property", "delete_thing",
-             "relate", "delete_relationship", "set_relationship_value", "delete_relationship_value"]);
+             "relate", "delete_relationship", "set_relationship_value", "delete_relationship_value", "set_range", "delete_range"]);
         tools["check_form"].ReadOnlyHint.Should().BeFalse("the server cannot know what the service does with a post");
         tools["check_form"].DestructiveHint.Should().BeFalse();
         tools["check_form"].IdempotentHint.Should().BeTrue();
@@ -109,7 +109,7 @@ public class ThePressToolsTests
         (await server.ListedToolNamesAsync()).Should().BeEquivalentTo(
             ["list_models", "describe_model", "find_things", "list_relationships", "walk", "get_thing", "read_property", "read_at", "read_history", "what_changed", "state_history", "list_ranges", "platform_status", "list_requests", "list_pages", "read_page", "explain", "list_inputs", "compare",
              "set_input", "set_shared_input", "reset_input", "create_thing", "rename_thing", "add_property", "delete_thing",
-             "relate", "delete_relationship", "set_relationship_value", "delete_relationship_value"]);
+             "relate", "delete_relationship", "set_relationship_value", "delete_relationship_value", "set_range", "delete_range"]);
     }
 
     [Fact]
