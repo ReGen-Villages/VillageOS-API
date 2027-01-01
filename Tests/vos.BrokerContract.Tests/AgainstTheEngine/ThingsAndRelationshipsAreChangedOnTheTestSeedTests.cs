@@ -36,10 +36,11 @@ public class ThingsAndRelationshipsAreChangedOnTheTestSeedTests : IClassFixture<
         var model = (await _engine.CreateModelFromAsync(TestSeeds.Catchments, $"Catchments {Guid.NewGuid():N}"[..20])).ToString();
         await using var server = await HyphaAgainstTheEngine.StartAsync(_engine, "editor");
         Task<JsonElement> ChangedAsync(string tool, Dictionary<string, object?> arguments) => WrittenAsync(server, tool, model, arguments);
-        async Task<PropertyRead> ReadAsync(string holder, string which, string path)
+        async Task<JsonElement> ReadAsync(string holder, string which, string path)
         {
             var read = await server.CallAsync("read_property", new() { [holder] = which, ["path"] = path, ["model"] = model });
-            return new PropertyRead(read.IsError, read.IsError ? default : read.Structured.GetProperty("value").Clone());
+            read.IsError.Should().BeFalse(read.Text);
+            return read.Structured.GetProperty("value").Clone();
         }
 
         var added = await ChangedAsync("create_thing", new()
@@ -48,19 +49,20 @@ public class ThingsAndRelationshipsAreChangedOnTheTestSeedTests : IClassFixture<
             ["relationships"] = new object[] { new { predicate = "feeds", thing = NorthSlope } },
         });
         var spring = added.GetProperty("thing").GetProperty("id").GetString()!;
-        (await ReadAsync("thing", spring, "flowM3PerDay")).Value.GetDouble().Should().Be(12);
+        (await ReadAsync("thing", spring, "flowM3PerDay")).GetDouble().Should().Be(12);
 
         await ChangedAsync("rename_thing", new() { ["thing"] = spring, ["name"] = "Weir spring" });
         await ChangedAsync("add_property", new() { ["thing"] = "Weir spring", ["property"] = "keeper", ["value"] = "the parish" });
-        (await ReadAsync("thing", spring, "keeper")).Value.GetString().Should().Be("the parish");
+        (await ReadAsync("thing", spring, "keeper")).GetString().Should().Be("the parish");
 
         var related = (await ChangedAsync("relate", new() { ["subject"] = spring, ["predicate"] = "feeds", ["target"] = "North pond" }))
             .GetProperty("relationship").GetString()!;
         await ChangedAsync("set_relationship_value", new() { ["relationship"] = related, ["property"] = "share", ["value"] = 0.5 });
-        (await ReadAsync("relationship", related, "share")).Value.GetDouble().Should().Be(0.5);
+        (await ReadAsync("relationship", related, "share")).GetDouble().Should().Be(0.5);
         await ChangedAsync("delete_relationship_value", new() { ["relationship"] = related, ["property"] = "share" });
-        (await ReadAsync("relationship", related, "share")).Refused.Should().BeTrue();
-        await ChangedAsync("delete_relationship", new() { ["relationship"] = related });
+        var unrelated = await ChangedAsync("delete_relationship", new() { ["relationship"] = related });
+        unrelated.GetProperty("change").GetProperty("valuesThatGo").EnumerateObject().Select(value => value.Name)
+            .Should().NotContain("share", "it was removed before the relationship was");
 
         var removed = await ChangedAsync("delete_thing", new() { ["thing"] = spring });
         removed.GetProperty("change").GetProperty("relationshipsThatGo").EnumerateArray()
@@ -68,8 +70,6 @@ public class ThingsAndRelationshipsAreChangedOnTheTestSeedTests : IClassFixture<
             .Should().BeEquivalentTo([("is", "Spring"), ("feeds", NorthSlope)]);
         (await server.CallAsync("get_thing", new() { ["thing"] = spring, ["model"] = model })).IsError.Should().BeTrue();
     }
-
-    private sealed record PropertyRead(bool Refused, JsonElement Value);
 
     [FactAgainstTheEngine]
     public async Task A_relationship_along_a_predicate_that_calls_a_service_is_shown_with_the_service()
