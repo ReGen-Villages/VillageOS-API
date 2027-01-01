@@ -65,6 +65,12 @@ public class WhatEachCallOfTheClientSendsTests
         [$"GET /api/model?timestamp={FromSent}"] = client => client.GetModelAtTimeAsync(From),
         [$"GET /api/things/{Id}/properties/{Named}/versions?startTime={FromSent}&endTime={ToSent}"] =
             client => client.GetPropertyVersionsAsync(AnyId, AnyName, From, To),
+        [$"GET /api/things/{Id}/properties/{Named}/history?from={FromSent}&to={ToSent}&limit=5"] =
+            client => client.GetPropertyHistoryAsync(AnyId, AnyName, From, To, limit: 5),
+        [$"GET /api/relationships/{Id}/properties/{Named}/versions?startTime={FromSent}&endTime={ToSent}&limit=5"] =
+            client => client.GetRelationshipPropertyVersionsAsync(AnyId, AnyName, From, To, limit: 5),
+        ["""POST /api/temporal/reduce {"Property":"level"}"""] = client => client.ReduceHistoryAsync(new JsonObject { ["Property"] = "level" }),
+        ["GET /api/time"] = client => client.GetPlatformTimeAsync(),
         [$"GET /api/things/{Id}/mutations?startTime={FromSent}"] = client => client.GetThingMutationsAsync(AnyId, From),
         [$"GET /api/mutations?endTime={ToSent}"] = client => client.GetModelMutationsAsync(null, To),
         [$"GET /api/relationships/{Id}/mutations?startTime={FromSent}&endTime={ToSent}"] = client => client.GetRelationshipMutationsAsync(AnyId, From, To),

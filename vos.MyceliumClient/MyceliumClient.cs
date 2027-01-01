@@ -806,6 +806,23 @@ public partial class MyceliumClient
         await ReadAsync(
             $"{_myceliumUrl}/api/things/{thingId}/properties/{NameInPath(propertyName)}/versions{BuildTimeRangeQuery(startTime, endTime)}");
 
+    public virtual async Task<JsonElement> GetPropertyHistoryAsync(
+        Guid thingId, string propertyName, DateTime? from = null, DateTime? to = null, int? limit = null) =>
+        await ReadAsync(
+            $"{_myceliumUrl}/api/things/{thingId}/properties/{NameInPath(propertyName)}/history"
+            + Query(("from", from?.ToString("O")), ("to", to?.ToString("O")), ("limit", limit?.ToString())));
+
+    public virtual async Task<JsonElement> GetRelationshipPropertyVersionsAsync(
+        Guid relationshipId, string propertyName, DateTime? startTime = null, DateTime? endTime = null, int? limit = null) =>
+        await ReadAsync(
+            $"{_myceliumUrl}/api/relationships/{relationshipId}/properties/{NameInPath(propertyName)}/versions"
+            + Query(("startTime", startTime?.ToString("O")), ("endTime", endTime?.ToString("O")), ("limit", limit?.ToString())));
+
+    public virtual async Task<JsonElement> ReduceHistoryAsync(JsonNode question) =>
+        await AnsweredAsync(await _httpClient.PostAsync($"{_myceliumUrl}/api/temporal/reduce", JsonText(question.ToJsonString())));
+
+    public virtual async Task<JsonElement> GetPlatformTimeAsync() => await ReadAsync($"{_myceliumUrl}/api/time");
+
     public virtual async Task<JsonElement> GetThingMutationsAsync(
         Guid thingId, DateTime? startTime = null, DateTime? endTime = null) =>
         await ReadAsync($"{_myceliumUrl}/api/things/{thingId}/mutations{BuildTimeRangeQuery(startTime, endTime)}");

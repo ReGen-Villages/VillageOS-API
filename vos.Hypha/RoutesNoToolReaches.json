@@ -1,13 +1,10 @@
 [
-  {"route": "GET /api/time", "kind": "Kept for M3", "group": "time"},
   {"route": "GET /api/mutations", "kind": "Kept for M3", "group": "time"},
   {"route": "GET /api/things/{id:guid}/mutations", "kind": "Kept for M3", "group": "time"},
   {"route": "GET /api/relationships/{id:guid}/mutations", "kind": "Kept for M3", "group": "time"},
   {"route": "GET /api/things/{id:guid}/properties/{name}/versions", "kind": "Kept for M3", "group": "time"},
   {"route": "GET /api/things/{id:guid}/properties/{name}/recent-values", "kind": "Kept for M3", "group": "time"},
   {"route": "GET /api/things/{id:guid}/properties/{property}/observations", "kind": "Kept for M3", "group": "time"},
-  {"route": "GET /api/things/{id:guid}/properties/{property}/history", "kind": "Kept for M3", "group": "time"},
-  {"route": "GET /api/relationships/{id:guid}/properties/{name}/versions", "kind": "Kept for M3", "group": "time"},
   {"route": "GET /api/relationships/{id:guid}/properties/{name}/recent-values", "kind": "Kept for M3", "group": "time"},
   {"route": "POST /api/temporal/changes", "kind": "Kept for M3", "group": "time"},
   {"route": "GET /api/things/{id:guid}/state-transitions", "kind": "Kept for M3", "group": "states and ranges"},
