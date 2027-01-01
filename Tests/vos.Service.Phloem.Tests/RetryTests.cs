@@ -5,6 +5,8 @@ using vos.Service.Phloem.Execution;
 using vos.Service.Phloem.Model;
 using vos.Service.Phloem.Services;
 using vos.Service.Shared;
+using vos.Service.Shared.DagNode;
+using vos.Service.Shared.Roles;
 using vos.Tests.Shared;
 using Xunit;
 
@@ -1247,5 +1249,104 @@ public class RetryTests
         await Settle.UntilAsync(() => gateway.Called.Count == 1, "the one run going calls the interrupted node's service");
         var going = gateway.RunsCreated.Count(run => run.Repeats == runId) + (gateway.RunStatusOf(runId) == RunStatus.Failed ? 0 : 1);
         going.Should().Be(1);
+    }
+
+    private static (TestGraphs.RetryFixture Retry, FakeGateway Gateway, PipelineExecutor Executor) ArrangeWithRules(
+        Func<int, NodeCallResult> answerToCall, (string Name, object Value)[] policy, params (Role Kind, (string Name, object Value)[] Numbers)[] rules)
+    {
+        var (retry, gateway, executor) = Arrange(answerToCall, policy: policy);
+        foreach (var (kind, numbers) in rules) retry.Fixture.TriesAgain(retry.Echo, kind, numbers);
+        gateway.Graph = retry.Fixture.Build();
+        return (retry, gateway, executor);
+    }
+
+    private static (string Name, object Value)[] Attempts(int attempts) => [(ModelNames.Attempts, attempts)];
+
+    private static NodeCallResult FailureOfKind(string kind) =>
+        new(200, JsonSerializer.Serialize(new { result = "fail", error = $"failed as {kind}", kind }));
+
+    [Fact]
+    public async Task Each_kind_of_failure_counts_its_own_attempts_against_its_own_rule()
+    {
+        string[] answers = [FailureKinds.NotReached, FailureKinds.RefusedByARule, FailureKinds.NotReached, FailureKinds.RefusedByARule, FailureKinds.NotReached];
+        var (retry, gateway, executor) = ArrangeWithRules(call => FailureOfKind(answers[call - 1]), policy: [],
+            (PipelineRoles.NotReached, Attempts(3)), (PipelineRoles.RefusedByARule, Attempts(3)));
+
+        var result = await executor.RunAsync(retry.PipelineId, Seed(), CancellationToken.None);
+
+        result.Success.Should().BeFalse();
+        gateway.AttemptsRecorded.Select(recorded => recorded.Attempt.Kind).Should().Equal(answers);
+        gateway.AttemptsRecorded.Select(recorded => recorded.Attempt.Number).Should().Equal(1, 2, 3, 4, 5);
+    }
+
+    [Theory]
+    [InlineData(FailureKinds.NoRight)]
+    [InlineData("flooded")]
+    public async Task A_failure_of_a_kind_the_node_has_no_rule_for_is_treated_as_one_that_names_no_kind(string kind)
+    {
+        var (retry, gateway, executor) = ArrangeWithRules(_ => FailureOfKind(kind), policy: Attempts(4), (PipelineRoles.NotReached, Attempts(3)));
+
+        await executor.RunAsync(retry.PipelineId, Seed(), CancellationToken.None);
+
+        gateway.AttemptsRecorded.Select(recorded => recorded.Attempt.Kind).Should().Equal((string?)null);
+    }
+
+    [Fact]
+    public async Task A_node_without_rules_records_no_kind_though_its_service_names_one()
+    {
+        var (retry, gateway, executor) = Arrange(call => call < 2 ? Unreachable() : FailureOfKind(FailureKinds.NoRight), policy: [("attempts", 3), ("pauseMinutes", 0)]);
+
+        await executor.RunAsync(retry.PipelineId, Seed(), CancellationToken.None);
+
+        gateway.AttemptsRecorded.Select(recorded => recorded.Attempt.Kind).Should().Equal(null, null);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task A_call_that_reached_no_service_is_tried_by_the_rule_for_what_is_not_reached(bool thrown)
+    {
+        var (retry, gateway, executor) = ArrangeWithRules(call => call == 3 ? Answer() : thrown ? Unreachable() : new NodeCallResult(503, ""), policy: [],
+            (PipelineRoles.NotReached, Attempts(3)));
+
+        var result = await executor.RunAsync(retry.PipelineId, Seed(), CancellationToken.None);
+
+        result.Success.Should().BeTrue();
+        gateway.AttemptsRecorded.Select(recorded => recorded.Attempt.Kind).Should().Equal(FailureKinds.NotReached, FailureKinds.NotReached, null);
+    }
+
+    // Two model minutes pass in twenty real milliseconds here, so a pause counted on the model clock would end the trying.
+    [Fact]
+    public async Task The_pause_of_a_rule_takes_real_seconds_on_a_fast_model_clock_and_counts_as_such_against_the_trying_time()
+    {
+        var (retry, gateway, executor) = ArrangeWithRules(call => call < 3 ? FailureOfKind(FailureKinds.NotReached) : Answer(), policy: [(ModelNames.TryingMinutes, 2)],
+            (PipelineRoles.NotReached, [(ModelNames.Attempts, 3), (ModelNames.PauseSeconds, 0.2)]));
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+
+        var result = await executor.RunAsync(retry.PipelineId, Seed(), CancellationToken.None);
+
+        result.Success.Should().BeTrue();
+        gateway.Called.Should().HaveCount(3);
+        watch.Elapsed.Should().BeGreaterThan(TimeSpan.FromMilliseconds(390));
+    }
+
+    [Fact]
+    public async Task A_restarted_orchestrator_goes_on_counting_the_attempts_of_each_kind()
+    {
+        var (retry, gateway, executor) = ArrangeWithRules(_ => FailureOfKind(FailureKinds.NotReached), policy: [],
+            (PipelineRoles.NotReached, Attempts(3)), (PipelineRoles.RefusedByARule, Attempts(5)));
+        var runId = Guid.NewGuid();
+        var anHourAgo = new DateTimeOffset(2026, 10, 15, 11, 0, 0, TimeSpan.Zero);
+        AttemptRecord Failed(int number, string kind) =>
+            new(number, anHourAgo.AddSeconds(number), anHourAgo.AddSeconds(number), RunStatus.Failed, "failed", kind);
+        gateway.Runs[runId] = (retry.PipelineId, Seed());
+        gateway.Records[(runId, retry.In.Id)] = new NodeRecord(RunStatus.Succeeded, new Dictionary<string, JsonElement> { ["seed"] = JsonSerializer.SerializeToElement("world") });
+        gateway.Records[(runId, retry.Echo.Id)] = new NodeRecord(RunStatus.Trying, new Dictionary<string, JsonElement>(),
+            [Failed(1, FailureKinds.RefusedByARule), Failed(2, FailureKinds.NotReached), Failed(3, FailureKinds.RefusedByARule)]);
+
+        await executor.RecoverUnfinishedAsync();
+
+        await Settle.UntilAsync(() => gateway.RunStatusOf(runId) is RunStatus.Succeeded or RunStatus.Failed, "the run carries on to its end");
+        gateway.AttemptsRecorded.Select(recorded => recorded.Attempt.Number).Should().Equal(4, 5);
     }
 }

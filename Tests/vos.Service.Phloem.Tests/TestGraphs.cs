@@ -282,6 +282,22 @@ public sealed class GraphFixture
             },
         };
 
+    private GraphThing? _holdsFailureRule;
+    private GraphThing? _ofFailureKind;
+    private readonly Dictionary<Role, GraphThing> _failureKinds = new();
+
+    public GraphThing TriesAgain(GraphThing node, Role kind, params (string Name, object Value)[] numbers)
+    {
+        _holdsFailureRule ??= Playing("triesAgainBy", PipelineRoles.HoldsFailureRule);
+        _ofFailureKind ??= Playing("onKind", PipelineRoles.OfFailureKind);
+        if (!_failureKinds.TryGetValue(kind, out var failure))
+            _failureKinds[kind] = failure = Playing($"kind played for {kind.Word}", kind);
+        var rule = Thing($"{node.Name} on {kind.Word}", numbers);
+        Rel(node, _holdsFailureRule, rule);
+        Rel(rule, _ofFailureKind, failure);
+        return rule;
+    }
+
     public void Unrelate(GraphThing subject, GraphThing predicate, GraphThing target)
         => _rels.RemoveAll(rel => rel.SubjectId == subject.Id && rel.PredicateId == predicate.Id && rel.TargetId == target.Id);
 
