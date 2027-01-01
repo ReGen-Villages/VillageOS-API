@@ -33,7 +33,7 @@ public sealed class RelationshipWriteTools(ModelClients clients, ILogger<Activit
     [ReachesRoute("GET /api/things")]
     [ReachesRoute("GET /api/things/{id:guid}")]
     [ReachesRoute("POST /api/snapshots")]
-    [ReachesRoute("POST /api/model/fragment")]
+    [ReachesRoute("POST /api/relationships")]
     [ReachesRoute("POST /api/operator-activity")]
     public async Task<JsonElement> RelateAsync(
         RequestContext<CallToolRequestParams> call,
@@ -58,19 +58,12 @@ public sealed class RelationshipWriteTools(ModelClients clients, ILogger<Activit
         var shown = Shown("relate", from, along.Name, to);
         if (await ServiceCalledByRelating.OfAsync(change.Mycelium, along.Id) is { } called) shown["calls"] = called.Shown();
 
-        var id = Guid.NewGuid();
-        var fragment = new JsonObject
-        {
-            ["Name"] = along.Name,
-            ["Relationships"] = new JsonArray(new JsonObject
-            {
-                ["Id"] = id.ToString(), ["Subject"] = from.Id.ToString(), ["Predicate"] = along.Id.ToString(), ["Target"] = to.Id.ToString(),
-            }),
-        };
+        var identifierGiven = new JsonObject();
         return await change.WriteAsync(
-            shown, $"relate Thing {from.Id} to Thing {to.Id} along {QuotedText.Of(along.Name)} as relationship {id}",
-            () => change.Mycelium.ApplyFragmentAsync(fragment.ToJsonString()),
-            answeredOnceWritten: new JsonObject { ["relationship"] = id.ToString() });
+            shown, $"relate Thing {from.Id} to Thing {to.Id} along {QuotedText.Of(along.Name)}",
+            async () => identifierGiven["relationship"] =
+                (await change.Mycelium.CreateRelationshipAsync(from.Id, along.Id, to.Id)).GetProperty("Id").GetString(),
+            answeredOnceWritten: identifierGiven);
     }
 
     [McpServerTool(Name = "delete_relationship", Title = "Remove a relationship", ReadOnly = false, Destructive = true, Idempotent = false, OpenWorld = false)]
