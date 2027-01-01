@@ -2,6 +2,7 @@ using System.Net;
 using System.Text.Json;
 using FluentAssertions;
 using vos.Hypha.Registry;
+using vos.Tests.Shared;
 using Xunit;
 using static vos.Hypha.Tests.AskingATool;
 using static vos.Hypha.Tests.AThingAndOnePropertyAreReadTests;
@@ -121,17 +122,18 @@ public class TheRequestsOfTheLastDayAreListedTests
     }
 
     [Fact]
-    public async Task A_day_with_more_requests_than_are_looked_through_says_how_many_were()
-    {
-        var hillside = AHillsideAsked();
-        await using var server = await StartAsync(Answering(
-            hillside, [.. Enumerable.Range(0, 5000).Select(_ => Entry(hillside.Connection, 200))]));
+    public Task A_day_with_more_requests_than_are_looked_through_says_how_many_were() =>
+        TestCulture.InAsync(TestCulture.CommaDecimal, async () =>
+        {
+            var hillside = AHillsideAsked();
+            await using var server = await StartAsync(Answering(
+                hillside, [.. Enumerable.Range(0, 5000).Select(_ => Entry(hillside.Connection, 200))]));
 
-        var answer = await AnswerAsync(server, "list_requests", ("failed_only", true));
+            var answer = await AnswerAsync(server, "list_requests", ("failed_only", true));
 
-        Requests(answer).Should().BeEmpty();
-        answer.GetProperty("notes").EnumerateArray().Select(note => note.GetString()).Should().ContainSingle().Which.Should().Contain("5,000");
-    }
+            Requests(answer).Should().BeEmpty();
+            answer.GetProperty("notes").EnumerateArray().Select(note => note.GetString()).Should().ContainSingle().Which.Should().Contain("5,000");
+        });
 
     [Fact]
     public async Task A_connection_given_by_name_narrows_the_requests()

@@ -2,6 +2,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using FluentAssertions;
 using Moq;
+using vos.Tests.Shared;
 using Xunit;
 
 namespace vos.Taproot.Tests;
@@ -210,8 +211,9 @@ public class ThePastIsAskedForWithOptionsTests
         var many = string.Join(",", Enumerable.Range(0, 1001).Select(_ => $$"""{"Id":"{{Guid.NewGuid()}}"}"""));
         _mycelium.Setup(client => client.GetThingsAsync(It.IsAny<ThingListNarrowing>())).ReturnsAsync(Read($"[{many}]"));
 
-        (await RunAsync($"changes {FirstOfMarch} --kind=Reservoir")).Should().StartWith("Error:").And.Contain("--within");
+        var printed = await TestCulture.InAsync(TestCulture.CommaDecimal, () => RunAsync($"changes {FirstOfMarch} --kind=Reservoir"));
 
+        printed.Should().StartWith("Error:").And.Contain("1,000").And.Contain("--within");
         _mycelium.Verify(client => client.ListChangesAsync(It.IsAny<JsonNode>()), Times.Never);
     }
 
@@ -285,6 +287,7 @@ public class ThePastIsAskedForWithOptionsTests
     [Theory]
     [InlineData("changes", "Usage:")]
     [InlineData("changes yesterday --kind=Reservoir", "Invalid timestamp: yesterday")]
+    [InlineData("changes 03/04/2026 --kind=Reservoir", "2026-01-15 or 2026-01-15T12:30:00Z")]
     [InlineData("changes 2026-03-01", "--things")]
     [InlineData("changes 2026-03-01 --kind=Reservoir --things=Pond", "--things")]
     [InlineData("changes 2026-03-01 --things=Pond --within=Hillside", "--kind")]

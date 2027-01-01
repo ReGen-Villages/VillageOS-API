@@ -4,6 +4,7 @@ using System.Text.Json.Nodes;
 using FluentAssertions;
 using ModelContextProtocol.Protocol;
 using vos.Hypha.Registry;
+using vos.Tests.Shared;
 using Xunit;
 using static vos.Hypha.Tests.AThingsRelationshipsAreListedAndWalkedTests;
 using static vos.Hypha.Tests.ServerUnderTest;
@@ -174,31 +175,33 @@ public class WhatChangedIsListedTests
 
     [Theory]
     [MemberData(nameof(QuestionsThatCannotBeAnswered))]
-    public async Task A_question_that_cannot_be_answered_is_refused_with_the_reason(string reason, object?[] arguments)
-    {
-        var model = new AModelWithChanges();
-        await using var server = await ServerOn(model);
+    public Task A_question_that_cannot_be_answered_is_refused_with_the_reason(string reason, object?[] arguments) =>
+        TestCulture.InAsync(TestCulture.CommaDecimal, async () =>
+        {
+            var model = new AModelWithChanges();
+            await using var server = await ServerOn(model);
 
-        var refusal = await RefusalAsync(server,
-            [.. arguments.Chunk(2).Select(pair => ((string)pair[0]!, pair[1])).Append(("since", Since))]);
+            var refusal = await RefusalAsync(server,
+                [.. arguments.Chunk(2).Select(pair => ((string)pair[0]!, pair[1])).Append(("since", Since))]);
 
-        refusal.Should().Contain(reason);
-        model.Asked.Should().BeNull();
-    }
+            refusal.Should().Contain(reason);
+            model.Asked.Should().BeNull();
+        });
 
     [Fact]
-    public async Task A_kind_with_more_Things_than_the_platform_takes_is_refused_and_not_cut_silently()
-    {
-        var model = new AModelWithChanges();
-        for (var number = 0; number < 999; number++)
-            model.Held.Relate(model.Held.Thing($"Reservoir {number}"), model.Held.Is, model.ReservoirKind);
-        await using var server = await ServerOn(model);
+    public Task A_kind_with_more_Things_than_the_platform_takes_is_refused_and_not_cut_silently() =>
+        TestCulture.InAsync(TestCulture.CommaDecimal, async () =>
+        {
+            var model = new AModelWithChanges();
+            for (var number = 0; number < 999; number++)
+                model.Held.Relate(model.Held.Thing($"Reservoir {number}"), model.Held.Is, model.ReservoirKind);
+            await using var server = await ServerOn(model);
 
-        var refusal = await RefusalAsync(server, ("since", Since), ("kind", "Reservoir"));
+            var refusal = await RefusalAsync(server, ("since", Since), ("kind", "Reservoir"));
 
-        refusal.Should().Contain("1,000").And.Contain("within");
-        model.Asked.Should().BeNull();
-    }
+            refusal.Should().Contain("1,000").And.Contain("within");
+            model.Asked.Should().BeNull();
+        });
 
     [Fact]
     public async Task A_kind_with_no_Things_is_answered_as_one_and_the_platform_is_not_asked_for_changes()
