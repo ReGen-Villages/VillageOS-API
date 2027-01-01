@@ -2051,8 +2051,10 @@ whole of it are taken off.
 | `query property <name> <value>`, `query predicate <name>` | Things by property value; relationships by predicate |
 | `query stats` | Counts of Things, relationships, predicates, properties and handlers, and the most-used predicates |
 | `temporal snapshot [instant]` | The whole model at an instant |
-| `temporal at <thing> <instant>` | A Thing as it stood then |
-| `temporal history <thing> <property> [from] [to]` | Every version of a property |
+| `temporal at <thing> <instant> [--inherited] [--deleted]` | A Thing as it stood then; with `--inherited`, also the values it took from its kinds; with `--deleted`, a Thing deleted since is found too |
+| `temporal history <thing> <property> [from] [to] [--limit=N]` | Every version of a property; with `--limit`, only the newest N values |
+| `temporal history <thing> <property> <from> --by=<period> --function=<function>` | One figure for each `hour`, `day`, `month` or `year` up to now: `Average`, `Min`, `Max`, `Sum` or `Count` |
+| `temporal changes <since> --things=a,b [--properties=a,b] [--predicates=a,b] [--limit=N]` | What changed on those Things after an instant, and the relationships made or withdrawn along the predicates named; `--kind=<kind>` in place of `--things` takes every Thing of a kind, `--within=<thing>` only those inside one. Where neither properties nor predicates are named, every property the kinds declare |
 | `temporal mutations [thing \| rel <id>] [from] [to]` | Every property change, model-wide or for one object |
 | `range create <thing> <name> <criterion>` | A range, optionally with `--property`, `--bounds-min`, `--bounds-max` |
 | `range list <thing>`, `range get <thing> <name>`, `range delete <thing> <name>` | Own and inherited ranges |

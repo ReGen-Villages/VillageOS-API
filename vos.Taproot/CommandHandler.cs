@@ -55,7 +55,11 @@ namespace vos.Taproot
             _writer.WriteLine("Temporal Queries:");
             _writer.WriteLine("  temporal snapshot [timestamp]               - Get model snapshot at a point in time");
             _writer.WriteLine("  temporal at <thing> <timestamp>             - Get thing state at a specific time");
+            _writer.WriteLine("                                                --inherited --deleted");
             _writer.WriteLine("  temporal history <thing> <prop> [start] [end] - Show property change history");
+            _writer.WriteLine("                                                --limit=N, or --by=<period> --function=<function>");
+            _writer.WriteLine("  temporal changes <since> --things=a,b       - Show what changed on several things; or --kind=<kind>");
+            _writer.WriteLine("                                                [--within=<thing>] [--properties=a,b] [--predicates=a,b] [--limit=N]");
             _writer.WriteLine("  temporal mutations [target] [start] [end]   - Show property mutations");
             _writer.WriteLine("    - mutations                               Show all mutations across the model");
             _writer.WriteLine("    - mutations model                         Same as above");
