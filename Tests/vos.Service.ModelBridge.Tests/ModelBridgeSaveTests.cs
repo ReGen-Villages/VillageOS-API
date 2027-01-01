@@ -46,6 +46,7 @@ public class ModelBridgeSaveTests
     [Theory]
     [InlineData("""["first.part.a", "second.part.b"]""")]
     [InlineData("""["first.part.a", null, ["second.part.b"]]""")]
+    [InlineData("""{ "level": "first.part.a", "draw": "second.part.b" }""")]
     public async Task The_parts_are_saved_in_one_call_as_they_came(string parts)
     {
         var platform = new Platform(() => Answering(200, Saved));
@@ -94,8 +95,9 @@ public class ModelBridgeSaveTests
     }
 
     [Theory]
-    [InlineData("""{ "part": "a" }""")]
+    [InlineData("true")]
     [InlineData("""["first.part.a", 7]""")]
+    [InlineData("""{ "level": "first.part.a", "draw": 7 }""")]
     public async Task What_is_no_signed_part_is_not_sent(string parts)
     {
         var platform = new Platform(() => Answering(200, Saved));

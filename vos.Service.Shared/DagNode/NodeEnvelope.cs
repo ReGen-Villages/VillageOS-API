@@ -75,16 +75,18 @@ public sealed record NodeRequest(
     JsonElement Params,
     IReadOnlyDictionary<string, JsonElement> Inputs);
 
-// Retry is set only on a failure the orchestrator may try again by the step's retry policy.
+// Retry is set only on a failure the orchestrator may try again by the step's retry policy. Kind is one of FailureKinds.
 public sealed record NodeResponse(
     [property: JsonPropertyName("result")] string Result,
     [property: JsonPropertyName("outputs")] IReadOnlyDictionary<string, object?> Outputs,
     [property: JsonPropertyName("error")] string? Error,
-    [property: JsonPropertyName(NodeResponse.RetryProperty), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] RetryAnswer? Retry = null)
+    [property: JsonPropertyName(NodeResponse.RetryProperty), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] RetryAnswer? Retry = null,
+    [property: JsonPropertyName(NodeResponse.KindProperty), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Kind = null)
 {
     public const string Succeeded = "success";
     public const string Failed = "fail";
     public const string RetryProperty = "retry";
+    public const string KindProperty = "kind";
 }
 
 // The wait is in real seconds, not model time, because it is what an outside provider asked for. A step that says it

@@ -4,7 +4,8 @@ ModelBridge is a generic **bridge between a pipeline and the model**.
 It is a pipeline *node* like Echo, but instead of computing anything it moves a single value
 across the boundary between the graph and the model: in one direction it **reads** a Thing's
 property into the pipeline, in the other it **writes** a pipeline value back onto a Thing. A third
-mode **copies** the history one Thing already holds onto another, so the same data is not fetched twice.
+mode **copies** the history one Thing already holds onto another, so the same data is not fetched twice. A
+fourth **saves**, in one commit, what other steps of the pipeline calculated.
 
 It is deliberately generic — there is no per-domain code. The Thing and property it touches
 are supplied as node params when the seed is built, so the same program serves any read or write the
@@ -42,6 +43,9 @@ Each mode uses its own ports:
 | `copy` | input, one item at a time | **copy** mode — the planned copy |
 | `outcome` | output, a collection | **copy** mode — what was copied |
 | `call` | output, a collection | **copy** mode — the call to be fetched after all |
+| `parts` | input | **save** mode — the signed parts to save |
+| `alreadySaved` | output | **save** mode — whether an earlier call had written them |
+| `things` | output | **save** mode — the identifiers of what was written |
 
 Each copy answers `outcome` or `call`, never both. Both are collections, so Phloem gathers each into a
 list of the copies that answered it. Wire `call` on success and on fail, because a copy that failed answers
@@ -49,12 +53,12 @@ it too.
 
 ## Node params — the contract
 
-Every invocation is configured by params carried in the node envelope's `params`. The copy mode takes
-`mode` alone:
+Every invocation is configured by params carried in the node envelope's `params`. The copy and save modes
+take `mode` alone:
 
 | Param | Required | Meaning |
 |---|---|---|
-| `mode` | yes | `"read"`, `"write"` or `"copy"`. Any other value fails the node. |
+| `mode` | yes | `"read"`, `"write"`, `"copy"` or `"save"`. Any other value fails the node. |
 | `thingId` | yes | Identifier of the Thing to read from / write to. Written into the node's params when the seed is built, so nothing is looked up at run time. |
 | `property` | yes | Name of the property to read or write. |
 
@@ -122,6 +126,31 @@ copy with a span finds a series empty. A copy without a span that finds nothing 
 source had none. A copy that fails hands on `call` too, so it always ends in a fetch.
 
 A service that copies declares the kinds it copies onto, like any other write.
+
+## `mode: "save"`
+
+Saves what other steps calculated. A service marked as one that proposes writes answers its call with a
+proposal, and the platform signs it. The signed text is a **part**. This mode hands all parts to the
+platform in one call, and the platform writes all of them or none.
+
+- **Each part is judged by the rights of the service that calculated it.** ModelBridge needs no right over
+  what it saves, and it cannot change a part.
+- **The `parts` input** takes one part, a list, or an object with one part in each field. Where several wires
+  bring a part each, give each wire a field of its own. Of two wires without one, only the last arrives.
+- **Without a part** it asks nothing and answers that everything is saved already. A step that finds its own
+  earlier work in the model proposes nothing.
+
+It emits `things`, the identifiers of what was written, and `alreadySaved`, which is true where an
+earlier call had written the same parts. A repeated call is a success and writes nothing twice.
+
+A failure names its `kind` beside `error`:
+
+| `kind` | When | May be tried again |
+|---|---|---|
+| `somethingChanged` | What a part relied on has changed since, or a part is too old | Only after calculating again |
+| `notReached` | No answer, 408, 429 or 5xx | Yes |
+| `noRight` | 401 or 403 | No |
+| `refusedByARule` | Any other refusal | No |
 
 ## Worked example — read a reduction, compute, write back
 
