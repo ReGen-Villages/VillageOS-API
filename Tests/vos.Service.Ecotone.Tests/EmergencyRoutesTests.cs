@@ -48,10 +48,14 @@ public class EmergencyRoutesTests
         routes.HomesReached.Should().Be(1);
     }
 
-    [Fact]
-    public void A_street_that_ends_at_the_edge_of_another_is_joined_to_it()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_street_that_ends_at_the_edge_of_another_is_joined_to_it_whichever_is_named_first(bool theEndingStreetFirst)
     {
-        RoutesOf([MainStreet, StreetOf(8, (200, 6), (200, 100))], [WestEntrance], [HomesAt(210, 80)])
+        var sideStreet = StreetOf(8, (200, 6), (200, 100));
+
+        RoutesOf(theEndingStreetFirst ? [sideStreet, MainStreet] : [MainStreet, sideStreet], [WestEntrance], [HomesAt(210, 80)])
             .LongestRouteMetres.Should().BeApproximately(280, 1e-6);
     }
 
