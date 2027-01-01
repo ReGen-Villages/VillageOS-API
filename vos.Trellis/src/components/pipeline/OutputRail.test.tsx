@@ -77,16 +77,18 @@ describe('OutputRail', () => {
     expect(onAddService).toHaveBeenCalledWith(expect.objectContaining({ connectionId: id.intakeConnection, subdomain: 'intake' }));
   });
 
-  it('says under a service\'s name what it does, and leaves a service that does not say as it was', () => {
-    const connection = { connectionId: 'sizes', name: 'Size the reservoir', subdomain: 'reservoir', serviceId: 'sizer', ports: [] };
+  it('says under a connection\'s name which service it calls, also where both have one name, and what the service does where it says so', () => {
+    const connection = {
+      connectionId: 'sizes', name: 'Size the reservoir', subdomain: 'reservoir', serviceId: 'sizer', serviceName: 'Reservoir sizer', ports: [],
+    };
     render(<OutputRail outputs={[]} onPlaceOutput={vi.fn()} onAddService={vi.fn()}
-      connections={[{ ...connection, explanation: 'Works out how much water it must hold.' }, { ...connection, connectionId: 'silent', name: 'Silent' }]}
+      connections={[{ ...connection, explanation: 'Works out how much water it must hold.' }, { ...connection, connectionId: 'silent', name: 'Silent', serviceName: 'Silent' }]}
       offersWait={false} onPlaceWait={vi.fn()} offersRelate={false} onPlaceRelate={vi.fn()} />);
     const [explained, silent] = within(screen.getByRole('list', { name: 'Services' })).getAllByRole('button');
 
     expect([...explained.children].map((line) => line.textContent)).toEqual([
-      'Size the reservoir', 'Works out how much water it must hold.', 'reservoir · 0 ports',
+      'Size the reservoir', 'Service: Reservoir sizer', 'Works out how much water it must hold.', 'reservoir · 0 ports',
     ]);
-    expect([...silent.children].map((line) => line.textContent)).toEqual(['Silent', 'reservoir · 0 ports']);
+    expect([...silent.children].map((line) => line.textContent)).toEqual(['Silent', 'Service: Silent', 'reservoir · 0 ports']);
   });
 });

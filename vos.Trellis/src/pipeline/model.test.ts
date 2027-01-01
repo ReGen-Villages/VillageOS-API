@@ -154,6 +154,16 @@ describe('PipelineModel', () => {
     expect(shown('fr')).toEqual({ echo: 'Echo back', generate: 'genConn' });
   });
 
+  it('names in the palette the service each connection calls, in the reader\'s language, or by its name when it has no words', () => {
+    const namedIn = (model: PipelineModel, language: string) => Object.fromEntries(model.paletteIn(language).map((c) => [c.subdomain, c.serviceName]));
+    expect(namedIn(demoModel().model, 'de')).toEqual({ echo: 'echSvc', generate: 'genSvc' });
+
+    const { model, echoServiceId } = demoModel();
+    model.thing(echoServiceId)!.Properties.wording = JSON.stringify({ en: 'Echo service', de: 'Echodienst' });
+    expect(namedIn(model, 'de')).toEqual({ echo: 'Echodienst', generate: 'genSvc' });
+    expect(namedIn(model, 'fr')).toEqual({ echo: 'Echo service', generate: 'genSvc' });
+  });
+
   it('says in the palette what a connection\'s service does, in the reader\'s language, and nothing for a service that does not say', () => {
     const { model, echoServiceId } = demoModel();
     model.thing(echoServiceId)!.Properties.explanation = JSON.stringify({ en: 'Hands back what it was given.', de: 'Gibt zurück, was es bekam.' });
