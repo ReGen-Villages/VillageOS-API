@@ -6,6 +6,8 @@ public sealed class RainfallIntensities(IEnumerable<RainfallIntensity> table)
 {
     private readonly RainfallIntensity[] _byDuration = [.. table.OrderBy(intensity => intensity.DurationMinutes)];
 
+    public IEnumerable<double> DurationsMinutes => _byDuration.Select(intensity => intensity.DurationMinutes);
+
     public double MillimetresPerHourOver(double minutes)
     {
         var held = Math.Clamp(minutes, _byDuration[0].DurationMinutes, _byDuration[^1].DurationMinutes);

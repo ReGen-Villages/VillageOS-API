@@ -5,9 +5,9 @@ import { ThemeToggleButton } from '../common/ThemeToggleButton';
  *  switcher, which the sidebar footer carries once a person is signed in. */
 export function SignInScreenControls() {
   return (
-    <div className="fixed top-3 right-3 z-10 flex items-center gap-1">
+    <div className="fixed top-3 end-3 z-10 flex items-center gap-1">
       <ThemeToggleButton />
-      <LanguageSwitcher openDirection="down" align="right" />
+      <LanguageSwitcher openDirection="down" align="end" />
     </div>
   );
 }

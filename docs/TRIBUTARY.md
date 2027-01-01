@@ -92,8 +92,9 @@ The shape:
   ancestor's declaration rather than an own property, and the platform refuses a Thing owning a
   name it also inherits.
 - A key therefore reaches Tributary once. Two matches mean two genuinely different declarations
-  (`http.url` against `resource.url`), and the call fails with a `conflicts` list rather than
-  picking one arbitrarily.
+  (`http.url` against `resource.url`), and the call fails naming both in its message and in
+  a `conflicts` list, rather than picking one arbitrarily. A setting the endpoint's kind
+  requires is answered the same way when it is stated twice.
 
 ## Who supplies each property
 

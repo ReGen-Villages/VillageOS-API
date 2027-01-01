@@ -29,7 +29,7 @@ export function TraceField({ tracedThings, onTrace }: Props) {
               <button
                 type="button"
                 onClick={() => { setTyped(''); onTrace(thing.id); }}
-                className="w-full text-left rounded px-2 py-1 text-sm text-zinc-700 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800"
+                className="w-full text-start rounded px-2 py-1 text-sm text-zinc-700 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800"
               >
                 {thing.name}
               </button>

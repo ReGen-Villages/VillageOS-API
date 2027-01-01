@@ -12,16 +12,9 @@ public sealed record StormRunoffResult(IReadOnlyList<double> GridCodes, IReadOnl
 // The rational method of the Dubai Municipality Stormwater Design Guidelines (version 02, July 2024, section 4.4).
 public static class StormRunoff
 {
-    // The kinematic wave equation for sheet flow in metric units, with rain in millimetres an hour.
-    private const double KinematicWaveCoefficient = 6.943;
-
-    // Shallow concentrated flow over unpaved ground: V = 0.305 √(100 S) metres a second.
-    private const double ShallowFlowCoefficient = 0.305;
-
     // Lacey's regime width of an alluvial channel: P = 4.75 √Q.
     private const double RegimeWidthCoefficient = 4.75;
 
-    private const int TimeOfConcentrationRounds = 6;
     private const double SecondsAnHourByMillimetresAMetre = 3.6e6;
 
     public static StormRunoffResult Of(
@@ -63,17 +56,7 @@ public static class StormRunoff
         {
             var length = Math.Max(flowLength[index], cell / 2);
             var slope = Math.Max(inputs.SmallestOverlandSlope, (topHeight[index] - filled[index]) / Math.Max(length, cell));
-            var sheet = Math.Min(length, inputs.SheetFlowLengthMetres);
-            var shallowMinutes = (length - sheet) / (60 * ShallowFlowCoefficient * Math.Sqrt(slope * 100));
-            var minutes = inputs.ShortestTimeOfConcentrationMinutes;
-            for (var round = 0; round < TimeOfConcentrationRounds; round++)
-            {
-                var rain = storm.Rain.MillimetresPerHourOver(Math.Max(inputs.ShortestTimeOfConcentrationMinutes, minutes));
-                minutes = Math.Max(inputs.ShortestTimeOfConcentrationMinutes,
-                    KinematicWaveCoefficient * Math.Pow(inputs.SheetFlowManningRoughness * sheet, 0.6) / (Math.Pow(rain, 0.4) * Math.Pow(slope, 0.3))
-                    + shallowMinutes);
-            }
-            return minutes;
+            return TimeOfConcentration.MinutesOver(length, slope, inputs, storm.Rain);
         }
 
         var inside = Enumerable.Range(0, count).Where(index => surface.Inside[index]).ToArray();

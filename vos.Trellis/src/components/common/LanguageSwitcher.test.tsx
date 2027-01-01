@@ -70,11 +70,11 @@ describe('LanguageSwitcher', () => {
     expect(screen.queryByRole('listbox')).toBeNull();
   });
 
-  it('opens the menu inward (right-aligned) when align is right, so it stays on screen at a right-edge trigger', () => {
-    render(<LanguageSwitcher openDirection="down" align="right" />);
+  it('Bug 10872: opens the menu inward from the edge where a line ends, on whichever side the language puts it', () => {
+    render(<LanguageSwitcher openDirection="down" align="end" />);
     const menu = openMenu();
-    expect(menu).toHaveClass('right-0');
-    expect(menu).not.toHaveClass('left-0');
+    expect(menu).toHaveClass('end-0');
+    expect(menu).not.toHaveClass('start-0');
   });
 
   it('offers both Arabic locales, sharing one translation', () => {

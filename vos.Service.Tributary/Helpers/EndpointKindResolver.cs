@@ -94,8 +94,8 @@ public static class EndpointKindResolver
         return TemplateChain.From(snapshot, endpointId, thingsById).Any(historyKinds.Contains);
     }
 
-    // What the endpoint's kind for this role requires and the endpoint does not supply. Empty when the
-    // kind is satisfied, and when there is no kind to satisfy.
+    // What the endpoint's kind for this role requires and the endpoint does not supply, a setting stated
+    // twice among them. Empty when the kind is satisfied, and when there is no kind to satisfy.
     public static IReadOnlyList<string> MissingRequirements(
         ResolvedKind? kind, IReadOnlyDictionary<string, System.Text.Json.JsonElement> effective) =>
         kind == null

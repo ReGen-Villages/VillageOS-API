@@ -1,5 +1,6 @@
 using vos.Service.Phyllotaxis.Placement;
 using vos.Service.Shared;
+using vos.Service.Shared.DagNode;
 using vos.Service.Shared.Roles;
 
 namespace vos.Service.Phyllotaxis.Services;
@@ -29,13 +30,13 @@ public sealed record FacilityRequest(
         List<TechnicalWanted> technical = [];
         foreach (var element in reading.TechnicalElements)
             if (figures[element.Id].NumberIfKnown("landHectares") is { } hectares and > 0.0)
-                technical.Add(new(KeyOf(element, PhyllotaxisRoles.TechnicalPlot), hectares * SquareMetresPerHectare, PlaceOf(reading, element.Id)));
+                technical.Add(new(KeyOf(element, PhyllotaxisRoles.TechnicalPlot), hectares * SquareMetresPerHectare, PlaceOf(reading.Model, element.Id)));
         foreach (var (kind, words, landHectares) in LandWithoutAnElement)
             if (study.NumberIfKnown(landHectares) is { } hectares and > 0.0)
             {
                 plots[kind.Word] = new(kind, words, null);
                 technical.Add(new(
-                    kind.Word, hectares * SquareMetresPerHectare, PlaceOf(reading, reading.Bound(kind)), IsOpenLand: kind == PhyllotaxisRoles.StormWaterBasinPlot));
+                    kind.Word, hectares * SquareMetresPerHectare, PlaceOf(reading.Model, reading.Model.Bound(kind)), IsOpenLand: kind == PhyllotaxisRoles.StormWaterBasinPlot));
             }
 
         var largestFoodBuildingHectares = study.Number("foodBuildingLargestPlotHectares");
@@ -72,9 +73,9 @@ public sealed record FacilityRequest(
         return new(parkingFloorSquareMetres / levels + study.Number("mobilityHubLandSquareMetres"), (long)levels, parkingFloorSquareMetres);
     }
 
-    private static TechnicalPlace PlaceOf(PlacementReading reading, Guid facility) =>
-        facility == reading.Bound(PhyllotaxisRoles.StormWaterBasinPlot) ? TechnicalPlace.LowestGround
-        : facility == reading.Bound(PhyllotaxisRoles.WasteSortingYardPlot) || reading.IsOfKind(facility, PhyllotaxisRoles.OdorousFacility) ? TechnicalPlace.Downwind
-        : reading.IsOfKind(facility, PhyllotaxisRoles.HighGroundFacility) ? TechnicalPlace.HighestGround
+    private static TechnicalPlace PlaceOf(StudyReading model, Guid facility) =>
+        facility == model.Bound(PhyllotaxisRoles.StormWaterBasinPlot) ? TechnicalPlace.LowestGround
+        : facility == model.Bound(PhyllotaxisRoles.WasteSortingYardPlot) || model.IsOfKind(facility, PhyllotaxisRoles.OdorousFacility) ? TechnicalPlace.Downwind
+        : model.IsOfKind(facility, PhyllotaxisRoles.HighGroundFacility) ? TechnicalPlace.HighestGround
         : TechnicalPlace.BesideTheVillage;
 }

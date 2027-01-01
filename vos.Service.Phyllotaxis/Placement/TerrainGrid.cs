@@ -1,3 +1,5 @@
+using vos.Service.Shared.Geometry;
+
 namespace vos.Service.Phyllotaxis.Placement;
 
 public enum Ground
@@ -103,7 +105,7 @@ public sealed class TerrainGrid
     public Point CentreOf(Cell cell) => new(cell.Column * CellMetres, cell.Row * CellMetres);
 
     public Cell NearestCell(Point point) =>
-        new(Math.Clamp(RoundHalfUp(point.East / CellMetres), 0, Columns - 1), Math.Clamp(RoundHalfUp(point.North / CellMetres), 0, Rows - 1));
+        new(Math.Clamp(Rounding.HalfUp(point.East / CellMetres), 0, Columns - 1), Math.Clamp(Rounding.HalfUp(point.North / CellMetres), 0, Rows - 1));
 
     public double LargestDrainageInside() =>
         Enumerable.Range(0, CellCount).Where(index => Inside[index]).Select(index => DrainageCells[index]).DefaultIfEmpty(0).Max();
@@ -111,9 +113,6 @@ public sealed class TerrainGrid
     // Logarithmic, so a cell that drains a small share of the site still scores well above nothing.
     internal static double DrainageShare(double drainageCells, double largestDrainage) =>
         largestDrainage > 1 ? Math.Log(Math.Max(1, drainageCells)) / Math.Log(largestDrainage) : 0;
-
-    // The demo rounds as JavaScript's Math.round does, half towards positive infinity, not to the even neighbour.
-    internal static int RoundHalfUp(double value) => (int)Math.Floor(value + 0.5);
 
     private static void RefuseUnlessOnePerCell(int count, int cells, string name)
     {

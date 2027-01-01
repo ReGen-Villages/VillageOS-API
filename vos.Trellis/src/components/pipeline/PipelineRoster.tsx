@@ -23,7 +23,7 @@ export function PipelineRoster({ pipelines, openedPipelineId, onOpen, onCreate, 
 
   return (
     <SidePanel
-      side="left"
+      side="start"
       bounds={ROSTER_BOUNDS}
       name={t('pipeline.roster.title')}
       labels={{ expand: t('pipeline.roster.expand'), collapse: t('pipeline.roster.collapse'), resize: t('pipeline.roster.resize') }}
@@ -37,7 +37,7 @@ export function PipelineRoster({ pipelines, openedPipelineId, onOpen, onCreate, 
               onClick={() => onOpen(pipeline.id)}
               aria-current={pipeline.id === openedPipelineId ? 'true' : undefined}
               className={clsx(
-                'w-full text-left rounded-md px-2.5 py-2 text-sm',
+                'w-full text-start rounded-md px-2.5 py-2 text-sm',
                 pipeline.id === openedPipelineId
                   ? 'bg-blue-100 text-blue-800 dark:bg-blue-900/30 dark:text-blue-300'
                   : 'text-zinc-700 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800',
@@ -46,7 +46,7 @@ export function PipelineRoster({ pipelines, openedPipelineId, onOpen, onCreate, 
               <span className="block break-words">
                 {pipeline.name}
                 {pipeline.draft && (
-                  <span className="ml-1.5 rounded bg-amber-100 px-1 text-xs text-amber-800 dark:bg-amber-900/30 dark:text-amber-300">
+                  <span className="ms-1.5 rounded bg-amber-100 px-1 text-xs text-amber-800 dark:bg-amber-900/30 dark:text-amber-300">
                     {t('pipeline.roster.draft')}
                   </span>
                 )}

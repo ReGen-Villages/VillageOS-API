@@ -39,7 +39,7 @@ export function DerivedFigure({
         type="button"
         onClick={() => setOpened(true)}
         aria-label={title ? `${title} — ${t('breakdown.title')}` : t('breakdown.title')}
-        className="text-left cursor-pointer border-b-[1.5px] border-dotted border-emerald-600/50 hover:border-emerald-600 focus-visible:border-emerald-600 dark:border-emerald-400/70 dark:hover:border-emerald-400"
+        className="text-start cursor-pointer border-b-[1.5px] border-dotted border-emerald-600/50 hover:border-emerald-600 focus-visible:border-emerald-600 dark:border-emerald-400/70 dark:hover:border-emerald-400"
       >
         {children}
       </button>

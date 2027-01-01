@@ -72,7 +72,7 @@ export function SessionControls({ isCollapsed }: { isCollapsed: boolean }) {
   return (
     <div className="flex items-center justify-between gap-1">
       <div className="flex items-center gap-1">{actions}</div>
-      <LanguageSwitcher align="right" />
+      <LanguageSwitcher align="end" />
     </div>
   );
 }

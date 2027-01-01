@@ -50,7 +50,7 @@ export function FilterControls({ search, onSearch, placeholder, onShowAll, onHid
           <EyeOff size={12} /> {t('graph.filter.none')}
         </button>
         {hidden > 0 && (
-          <span className="ml-auto text-zinc-400 text-[10px]">
+          <span className="ms-auto text-zinc-400 text-[10px]">
             {t('graph.filter.hidden', { count: hidden })}
           </span>
         )}

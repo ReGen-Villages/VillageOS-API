@@ -164,11 +164,11 @@ export function DataTable({
                   key={c.key}
                   onClick={() => toggleSort(c.key, c.numeric)}
                   className={`sticky top-0 bg-white dark:bg-zinc-800 px-2.5 py-2 border-b border-zinc-200 dark:border-zinc-700 text-[10.5px] uppercase tracking-wide text-zinc-500 dark:text-zinc-400 font-semibold cursor-pointer select-none hover:text-zinc-800 dark:hover:text-zinc-200 ${
-                    c.numeric ? 'text-right' : 'text-left'
+                    c.numeric ? 'text-right' : 'text-start'
                   }`}
                 >
                   {c.label}
-                  {sort.key === c.key && <span className="opacity-50 text-[9px] ml-1">{sort.direction > 0 ? '▲' : '▼'}</span>}
+                  {sort.key === c.key && <span className="opacity-50 text-[9px] ms-1">{sort.direction > 0 ? '▲' : '▼'}</span>}
                 </th>
               ))}
             </tr>
@@ -187,7 +187,7 @@ export function DataTable({
                   <td
                     key={c.key}
                     className={`px-2.5 py-2 border-b border-zinc-100 dark:border-zinc-700/60 ${breaksLines ? '' : 'whitespace-nowrap'} ${
-                      c.numeric ? 'text-right tabular-nums' : 'text-left'
+                      c.numeric ? 'text-right tabular-nums' : 'text-start'
                     }`}
                   >
                     <InputCell

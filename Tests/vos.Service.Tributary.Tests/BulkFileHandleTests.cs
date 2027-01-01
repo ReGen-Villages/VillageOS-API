@@ -264,18 +264,21 @@ public class BulkFileHandleTests : IDisposable
         _observed.Should().BeEmpty();
     }
 
-    [Fact]
-    public async Task A_registration_with_two_texts_for_the_lines_to_keep_is_refused_before_the_call()
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Bug10881_A_registration_with_two_texts_for_the_lines_to_keep_is_refused_before_the_call(bool kindRequiresTheLinesToKeep)
     {
         await using var factory = await FactoryAsync(
             () => AZipOf(Wanted), Properties.Replace("\"Endpoint.timeout\"", "\"Other.keepsLinesHolding\": {\"Value\":\"coal\"}, \"Endpoint.timeout\""),
-            kindRequiresTheLinesToKeep: false);
+            kindRequiresTheLinesToKeep: kindRequiresTheLinesToKeep);
         using var client = factory.CreateClient();
 
         var answer = await client.PostAsJsonAsync("/handle", new { endpointName = "EP" });
 
         answer.StatusCode.Should().Be(HttpStatusCode.BadRequest);
-        (await answer.Content.ReadAsStringAsync()).Should().Contain("ambiguous properties for keepsLinesHolding");
+        (await answer.Content.ReadAsStringAsync()).Should().Contain("ambiguous properties for keepsLinesHolding")
+            .And.Contain("Endpoint.keepsLinesHolding").And.Contain("Other.keepsLinesHolding");
         _downloads.Should().Be(0);
     }
 }

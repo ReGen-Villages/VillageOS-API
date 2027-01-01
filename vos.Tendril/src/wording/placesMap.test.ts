@@ -190,4 +190,41 @@ describe('what a map of places shows of outlines, lines and plots', () => {
 
     expect(drawnFrom({ channels: [{ ...channel, width: null }, { ...channel, line: aPoint }] }).lines).toEqual([]);
   });
+
+  it('is each line at the one width the page states for all of them, and none where the page states no width at all', () => {
+    const { widthKey: _, ...withoutAColumn } = drawn.lines![0];
+    const linesOf = (entry: NonNullable<PlacesMapWidget['lines']>[number]) =>
+      readingOf({ type: 'placesMap', outline, lines: [entry] }, [null, [channel, { ...channel, id: 'second', width: null }]]).lines;
+
+    expect(linesOf({ ...withoutAColumn, widthMetres: 4 }).map(({ widthMetres }) => widthMetres)).toEqual([4, 4]);
+    expect(linesOf(withoutAColumn)).toEqual([]);
+  });
+
+  it('is an outline with its holes, and leaves out a hole that is not one', () => {
+    const hole = [[55.02, 25.02], [55.04, 25.02], [55.04, 25.04], [55.02, 25.02]];
+    const withHoles = { ...field, boundary: JSON.stringify({ type: 'Polygon', coordinates: [corners, hole, [['east', 25]]] }) };
+
+    expect(drawnFrom({ fields: [withHoles] }).outlines).toEqual([{ label: 'Field', colour: '#94a3b8', corners, holes: [hole] }]);
+  });
+
+  it('says of everything drawn which group it belongs to, and of entrances none, because they are always drawn', () => {
+    const inTheGroup = <Entry,>(entries: Entry[] | undefined) => entries!.map((entry) => ({ ...entry, group: 'ground' }));
+    const grouped: PlacesMapWidget = {
+      ...drawn,
+      groups: [{ key: 'ground', label: 'Ground' }],
+      circles: inTheGroup(drawn.circles),
+      places: [{ ...drawn.places![0], group: 'ground' }, { ...drawn.places![1], group: 'ground', markedAsEntrances: true }],
+      outlines: inTheGroup(drawn.outlines),
+      lines: inTheGroup(drawn.lines),
+      plots: inTheGroup(drawn.plots),
+    };
+
+    const { circles, places, outlines, lines, plots } =
+      readingOf(grouped, [...answered().slice(0, -1), [field], [channel], [panel], 330]);
+
+    expect([circles, outlines, lines, plots].map((shapes) => shapes.map(({ group }) => group)))
+      .toEqual([['ground', 'ground'], ['ground'], ['ground'], ['ground']]);
+    expect(places.map(({ label, group }) => [label, group]))
+      .toEqual([['Reservoir', 'ground'], ['Reservoir', 'ground'], ['Sorting yard', undefined]]);
+  });
 });

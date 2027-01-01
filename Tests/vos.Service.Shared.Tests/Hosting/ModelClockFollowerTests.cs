@@ -110,7 +110,7 @@ public class ModelClockFollowerTests
         await ListenOnceAsync(follower);
 
         captured.Lines.Should().ContainSingle()
-            .Which.Should().Contain("Intake").And.Contain("60").And.Contain(ModelInstant.Year.ToString())
+            .Which.Should().Contain("Intake").And.Contain("at 60× real time").And.Contain("model 2025-09-20T03:00:00")
             .And.Contain("behind it by", "a model anchored in the past is behind this machine, not ahead of it");
     }
 

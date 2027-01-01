@@ -71,6 +71,7 @@ public class VillageStepTests
         model.AddService("Hotel", PhyllotaxisRoles.InTheCore, plots: 1, landSquareMetres: 3000);
         await RunAsync(model);
 
+        model.ModelTime = ModelOfAStudy.Now.AddMinutes(1);
         await RunAsync(model);
 
         var again = model.Fragments[1];

@@ -79,7 +79,7 @@ export function KpiCard({
               openDetail={openDetail}
             >
               {value.loading ? <span className="text-zinc-300 dark:text-zinc-600">···</span> : figureText(value.value, widget.format, i18n.language)}
-              {widget.unit && word === null && <span className="text-sm text-zinc-400 dark:text-zinc-500 font-semibold ml-1">{widget.unit}</span>}
+              {widget.unit && word === null && <span className="text-sm text-zinc-400 dark:text-zinc-500 font-semibold ms-1"><bdi>{widget.unit}</bdi></span>}
             </DerivedFigure>
           </div>
           {d !== null && (

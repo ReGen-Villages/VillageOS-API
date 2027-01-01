@@ -87,10 +87,10 @@ export function LogTab({
       {steps.length > 0 && (
         <>
           <p className="mb-2 text-xs text-zinc-600 dark:text-zinc-300">{t('study.log.about')}</p>
-          <button type="button" onClick={saveAsCsv} className="block py-1 text-left underline">
+          <button type="button" onClick={saveAsCsv} className="block py-1 text-start underline">
             {t('study.log.csv')}
           </button>
-          <button type="button" onClick={saveWithState} className="block py-1 text-left underline">
+          <button type="button" onClick={saveWithState} className="block py-1 text-start underline">
             {t('study.log.json')}
           </button>
           <ul>

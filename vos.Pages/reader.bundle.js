@@ -2769,6 +2769,8 @@
       widgetBoundToNothing: "A widget is bound to nothing and draws a placeholder.",
       mapReadsAChartShape: "A map reads “{{named}}”, a shape in a chart’s units, which has no place on the ground.",
       mapOutlineIsNotAValue: "A map’s outline is not read as a value, so no border is drawn; a map draws a shape only from a value.",
+      mapEntryNamesAnUnknownGroup: "Something on a map belongs to the group “{{named}}”, which the map does not list, so nothing switches it on or off.",
+      entrancesInAMapGroup: "A map puts the entrances in a group, but they are always drawn, because a person marks them there.",
       gridOverTheMostAMapDraws: "A Thing of this kind holds a grid of {{named}} cells, more than a grid map draws, so the map shows a note instead of its cells.",
       nameOrTitleHeldByAPage: "The page “{{named}}” already carries this name or title.",
       replacesAPageTheSeedPublished: "The page “{{named}}” is the seed’s and is not replaced; publish under a new name.",
@@ -2792,6 +2794,8 @@
       widgetBoundToNothing: "Ein Widget ist an nichts gebunden und zeichnet einen Platzhalter.",
       mapReadsAChartShape: "Eine Karte liest „{{named}}“, eine Form in Diagrammeinheiten, die keinen Ort auf dem Boden hat.",
       mapOutlineIsNotAValue: "Der Umriss einer Karte wird nicht als Wert gelesen, daher wird kein Rand gezeichnet; eine Karte zeichnet eine Form nur aus einem Wert.",
+      mapEntryNamesAnUnknownGroup: "Etwas auf einer Karte gehört zur Gruppe „{{named}}“, die die Karte nicht aufführt, daher lässt es sich nicht ein- oder ausschalten.",
+      entrancesInAMapGroup: "Eine Karte ordnet die Eingänge einer Gruppe zu, aber sie werden immer gezeichnet, weil eine Person sie dort markiert.",
       gridOverTheMostAMapDraws: "Ein Ding dieser Art hat ein Raster mit {{named}} Zellen, mehr als eine Rasterkarte zeichnet, daher zeigt die Karte statt der Zellen einen Hinweis.",
       nameOrTitleHeldByAPage: "Die Seite „{{named}}“ trägt diesen Namen oder Titel bereits.",
       replacesAPageTheSeedPublished: "Die Seite „{{named}}“ stammt aus dem Seed und wird nicht ersetzt; unter einem neuen Namen veröffentlichen.",
@@ -2815,6 +2819,8 @@
       widgetBoundToNothing: "Un widget no está vinculado a nada y dibuja un marcador.",
       mapReadsAChartShape: "Un mapa lee «{{named}}», una forma en unidades del gráfico, que no tiene lugar sobre el terreno.",
       mapOutlineIsNotAValue: "El contorno de un mapa no se lee como un valor, así que no se dibuja ningún borde; un mapa dibuja una forma solo a partir de un valor.",
+      mapEntryNamesAnUnknownGroup: "Algo en un mapa pertenece al grupo «{{named}}», que el mapa no enumera, así que nada lo activa ni lo desactiva.",
+      entrancesInAMapGroup: "Un mapa pone las entradas en un grupo, pero siempre se dibujan, porque una persona las marca allí.",
       gridOverTheMostAMapDraws: "Una Cosa de este tipo tiene una cuadrícula de {{named}} celdas, más de las que dibuja un mapa de cuadrícula, así que el mapa muestra una nota en lugar de sus celdas.",
       nameOrTitleHeldByAPage: "La página «{{named}}» ya lleva este nombre o título.",
       replacesAPageTheSeedPublished: "La página «{{named}}» es de la semilla y no se reemplaza; publique con otro nombre.",
@@ -2838,6 +2844,8 @@
       widgetBoundToNothing: "Un widget n’est lié à rien et dessine un substitut.",
       mapReadsAChartShape: "Une carte lit « {{named}} », une forme en unités du graphique, qui n’a pas de place sur le terrain.",
       mapOutlineIsNotAValue: "Le contour d’une carte n’est pas lu comme une valeur, donc aucune bordure n’est tracée ; une carte ne trace une forme qu’à partir d’une valeur.",
+      mapEntryNamesAnUnknownGroup: "Un élément d’une carte appartient au groupe « {{named}} », que la carte n’énumère pas, donc rien ne l’affiche ni ne le masque.",
+      entrancesInAMapGroup: "Une carte place les entrées dans un groupe, mais elles sont toujours tracées, car une personne les y marque.",
       gridOverTheMostAMapDraws: "Une Chose de ce type tient une grille de {{named}} cellules, plus qu’une carte en grille n’en dessine, donc la carte affiche une note au lieu de ses cellules.",
       nameOrTitleHeldByAPage: "La page « {{named}} » porte déjà ce nom ou ce titre.",
       replacesAPageTheSeedPublished: "La page « {{named}} » vient de la graine et n’est pas remplacée ; publiez sous un nouveau nom.",
@@ -2861,6 +2869,8 @@
       widgetBoundToNothing: "Un widget non è legato a niente e disegna un segnaposto.",
       mapReadsAChartShape: "Una mappa legge “{{named}}”, una forma in unità del grafico, che non ha un posto sul terreno.",
       mapOutlineIsNotAValue: "Il contorno di una mappa non viene letto come valore, quindi non si disegna alcun bordo; una mappa disegna una forma solo da un valore.",
+      mapEntryNamesAnUnknownGroup: "Un elemento di una mappa appartiene al gruppo “{{named}}”, che la mappa non elenca, quindi nulla lo attiva o lo disattiva.",
+      entrancesInAMapGroup: "Una mappa mette gli ingressi in un gruppo, ma sono sempre disegnati, perché una persona li segna lì.",
       gridOverTheMostAMapDraws: "Una Cosa di questo tipo ha una griglia di {{named}} celle, più di quante ne disegni una mappa a griglia, quindi la mappa mostra una nota al posto delle celle.",
       nameOrTitleHeldByAPage: "La pagina “{{named}}” porta già questo nome o titolo.",
       replacesAPageTheSeedPublished: "La pagina “{{named}}” viene dal seme e non viene sostituita; pubblica con un nuovo nome.",
@@ -2884,6 +2894,8 @@
       widgetBoundToNothing: "Een widget is aan niets gebonden en tekent een tijdelijke aanduiding.",
       mapReadsAChartShape: "Een kaart leest “{{named}}”, een vorm in grafiekeenheden, die geen plaats op de grond heeft.",
       mapOutlineIsNotAValue: "De omtrek van een kaart wordt niet als waarde gelezen, dus er wordt geen rand getekend; een kaart tekent een vorm alleen uit een waarde.",
+      mapEntryNamesAnUnknownGroup: "Iets op een kaart hoort bij de groep “{{named}}”, die de kaart niet noemt, dus niets zet het aan of uit.",
+      entrancesInAMapGroup: "Een kaart zet de ingangen in een groep, maar ze worden altijd getekend, omdat een persoon ze daar markeert.",
       gridOverTheMostAMapDraws: "Een Ding van deze soort heeft een raster van {{named}} cellen, meer dan een rasterkaart tekent, dus de kaart toont een opmerking in plaats van de cellen.",
       nameOrTitleHeldByAPage: "De pagina “{{named}}” draagt deze naam of titel al.",
       replacesAPageTheSeedPublished: "De pagina “{{named}}” komt uit de seed en wordt niet vervangen; publiceer onder een nieuwe naam.",
@@ -2907,6 +2919,8 @@
       widgetBoundToNothing: "عنصر غير مرتبط بشيء ويرسم عنصرًا نائبًا.",
       mapReadsAChartShape: "خريطة تقرأ «{{named}}»، وهو شكل بوحدات المخطط لا مكان له على الأرض.",
       mapOutlineIsNotAValue: "لا تُقرأ حدود الخريطة كقيمة، لذا لا يُرسم أي حد؛ الخريطة ترسم شكلًا فقط من قيمة.",
+      mapEntryNamesAnUnknownGroup: "ينتمي عنصر على خريطة إلى المجموعة «{{named}}» التي لا تذكرها الخريطة، لذا لا شيء يُظهره أو يخفيه.",
+      entrancesInAMapGroup: "تضع خريطة المداخل في مجموعة، لكنها تُرسم دائمًا لأن شخصًا يحددها عليها.",
       gridOverTheMostAMapDraws: "شيء من هذا النوع يحمل شبكة من {{named}} خلية، أكثر مما ترسمه الخريطة الشبكية، لذلك تعرض الخريطة ملاحظة بدلًا من خلاياها.",
       nameOrTitleHeldByAPage: "الصفحة «{{named}}» تحمل هذا الاسم أو العنوان بالفعل.",
       replacesAPageTheSeedPublished: "الصفحة «{{named}}» من البذرة ولا تُستبدل؛ انشر باسم جديد.",
@@ -4841,6 +4855,7 @@
           if (predicate !== void 0 && !context.isPredicate(predicate)) refuse("namesAnUnknownPredicate", where, predicate);
         }
         checkTheBindingsOf(widget, context, where, report, rowKind);
+        if (widget.type === "placesMap") checkTheGroupsOf(widget, where, report);
         if (widget.type === "gridMap") {
           for (const grid of [widget.grid, widget.over?.grid]) if (grid) checkTheGridSize(grid, context, where, report);
         }
@@ -4863,6 +4878,14 @@
     }
     if ((widget.type === "gridMap" || widget.type === "placesMap" || widget.type === "overlayMap") && widget.outline && widget.outline.kind !== "value")
       report.refuse("mapOutlineIsNotAValue", where);
+  }
+  function checkTheGroupsOf(widget, where, { refuse }) {
+    const { groups = [], circles = [], places = [], outlines = [], lines = [], plots = [] } = widget;
+    const listed = new Set(groups.map(({ key }) => key));
+    for (const { group } of [...circles, ...places, ...outlines, ...lines, ...plots]) {
+      if (group !== void 0 && !listed.has(group)) refuse("mapEntryNamesAnUnknownGroup", where, group);
+    }
+    if (places.some(({ markedAsEntrances, group }) => markedAsEntrances && group !== void 0)) refuse("entrancesInAMapGroup", where);
   }
   function propertyOfTheValue(binding, context) {
     if (binding.kind !== "value") return void 0;
@@ -6051,11 +6074,11 @@
     const lastEntryListing = new Map(plotRows.flatMap((rows, at) => rows.map(({ id }) => [id, at])));
     const fromDegrees = arrow ? nullableNumber(answers[plotsFrom + plots.length]) : null;
     return {
-      circles: circles.flatMap(({ label, colour, latitudeKey, longitudeKey, radiusKey }, at) => asRows(answers[1 + at]).flatMap((row) => {
+      circles: circles.flatMap(({ label, colour, group, latitudeKey, longitudeKey, radiusKey }, at) => asRows(answers[1 + at]).flatMap((row) => {
         const [latitude, longitude, radiusMetres] = [latitudeKey, longitudeKey, radiusKey].map((key) => nullableNumber(row[key]));
-        return latitude === null || longitude === null || radiusMetres === null ? [] : [{ label, colour, latitude, longitude, radiusMetres }];
+        return latitude === null || longitude === null || radiusMetres === null ? [] : [{ label, colour, group, latitude, longitude, radiusMetres }];
       })),
-      places: places.flatMap(({ label, colour, latitudeKey, longitudeKey, numberKey, filledKey, mobilityHubKey }, at) => asRows(answers[placesFrom + at]).flatMap((row) => {
+      places: places.flatMap(({ label, colour, group, latitudeKey, longitudeKey, numberKey, filledKey, markedAsEntrances, mobilityHubKey }, at) => asRows(answers[placesFrom + at]).flatMap((row) => {
         const [latitude, longitude] = [latitudeKey, longitudeKey].map((key) => nullableNumber(row[key]));
         if (latitude === null || longitude === null) return [];
         const number2 = numberKey ? nullableNumber(row[numberKey]) : null;
@@ -6066,22 +6089,24 @@
           latitude,
           longitude,
           number: number2,
+          group: markedAsEntrances ? void 0 : group,
           filled: filledKey === void 0 || Boolean(row[filledKey]),
           ...hubs !== null && { hasMobilityHub: hubs > 0 }
         }];
       }).sort((one, other) => (one.number ?? 0) - (other.number ?? 0))),
-      outlines: outlines.flatMap(({ label, colour, shapeKey }, at) => asRows(answers[outlinesFrom + at]).flatMap((row) => {
+      outlines: outlines.flatMap(({ label, colour, group, shapeKey }, at) => asRows(answers[outlinesFrom + at]).flatMap((row) => {
         const shape = geometryHeld(row[shapeKey]);
-        const corners = shape?.type === "Polygon" && Array.isArray(shape.coordinates) ? positionsIn(shape.coordinates[0]) : [];
-        return corners.length === 0 ? [] : [{ label, colour, corners }];
+        const [corners = [], ...inner] = shape?.type === "Polygon" && Array.isArray(shape.coordinates) ? shape.coordinates.map(positionsIn) : [];
+        const holes = inner.filter((hole) => hole.length > 0);
+        return corners.length === 0 ? [] : [{ label, colour, group, corners, ...holes.length > 0 && { holes } }];
       })),
-      lines: lines.flatMap(({ label, colour, lineKey, widthKey }, at) => asRows(answers[linesFrom + at]).flatMap((row) => {
+      lines: lines.flatMap(({ label, colour, group, lineKey, widthKey, widthMetres: statedMetres }, at) => asRows(answers[linesFrom + at]).flatMap((row) => {
         const shape = geometryHeld(row[lineKey]);
         const line = shape?.type === "LineString" ? positionsIn(shape.coordinates) : [];
-        const widthMetres = nullableNumber(row[widthKey]);
-        return line.length < 2 || widthMetres === null ? [] : [{ label, colour, line, widthMetres }];
+        const widthMetres = widthKey === void 0 ? statedMetres ?? null : nullableNumber(row[widthKey]);
+        return line.length < 2 || widthMetres === null ? [] : [{ label, colour, group, line, widthMetres }];
       })),
-      plots: plots.flatMap(({ label, colour, latitudeKey, longitudeKey, widthKey, depthKey, bearingKey, colourKey, wordingKey }, at) => plotRows[at].filter(({ id }) => id === void 0 || lastEntryListing.get(id) === at).flatMap((row) => {
+      plots: plots.flatMap(({ label, colour, group, latitudeKey, longitudeKey, widthKey, depthKey, bearingKey, colourKey, wordingKey }, at) => plotRows[at].filter(({ id }) => id === void 0 || lastEntryListing.get(id) === at).flatMap((row) => {
         const [latitude, longitude, widthMetres, depthMetres, bearingDegrees] = [latitudeKey, longitudeKey, widthKey, depthKey, bearingKey].map((key) => nullableNumber(row[key]));
         if (latitude === null || longitude === null || widthMetres === null || depthMetres === null || bearingDegrees === null) return [];
         const words = wordingKey === void 0 ? null : wordingIn(row[wordingKey]);
@@ -6089,6 +6114,7 @@
         return [{
           label: wordsInLanguage(words ?? void 0, language) ?? label,
           colour: typeof colourOfItsKind === "string" && colourOfItsKind !== "" ? colourOfItsKind : colour,
+          group,
           latitude,
           longitude,
           widthMetres,

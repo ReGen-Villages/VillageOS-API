@@ -32,8 +32,8 @@ const ROW_CARD = { relations: [] };
 const selectClass =
   'rounded border border-zinc-300 bg-white px-2 py-1 text-sm text-zinc-800 dark:border-zinc-600 dark:bg-zinc-800 dark:text-zinc-100';
 const offerClass =
-  'w-full text-left rounded px-2 py-1 text-sm text-zinc-700 hover:bg-zinc-200 dark:text-zinc-300 dark:hover:bg-zinc-700';
-const captionClass = 'ml-2 text-xs text-zinc-500 dark:text-zinc-400';
+  'w-full text-start rounded px-2 py-1 text-sm text-zinc-700 hover:bg-zinc-200 dark:text-zinc-300 dark:hover:bg-zinc-700';
+const captionClass = 'ms-2 text-xs text-zinc-500 dark:text-zinc-400';
 const headingClass = 'text-xs font-medium uppercase tracking-wide text-zinc-500';
 const NO_STATES: string[] = [];
 
@@ -169,7 +169,7 @@ export function ComposerPage() {
 
   return (
     <div className="flex h-full min-h-0">
-      <aside className="w-80 flex-shrink-0 overflow-y-auto border-r border-zinc-200 p-4 space-y-5 dark:border-zinc-700">
+      <aside className="w-80 flex-shrink-0 overflow-y-auto border-e border-zinc-200 p-4 space-y-5 dark:border-zinc-700">
         <div>
           <h1 className="text-base font-semibold text-zinc-900 dark:text-zinc-100">{t('composer.title')}</h1>
           <p className="mt-1 text-xs text-zinc-500 dark:text-zinc-400">{t('composer.intro')}</p>

@@ -53,7 +53,7 @@ function RowButton({ row, label, widget, pressed, onPress }: { row: Row; label: 
       type="button"
       aria-pressed={pressed}
       onClick={onPress}
-      className={`flex w-full items-center justify-between gap-2 rounded-md border px-3 py-2 text-left text-[12.5px] focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${
+      className={`flex w-full items-center justify-between gap-2 rounded-md border px-3 py-2 text-start text-[12.5px] focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${
         pressed
           ? 'border-zinc-400 bg-zinc-50 dark:border-zinc-500 dark:bg-zinc-700/40'
           : 'border-zinc-200 hover:border-zinc-400 dark:border-zinc-700'

@@ -213,7 +213,7 @@ function InheritedRangeGroupView({ set, evaluations, onSelectNode }: {
 }) {
   const { t } = useTranslation();
   return (
-    <div className="pl-2 border-l-2 border-zinc-700 mb-2">
+    <div className="ps-2 border-s-2 border-zinc-700 mb-2">
       <button
         onClick={() => onSelectNode(set.SourceId)}
         className="text-xs text-amber-400 hover:underline mb-1 block"
@@ -326,7 +326,7 @@ function RelationshipRangesGroup({ entry }: { entry: RelationshipRangesEntry }) 
   const totalOob = statesData.OutOfBoundsCount;
 
   return (
-    <div className="pl-2 border-l-2 border-blue-500/30 mb-2">
+    <div className="ps-2 border-s-2 border-blue-500/30 mb-2">
       <div className="flex items-center gap-1 mb-1">
         <span className="text-xs text-blue-400 font-medium truncate">{entry.label}</span>
         {totalOob > 0 && <Badge label={t('panels.ranges.oob', { count: totalOob })} color="red" dot />}

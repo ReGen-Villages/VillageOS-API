@@ -139,6 +139,7 @@ public class PlacesStepTests
         var model = new ModelOfAStudy();
         await RunAsync(model);
 
+        model.ModelTime = ModelOfAStudy.Now.AddMinutes(1);
         await RunAsync(model);
 
         var again = model.Fragments[1];
@@ -222,6 +223,34 @@ public class PlacesStepTests
         model.Words(PhyllotaxisRoles.FoundNoPlaceBecause).Should().Equal(reason);
     }
 
+    public static readonly TheoryData<string, Action<ModelOfAStudy>, Action<ModelOfAStudy>> MissingAndThenThere = new()
+    {
+        { "groundNotKnown", model => model.TakeAway("terrainHeightGrid"), model => model.SetGrid("terrainHeightGrid", (column, _) => 0.6 * column) },
+        { "villageSizeNotKnown", model => model.Inputs["builtLandRadiusMetres"] = null, model => model.Inputs["builtLandRadiusMetres"] = 100 },
+        { "builtLandDoesNotFit", model => model.Inputs["builtLandRadiusMetres"] = 600, model => model.Inputs["builtLandRadiusMetres"] = 100 },
+    };
+
+    [Theory]
+    [MemberData(nameof(MissingAndThenThere))]
+    public async Task A_reason_is_gone_once_its_cause_is_and_both_runs_write_their_time(
+        string reason, Action<ModelOfAStudy> takeAway, Action<ModelOfAStudy> giveBack)
+    {
+        var model = new ModelOfAStudy();
+        takeAway(model);
+        await RunAsync(model);
+        model.Words(PhyllotaxisRoles.FoundNoPlaceBecause).Should().Contain(reason);
+        WorkedOutAt(model).Should().Be(ModelOfAStudy.Now.UtcDateTime);
+
+        giveBack(model);
+        model.ModelTime = ModelOfAStudy.Now.AddHours(1);
+        await RunAsync(model);
+
+        model.Words(PhyllotaxisRoles.FoundNoPlaceBecause).Should().BeEmpty();
+        WorkedOutAt(model).Should().Be(ModelOfAStudy.Now.AddHours(1).UtcDateTime);
+    }
+
+    private static DateTime WorkedOutAt(ModelOfAStudy model) => model.Thing(model.Study).Properties[PlacesFragment.Stamp].Value.GetDateTime();
+
     [Fact]
     public async Task Built_land_wider_than_the_site_is_drawn_and_said_not_to_fit()
     {
@@ -261,6 +290,26 @@ public class PlacesStepTests
             ? ["noDryGroundForTheCore", "noWindTurbinePlace", "tooFewReservoirPlaces"]
             : Array.Empty<string>());
         model.Places(PhyllotaxisRoles.VillageCore).Should().ContainSingle();
+    }
+
+    // Both hollows lie on the eastern border, where the ground is highest: 0.2 m of water in the south and 0.6 m in the middle.
+    [Fact]
+    public async Task A_shallow_hollow_takes_a_place_and_a_deep_one_only_once_the_studys_limit_is_above_its_water()
+    {
+        var model = new ModelOfAStudy();
+        model.SetGrid(StandingWater, (column, row) => column < 20 ? 0 : row <= 2 ? 0.2 : row is >= 8 and <= 12 ? 0.6 : 0);
+
+        await RunAsync(model);
+
+        var places = model.Places(PhyllotaxisRoles.WindTurbinePlace).Select(place => (place.EastMetres, place.NorthMetres)).ToList();
+        places.Should().Contain(place => place.EastMetres > 975 && place.NorthMetres < 125);
+        places.Should().NotContain(place => place.EastMetres > 975 && place.NorthMetres > 375 && place.NorthMetres < 625);
+
+        model.Inputs["floodHazardDepthMetres"] = 0.7;
+        await RunAsync(model);
+
+        model.Places(PhyllotaxisRoles.WindTurbinePlace).Select(place => place.ToTheMillimetre)
+            .Should().Equal((1000.0, 0.0, 12.0, 1.0), (1000.0, 500.0, 12.0, 1.0), (1000.0, 1000.0, 12.0, 1.0));
     }
 
     [Theory]
@@ -309,6 +358,20 @@ public class PlacesStepTests
         await RunAsync(model);
 
         model.Places(PhyllotaxisRoles.ReservoirPlace).Should().HaveCount(3).And.OnlyContain(place => place.EastMetres >= 150 + 40 - Close);
+    }
+
+    [Fact]
+    public async Task Where_a_protected_area_covers_the_whole_site_the_core_is_still_drawn_and_the_study_says_why_nothing_else_is()
+    {
+        var model = new ModelOfAStudy();
+        model.ShareALayer(model.ProtectedArea, ModelOfAStudy.Polygon(-25, -25, 1025, 1025));
+
+        await RunAsync(model);
+
+        model.Places(PhyllotaxisRoles.VillageCore).Should().ContainSingle();
+        model.Places(PhyllotaxisRoles.ReservoirPlace).Should().BeEmpty();
+        model.Places(PhyllotaxisRoles.WindTurbinePlace).Should().BeEmpty();
+        model.Words(PhyllotaxisRoles.FoundNoPlaceBecause).Should().Equal("noDryGroundForTheCore", "noWindTurbinePlace", "tooFewReservoirPlaces");
     }
 
     // 0.75 ha is three grid points of 0.25 ha; read as hectares, the largest catchment would count as less than one point and score nothing.
@@ -471,6 +534,11 @@ public class PlacesStepTests
         response.Result.Should().Be(NodeResponse.Failed);
         response.Error.Should().Contain("reservoirPlaceDrainageWeight");
     }
+
+    [Fact]
+    public void Plots_let_go_are_asked_for_from_the_element_they_are_a_plot_for() =>
+        PlacementReading.Selector(Guid.NewGuid()).Traverse!.Should()
+            .Contain(rule => rule.PredicateRole == PhyllotaxisRoles.PlotFor.Id && rule.Direction == "incoming");
 
     private static Task<NodeResponse> RunAsync(ModelOfAStudy model, Guid? study = null)
     {

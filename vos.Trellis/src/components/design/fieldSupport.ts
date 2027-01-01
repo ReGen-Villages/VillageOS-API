@@ -112,7 +112,7 @@ export const smallButtonClass =
   'inline-flex items-center gap-1 rounded-md border border-zinc-200 bg-white px-2 py-0.5 text-[11px] font-semibold text-zinc-600 hover:text-zinc-900 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-400 dark:hover:text-zinc-100';
 
 /** The indent a binding's or a list's parts stand at, under the control that holds them. */
-export const nestedClass = 'mt-1 ml-1 border-l-2 border-zinc-200 dark:border-zinc-700 pl-2 space-y-2';
+export const nestedClass = 'mt-1 ms-1 border-s-2 border-zinc-200 dark:border-zinc-700 ps-2 space-y-2';
 
 export type FieldFamily = 'widgetField' | 'bindingField';
 

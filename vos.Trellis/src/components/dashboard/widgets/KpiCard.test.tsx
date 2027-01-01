@@ -2,6 +2,7 @@ import { describe, it, expect, vi } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
 import type { Binding, KpiWidget } from '@tendril-ui/tendril';
 import type { BindingResult, ResolveContext } from '@tendril-ui/tendril';
+import { expectKeptApart } from '../../../testKeptApart';
 
 const values = new Map<string, BindingResult>();
 
@@ -62,6 +63,16 @@ describe('KpiCard trace summary', () => {
     render(<KpiCard widget={widget} context={{} as ResolveContext} />);
 
     expect(screen.queryByText(/peak/)).toBeNull();
+  });
+});
+
+describe('KpiCard unit', () => {
+  it.each(['m', '°C', 'م'])('Bug 10872: keeps the unit %s apart from its number in both reading directions', (unit) => {
+    const widget: KpiWidget = { type: 'kpi', title: 'Elevation', format: 'integer', unit, value: bind('elevation', 67) };
+
+    render(<KpiCard widget={widget} context={{} as ResolveContext} />);
+
+    expectKeptApart(screen.getByText(unit));
   });
 });
 

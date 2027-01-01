@@ -27,7 +27,7 @@ export function Leaderboard({ widget, context }: { widget: LeaderboardWidget; co
           <table className="w-full border-collapse text-[12.5px] mt-2">
             <thead>
               <tr>
-                <th className="text-left px-2.5 py-2 border-b border-zinc-200 dark:border-zinc-700 text-[11px] uppercase tracking-wide text-zinc-500 dark:text-zinc-400 font-semibold">
+                <th className="text-start px-2.5 py-2 border-b border-zinc-200 dark:border-zinc-700 text-[11px] uppercase tracking-wide text-zinc-500 dark:text-zinc-400 font-semibold">
                   {widget.labelKey ? '' : t('widgets.leaderboard.entity')}
                 </th>
                 {widget.metrics.map((m) => (
@@ -59,7 +59,7 @@ export function Leaderboard({ widget, context }: { widget: LeaderboardWidget; co
                   ))}
                   <td className="px-2.5 py-2.5 border-b border-zinc-100 dark:border-zinc-700/60 text-right tabular-nums">
                     <span className="font-bold">{formatNumber(score, 'decimal1')}</span>
-                    <span className="inline-block w-[54px] h-1.5 rounded-full bg-zinc-100 dark:bg-zinc-700 relative align-middle ml-2">
+                    <span className="inline-block w-[54px] h-1.5 rounded-full bg-zinc-100 dark:bg-zinc-700 relative align-middle ms-2">
                       <i
                         className="absolute left-0 top-0 h-1.5 rounded-full"
                         style={{ width: `${((score ?? 0) / maxScore) * 100}%`, background: i === 0 ? 'var(--good)' : 'var(--spark)' }}

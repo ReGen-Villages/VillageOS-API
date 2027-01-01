@@ -177,21 +177,25 @@ export const WIDGET_SCHEMAS: Record<Widget['type'], FieldSpecification[]> = {
   ],
   placesMap: [
     title, hint, binding('outline', 'shape'),
+    list('groups', [text('key', undefined, true), text('label'), boolean('startsOff')]),
     list('circles', [
-      text('label'), text('colour', undefined, true), binding('rows', 'rows'),
+      text('label'), text('colour', undefined, true), text('group', undefined, true), binding('rows', 'rows'),
       text('latitudeKey', 'rowKey', true), text('longitudeKey', 'rowKey', true), text('radiusKey', 'rowKey', true),
     ]),
     list('places', [
-      text('label'), text('colour', undefined, true), binding('rows', 'rows'),
+      text('label'), text('colour', undefined, true), text('group', undefined, true), binding('rows', 'rows'),
       text('latitudeKey', 'rowKey', true), text('longitudeKey', 'rowKey', true), text('numberKey', 'rowKey', true), text('filledKey', 'rowKey', true),
       boolean('markedAsEntrances'), text('mobilityHubKey', 'rowKey', true), text('mobilityHubLabel'),
     ]),
-    list('outlines', [text('label'), text('colour', undefined, true), binding('rows', 'rows'), text('shapeKey', 'rowKey', true)]),
+    list('outlines', [
+      text('label'), text('colour', undefined, true), text('group', undefined, true), binding('rows', 'rows'), text('shapeKey', 'rowKey', true),
+    ]),
     list('lines', [
-      text('label'), text('colour', undefined, true), binding('rows', 'rows'), text('lineKey', 'rowKey', true), text('widthKey', 'rowKey', true),
+      text('label'), text('colour', undefined, true), text('group', undefined, true), binding('rows', 'rows'),
+      text('lineKey', 'rowKey', true), text('widthKey', 'rowKey', true), number('widthMetres'),
     ]),
     list('plots', [
-      text('label'), text('colour', undefined, true), binding('rows', 'rows'),
+      text('label'), text('colour', undefined, true), text('group', undefined, true), binding('rows', 'rows'),
       text('latitudeKey', 'rowKey', true), text('longitudeKey', 'rowKey', true), text('widthKey', 'rowKey', true), text('depthKey', 'rowKey', true),
       text('bearingKey', 'rowKey', true), text('colourKey', 'rowKey', true), text('wordingKey', 'rowKey', true),
     ]),

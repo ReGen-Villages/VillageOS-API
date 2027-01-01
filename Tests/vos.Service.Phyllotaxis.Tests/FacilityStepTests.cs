@@ -220,6 +220,43 @@ public class FacilityStepTests
     }
 
     [Fact]
+    public async Task Once_the_wind_is_known_a_plant_that_smells_has_its_plot_and_the_reason_is_gone()
+    {
+        var model = AVillage();
+        var livingMachine = model.AddTechnical("LivingMachine", 1000, PhyllotaxisRoles.OdorousFacility);
+        model.Inputs["prevailingWindFromDegrees"] = null;
+        await VillageStepTests.RunAsync(model);
+        model.Words(PhyllotaxisRoles.FoundNoPlaceBecause).Should().Contain("windDirectionNotKnown");
+
+        model.Inputs["prevailingWindFromDegrees"] = 225;
+        await VillageStepTests.RunAsync(model);
+
+        PlotFor(model, PhyllotaxisRoles.TechnicalPlot, livingMachine).Should().NotBeNull();
+        model.Words(PhyllotaxisRoles.FoundNoPlotFor).Should().BeEmpty();
+        model.Words(PhyllotaxisRoles.FoundNoPlaceBecause).Should().Equal("entrancesNotKnown");
+    }
+
+    // Everything but a square of 300 m round the village is protected, and no point in it is 300 m from every home.
+    [Fact]
+    public async Task A_plant_whose_only_ground_is_protected_has_no_plot_and_is_named_with_the_reason()
+    {
+        var model = AVillage();
+        var livingMachine = model.AddTechnical("LivingMachine", 1000, PhyllotaxisRoles.OdorousFacility);
+        await VillageStepTests.RunAsync(model);
+        PlotFor(model, PhyllotaxisRoles.TechnicalPlot, livingMachine).Should().NotBeNull();
+
+        model.ShareALayer(model.ProtectedArea, ModelOfAStudy.Collection(
+            ModelOfAStudy.Polygon(-25, -25, 350, 1025), ModelOfAStudy.Polygon(650, -25, 1025, 1025),
+            ModelOfAStudy.Polygon(350, -25, 650, 350), ModelOfAStudy.Polygon(350, 650, 650, 1025)));
+        await VillageStepTests.RunAsync(model);
+
+        model.Held(PhyllotaxisRoles.HomePlot).Should().NotBeEmpty();
+        model.Held(PhyllotaxisRoles.TechnicalPlot).Should().BeEmpty();
+        model.Words(PhyllotaxisRoles.FoundNoPlotFor).Should().Equal("Willow Bend LivingMachine");
+        model.Words(PhyllotaxisRoles.FoundNoPlaceBecause).Should().Contain("technicalPlotDoesNotFit");
+    }
+
+    [Fact]
     public async Task The_basin_stands_on_low_ground_and_the_fog_mesh_on_high_ground()
     {
         var model = AVillage();
@@ -543,6 +580,7 @@ public class FacilityStepTests
         await VillageStepTests.RunAsync(model);
         model.Thing(model.Study).StatedWholeNumber(PlacesFragment.OverlappingPlots).Should().Be(0);
 
+        model.ModelTime = ModelOfAStudy.Now.AddMinutes(1);
         await VillageStepTests.RunAsync(model);
 
         var again = model.Fragments[1];

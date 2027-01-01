@@ -122,7 +122,7 @@ function DisplayRow({
   return (
     <div className="flex items-baseline gap-2 py-1 min-w-0">
       <span className="text-zinc-400 text-xs truncate shrink min-w-[60px]" title={name}>{name}</span>
-      <div className="flex items-center gap-1 min-w-0 ml-auto shrink-0">
+      <div className="flex items-center gap-1 min-w-0 ms-auto shrink-0">
         <span className="text-[10px] text-zinc-600 dark:text-zinc-500 shrink-0" title={declaredType}>
           {shortTypeLabel(declaredType)}
         </span>

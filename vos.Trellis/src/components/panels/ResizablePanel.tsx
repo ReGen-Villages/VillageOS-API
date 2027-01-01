@@ -1,6 +1,7 @@
 import { useRef, useCallback, type ReactNode } from 'react';
 import { useUiStore, MIN_PANEL_WIDTH, MAX_PANEL_WIDTH } from '../../stores/uiStore';
 import { usePreventsSelectionWhileDragging } from '../../hooks/usePreventsSelectionWhileDragging';
+import { pageRunsRightToLeft } from '../../i18n/languages';
 
 interface Props {
   children: ReactNode;
@@ -34,7 +35,7 @@ export function ResizablePanel({ children }: Props) {
   const onPointerMove = useCallback(
     (e: React.PointerEvent) => {
       if (!dragging.current) return;
-      const delta = startX.current - e.clientX;
+      const delta = pageRunsRightToLeft() ? e.clientX - startX.current : startX.current - e.clientX;
       const maxW = getMaxWidth();
       const newWidth = Math.max(MIN_PANEL_WIDTH, Math.min(maxW, startWidth.current + delta));
       setWidth(newWidth);
@@ -51,7 +52,7 @@ export function ResizablePanel({ children }: Props) {
   return (
     <div
       ref={containerReference}
-      className="absolute top-0 right-0 h-full flex z-20"
+      className="absolute top-0 end-0 h-full flex z-20"
       style={{ width }}
     >
       <div
@@ -60,11 +61,11 @@ export function ResizablePanel({ children }: Props) {
         onPointerUp={onPointerUp}
         className="w-1.5 cursor-col-resize flex-shrink-0 group relative"
       >
-        <div className="absolute inset-y-0 -left-1 -right-1" />
+        <div className="absolute inset-y-0 -inset-x-1" />
         <div className="h-full w-px mx-auto bg-zinc-700 group-hover:bg-blue-500 group-active:bg-blue-400 transition-colors" />
       </div>
 
-      <div className="flex-1 min-w-0 flex flex-col overflow-hidden bg-zinc-50 dark:bg-zinc-900 border-l border-zinc-200 dark:border-zinc-700 shadow-xl">
+      <div className="flex-1 min-w-0 flex flex-col overflow-hidden bg-zinc-50 dark:bg-zinc-900 border-s border-zinc-200 dark:border-zinc-700 shadow-xl">
         {children}
       </div>
     </div>

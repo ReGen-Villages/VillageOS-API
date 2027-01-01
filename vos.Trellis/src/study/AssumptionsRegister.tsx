@@ -66,7 +66,7 @@ export function AssumptionsRegister({ read }: { read: (language: string) => Prom
       {sources !== null && (
         <>
           <div className="mt-3 overflow-x-auto">
-            <table aria-label={t('study.register.title')} className="w-full text-start text-xs">
+            <table aria-label={t('study.register.title')} className="w-full [&_th]:text-start text-xs">
               <thead>
                 <tr>
                   {COLUMNS.map((column) => (

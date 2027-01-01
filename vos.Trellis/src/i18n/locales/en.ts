@@ -419,6 +419,7 @@ export const en = {
       value: 'Value',
     },
     placesMap: {
+      groups: 'What the map shows',
       mark: 'Mark on the map: {{label}}',
       howToMark: 'Press the map at the border. With the keyboard, move the map with the arrow keys, then use “Mark at the middle of the map”.',
       howToMove: 'Drag one on the map to move it.',
@@ -1054,6 +1055,9 @@ export const en = {
       markedAsEntrances: 'A person marks these as the entrances',
       mobilityHubKey: 'Mobility hub from',
       mobilityHubLabel: 'Words of the switch for a mobility hub',
+      group: 'Group, by its key',
+      startsOff: 'Off until a reader switches it on',
+      widthMetres: 'One width in metres for all',
       fromDegrees: 'Direction it comes from',
       latitude: 'Latitude',
       longitude: 'Longitude',

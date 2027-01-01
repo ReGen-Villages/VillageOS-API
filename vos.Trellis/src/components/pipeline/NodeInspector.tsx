@@ -144,7 +144,7 @@ export function NodeInspector({
           ))}
           <button
             onClick={() => onSetPorts(nodeId, [...data.ports, { portId: crypto.randomUUID(), portName: `port${data.ports.length + 1}`, direction: data.kind === 'input' ? 'out' : 'in', type: 'any', required: data.kind === 'output' }])}
-            className="mt-1 text-blue-500 hover:text-blue-600 text-left"
+            className="mt-1 text-blue-500 hover:text-blue-600 text-start"
           >{t('pipeline.addPort')}</button>
           {data.kind === 'output' && (
             <>
@@ -152,7 +152,7 @@ export function NodeInspector({
               {data.rule === undefined ? (
                 <>
                   <div className="text-zinc-500 italic">{t('pipeline.noRule')}</div>
-                  <button onClick={() => onSetRule(nodeId, NO_FAILURE_REACHED)} className="text-blue-500 hover:text-blue-600 text-left">
+                  <button onClick={() => onSetRule(nodeId, NO_FAILURE_REACHED)} className="text-blue-500 hover:text-blue-600 text-start">
                     {t('pipeline.addRule')}
                   </button>
                 </>
@@ -165,7 +165,7 @@ export function NodeInspector({
                     rows={2}
                     className={RULE}
                   />
-                  <button onClick={() => onSetRule(nodeId, undefined)} className="text-zinc-400 hover:text-red-400 text-left">
+                  <button onClick={() => onSetRule(nodeId, undefined)} className="text-zinc-400 hover:text-red-400 text-start">
                     {t('pipeline.removeRule')}
                   </button>
                 </>
@@ -224,7 +224,7 @@ export function NodeInspector({
             <>
               <div className="text-zinc-400 mt-2">{t('pipeline.choicesLabel')}</div>
               {choices.map((choice, index) => (
-                <div key={choice.id} className="flex flex-col gap-0.5 border-l-2 border-zinc-200 dark:border-zinc-700 pl-1">
+                <div key={choice.id} className="flex flex-col gap-0.5 border-s-2 border-zinc-200 dark:border-zinc-700 ps-1">
                   <div className="flex items-center gap-1">
                     <input
                       aria-label={t('pipeline.choiceName', { index: index + 1 })}
@@ -259,7 +259,7 @@ export function NodeInspector({
               ))}
               <button
                 onClick={() => onSetChoices(nodeId, [...choices, { id: crypto.randomUUID(), name: `choice${choices.length + 1}`, when: '', comparesWith: [] }])}
-                className="text-blue-500 hover:text-blue-600 text-left"
+                className="text-blue-500 hover:text-blue-600 text-start"
               >{t('pipeline.addChoice')}</button>
             </>
           )}
@@ -374,7 +374,7 @@ function PassedOn({ nodeId, data, standsForOptions, nameOf, onSetStandsFor, onSe
       ))}
       <button
         onClick={() => onSetPorts(nodeId, [...data.ports, ...passedOn(`port${taken.length + 1}`)])}
-        className="mt-1 text-blue-500 hover:text-blue-600 text-left"
+        className="mt-1 text-blue-500 hover:text-blue-600 text-start"
       >{t('pipeline.addPort')}</button>
     </div>
   );

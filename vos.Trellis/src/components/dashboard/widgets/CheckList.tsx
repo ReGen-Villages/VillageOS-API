@@ -69,7 +69,7 @@ function Tick({ item: { input, label, isIncluded, isAvailable }, reasons }: { it
         <span>{label}</span>
       </label>
       {reasons.length > 0 && (
-        <p id={reasonsId} className="ml-6 text-xs text-zinc-500 dark:text-zinc-400">{reasons.join(' ')}</p>
+        <p id={reasonsId} className="ms-6 text-xs text-zinc-500 dark:text-zinc-400">{reasons.join(' ')}</p>
       )}
       {refusal && <Refusal reason={refusal} />}
     </div>

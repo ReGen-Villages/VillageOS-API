@@ -37,7 +37,7 @@ export function TranslationsPanel({
     });
 
   return (
-    <aside className="w-full max-h-[45dvh] md:w-[36rem] md:max-h-none flex-shrink-0 flex flex-col border-t md:border-t-0 md:border-l border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900">
+    <aside className="w-full max-h-[45dvh] md:w-[36rem] md:max-h-none flex-shrink-0 flex flex-col border-t md:border-t-0 md:border-s border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900">
       <div className="flex items-center justify-between px-3 pt-3 pb-1">
         <h2 className="text-[11px] uppercase tracking-wide text-zinc-500 dark:text-zinc-400">{t('design.translations.title')}</h2>
         <button type="button" onClick={onClose} aria-label={t('design.properties.close')} className="text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200">
@@ -48,10 +48,10 @@ export function TranslationsPanel({
         <p className="mb-2 text-xs text-zinc-500 dark:text-zinc-400">{t('design.translations.intro')}</p>
         <table className="w-full text-xs">
           <thead>
-            <tr className="text-left text-[10px] uppercase tracking-wide text-zinc-500 dark:text-zinc-400">
-              <th className="pr-2 pb-1">{t('design.translations.base')}</th>
+            <tr className="[&_th]:text-start text-[10px] uppercase tracking-wide text-zinc-500 dark:text-zinc-400">
+              <th className="pe-2 pb-1">{t('design.translations.base')}</th>
               {languages.map((language) => (
-                <th key={language.code} className="pr-2 pb-1">
+                <th key={language.code} className="pe-2 pb-1">
                   {language.name}
                 </th>
               ))}
@@ -60,9 +60,9 @@ export function TranslationsPanel({
           <tbody>
             {strings.map((base) => (
               <tr key={base} className="align-top">
-                <td className="pr-2 py-1 text-zinc-800 dark:text-zinc-200 break-words max-w-[14rem]">{base}</td>
+                <td className="pe-2 py-1 text-zinc-800 dark:text-zinc-200 break-words max-w-[14rem]">{base}</td>
                 {languages.map((language) => (
-                  <td key={language.code} className="pr-2 py-1">
+                  <td key={language.code} className="pe-2 py-1">
                     <TranslationCell
                       label={t('design.translations.cell', { base, language: language.name })}
                       value={specification.translations?.[language.code]?.[base] ?? ''}

@@ -42,7 +42,7 @@ export function RelationshipList({ relationships, direction, allThings, onSelect
               {relationshipProperties.length > 0 && (
                 <button
                   onClick={() => setExpandedIds((previous) => toggled(previous, r.Id))}
-                  className="text-zinc-500 hover:text-zinc-300 mr-1 shrink-0"
+                  className="text-zinc-500 hover:text-zinc-300 me-1 shrink-0"
                 >
                   {isExpanded ? <ChevronDown size={12} /> : <ChevronRight size={12} />}
                 </button>
@@ -63,7 +63,7 @@ export function RelationshipList({ relationships, direction, allThings, onSelect
               {onSelectEdge && (
                 <button
                   onClick={() => onSelectEdge(r.Id)}
-                  className="ml-auto pl-1 text-zinc-500 hover:text-blue-400 shrink-0"
+                  className="ms-auto ps-1 text-zinc-500 hover:text-blue-400 shrink-0"
                   title={t('panels.relationship.openEdgeDetail')}
                 >
                   <ExternalLink size={10} />
@@ -71,7 +71,7 @@ export function RelationshipList({ relationships, direction, allThings, onSelect
               )}
             </div>
             {isExpanded && relationshipProperties.length > 0 && (
-              <div className="ml-5 mb-1 pl-2 border-l-2 border-zinc-700">
+              <div className="ms-5 mb-1 ps-2 border-s-2 border-zinc-700">
                 <ExpandedRelationshipProperties
                   relationship={r}
                   storedProperties={relationshipProperties}

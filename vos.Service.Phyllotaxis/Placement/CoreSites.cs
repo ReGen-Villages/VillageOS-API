@@ -1,3 +1,5 @@
+using vos.Service.Shared.Geometry;
+
 namespace vos.Service.Phyllotaxis.Placement;
 
 public sealed record ReservoirCell(Cell Cell, double RadiusMetres);
@@ -29,8 +31,8 @@ public static class CoreSites
         CoreAssumptions assumptions)
     {
         var largestDrainage = grid.LargestDrainageInside();
-        var builtCells = Math.Max(1, TerrainGrid.RoundHalfUp(builtRadiusMetres / grid.CellMetres));
-        var coreCells = Math.Max(1, TerrainGrid.RoundHalfUp(coreRadiusMetres / grid.CellMetres));
+        var builtCells = Math.Max(1, Rounding.HalfUp(builtRadiusMetres / grid.CellMetres));
+        var coreCells = Math.Max(1, Rounding.HalfUp(coreRadiusMetres / grid.CellMetres));
         double? reservoirHeight = reservoir is { } held ? grid.HeightMetres[grid.IndexOf(held.Cell)] : null;
 
         CoreSite? best = null;

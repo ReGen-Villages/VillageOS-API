@@ -100,10 +100,12 @@ public static class CoveringSourceResolver
     private static readonly IReadOnlyDictionary<string, string> NoAddress = new Dictionary<string, string>();
 
     // What a source supplies to its own address beneath everything the subject supplies: its own values
-    // by name; the latest `historyYears` complete calendar years where it declares one; and, where it reaches Things
+    // by name; the latest `historyYears` complete calendar years where it declares them, a year counting
+    // `daysUntilYearCounts` days after it ends; and, where it reaches Things
     // through the predicate the provided-variable role binds, their provider names joined — so a deployment
     // tunes a source's reach and its variables by editing the model, and the call follows.
     public const string ReachProperty = "historyYears";
+    private const string DaysUntilYearCountsProperty = "daysUntilYearCounts";
     public static readonly Role ProvidedVariableRole = LandIntakeRoles.ProvidedVariable;
     public const string ProviderNameProperty = "providerName";
     private const string FigurePropertyName = "propertyName";
@@ -500,13 +502,7 @@ public static class CoveringSourceResolver
     {
         var thingsById = snapshot.Things.ToDictionary(thing => thing.Id);
         var namesById = thingsById.ToDictionary(entry => entry.Key, entry => entry.Value.Name ?? string.Empty);
-        var siteOffsetSeconds = StatedValues.Of(snapshot, siteId).TryGetValue(UtcOffsetProperty, out var stated)
-                                && int.TryParse(stated, NumberStyles.Integer, CultureInfo.InvariantCulture, out var seconds)
-            ? seconds
-            : (int?)null;
         var moment = now ?? DateTimeOffset.UtcNow;
-        Func<int, (DateOnly Start, DateOnly End)> windowOfYears =
-            years => LatestCompleteYears.Of(years, moment, siteOffsetSeconds);
         var walked = WalkedPredicates.In(snapshot);
 
         var placesByDepth = PlacesByDepth(snapshot, siteId, walked.IsIn);
@@ -528,7 +524,7 @@ public static class CoveringSourceResolver
             // that was never callable, and leaving it out here would report it as an outage later.
             if (EndpointOf(snapshot, walked, thingsById, edge.SubjectId) is not { } endpoint) continue;
 
-            var calls = CallsFor(snapshot, walked, thingsById, namesById, edge.SubjectId, siteId, siteValues, windowOfYears);
+            var calls = CallsFor(snapshot, walked, thingsById, namesById, edge.SubjectId, siteId, siteValues, moment);
             covering.Add(new CoveringSource(
                 edge.SubjectId, source.Name ?? string.Empty, endpoint.Name ?? string.Empty, calls)
             {
@@ -604,9 +600,9 @@ public static class CoveringSourceResolver
         Guid sourceId,
         Guid siteId,
         IReadOnlyDictionary<string, string> siteValues,
-        Func<int, (DateOnly Start, DateOnly End)> windowOfYears)
+        DateTimeOffset now)
     {
-        var sourceValues = SourceValues(snapshot, thingsById, sourceId, windowOfYears);
+        var sourceValues = SourceValues(snapshot, thingsById, sourceId, now);
         return SubjectsCalledAbout(snapshot, walked, thingsById, namesById, sourceId, siteId)
             .Select(subjectId => new SourceCall(
                 subjectId,
@@ -627,13 +623,14 @@ public static class CoveringSourceResolver
         SnapshotDocument snapshot,
         IReadOnlyDictionary<Guid, SnapshotThing> thingsById,
         Guid sourceId,
-        Func<int, (DateOnly Start, DateOnly End)> windowOfYears)
+        DateTimeOffset now)
     {
         var values = new Dictionary<string, string>(StatedValues.Of(snapshot, sourceId), StringComparer.OrdinalIgnoreCase);
 
-        if (values.TryGetValue(ReachProperty, out var reach) && int.TryParse(reach, out var years) && years > 0)
+        if (WholeNumberIn(values, ReachProperty) is > 0 and var years
+            && WholeNumberIn(values, DaysUntilYearCountsProperty) is { } daysUntilYearCounts)
         {
-            var (start, end) = windowOfYears(years);
+            var (start, end) = LatestCompleteYears.Of(years, daysUntilYearCounts, now);
             values[WindowStartPlaceholder] = start.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
             values[WindowEndPlaceholder] = end.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
         }
@@ -652,6 +649,12 @@ public static class CoveringSourceResolver
 
         return values;
     }
+
+    private static int? WholeNumberIn(IReadOnlyDictionary<string, string> values, string name) =>
+        values.TryGetValue(name, out var stated)
+        && int.TryParse(stated, NumberStyles.None, CultureInfo.InvariantCulture, out var number)
+            ? number
+            : null;
 
     // The Things one source is called about for one site. A source that declares nothing it resolves
     // onto is called once, about the site; one that does is called once per Thing the site has of the

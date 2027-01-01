@@ -103,7 +103,7 @@ function MutationsPanel() {
           </div>
           <div className="space-y-3">
             {Object.values(mutations.ThingMutations).map((tm) => (
-              <div key={tm.ObjectId} className="border-l-2 border-blue-500 pl-3">
+              <div key={tm.ObjectId} className="border-s-2 border-blue-500 ps-3">
                 <h4 className="text-sm font-medium">{tm.ObjectName}</h4>
                 <div className="space-y-1 mt-1">
                   {tm.Mutations.map((m, i) => <MutationLine key={i} mutation={m} />)}
@@ -356,7 +356,7 @@ function SnapshotPanel() {
             {snapshot.Things.map((thing) => {
               const values = Object.entries(valuesAtAnInstant(thing));
               return (
-                <div key={thing.Id} className="border-l-2 border-emerald-500 pl-3">
+                <div key={thing.Id} className="border-s-2 border-emerald-500 ps-3">
                   <h4 className="text-sm font-medium">{thing.Name}</h4>
                   {values.length > 0 ? (
                     <div className="mt-1 space-y-0.5">

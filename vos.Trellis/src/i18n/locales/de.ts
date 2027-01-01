@@ -419,6 +419,7 @@ export const de: PartialResources = {
       value: 'Wert',
     },
     placesMap: {
+      groups: 'Was die Karte zeigt',
       mark: 'Auf der Karte markieren: {{label}}',
       howToMark: 'Drücken Sie an der Grenze auf die Karte. Mit der Tastatur verschieben Sie die Karte mit den Pfeiltasten und wählen dann „In der Mitte der Karte markieren“.',
       howToMove: 'Ziehen Sie eine Markierung auf der Karte, um sie zu verschieben.',
@@ -1054,6 +1055,9 @@ export const de: PartialResources = {
       markedAsEntrances: 'Eine Person markiert diese als die Eingänge',
       mobilityHubKey: 'Mobilitätsstation aus',
       mobilityHubLabel: 'Beschriftung des Schalters für eine Mobilitätsstation',
+      group: 'Gruppe, nach ihrem Schlüssel',
+      startsOff: 'Aus, bis jemand sie einschaltet',
+      widthMetres: 'Eine Breite in Metern für alle',
       fromDegrees: 'Richtung, aus der er kommt',
       latitude: 'Breitengrad',
       longitude: 'Längengrad',

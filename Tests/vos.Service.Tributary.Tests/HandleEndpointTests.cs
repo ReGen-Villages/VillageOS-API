@@ -156,7 +156,7 @@ public class HandleEndpointTests
         var response = await client.PostAsJsonAsync("/handle", new { endpointName = "EP" });
 
         response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
-        (await response.Content.ReadAsStringAsync()).Should().Contain("ambiguous properties for url/httpMethod");
+        (await response.Content.ReadAsStringAsync()).Should().Contain("ambiguous properties for url: Endpoint.url, Other.url.");
     }
 
     [Fact]

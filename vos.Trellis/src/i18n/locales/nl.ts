@@ -419,6 +419,7 @@ export const nl: PartialResources = {
       value: 'Waarde',
     },
     placesMap: {
+      groups: 'Wat de kaart toont',
       mark: 'Markeer op de kaart: {{label}}',
       howToMark: 'Druk op de kaart bij de grens. Met het toetsenbord verschuift u de kaart met de pijltoetsen en gebruikt u daarna “Markeer in het midden van de kaart”.',
       howToMove: 'Sleep er een op de kaart om die te verplaatsen.',
@@ -1054,6 +1055,9 @@ export const nl: PartialResources = {
       markedAsEntrances: 'Een persoon markeert deze als de ingangen',
       mobilityHubKey: 'Mobiliteitshub uit',
       mobilityHubLabel: 'Tekst van de schakelaar voor een mobiliteitshub',
+      group: 'Groep, met haar sleutel',
+      startsOff: 'Uit tot iemand haar aanzet',
+      widthMetres: 'Eén breedte in meters voor alle',
       fromDegrees: 'Richting waar hij vandaan komt',
       latitude: 'Breedtegraad',
       longitude: 'Lengtegraad',

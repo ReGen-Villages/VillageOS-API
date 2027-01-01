@@ -46,7 +46,7 @@ function Facts({ section, context, layout }: { section: DashboardSection; contex
 
   return (
     <section aria-label={section.title}>
-      <dl className={layout === 'row' ? 'mt-3 flex flex-wrap gap-x-8 gap-y-2' : 'grid grid-cols-2 gap-x-6 gap-y-1 text-right'}>
+      <dl className={layout === 'row' ? 'mt-3 flex flex-wrap gap-x-8 gap-y-2' : 'grid grid-cols-2 gap-x-6 gap-y-1 text-end'}>
         {figures.map((figure, at) => {
           const answered = asNumber(answers[at]?.value ?? null);
           return (

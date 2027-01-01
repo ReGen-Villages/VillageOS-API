@@ -419,6 +419,7 @@ export const fr: PartialResources = {
       value: 'Valeur',
     },
     placesMap: {
+      groups: 'Ce que montre la carte',
       mark: 'Marquer sur la carte : {{label}}',
       howToMark: 'Appuyez sur la carte près de la limite. Au clavier, déplacez la carte avec les flèches, puis utilisez « Marquer au milieu de la carte ».',
       howToMove: 'Faites glisser une marque sur la carte pour la déplacer.',
@@ -1054,6 +1055,9 @@ export const fr: PartialResources = {
       markedAsEntrances: 'Une personne marque ceux-ci comme les entrées',
       mobilityHubKey: 'Pôle de mobilité depuis',
       mobilityHubLabel: 'Texte de l’interrupteur du pôle de mobilité',
+      group: 'Groupe, par sa clé',
+      startsOff: 'Masqué jusqu’à ce que quelqu’un l’affiche',
+      widthMetres: 'Une largeur en mètres pour toutes',
       fromDegrees: 'Direction d’où elle vient',
       latitude: 'Latitude',
       longitude: 'Longitude',
