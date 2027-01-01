@@ -633,6 +633,44 @@ public static class TestGraphs
         return new RetryFixture(fx, pipe.Id, next.Id, input, echo);
     }
 
+    public sealed record SaveFixture(GraphFixture Fixture, Guid PipelineId, GraphThing In, GraphThing First, GraphThing Second, GraphThing Save, GraphThing Out);
+
+    // In → Level → Draw → Save → Out. Level proposes what it calculates, Draw may, and Save saves it.
+    public static SaveFixture SavePipeline(bool secondProposes, bool secondMayBeCalledAgain, params (string Name, object Value)[] policyOfTheFirst)
+    {
+        var fx = new GraphFixture();
+        var vocabulary = fx.DeclareVocabulary();
+        fx.Thing("carries");
+        GraphThing Step(string name, string subdomain, params (string Name, object Value)[] properties) =>
+            ServiceNode(fx, vocabulary, InputOutputPrototype(fx, vocabulary, $"{name}Proto"), name, subdomain, properties);
+        var (first, second, save) = (Step("Level", "level", policyOfTheFirst), Step("Draw", "draw"), Step("Save", "save"));
+        fx.State(fx.Get("LevelSvc"), ModelNames.ProposesWrites, true);
+        fx.State(fx.Get("DrawSvc"), ModelNames.ProposesWrites, secondProposes);
+        fx.State(fx.Get("DrawSvc"), ModelNames.MayBeCalledAgain, secondMayBeCalledAgain);
+        fx.State(fx.Get("SaveSvc"), ModelNames.SavesProposals, true);
+
+        var input = fx.Thing("In");
+        fx.Rel(input, vocabulary.Is, vocabulary.PipelineInput);
+        var seedPort = fx.Thing("in.seed", ("direction", "out"), ("type", "any"), ("portName", "seed"));
+        fx.Rel(seedPort, vocabulary.Is, vocabulary.Port);
+        fx.Rel(input, vocabulary.HoldsPort, seedPort);
+        var output = fx.Thing("Out");
+        fx.Rel(output, vocabulary.Is, vocabulary.PipelineOutput);
+        var resultPort = fx.Thing("out.result", ("direction", "in"), ("type", "any"), ("portName", "result"));
+        fx.Rel(resultPort, vocabulary.Is, vocabulary.Port);
+        fx.Rel(output, vocabulary.HoldsPort, resultPort);
+
+        var pipe = fx.Thing("SaveDemo");
+        fx.Rel(pipe, vocabulary.Is, vocabulary.Pipeline);
+        fx.Publish(pipe);
+        foreach (var box in new[] { input, first, second, save, output }) fx.Rel(pipe, vocabulary.HoldsBox, box);
+        fx.Wire(input, "seed", first, "in");
+        fx.Wire(first, "out", second, "in");
+        fx.Wire(second, "out", save, "in");
+        fx.Wire(save, "out", output, "result");
+        return new SaveFixture(fx, pipe.Id, input, first, second, save, output);
+    }
+
     // The three ways the target of a relationship the broker sends can start a pipeline, and one way it cannot.
     public sealed record StartFixture(
         GraphFixture Fixture,
