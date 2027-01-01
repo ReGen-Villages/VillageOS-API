@@ -1315,19 +1315,19 @@ public class RetryTests
         gateway.AttemptsRecorded.Select(recorded => recorded.Attempt.Kind).Should().Equal(FailureKinds.NotReached, FailureKinds.NotReached, null);
     }
 
-    // Two model minutes pass in twenty real milliseconds here, so a pause counted on the model clock would end the trying.
+    // A model hour passes in six tenths of a real second here, so two pauses counted on the model clock would end the trying.
     [Fact]
     public async Task The_pause_of_a_rule_takes_real_seconds_on_a_fast_model_clock_and_counts_as_such_against_the_trying_time()
     {
-        var (retry, gateway, executor) = ArrangeWithRules(call => call < 3 ? FailureOfKind(FailureKinds.NotReached) : Answer(), policy: [(ModelNames.TryingMinutes, 2)],
-            (PipelineRoles.NotReached, [(ModelNames.Attempts, 3), (ModelNames.PauseSeconds, 0.2)]));
+        var (retry, gateway, executor) = ArrangeWithRules(call => call < 3 ? FailureOfKind(FailureKinds.NotReached) : Answer(), policy: [(ModelNames.TryingMinutes, 60)],
+            (PipelineRoles.NotReached, [(ModelNames.Attempts, 3), (ModelNames.PauseSeconds, 0.5)]));
         var watch = System.Diagnostics.Stopwatch.StartNew();
 
         var result = await executor.RunAsync(retry.PipelineId, Seed(), CancellationToken.None);
 
         result.Success.Should().BeTrue();
         gateway.Called.Should().HaveCount(3);
-        watch.Elapsed.Should().BeGreaterThan(TimeSpan.FromMilliseconds(390));
+        watch.Elapsed.Should().BeGreaterThan(TimeSpan.FromMilliseconds(980));
     }
 
     [Fact]

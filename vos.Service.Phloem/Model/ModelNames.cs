@@ -60,6 +60,7 @@ public static class ModelNames
     public const string Attempts = "attempts";
     public const string Number = "number";
     public const string PauseMinutes = "pauseMinutes";
+    public const string PauseSeconds = "pauseSeconds";
     public const string PauseGrowth = "pauseGrowth";
     public const string PauseSpread = "pauseSpread";
     public const string TryingMinutes = "tryingMinutes";

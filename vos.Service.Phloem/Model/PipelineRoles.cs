@@ -1,3 +1,4 @@
+using vos.Service.Shared.DagNode;
 using vos.Service.Shared.Roles;
 
 namespace vos.Service.Phloem.Model;
@@ -55,6 +56,16 @@ public static class PipelineRoles
     // enter that state along awaitsThrough.
     public static readonly Role CompletionRange = new("completionRange", new("8855f3e8-6717-542a-9d49-2d91880d2751"));
     public static readonly Role AwaitsThrough = new("awaitsThrough", new("4dd13e97-1305-566e-a922-7333e514aa64"));
+    // A node reaches its rule for a kind of failure along holdsFailureRule. The rule, and an attempt that failed, reach
+    // the kind along ofFailureKind.
+    public static readonly Role HoldsFailureRule = new("holdsFailureRule", new("322b93eb-6dac-5e3c-802e-feecb38a3bca"));
+    public static readonly Role OfFailureKind = new("ofFailureKind", new("ba359165-cdba-5925-927f-b9d53fd3f8be"));
+    public static readonly Role SomethingChanged = new(FailureKinds.SomethingChanged, new("96a4ba5b-3b89-5918-8ed4-eafba90017ba"));
+    public static readonly Role NotReached = new(FailureKinds.NotReached, new("d8452c2b-2833-5375-8bd1-455cab920ed7"));
+    public static readonly Role RefusedByARule = new(FailureKinds.RefusedByARule, new("0f289625-9fff-55c3-828e-a0b1fd9dc912"));
+    public static readonly Role NoRight = new(FailureKinds.NoRight, new("92b0705d-224d-53d3-b9bf-1f467f5456d5"));
+    public static readonly IReadOnlyList<Role> KindsOfFailure = [SomethingChanged, NotReached, RefusedByARule, NoRight];
+
     // A waiting node run reaches the Thing it waits for along awaitedThing and the range it waits for along stateWatch,
     // and the platform answers it through the connection its archetype notifies.
     public static readonly Role AwaitedThing = new("awaitedThing", new("6548fbdd-3474-5043-9864-abb665bb2d4b"));

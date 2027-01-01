@@ -443,13 +443,14 @@ public class MyceliumGatewayTests
                 [PipelineRoles.ExternalSystem.Id, PipelineRoles.StandsFor.Id, PipelineRoles.ToldThrough.Id, PipelineRoles.Choice.Id,
                  PipelineRoles.CompletionRange.Id, PipelineRoles.AwaitsThrough.Id, PipelineRoles.PipelineTell.Id, PipelineRoles.PipelineFollowOn.Id,
                  PipelineRoles.PipelineStop.Id, PipelineRoles.RequestedBy.Id, PipelineRoles.PipelineWait.Id, PipelineRoles.ReachedAlong.Id, PipelineRoles.PipelineRelate.Id,
-                 PipelineRoles.NotifiedConnection.Id]));
+                 PipelineRoles.NotifiedConnection.Id, PipelineRoles.HoldsFailureRule.Id, PipelineRoles.OfFailureKind.Id,
+                 .. PipelineRoles.KindsOfFailure.Select(role => role.Id)]));
 
         var rules = selector.GetProperty("traverse").EnumerateArray().ToList();
         rules.Select(rule => rule.TryGetProperty("predicateRole", out var role) ? role.GetString() : rule.GetProperty("predicate").GetString())
             .Should().Equal(PipelineRoles.HoldsBox.Id.ToString(), PipelineRoles.CallsThrough.Id.ToString(), PipelineRoles.RunsOn.Id.ToString(),
-                PipelineRoles.HoldsWire.Id.ToString(), PipelineRoles.HoldsPath.Id.ToString(), PlatformPredicates.Is, PipelineRoles.HoldsPort.Id.ToString(),
-                ModelNames.Binds,
+                PipelineRoles.HoldsWire.Id.ToString(), PipelineRoles.HoldsPath.Id.ToString(), PipelineRoles.HoldsFailureRule.Id.ToString(),
+                PlatformPredicates.Is, PipelineRoles.HoldsPort.Id.ToString(), ModelNames.Binds,
                 PipelineRoles.InputConnector.Id.ToString(), PipelineRoles.OutputConnector.Id.ToString(), PipelineRoles.StandsFor.Id.ToString(),
                 PipelineRoles.ToldThrough.Id.ToString(), PipelineRoles.NotifiedConnection.Id.ToString(),
                 PipelineRoles.Choice.Id.ToString(), PipelineRoles.CompletionRange.Id.ToString(),

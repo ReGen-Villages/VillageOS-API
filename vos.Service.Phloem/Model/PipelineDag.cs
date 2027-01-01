@@ -28,14 +28,31 @@ public sealed record Telling(Guid SystemId, string SystemName, Guid PredicateId)
 // The pipeline an end node stands for: a run reaching the end starts a run of it with what reached the end.
 public sealed record Starting(Guid PipelineId, string PipelineName);
 
-// The length is model time. A pause the service asked for counts against the trying time as it passes in real time.
-public readonly record struct RetryPause(TimeSpan Length, bool WasAskedFor);
+// The length is model time. A pause given in real seconds counts against the trying time as it passes in real time.
+public readonly record struct RetryPause(TimeSpan Length, bool CountsInRealTime);
+
+// How a node keeps trying after failures of one kind. The pause is in real seconds, because a person may be waiting.
+public sealed record FailureRule(int Attempts, double PauseSeconds, double PauseGrowth)
+{
+    public RetryPause? PauseBefore(int attemptNumber, double? askedSeconds, double clockRate, TimeSpan timeLeft)
+    {
+        var seconds = Math.Max(PauseSeconds * Math.Pow(PauseGrowth, attemptNumber - 2), askedSeconds ?? 0);
+        return seconds > timeLeft.TotalSeconds
+            ? null
+            : new RetryPause(TimeSpan.FromSeconds(seconds * RetryPolicy.ModelSecondsInARealOne(clockRate)), CountsInRealTime: true);
+    }
+}
 
 // How a node keeps calling a service it cannot reach, or one that answered its failure can be tried again: how many
 // attempts, the pause before the second in model minutes, the multiplier the pause grows by each attempt, the
 // fraction of the pause added at random, and how long trying may last from the first attempt.
 public sealed record RetryPolicy(int Attempts, double PauseMinutes, double PauseGrowth, double PauseSpread, double TryingMinutes)
 {
+    private static readonly IReadOnlyDictionary<string, FailureRule> NoRules = new Dictionary<string, FailureRule>();
+
+    // The trying time holds for every kind together.
+    public IReadOnlyDictionary<string, FailureRule> ByKind { get; init; } = NoRules;
+
     public TimeSpan PauseBefore(int attemptNumber, double spreadDraw) =>
         TimeSpan.FromMinutes(PauseMinutes * Math.Pow(PauseGrowth, attemptNumber - 2) * (1 + PauseSpread * spreadDraw));
 
@@ -46,8 +63,8 @@ public sealed record RetryPolicy(int Attempts, double PauseMinutes, double Pause
         var pause = PauseBefore(attemptNumber, spreadDraw);
         if (pause > timeLeft || askedSeconds > timeLeft.TotalSeconds) return null;
         return askedSeconds * ModelSecondsInARealOne(clockRate) is { } seconds && seconds > pause.TotalSeconds
-            ? new RetryPause(TimeSpan.FromSeconds(seconds), WasAskedFor: true)
-            : new RetryPause(pause, WasAskedFor: false);
+            ? new RetryPause(TimeSpan.FromSeconds(seconds), CountsInRealTime: true)
+            : new RetryPause(pause, CountsInRealTime: false);
     }
 
     // Nought seconds counts as no wait asked, or the step would be called over and over without a pause.
@@ -56,10 +73,10 @@ public sealed record RetryPolicy(int Attempts, double PauseMinutes, double Pause
         if (askedSeconds is not > 0) return PauseBefore(2, spreadDraw: 0, askedSeconds: null, clockRate, timeLeft);
         return askedSeconds > timeLeft.TotalSeconds
             ? null
-            : new RetryPause(TimeSpan.FromSeconds(askedSeconds.Value * ModelSecondsInARealOne(clockRate)), WasAskedFor: true);
+            : new RetryPause(TimeSpan.FromSeconds(askedSeconds.Value * ModelSecondsInARealOne(clockRate)), CountsInRealTime: true);
     }
 
-    private static double ModelSecondsInARealOne(double clockRate) => clockRate > 0 ? clockRate : 1;
+    public static double ModelSecondsInARealOne(double clockRate) => clockRate > 0 ? clockRate : 1;
 
     public TimeSpan TryingTime => TimeSpan.FromMinutes(TryingMinutes);
 }

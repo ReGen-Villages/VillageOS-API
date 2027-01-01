@@ -69,7 +69,7 @@ public sealed class MyceliumGateway : MyceliumClientBase, IMyceliumGateway, IAsy
         [.. PipelineRoles.DagRoles, PipelineRoles.ExternalSystem, PipelineRoles.StandsFor, PipelineRoles.ToldThrough, PipelineRoles.Choice,
          PipelineRoles.CompletionRange, PipelineRoles.AwaitsThrough, PipelineRoles.PipelineTell, PipelineRoles.PipelineFollowOn,
          PipelineRoles.PipelineStop, PipelineRoles.RequestedBy, PipelineRoles.PipelineWait, PipelineRoles.ReachedAlong, PipelineRoles.PipelineRelate,
-         PipelineRoles.NotifiedConnection];
+         PipelineRoles.NotifiedConnection, PipelineRoles.HoldsFailureRule, PipelineRoles.OfFailureKind, .. PipelineRoles.KindsOfFailure];
 
     private static readonly IReadOnlyList<Role> StartRoles =
     [
@@ -100,6 +100,7 @@ public sealed class MyceliumGateway : MyceliumClientBase, IMyceliumGateway, IAsy
                 new { predicateRole = PipelineRoles.RunsOn.Id, direction = "outgoing", depth = 1 },
                 new { predicateRole = PipelineRoles.HoldsWire.Id, direction = "outgoing", depth = 1 },
                 new { predicateRole = PipelineRoles.HoldsPath.Id, direction = "outgoing", depth = 1 },
+                new { predicateRole = PipelineRoles.HoldsFailureRule.Id, direction = "outgoing", depth = 1 },
                 new { predicate = PlatformPredicates.Is, direction = "outgoing", depth = 1 },
                 new { predicateRole = PipelineRoles.HoldsPort.Id, direction = "outgoing", depth = 1 },
                 FollowBindingsAsSent,
@@ -421,11 +422,12 @@ public sealed class MyceliumGateway : MyceliumClientBase, IMyceliumGateway, IAsy
     {
         var selector = new
         {
-            ids = new[]
-            {
+            ids = (Guid[])
+            [
                 runId, PipelineRoles.RepeatedRun.Id, PipelineRoles.AwaitedThing.Id, PipelineRoles.StateWatch.Id,
                 PipelineRoles.HoldsNodeRun.Id, PipelineRoles.HoldsAttempt.Id, PipelineRoles.RunOf.Id, PipelineRoles.NodeRunOf.Id,
-            },
+                PipelineRoles.OfFailureKind.Id, .. PipelineRoles.KindsOfFailure.Select(role => role.Id),
+            ],
             names = new[] { ModelNames.Binds },
             traverse = new object[]
             {
@@ -440,6 +442,7 @@ public sealed class MyceliumGateway : MyceliumClientBase, IMyceliumGateway, IAsy
             {
                 new { predicateRole = PipelineRoles.HoldsNodeRun.Id, direction = "outgoing" },
                 new { predicateRole = PipelineRoles.HoldsAttempt.Id, direction = "outgoing" },
+                new { predicateRole = PipelineRoles.OfFailureKind.Id, direction = "outgoing" },
                 new { predicateRole = PipelineRoles.RunOf.Id, direction = "outgoing" },
                 new { predicateRole = PipelineRoles.NodeRunOf.Id, direction = "outgoing" },
                 CarryBindingsAsSent,
@@ -505,7 +508,8 @@ public sealed class MyceliumGateway : MyceliumClientBase, IMyceliumGateway, IAsy
                 || !DateTimeOffset.TryParse(held.PropertyString(ModelNames.StartedUtc), CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var started)
                 || !DateTimeOffset.TryParse(held.PropertyString(ModelNames.FinishedUtc), CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var finished))
                 continue;
-            attempts.Add(new AttemptRecord(number, started, finished, held.PropertyString(ModelNames.Status) ?? string.Empty, held.PropertyString(ModelNames.Error)));
+            attempts.Add(new AttemptRecord(number, started, finished, held.PropertyString(ModelNames.Status) ?? string.Empty, held.PropertyString(ModelNames.Error),
+                graph.KindOfFailure(held)));
         }
         return attempts.OrderBy(attempt => attempt.Number).ToList();
     }
@@ -526,6 +530,9 @@ public sealed class MyceliumGateway : MyceliumClientBase, IMyceliumGateway, IAsy
         // The broker names a Thing when it creates it and keeps that name, so a node run not written yet is given its own here.
         var nodeRunName = _nodeRunsOfRunsGoingOn.GetValueOrDefault(runId)?.GetValueOrDefault(nodeRunId)?.Name ?? $"NodeRun {nodeRunId:N}";
         var attemptKind = await BoundAsync(PipelineRoles.Attempt, cancellationToken);
+        List<(Guid, Guid, Guid)> failedAs = PipelineRoles.KindsOfFailure.FirstOrDefault(role => role.Word == attempt.Kind) is { } failure
+            ? [(attemptId, await BoundAsync(PipelineRoles.OfFailureKind, cancellationToken), await BoundAsync(failure, cancellationToken))]
+            : [];
         await WriteFragmentAsync(name,
         [
             (attemptId, name, properties),
@@ -534,6 +541,7 @@ public sealed class MyceliumGateway : MyceliumClientBase, IMyceliumGateway, IAsy
         [
             (attemptId, await ResolveByNameAsync(PlatformPredicates.Is, cancellationToken), attemptKind),
             (nodeRunId, await BoundAsync(PipelineRoles.HoldsAttempt, cancellationToken), attemptId),
+            .. failedAs,
         ], [], cancellationToken);
     }
 

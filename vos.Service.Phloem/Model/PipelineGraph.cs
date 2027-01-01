@@ -165,6 +165,12 @@ public sealed class PipelineGraph
                 yield return subject;
     }
 
+    public string? KindOfFailure(GraphThing holder)
+    {
+        var kind = OutgoingAlong(holder, PipelineRoles.OfFailureKind).FirstOrDefault();
+        return kind is null ? null : PipelineRoles.KindsOfFailure.FirstOrDefault(role => Bound(role)?.Id == kind.Id)?.Word;
+    }
+
     // Things the subject holds along the holding role that play the held role, each with the Thing it points at that
     // plays the target role — how a wire held as a Thing is found, and where it goes, without naming either predicate.
     //

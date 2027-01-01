@@ -1807,21 +1807,29 @@ public sealed class PipelineExecutor
 
     // A node with a retry policy is called again while its calls never reach the service or the service answers that
     // its failure can be tried again, each attempt written as it happens, with a pause between them measured on the
-    // model clock. Any other answer from the service is final, a refusal among them.
+    // model clock. A failure of a kind the node has a rule for is tried again by that rule, which counts only the attempts
+    // that failed as that kind. Any other answer from the service is final, a refusal among them.
     private async Task<NodeRunResult> AttemptAsync(
         DagNode node, Guid runId, RunSubject? subject, IReadOnlyDictionary<string, JsonElement> inputs, int? index, int total,
         IReadOnlyList<AttemptRecord> attemptsMade, ItemPlace? place, bool rehearsal, CancellationToken cancellationToken)
     {
         if (node.Retries is not { } policy)
         {
-            var (only, _, _, _) = await CallOnceAsync(node, runId, inputs, index, rehearsal, cancellationToken);
+            var only = (await CallOnceAsync(node, runId, inputs, index, rehearsal, cancellationToken)).Result;
             return await EndedWithItsSubjectAsync(runId, subject, only, cancellationToken) ?? only;
         }
 
-        var tryingCountedFrom = attemptsMade.Count > 0 ? attemptsMade[0].StartedUtc : Clock.GetUtcNow();
-        var number = attemptsMade.Count;
-        if (attemptsMade.Count > 0)
-            await PauseWithoutAPlaceAsync(place, runId, attemptsMade[^1].FinishedUtc + policy.PauseBefore(number + 1, 0), cancellationToken);
+        FailureRule? RuleFor(string? kind) => kind is null ? null : policy.ByKind.GetValueOrDefault(kind);
+        var attempts = attemptsMade.ToList();
+        int MadeOf(string? kind) => attempts.Count(attempt => attempt.Kind == kind);
+
+        var tryingCountedFrom = attempts.Count > 0 ? attempts[0].StartedUtc : Clock.GetUtcNow();
+        if (attempts.Count > 0)
+        {
+            var (last, next) = (attempts[^1], MadeOf(attempts[^1].Kind) + 1);
+            var pause = RuleFor(last.Kind)?.PauseBefore(next, askedSeconds: null, Clock.Rate, TimeSpan.MaxValue)?.Length ?? policy.PauseBefore(next, 0);
+            await PauseWithoutAPlaceAsync(place, runId, last.FinishedUtc + pause, cancellationToken);
+        }
 
         while (true)
         {
@@ -1830,27 +1838,30 @@ public sealed class PipelineExecutor
             var started = NowOnBothClocks();
             var outcome = await CallOnceAsync(node, runId, inputs, index, rehearsal, cancellationToken);
             var finished = NowOnBothClocks();
+            var rule = RuleFor(outcome.Kind);
+            var kind = rule is null ? null : outcome.Kind;
             if (outcome.NothingSent)
             {
                 tryingCountedFrom += finished.ModelAheadOfRealSince(started);
             }
             else
             {
-                number++;
-                var attempt = new AttemptRecord(number, started.Model, finished.Model, outcome.Result.Status, outcome.Result.Error);
+                var attempt = new AttemptRecord(attempts.Count + 1, started.Model, finished.Model, outcome.Result.Status, outcome.Result.Error, kind);
+                attempts.Add(attempt);
                 await BestEffort(() => _gateway.RecordAttemptAsync(runId, node.NodeId, index, attempt, cancellationToken), "record attempt");
             }
             if (await EndedWithItsSubjectAsync(runId, subject, outcome.Result, cancellationToken) is { } ended) return ended;
-            if (!outcome.CanBeTriedAgain || number >= policy.Attempts) return outcome.Result;
+            var made = MadeOf(kind);
+            if (rule is null && !outcome.CanBeTriedAgain || made >= (rule?.Attempts ?? policy.Attempts)) return outcome.Result;
 
             var timeLeft = tryingCountedFrom + policy.TryingTime - finished.Model;
-            var nextPause = outcome.NothingSent
-                ? policy.PauseAfterNothingWasSent(outcome.AskedSeconds, Clock.Rate, timeLeft)
-                : policy.PauseBefore(number + 1, Random.Shared.NextDouble(), outcome.AskedSeconds, Clock.Rate, timeLeft);
+            var nextPause = outcome.NothingSent ? policy.PauseAfterNothingWasSent(outcome.AskedSeconds, Clock.Rate, timeLeft)
+                : rule is not null ? rule.PauseBefore(made + 1, outcome.AskedSeconds, Clock.Rate, timeLeft)
+                : policy.PauseBefore(made + 1, Random.Shared.NextDouble(), outcome.AskedSeconds, Clock.Rate, timeLeft);
             if (nextPause is not { } pause) return outcome.Result;
             await BestEffort(() => _gateway.SetNodeRunStatusAsync(runId, node.NodeId, node.Name, RunStatus.Trying, null, cancellationToken, index, total), "persist node trying");
             await PauseWithoutAPlaceAsync(place, runId, finished.Model + pause.Length, cancellationToken);
-            if (pause.WasAskedFor) tryingCountedFrom += NowOnBothClocks().ModelAheadOfRealSince(finished);
+            if (pause.CountsInRealTime) tryingCountedFrom += NowOnBothClocks().ModelAheadOfRealSince(finished);
         }
     }
 
@@ -1905,7 +1916,7 @@ public sealed class PipelineExecutor
     }
 
     // AskedSeconds is the real time the service asked to be left before the next attempt.
-    private sealed record CallOutcome(NodeRunResult Result, bool CanBeTriedAgain, double? AskedSeconds = null, bool NothingSent = false);
+    private sealed record CallOutcome(NodeRunResult Result, bool CanBeTriedAgain, double? AskedSeconds = null, bool NothingSent = false, string? Kind = null);
 
     // A call that threw, or that the broker answered for a service it could not reach, never reached the service and
     // can be tried again. An answer from the service can be tried again only where it says so.
@@ -1921,23 +1932,25 @@ public sealed class PipelineExecutor
         }
         catch (Exception ex)
         {
-            return new CallOutcome(Failure(node, $"Service call to '{node.Subdomain}' failed: {ex.Message}"), CanBeTriedAgain: true);
+            return new CallOutcome(Failure(node, $"Service call to '{node.Subdomain}' failed: {ex.Message}"), CanBeTriedAgain: true, Kind: FailureKinds.NotReached);
         }
 
         if (nodeCall.StatusCode is < 200 or >= 300)
         {
             var why = PlatformAnswer.ErrorWordsIn(nodeCall.Body) is { } words ? $": {words}" : ".";
-            return new CallOutcome(Failure(node, $"Node '{node.Name}' returned HTTP {nodeCall.StatusCode}{why}"), CanBeTriedAgain: nodeCall.StatusCode >= 500);
+            var unreached = nodeCall.StatusCode >= 500;
+            return new CallOutcome(Failure(node, $"Node '{node.Name}' returned HTTP {nodeCall.StatusCode}{why}"), CanBeTriedAgain: unreached,
+                Kind: unreached ? FailureKinds.NotReached : null);
         }
 
-        var (answer, retry) = ParseNodeResponse(node, nodeCall.Body);
-        return new CallOutcome(NodeChoices.Choose(node, inputs, answer, Clock), retry is not null, retry?.AfterSeconds, retry is { NothingSent: true });
+        var (answer, retry, kind) = ParseNodeResponse(node, nodeCall.Body);
+        return new CallOutcome(NodeChoices.Choose(node, inputs, answer, Clock), retry is not null, retry?.AfterSeconds, retry is { NothingSent: true }, kind);
     }
 
     private static readonly JsonElement NullJson = JsonSerializer.SerializeToElement<object?>(null);
 
-    // Retry is null unless a fail answer says it can be tried again.
-    private static (NodeRunResult Answer, RetryAnswer? Retry) ParseNodeResponse(DagNode node, string body)
+    // Retry is null unless a fail answer says it can be tried again, and Kind unless it names the kind of its failure.
+    private static (NodeRunResult Answer, RetryAnswer? Retry, string? Kind) ParseNodeResponse(DagNode node, string body)
     {
         try
         {
@@ -1946,7 +1959,7 @@ public sealed class PipelineExecutor
                 ? r.GetString()
                 : null;
             if (answered is not (ModelNames.ResultSuccess or ModelNames.ResultFail))
-                return (Failure(node, $"'{node.Name}' answered no result: an answer says \"result\": \"{ModelNames.ResultSuccess}\" or \"{ModelNames.ResultFail}\"."), null);
+                return (Failure(node, $"'{node.Name}' answered no result: an answer says \"result\": \"{ModelNames.ResultSuccess}\" or \"{ModelNames.ResultFail}\"."), null, null);
 
             var outputs = new Dictionary<string, JsonElement>(StringComparer.Ordinal);
             if (root.TryGetProperty("outputs", out var o) && o.ValueKind == JsonValueKind.Object)
@@ -1958,14 +1971,15 @@ public sealed class PipelineExecutor
             if (answered == ModelNames.ResultFail)
             {
                 var error = root.TryGetProperty("error", out var e) && e.ValueKind == JsonValueKind.String ? e.GetString() : null;
-                return (new NodeRunResult(node.NodeId, node.Name, RunStatus.Failed, outputs, error ?? $"'{node.Name}' answered fail."), RetryAskedIn(root));
+                var kind = root.TryGetProperty(NodeResponse.KindProperty, out var k) && k.ValueKind == JsonValueKind.String ? k.GetString() : null;
+                return (new NodeRunResult(node.NodeId, node.Name, RunStatus.Failed, outputs, error ?? $"'{node.Name}' answered fail."), RetryAskedIn(root), kind);
             }
 
-            return (new NodeRunResult(node.NodeId, node.Name, RunStatus.Succeeded, outputs, null), null);
+            return (new NodeRunResult(node.NodeId, node.Name, RunStatus.Succeeded, outputs, null), null, null);
         }
         catch (JsonException)
         {
-            return (Failure(node, $"Node '{node.Name}' returned a non-JSON response."), null);
+            return (Failure(node, $"Node '{node.Name}' returned a non-JSON response."), null, null);
         }
     }
 

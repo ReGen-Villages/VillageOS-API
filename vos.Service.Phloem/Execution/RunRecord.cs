@@ -2,8 +2,9 @@ using System.Text.Json;
 
 namespace vos.Service.Phloem.Execution;
 
-// One call of a node's service as the model holds it: when it ran on the model clock and how it ended.
-public sealed record AttemptRecord(int Number, DateTimeOffset StartedUtc, DateTimeOffset FinishedUtc, string Status, string? Error);
+// One call of a node's service as the model holds it: when it ran on the model clock and how it ended. Kind is the kind
+// of failure whose rule on the node the attempt counts against, and null for every other attempt.
+public sealed record AttemptRecord(int Number, DateTimeOffset StartedUtc, DateTimeOffset FinishedUtc, string Status, string? Error, string? Kind = null);
 
 // What the model holds of one node in one run: its node run's status, the outputs it answered, the attempts it made,
 // the error it failed with, the decision it named, and each item's own record, with its number, when it ran once per item.
