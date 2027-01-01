@@ -801,6 +801,9 @@ public partial class MyceliumClient
     public virtual async Task<JsonElement?> GetThingAtTimeAsync(Guid id, DateTime? timestamp = null) =>
         await ReadUnlessNotFoundAsync($"{_myceliumUrl}/api/things/{id}{Query(("timestamp", timestamp?.ToString("O")))}");
 
+    public virtual async Task<JsonElement?> GetThingAtTimeEvenIfDeletedSinceAsync(Guid id, DateTime timestamp) =>
+        await ReadUnlessNotFoundAsync($"{_myceliumUrl}/api/things/{id}{Query(("timestamp", timestamp.ToString("O")), ("retracted", "true"))}");
+
     public virtual async Task<JsonElement> GetPropertyVersionsAsync(
         Guid thingId, string propertyName, DateTime? startTime = null, DateTime? endTime = null) =>
         await ReadAsync(
@@ -820,6 +823,9 @@ public partial class MyceliumClient
 
     public virtual async Task<JsonElement> ReduceHistoryAsync(JsonNode question) =>
         await AnsweredAsync(await _httpClient.PostAsync($"{_myceliumUrl}/api/temporal/reduce", JsonText(question.ToJsonString())));
+
+    public virtual async Task<JsonElement> ListChangesAsync(JsonNode question) =>
+        await AnsweredAsync(await _httpClient.PostAsync($"{_myceliumUrl}/api/temporal/changes", JsonText(question.ToJsonString())));
 
     public virtual async Task<JsonElement> GetPlatformTimeAsync() => await ReadAsync($"{_myceliumUrl}/api/time");
 

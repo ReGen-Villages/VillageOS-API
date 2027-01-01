@@ -29,6 +29,13 @@ public static class PropertyTypeNames
         ["System.Guid"] = "vos.Guid",
     };
 
+    private static readonly HashSet<string> WorkedOut = new(StringComparer.Ordinal)
+    {
+        "vos.DerivedDecimal", "vos.DerivedInteger", "vos.DerivedSet", "vos.DerivedValue", "vos.DecimalExpression",
+    };
+
+    public static bool IsWorkedOut(string type) => WorkedOut.Contains(type);
+
     public static string Canonical(string typed) =>
         Aliases.TryGetValue(typed, out var canonical) ? canonical : typed;
 }

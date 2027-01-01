@@ -70,6 +70,7 @@ public class WhatEachCallOfTheClientSendsTests
         [$"GET /api/relationships/{Id}/properties/{Named}/versions?startTime={FromSent}&endTime={ToSent}&limit=5"] =
             client => client.GetRelationshipPropertyVersionsAsync(AnyId, AnyName, From, To, limit: 5),
         ["""POST /api/temporal/reduce {"Property":"level"}"""] = client => client.ReduceHistoryAsync(new JsonObject { ["Property"] = "level" }),
+        ["""POST /api/temporal/changes {"Limit":5}"""] = client => client.ListChangesAsync(new JsonObject { ["Limit"] = 5 }),
         ["GET /api/time"] = client => client.GetPlatformTimeAsync(),
         [$"GET /api/things/{Id}/mutations?startTime={FromSent}"] = client => client.GetThingMutationsAsync(AnyId, From),
         [$"GET /api/mutations?endTime={ToSent}"] = client => client.GetModelMutationsAsync(null, To),
@@ -93,6 +94,7 @@ public class WhatEachCallOfTheClientSendsTests
         [$"GET /api/things?boundBy={Id}"] = client => client.GetThingBoundByAsync(AnyId),
         [$"GET /api/relationships/{Id}"] = client => client.GetRelationshipAsync(AnyId),
         [$"GET /api/things/{Id}?timestamp={FromSent}"] = client => client.GetThingAtTimeAsync(AnyId, From),
+        [$"GET /api/things/{Id}?timestamp={FromSent}&retracted=true"] = client => client.GetThingAtTimeEvenIfDeletedSinceAsync(AnyId, From),
         [$"GET /api/things/{Id}/ranges/{Named}"] = client => client.GetRangeAsync(AnyId, AnyName),
     };
 

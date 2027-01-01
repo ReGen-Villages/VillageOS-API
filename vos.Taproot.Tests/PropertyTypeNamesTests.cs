@@ -24,6 +24,17 @@ public class PropertyTypeNamesTests
     }
 
     [Theory]
+    [InlineData("vos.DerivedDecimal", true)]
+    [InlineData("vos.DerivedInteger", true)]
+    [InlineData("vos.DerivedSet", true)]
+    [InlineData("vos.DerivedValue", true)]
+    [InlineData("vos.DecimalExpression", true)]
+    [InlineData("vos.Decimal", false)]
+    [InlineData("", false)]
+    public void A_type_the_platform_works_out_is_told_from_one_it_is_given(string type, bool workedOut) =>
+        PropertyTypeNames.IsWorkedOut(type).Should().Be(workedOut);
+
+    [Theory]
     [InlineData("vos.Integer")]
     [InlineData("vos.GeoJson")]
     [InlineData("banana")]
