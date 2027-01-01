@@ -72,7 +72,7 @@ public class WhatChangedIsListedTests
             {"More":false,"Changes":[{"At":"2026-09-20T12:16:48Z","ThingId":"{{model.North}}","ThingName":"North reservoir",
               "Property":"capacity","Before":null,"After":240,"Relationship":null}]}
             """;
-        return model.Answer;
+        return MyceliumFor(() => "viewer", model.Answer);
     }
 
     private static ValueTask<CallToolResult> AskAsync(ServerUnderTest server, params (string Name, object? Value)[] arguments) =>
