@@ -23,6 +23,7 @@ internal sealed class AModelTakingChanges
     private readonly Dictionary<(Guid Holder, string Property), string> _properties = [];
     private readonly Dictionary<(Guid Holder, string Name), (string Condition, string? Bounds)> _ranges = [];
     private readonly HashSet<(Guid Thing, string Condition)> _met = [];
+    private readonly Dictionary<(Guid Holder, string Property), string> _historyKept = [];
     private readonly Guid _rangeKind;
     private readonly Guid _judges;
     private readonly Guid _watches;
@@ -46,6 +47,8 @@ internal sealed class AModelTakingChanges
     public const string AConditionThePlatformCannotRead = "flow <";
 
     public List<Guid> Judged { get; } = [];
+    public List<Guid> Group { get; } = [];
+    public bool IgnoresThatAPreviewWasAskedFor { get; set; }
     public List<WriteSent> Writes { get; } = [];
     public List<JsonNode> Reported { get; } = [];
     public Func<WriteSent, HttpResponseMessage?> Refusing { get; set; } = _ => null;
@@ -126,6 +129,19 @@ internal sealed class AModelTakingChanges
         _properties[(holder, property)] =
             $$"""{"Path":"{{property}}","Value":{{value}},"Type":"{{type}}","IsInherited":{{(inherited ? "true" : "false")}},"InheritedFrom":null}""";
 
+    public void KeepHistory(Guid holder, string property, string mode) =>
+        _historyKept[(holder, property)] =
+            $$"""{"PropertyName":"{{property}}","Mode":"{{mode}}","RingBufferCapacity":100,"RingBufferCount":0,"SampleRate":10,"SampleSeconds":60}""";
+
+    public Guid HoldCall(string state, bool startedByAState = true)
+    {
+        var record = startedByAState ? Relate(Spring, CallRecord, _gaugeConnection) : Relate(Gauge, Reads, Reservoir);
+        Hold(record, "__CallState", $"\"{state}\"", "vos.String");
+        Hold(record, "__CallAttempts", "3", "vos.Integer");
+        Hold(record, "__CallLastError", "\"the gauge did not answer\"", "vos.String");
+        return record;
+    }
+
     public void HoldRange(Guid holder, string name, string condition, string? bounds = null) => _ranges[(holder, name)] = (condition, bounds);
 
     public void Meets(Guid thing, params string[] conditions) => _met.UnionWith(conditions.Select(condition => (thing, condition)));
@@ -146,7 +162,10 @@ internal sealed class AModelTakingChanges
         var path = request.RequestUri!.AbsolutePath;
         if (path == "/api/ranges/validate") return Validated(request);
         if (path.EndsWith("/criteria/verdicts")) return Verdicts(Guid.Parse(path.Split('/')[^3]), request);
+        if (path == "/api/model/prune" && !IgnoresThatAPreviewWasAskedFor && AsksForAPreview(request)) return Json(GroupShown().ToJsonString());
         if (request.Method != HttpMethod.Get && path != "/api/snapshots") return Written(request, path);
+        if (path.Split('/') is [_, _, _, var keeping, "properties", var kept, "mode"])
+            return _historyKept.TryGetValue((Guid.Parse(keeping), kept), out var mode) ? Json(mode) : null;
         if (path.EndsWith("/ranges")) return Json(RangesOf(Guid.Parse(path.Split('/')[^2]), ofAThing: path.StartsWith("/api/things/")).ToJsonString());
 
         var asked = HttpUtility.ParseQueryString(request.RequestUri.Query);
@@ -171,6 +190,14 @@ internal sealed class AModelTakingChanges
         }
         return _held.Answer(request);
     }
+
+    private static bool AsksForAPreview(HttpRequestMessage request) =>
+        JsonNode.Parse(request.Content!.ReadAsStringAsync().Result)!["Preview"]?.GetValue<bool>() == true;
+
+    public JsonObject GroupShown() => new()
+    {
+        ["group"] = new JsonArray([.. Group.Select(member => (JsonNode)new JsonObject { ["id"] = member.ToString(), ["name"] = NameOf(member) })]),
+    };
 
     private static HttpResponseMessage Validated(HttpRequestMessage request)
     {

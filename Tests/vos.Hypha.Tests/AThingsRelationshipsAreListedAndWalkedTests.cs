@@ -117,6 +117,7 @@ public class AThingsRelationshipsAreListedAndWalkedTests
             var selected = Texts(selector["ids"]).Select(id => Guid.Parse(id))
                 .Concat(Texts(selector["names"]).SelectMany(Named))
                 .Where(_things.ContainsKey).ToHashSet();
+            selected.UnionWith((selector["traverse"]?.AsArray() ?? []).SelectMany(rule => OneStepAlong(rule!, selected)).ToList());
             var declinesRelationships = selector["includeRelationships"]?.GetValue<bool>() == false;
             var rules = selector["relationships"]?.AsArray().ToList() ?? new List<JsonNode?>();
             var carried = _relationships.Where(each => !declinesRelationships && (rules.Count == 0
@@ -151,6 +152,15 @@ public class AThingsRelationshipsAreListedAndWalkedTests
             var direction = rule["direction"]?.GetValue<string>() ?? "outgoing";
             return (direction != "incoming" && selected.Contains(each.Subject) && IsOfTheKindAsked(rule, each.Target))
                 || (direction != "outgoing" && selected.Contains(each.Target) && IsOfTheKindAsked(rule, each.Subject));
+        }
+
+        private IEnumerable<Guid> OneStepAlong(JsonNode rule, HashSet<Guid> from)
+        {
+            var along = rule["predicateRole"] is { } role ? BoundBy(Guid.Parse(role.GetValue<string>())) : [.. Named(rule["predicate"]!.GetValue<string>())];
+            var outgoing = rule["direction"]!.GetValue<string>() == "outgoing";
+            return _relationships
+                .Where(each => along.Contains(each.Predicate) && from.Contains(outgoing ? each.Subject : each.Target))
+                .Select(each => outgoing ? each.Target : each.Subject);
         }
 
         private bool IsOfTheKindAsked(JsonNode rule, Guid farEnd) =>
