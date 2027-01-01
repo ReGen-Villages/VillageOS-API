@@ -54,6 +54,55 @@ public class MyceliumStatusCommandHandlerTests
         Assert.Contains("count", output);
     }
 
+    private void ThePlatformIsReadyWithAService(string health, int failures)
+    {
+        _myceliumMock.Setup(b => b.GetSeedStatusAsync()).ReturnsAsync(Parse("""{"IsLoading":false,"Phase":"Done"}"""));
+        _myceliumMock.Setup(b => b.GetAllConnectionsAsync()).ReturnsAsync(Parse("""
+            [{"ConnectionId":"0b0f6a52-6a0e-4a0f-9a53-0d6a3f3f7c11","Name":"Drains","BindsService":true},
+             {"ConnectionId":"7f6d2f0e-3b0c-4a55-8a0b-5a5d1f0c2e44","Name":"Gauges","BindsService":false}]
+            """));
+        _myceliumMock.Setup(b => b.GetAllServicesAsync()).ReturnsAsync(Parse($$"""
+            [{"HandlerId":"0b0f6a52-6a0e-4a0f-9a53-0d6a3f3f7c11","HealthStatus":"{{health}}","ConsecutiveFailures":{{failures}},
+              "IsRunning":false,"LastContactTime":"2026-09-01T07:59:00Z"}]
+            """));
+    }
+
+    [Theory]
+    [InlineData("Unreachable", 3)]
+    [InlineData("Unhealthy", 0)]
+    [InlineData("Unknown", 1)]
+    public async Task Status_names_each_connection_whose_service_needs_attention(string health, int failures)
+    {
+        ThePlatformIsReadyWithAService(health, failures);
+
+        await ExecuteHandler("status");
+
+        var output = _writer.ToString();
+        Assert.Contains($"Drains: {health}, failures in a row: {failures}, last contact 2026-09-01T07:59:00", output);
+        Assert.DoesNotContain("Gauges", output);
+    }
+
+    [Fact]
+    public async Task Status_says_so_when_no_connection_needs_attention()
+    {
+        ThePlatformIsReadyWithAService("Healthy", 0);
+
+        await ExecuteHandler("status");
+
+        Assert.Contains("No connection needs attention.", _writer.ToString());
+    }
+
+    [Fact]
+    public async Task Status_reads_no_connections_while_the_platform_starts_up()
+    {
+        _myceliumMock.Setup(b => b.GetSeedStatusAsync()).ReturnsAsync(Parse("""{"IsLoading":true,"Phase":"Replaying"}"""));
+
+        await ExecuteHandler("status");
+
+        Assert.DoesNotContain("attention", _writer.ToString());
+        _myceliumMock.Verify(b => b.GetAllConnectionsAsync(), Times.Never);
+    }
+
     [Fact]
     public async Task Endpoints_NoneRegistered_ShowsFriendlyMessage()
     {

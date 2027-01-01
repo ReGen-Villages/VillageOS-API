@@ -83,7 +83,7 @@ public static class ThingReads
             from is { } source && sourceNames.TryGetValue(source, out var name) ? name : null);
     }
 
-    private static async Task<JsonElement?> UnlessNotFound(Task<JsonElement> read)
+    public static async Task<JsonElement?> UnlessNotFound(Task<JsonElement> read)
     {
         try
         {

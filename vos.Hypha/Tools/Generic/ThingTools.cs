@@ -86,10 +86,10 @@ public sealed class ThingTools(ModelClients clients)
         }
     }
 
-    private static async Task<Guid> ThingNotWithheldAsync(MyceliumClient mycelium, string thing) =>
+    internal static async Task<Guid> ThingNotWithheldAsync(MyceliumClient mycelium, string thing) =>
         await (await PersonalDetails.OfAsync(mycelium)).ThingNotWithheldAsync(mycelium, thing);
 
-    private static async Task<Guid> RelationshipNotWithheldAsync(MyceliumClient mycelium, string relationship)
+    internal static async Task<Guid> RelationshipNotWithheldAsync(MyceliumClient mycelium, string relationship)
     {
         if (!Guid.TryParse(relationship, out var id)) throw new McpException(RelationshipByIdentifier);
 

@@ -47,6 +47,7 @@ public class WhatEachCallOfTheClientSendsTests
         ["GET /api/engines/metrics"] = client => client.GetEngineMetricsAsync(),
         ["GET /api/engines/metrics/reactors"] = client => client.GetEngineReactorsAsync(),
         ["GET /api/snapshots/resolution/metrics"] = client => client.GetSnapshotResolutionMetricsAsync(),
+        ["GET /api/model/versions"] = client => client.GetPastValuesHeldAsync(),
         ["GET /api/mycelium/startup-status"] = client => client.GetSeedStatusAsync(),
         ["GET /api/mycelium/library-seeds"] = client => client.ListLibrarySeedsAsync(),
         [$"POST /api/mycelium/library-seeds/{Named}/load"] = client => client.LoadLibrarySeedAsync(AnyName),
@@ -65,6 +66,13 @@ public class WhatEachCallOfTheClientSendsTests
         [$"GET /api/model?timestamp={FromSent}"] = client => client.GetModelAtTimeAsync(From),
         [$"GET /api/things/{Id}/properties/{Named}/versions?startTime={FromSent}&endTime={ToSent}"] =
             client => client.GetPropertyVersionsAsync(AnyId, AnyName, From, To),
+        [$"GET /api/things/{Id}/properties/{Named}/history?from={FromSent}&to={ToSent}&limit=5"] =
+            client => client.GetPropertyHistoryAsync(AnyId, AnyName, From, To, limit: 5),
+        [$"GET /api/relationships/{Id}/properties/{Named}/versions?startTime={FromSent}&endTime={ToSent}&limit=5"] =
+            client => client.GetRelationshipPropertyVersionsAsync(AnyId, AnyName, From, To, limit: 5),
+        ["""POST /api/temporal/reduce {"Property":"level"}"""] = client => client.ReduceHistoryAsync(new JsonObject { ["Property"] = "level" }),
+        ["""POST /api/temporal/changes {"Limit":5}"""] = client => client.ListChangesAsync(new JsonObject { ["Limit"] = 5 }),
+        ["GET /api/time"] = client => client.GetPlatformTimeAsync(),
         [$"GET /api/things/{Id}/mutations?startTime={FromSent}"] = client => client.GetThingMutationsAsync(AnyId, From),
         [$"GET /api/mutations?endTime={ToSent}"] = client => client.GetModelMutationsAsync(null, To),
         [$"GET /api/relationships/{Id}/mutations?startTime={FromSent}&endTime={ToSent}"] = client => client.GetRelationshipMutationsAsync(AnyId, From, To),
@@ -74,6 +82,9 @@ public class WhatEachCallOfTheClientSendsTests
         [$"GET /api/things/{Id}/states"] = client => client.GetStatesAsync(AnyId),
         [$"GET /api/things/{Id}/state-transitions?from={FromSent}&to={ToSent}"] = client => client.GetStateTransitionsAsync(AnyId, From, To),
         [$"GET /api/things/{Id}/states/{Named}/occurrences?from={FromSent}&to={ToSent}"] = client => client.GetStateOccurrencesAsync(AnyId, AnyName, From, To),
+        [$"GET /api/things/{Id}/state-transitions?from={FromSent}&limit=5"] = client => client.GetStateTransitionsAsync(AnyId, From, null, 5),
+        [$"GET /api/things/{Id}/states/{Named}/occurrences?to={ToSent}&limit=5"] =
+            client => client.GetStateOccurrencesAsync(AnyId, AnyName, null, To, 5),
         ["""POST /api/ranges/validate {"Criteria":"level = 1"}"""] = client => client.ValidateCriteriaAsync("level = 1"),
         [$"GET /api/states/{Named}/things?type=Spring&includeArchetypes=true&limit=5"] =
             client => client.GetThingsInStateAsync(AnyName, new StateListNarrowing(Type: "Spring", IncludeArchetypes: true, Limit: 5)),
@@ -87,6 +98,7 @@ public class WhatEachCallOfTheClientSendsTests
         [$"GET /api/things?boundBy={Id}"] = client => client.GetThingBoundByAsync(AnyId),
         [$"GET /api/relationships/{Id}"] = client => client.GetRelationshipAsync(AnyId),
         [$"GET /api/things/{Id}?timestamp={FromSent}"] = client => client.GetThingAtTimeAsync(AnyId, From),
+        [$"GET /api/things/{Id}?timestamp={FromSent}&retracted=true"] = client => client.GetThingAtTimeEvenIfDeletedSinceAsync(AnyId, From),
         [$"GET /api/things/{Id}/ranges/{Named}"] = client => client.GetRangeAsync(AnyId, AnyName),
     };
 

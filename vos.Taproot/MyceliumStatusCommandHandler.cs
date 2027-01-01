@@ -37,6 +37,18 @@ public class MyceliumStatusCommandHandler
     {
         var status = await _mycelium.GetSeedStatusAsync();
         _writer.WriteLine(JsonSerializer.Serialize(status, new JsonSerializerOptions { WriteIndented = true }));
+        if (PlatformStatusReads.StartUpIn(status).Ready)
+            await ListConnectionsNeedingAttentionAsync();
+    }
+
+    private async Task ListConnectionsNeedingAttentionAsync()
+    {
+        var needing = (await PlatformStatusReads.ConnectionsAsync(_mycelium)).Where(PlatformStatusReads.NeedsAttention).ToList();
+        _writer.WriteLine(needing.Count == 0 ? "No connection needs attention." : "Connections that need attention:");
+        foreach (var connection in needing)
+            _writer.WriteLine(
+                $"  {connection.Name}: {connection.Health}, failures in a row: {connection.FailuresInARow}, "
+                + $"last contact {connection.LastContact?.ToString("O") ?? "never"}");
     }
 
     private async Task ListEndpointsAsync()
@@ -60,7 +72,7 @@ public class MyceliumStatusCommandHandler
 
     private const string Usage = """
         Usage:
-          mycelium status             - Show seed loading status
+          mycelium status             - Show seed loading status, and each connection that needs attention
           mycelium endpoints          - List registered endpoint services
         """;
 }

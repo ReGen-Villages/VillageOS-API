@@ -118,7 +118,7 @@ public static class ThingRelationships
         return farEnds;
     }
 
-    private static async Task<IReadOnlyDictionary<Guid, string>> NamesOfAsync(MyceliumClient mycelium, IReadOnlyCollection<Guid> things)
+    public static async Task<IReadOnlyDictionary<Guid, string>> NamesOfAsync(MyceliumClient mycelium, IReadOnlyCollection<Guid> things)
     {
         if (things.Count == 0) return new Dictionary<Guid, string>();
 

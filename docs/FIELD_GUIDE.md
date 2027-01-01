@@ -2023,7 +2023,9 @@ A command that fails or is refused prints its reason after `Error: ` and is repo
 matched exactly, case included, so two Things whose names differ only in case are two different
 names, not an ambiguous one. A name shared by two Things is refused with both identifiers listed. Add
 `--showguids` (or `-g`) anywhere in a command to print identifiers beside names. Timestamps are
-written `2026-01-15T12:30:00Z`, in universal time, or as `now`.
+written `2026-01-15T12:30:00Z`, in universal time, or as `now`. A day alone, `2026-01-15`, is its first
+instant. A date in another form, such as `03/04/2026`, is refused, because readers take it for
+different days.
 
 **Text with a space.** Put double quotation marks around a name, a value, a criterion or a path that
 holds a space: `set "Site Study" note "Holds the winter rain"`. An option's value is quoted after its
@@ -2051,8 +2053,10 @@ whole of it are taken off.
 | `query property <name> <value>`, `query predicate <name>` | Things by property value; relationships by predicate |
 | `query stats` | Counts of Things, relationships, predicates, properties and handlers, and the most-used predicates |
 | `temporal snapshot [instant]` | The whole model at an instant |
-| `temporal at <thing> <instant>` | A Thing as it stood then |
-| `temporal history <thing> <property> [from] [to]` | Every version of a property |
+| `temporal at <thing> <instant> [--inherited] [--deleted]` | A Thing as it stood then; with `--inherited`, also the values it took from its kinds; with `--deleted`, a Thing deleted since is found too |
+| `temporal history <thing> <property> [from] [to] [--limit=N]` | Every version of a property; with `--limit`, only the newest N values |
+| `temporal history <thing> <property> <from> --by=<period> --function=<function>` | One figure for each `hour`, `day`, `month` or `year` up to now: `Average`, `Min`, `Max`, `Sum` or `Count` |
+| `temporal changes <since> --things=a,b [--properties=a,b] [--predicates=a,b] [--limit=N]` | What changed on those Things after an instant, and the relationships made or withdrawn along the predicates named; `--kind=<kind>` in place of `--things` takes every Thing of a kind, `--within=<thing>` only those inside one. Where neither properties nor predicates are named, every property the kinds declare |
 | `temporal mutations [thing \| rel <id>] [from] [to]` | Every property change, model-wide or for one object |
 | `range create <thing> <name> <criterion>` | A range, optionally with `--property`, `--bounds-min`, `--bounds-max` |
 | `range list <thing>`, `range get <thing> <name>`, `range delete <thing> <name>` | Own and inherited ranges |
@@ -2079,7 +2083,7 @@ whole of it are taken off.
 | `seeds list`, `seeds status`, `seeds load <name>`, `seeds save <name>`, `seeds reload` | The seed library and the startup load |
 | `model list`, `model switch <id or name>` | The models the server holds; move the session to another |
 | `config mode [Mode]`, `config mode get <thing> <property>`, `config mode set <thing> <property> <Mode>` | Retention: the default, and one property's. With the default, `--versionsinmemory=N` and `--secondsinmemory=N` set for the whole model how many versions a full-history property keeps in memory and for how long; one property's mode refuses them |
-| `mycelium status`, `mycelium endpoints` | Startup progress; the request connections the model registers |
+| `mycelium status`, `mycelium endpoints` | Startup progress, then each connection whose service is unhealthy, unreachable or failing; the request connections the model registers |
 | `submissions list`, `submissions decide <disposition> <id>`, `submissions reject <id>`, `submissions promote <id> <template> <predicates> <name>`, `submissions dispose <predicates>` | Review — `decide` records any disposition the model holds — and the retention pass |
 | `user list` | Every account, its role, the models it may enter, whether its password must change, and when it was created |
 | `user active` | How many accounts are active now, then each one with when it was last seen and whether it is still connected. Active means a request open now, or one in the last five minutes, made with the account's own credentials; services and API keys are not counted |
