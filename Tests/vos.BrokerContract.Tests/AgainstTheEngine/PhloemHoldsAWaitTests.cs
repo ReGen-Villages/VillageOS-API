@@ -22,9 +22,11 @@ public class PhloemHoldsAWaitTests : IClassFixture<TheEngine>
 
     public PhloemHoldsAWaitTests(TheEngine engine) => _engine = engine;
 
+    private string? _orchestratorsToken;
+
     private MyceliumGateway Gateway(HttpMessageHandler? transport = null) => new(
         transport is null ? _engine.ClientFactory : new PerCallHttpClientFactory(transport),
-        NullLogger<MyceliumGateway>.Instance, TheEngine.Url, new ModelClock(), new LaunchToken(_engine.AdminToken));
+        NullLogger<MyceliumGateway>.Instance, TheEngine.Url, new ModelClock(), new LaunchToken(_orchestratorsToken!));
 
     private sealed record Village(Guid PipelineId, Guid Plot, Guid Decided);
 
@@ -77,6 +79,7 @@ public class PhloemHoldsAWaitTests : IClassFixture<TheEngine>
             .EnsureSuccessStatusCode();
         (await _engine.Admin.PostAsJsonAsync($"/api/things/{plot}/ranges", new { Name = "decided", Criteria = $"{Moisture} < 20" }))
             .EnsureSuccessStatusCode();
+        _orchestratorsToken = await _engine.ServiceTokenAsync("pipeline engine");
         return new Village(await _engine.DeclareAsync($"Pipeline {Guid.NewGuid():N}"), plot, await _engine.TheOnlyThingNamedAsync("decided"));
     }
 

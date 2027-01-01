@@ -12,8 +12,9 @@ relationship the tool read as `GET api/relationships/{id}` answered it. Before t
 relationship was written from the catchment to a reservoir along `drainsInto`, a predicate that names the
 connection `echo` along `notifies`, because the engine calls only the connection a predicate names that way.
 
-It was answered by a Mycelium of 2026-12-20. The seed does not say where the echo service's program is, so the call a state started stays `Pending` and the
-call a relationship started is `Failed` with the platform's own reason.
+It was answered by a Mycelium of 2027-01-01. The seed's launch settings do not say where the echo
+service's program is, so the call a state started stays `Pending` and the call a relationship started is
+`Failed` with the platform's own reason.
 `ShowCallsAgainstTheRecordingTests` reads the recording and expects what the tool says about it.
 
 Record it again after the seed, the tool's selectors or Mycelium change in a way that alters what the
