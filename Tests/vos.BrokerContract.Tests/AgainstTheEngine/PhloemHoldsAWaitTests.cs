@@ -43,7 +43,9 @@ public class PhloemHoldsAWaitTests : IClassFixture<TheEngine>
         await _engine.BindOnceAsync(PipelineRoles.PipelineRun, await _engine.DeclareOnceAsync("PipelineRun", isArchetype: true));
         var nodeRun = await _engine.DeclareOnceAsync("NodeRun", isArchetype: true);
         await _engine.BindOnceAsync(PipelineRoles.NodeRun, nodeRun);
-        await _engine.BindOnceAsync(PipelineRoles.Orchestrator, await _engine.DeclareOnceAsync("PhloemPrototype", isArchetype: true));
+        var orchestrator = await _engine.DeclareOnceAsync("PhloemPrototype", isArchetype: true);
+        await _engine.BindOnceAsync(PipelineRoles.Orchestrator, orchestrator);
+        await _engine.BindOnceAsync(HoldingRole, await _engine.TheOnlyThingNamedAsync(PipelineRoles.HoldsRun.Word));
         await _engine.BindOnceAsync(PipelineRoles.AwaitedThing, await _engine.DeclareOnceAsync("awaits"));
         var notifies = await _engine.DeclareOnceAsync("notifies");
         await _engine.BindOnceAsync(PipelineRoles.NotifiedConnection, notifies);
@@ -61,6 +63,7 @@ public class PhloemHoldsAWaitTests : IClassFixture<TheEngine>
             var serviceArchetype = await _engine.DeclareAsync("Service", isArchetype: true);
             await _engine.BindOnceAsync(PipelineRoles.Connection, connectionArchetype);
             await _engine.BindOnceAsync(PipelineRoles.Service, serviceArchetype);
+            await _engine.RelateAsync(orchestrator, isPredicate, serviceArchetype);
             var resumes = await _engine.DeclareAsync("ResumesRunConnection");
             var service = await _engine.DeclareAsync("orchestrator service");
             await _engine.RelateAsync(resumes, isPredicate, connectionArchetype);
@@ -79,7 +82,7 @@ public class PhloemHoldsAWaitTests : IClassFixture<TheEngine>
             .EnsureSuccessStatusCode();
         (await _engine.Admin.PostAsJsonAsync($"/api/things/{plot}/ranges", new { Name = "decided", Criteria = $"{Moisture} < 20" }))
             .EnsureSuccessStatusCode();
-        _orchestratorsToken = await _engine.ServiceTokenAsync("pipeline engine");
+        _orchestratorsToken = await _engine.ServiceTokenAsync("pipeline engine", instanceOf: orchestrator);
         return new Village(await _engine.DeclareAsync($"Pipeline {Guid.NewGuid():N}"), plot, await _engine.TheOnlyThingNamedAsync("decided"));
     }
 
