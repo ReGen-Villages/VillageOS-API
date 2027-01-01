@@ -36,7 +36,7 @@ public class SignedPartsTests
     {
         var part = APart();
 
-        WithoutParts($$"""{"level":1.50,"parts":{"gauge":"{{part}}","more":[null,"{{part}}"]}}""")
+        WithoutParts($$$"""{"level":1.50,"parts":{"gauge":"{{{part}}}","more":[null,"{{{part}}}"]}}""")
             .Should().Be("""{"level":1.50,"parts":{"gauge":{"proposedThings":2,"proposedRelationships":1},"more":[null,{"proposedThings":2,"proposedRelationships":1}]}}""");
     }
 
