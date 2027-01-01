@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 import type { PiePart, PieWidget, ResolveContext } from '@tendril-ui/tendril';
 import { asRows, pieNotUsed, pieParts, pieSlices, shareOfHundred, useBindings } from '@tendril-ui/tendril';
 import { ChartTooltip, SeriesTable } from './chartChrome';
-import { formatNumber } from './format';
+import { formatNumber, formatWithUnit } from './format';
 import { WidgetCard } from './WidgetCard';
 
 const SIZE = 220;
@@ -20,7 +20,7 @@ export function Pie({ widget, context }: { widget: PieWidget; context: ResolveCo
   const notUsed = pieNotUsed(parts);
 
   const share = (percent: number | null) => formatNumber(shareOfHundred(percent), 'percent1');
-  const amount = (value: number | null) => [formatNumber(value, widget.format), widget.unit].filter(Boolean).join(' ');
+  const amount = (value: number | null) => formatWithUnit(value, widget.format, widget.unit);
   const amountOf = (part: PiePart) =>
     part.amount === null || part.whole === null
       ? share(part.percent)

@@ -697,7 +697,7 @@ export const es: PartialResources = {
   },
   design: {
     readingModel: 'Leyendo el modelo…',
-    noPage: 'Abra una página a la izquierda o nombre una nueva.',
+    noPage: 'Abra una página de la lista o nombre una nueva.',
     unsaved: 'cambios sin guardar',
     seededNotice: 'Esta página es de la semilla. Al conservarla se escribe una copia con otro nombre; la página sembrada queda como está.',
     pages: {
@@ -1158,7 +1158,7 @@ export const es: PartialResources = {
     intro: "Elige una clase de cosa. Lo que el modelo declara para ella se ofrece aquí; cada elección es una columna, un filtro o el orden.",
     kind: "Clase de cosa",
     kindPlaceholder: "Elige una clase…",
-    chooseAKind: "Elige una clase de cosa a la izquierda para empezar.",
+    chooseAKind: "Elige una clase de cosa para empezar.",
     properties: "Propiedades",
     declaredBy: "de {{kind}}",
     example: "p. ej. {{value}}",
@@ -1186,7 +1186,7 @@ export const es: PartialResources = {
     ascending: "Ascendente",
     descending: "Descendente",
     columns: "Columnas",
-    noColumns: "Aún no hay columnas: elige una propiedad, un enlace o un estado a la izquierda.",
+    noColumns: "Aún no hay columnas: elige una propiedad, un enlace o un estado.",
     hops_one: "{{count}} salto",
     hops_other: "{{count}} saltos",
     thenProperty: "Luego leer una propiedad de {{kind}}",
@@ -1565,9 +1565,9 @@ export const es: PartialResources = {
       inAll: "{{total}} en total",
       firstOfAll: "{{names}} … {{total}} en total",
     },
-    noServicesBody: "Carga un modelo que tenga conexiones registradas (p. ej. la semilla de demostración de la canalización): aparecen en las salidas de la derecha, bajo Servicios, como nodos que puedes añadir.",
+    noServicesBody: "Carga un modelo que tenga conexiones registradas (p. ej. la semilla de demostración de la canalización): aparecen en las salidas, bajo Servicios, como nodos que puedes añadir.",
     findings: "Lo que impide que esta canalización se ejecute",
-    startBody: "Coloque de dónde viene la ejecución desde los catalizadores de la izquierda, lo que deja atrás desde las salidas de la derecha y los servicios entre medias; luego arrastre entre puertos para conectarlos.",
+    startBody: "Coloque de dónde viene la ejecución desde los catalizadores, lo que deja atrás desde las salidas y los servicios entre medias; luego arrastre entre puertos para conectarlos.",
     catalysts: {
       title: "Catalizadores",
       expand: "Mostrar los catalizadores",

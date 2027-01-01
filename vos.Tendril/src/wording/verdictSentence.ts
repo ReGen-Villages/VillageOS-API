@@ -1,6 +1,6 @@
 import { wordingIn, wordsInLanguage } from '../i18n/termWording';
 import type { NumberFormat } from '../types/dashboard';
-import { formatNumberIn } from './formatNumber';
+import { formatNumberIn, formatWithUnitIn } from './formatNumber';
 
 const PLACEHOLDER = /\{(\w+)(?::(\w+))?\}/g;
 
@@ -39,7 +39,7 @@ export function verdictSentence(
     const figureFormat = (ownFormat as NumberFormat | undefined) ?? format;
     if (!isTheJudgedFigure(name)) return Object.hasOwn(named, name) ? namedFigureIn(named[name], figureFormat, language) : written;
     const figure = name === 'value' ? figures.value : figures.target;
-    return figure === null ? '' : `${formatNumberIn(figure, figureFormat, language)}${unit ? ` ${unit}` : ''}`;
+    return figure === null ? '' : formatWithUnitIn(figure, figureFormat, unit, language);
   });
   return substituted.replace(/\s{2,}/g, ' ').trim();
 }

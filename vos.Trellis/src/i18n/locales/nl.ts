@@ -697,7 +697,7 @@ export const nl: PartialResources = {
   },
   design: {
     readingModel: 'Model wordt gelezen…',
-    noPage: 'Open links een pagina, of geef een nieuwe een naam.',
+    noPage: 'Open een pagina uit de lijst, of geef een nieuwe een naam.',
     unsaved: 'niet-opgeslagen wijzigingen',
     seededNotice: 'Deze pagina komt uit de seed. Bewaren schrijft een kopie onder een nieuwe naam; de seed-pagina blijft zoals ze is.',
     pages: {
@@ -1158,7 +1158,7 @@ export const nl: PartialResources = {
     intro: "Kies een soort ding. Wat het model ervoor declareert wordt hier aangeboden; elke keuze wordt een kolom, een filter of de sortering.",
     kind: "Soort ding",
     kindPlaceholder: "Kies een soort…",
-    chooseAKind: "Kies links een soort ding om te beginnen.",
+    chooseAKind: "Kies een soort ding om te beginnen.",
     properties: "Eigenschappen",
     declaredBy: "van {{kind}}",
     example: "bv. {{value}}",
@@ -1186,7 +1186,7 @@ export const nl: PartialResources = {
     ascending: "Oplopend",
     descending: "Aflopend",
     columns: "Kolommen",
-    noColumns: "Nog geen kolommen — kies links een eigenschap, een verbinding of een status.",
+    noColumns: "Nog geen kolommen — kies een eigenschap, een verbinding of een status.",
     hops_one: "{{count}} stap",
     hops_other: "{{count}} stappen",
     thenProperty: "Lees dan een eigenschap van {{kind}}",
@@ -1565,9 +1565,9 @@ export const nl: PartialResources = {
       inAll: "{{total}} in totaal",
       firstOfAll: "{{names}} … {{total}} in totaal",
     },
-    noServicesBody: "Laad een model met geregistreerde verbindingen (bijv. de pijplijn-demoseed) — ze verschijnen in de uitkomsten rechts, onder Diensten, als knopen die je kunt toevoegen.",
+    noServicesBody: "Laad een model met geregistreerde verbindingen (bijv. de pijplijn-demoseed) — ze verschijnen in de uitkomsten, onder Diensten, als knopen die je kunt toevoegen.",
     findings: "Wat deze pijplijn tegenhoudt",
-    startBody: "Plaats waar de run vandaan komt vanuit de aanleidingen links, wat hij achterlaat vanuit de uitkomsten rechts en de diensten daartussen; sleep dan tussen poorten om ze te verbinden.",
+    startBody: "Plaats waar de run vandaan komt vanuit de aanleidingen, wat hij achterlaat vanuit de uitkomsten en de diensten daartussen; sleep dan tussen poorten om ze te verbinden.",
     catalysts: {
       title: "Aanleidingen",
       expand: "Aanleidingen tonen",

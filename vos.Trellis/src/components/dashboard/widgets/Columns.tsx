@@ -8,7 +8,7 @@ import { WidgetCard } from './WidgetCard';
 import { AxisUnit, ChartLegend, ChartTooltip, HistoryWindow, MonthColumn, SeriesTable, ValueGridlines } from './chartChrome';
 import { frameOf } from './chartFrame';
 import { groupNamesOf, inPlatformOrder } from './historySeries';
-import { formatNumber } from './format';
+import { formatWithUnit } from './format';
 import { useChartBindings } from './useChartBindings';
 import { useReportDrawsNothing } from './smallPicture';
 
@@ -58,7 +58,7 @@ export function Columns({ widget, context }: { widget: ColumnsWidget; context: R
   const barWidth = Math.min(WIDEST_BAR, slotWidth * 0.6);
   const stacks = widget.series.length > 1;
   const figure = (value: number | undefined) =>
-    value === undefined ? '—' : `${formatNumber(value, widget.format)}${widget.unit ? ` ${widget.unit}` : ''}`;
+    formatWithUnit(value, widget.format, widget.unit);
   const readOut = (part: Part) => (stacks ? `${part.label} ${figure(part.value)}` : figure(part.value));
   const shownAt = columns.findIndex((column) => column.key === active);
 

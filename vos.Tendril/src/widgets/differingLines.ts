@@ -1,5 +1,6 @@
 import type { DifferingLine } from '../api/dashboardWrites';
 import { tendrilWord } from '../i18n/words';
+import { numberIn } from '../wording/formatNumber';
 import type { PressWrite } from './writeRequest';
 
 export type Side = 'project' | 'submission';
@@ -44,7 +45,7 @@ export function withChoices(writes: PressWrite[], choices: ChoiceOfALine[]): Pre
 /** A number is written whole, because two figures that differ only after rounding are still two figures to choose between. */
 export function valueText(value: unknown, language: string): string {
   if (value === null || value === undefined) return tendrilWord('noValue');
-  if (typeof value === 'number') return value.toLocaleString(language, { maximumFractionDigits: 20 });
+  if (typeof value === 'number') return numberIn(value, language, { maximumFractionDigits: 20 });
   if (isAThing(value)) return value.name ?? value.id;
   return typeof value === 'object' ? JSON.stringify(value) : String(value);
 }

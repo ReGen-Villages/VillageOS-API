@@ -1,5 +1,6 @@
 import { useTranslation } from 'react-i18next';
 import { useSse } from '../../hooks/useSse';
+import { dateIn } from '../../i18n/numbers';
 import { useModelStore } from '../../stores/modelStore';
 import { useActivityStore } from '../../stores/activityStore';
 import { ConnectionMark } from '../common/ConnectionMark';
@@ -9,7 +10,7 @@ import { ConnectionMark } from '../common/ConnectionMark';
  *  long ago anything moved, without being asked. Where the open page holds only its own set of
  *  Things the count is given as the page's: the size of the model is not known there. */
 export function ModelStatement({ isCollapsed }: { isCollapsed: boolean }) {
-  const { t, i18n } = useTranslation();
+  const { t } = useTranslation();
   const { connection } = useSse();
   const loaded = useModelStore((s) => s.loaded);
   const holdsWholeModel = useModelStore((s) => s.holdsWholeModel);
@@ -23,7 +24,7 @@ export function ModelStatement({ isCollapsed }: { isCollapsed: boolean }) {
     ? t('statement.reading')
     : holdsWholeModel ? counted : t('statement.onThisPage', { held: counted });
   const moved = latestEvent
-    ? t('statement.lastMoved', { at: new Date(latestEvent.Timestamp).toLocaleTimeString(i18n.language) })
+    ? t('statement.lastMoved', { at: dateIn(new Date(latestEvent.Timestamp), { hour: 'numeric', minute: 'numeric', second: 'numeric' }) })
     : t('statement.nothingYet');
 
   const mark = <ConnectionMark state={connection} className="w-1.5 h-1.5" />;

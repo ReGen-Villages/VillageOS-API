@@ -697,7 +697,7 @@ export const it: PartialResources = {
   },
   design: {
     readingModel: 'Lettura del modello…',
-    noPage: 'Apri una pagina a sinistra, oppure dai un nome a una nuova.',
+    noPage: 'Apri una pagina dall’elenco, oppure dai un nome a una nuova.',
     unsaved: 'modifiche non salvate',
     seededNotice: 'Questa pagina viene dal seme. Conservarla scrive una copia con un nuovo nome; la pagina seminata resta com’è.',
     pages: {
@@ -1158,7 +1158,7 @@ export const it: PartialResources = {
     intro: "Scegli un tipo di cosa. Ciò che il modello dichiara per esso è offerto qui; ogni scelta diventa una colonna, un filtro o l'ordinamento.",
     kind: "Tipo di cosa",
     kindPlaceholder: "Scegli un tipo…",
-    chooseAKind: "Scegli un tipo di cosa a sinistra per iniziare.",
+    chooseAKind: "Scegli un tipo di cosa per iniziare.",
     properties: "Proprietà",
     declaredBy: "da {{kind}}",
     example: "es. {{value}}",
@@ -1186,7 +1186,7 @@ export const it: PartialResources = {
     ascending: "Crescente",
     descending: "Decrescente",
     columns: "Colonne",
-    noColumns: "Ancora nessuna colonna: scegli una proprietà, un collegamento o uno stato a sinistra.",
+    noColumns: "Ancora nessuna colonna: scegli una proprietà, un collegamento o uno stato.",
     hops_one: "{{count}} passo",
     hops_other: "{{count}} passi",
     thenProperty: "Poi leggere una proprietà di {{kind}}",
@@ -1565,9 +1565,9 @@ export const it: PartialResources = {
       inAll: "{{total}} in tutto",
       firstOfAll: "{{names}} … {{total}} in tutto",
     },
-    noServicesBody: "Carica un modello con connessioni registrate (es. il seed dimostrativo della pipeline): compaiono nelle uscite a destra, sotto Servizi, come nodi da aggiungere.",
+    noServicesBody: "Carica un modello con connessioni registrate (es. il seed dimostrativo della pipeline): compaiono nelle uscite, sotto Servizi, come nodi da aggiungere.",
     findings: "Ciò che impedisce a questa pipeline di eseguirsi",
-    startBody: "Posiziona da dove arriva l'esecuzione dai catalizzatori a sinistra, ciò che lascia dietro di sé dalle uscite a destra e i servizi nel mezzo; poi trascina tra le porte per collegarle.",
+    startBody: "Posiziona da dove arriva l'esecuzione dai catalizzatori, ciò che lascia dietro di sé dalle uscite e i servizi nel mezzo; poi trascina tra le porte per collegarle.",
     catalysts: {
       title: "Catalizzatori",
       expand: "Mostra i catalizzatori",

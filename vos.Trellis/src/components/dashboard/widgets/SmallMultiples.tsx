@@ -9,7 +9,7 @@ import { ChartTooltip, HistoryWindow, SeriesTable } from './chartChrome';
 import { FALLBACK_WIDTH } from './chartFrame';
 import { linearScale, paddedDomain } from './chartScale';
 import { monthNames } from './historySeries';
-import { formatNumber } from './format';
+import { formatWithUnit } from './format';
 
 const HOURS = 24;
 const PANEL_HEIGHT = 96;
@@ -75,7 +75,7 @@ export function SmallMultiples({ widget, context }: { widget: SmallMultiplesWidg
   const xOf = (hour: number) => hour * barWidth;
 
   const figure = (side: 'bars' | 'line', value: number | undefined) =>
-    value === undefined ? '—' : `${formatNumber(value, widget[side].format)}${widget[side].unit ? ` ${widget[side].unit}` : ''}`;
+    formatWithUnit(value, widget[side].format, widget[side].unit);
   const readOut = (panel: Panel) => {
     const range = (series: (number | undefined)[], side: 'bars' | 'line') => {
       const known = series.filter((figure): figure is number => figure !== undefined);

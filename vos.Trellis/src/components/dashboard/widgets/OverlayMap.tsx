@@ -1,6 +1,6 @@
 import { lazy, Suspense, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { modelMonthNamer, type OverlayMapWidget, type ResolveContext } from '@tendril-ui/tendril';
+import { dateIn, modelMonthNamer, type OverlayMapWidget, type ResolveContext } from '@tendril-ui/tendril';
 import type { BasemapSource } from '../../../types/basemap';
 import { BulletinMonth } from './bulletinMonth';
 import { extentOf, mercator, outerRingsOf } from './gridGeometry';
@@ -19,7 +19,7 @@ const GROUND_MARGIN = 0.1;
 type BoundaryPoint = { latitude: number; longitude: number };
 
 function longMonthName(month: number, language: string): string {
-  return new Intl.DateTimeFormat(language, { month: 'long', timeZone: 'UTC' }).format(new Date(Date.UTC(2001, month - 1, 1)));
+  return dateIn(new Date(Date.UTC(2001, month - 1, 1)), language, { month: 'long', timeZone: 'UTC' });
 }
 
 export function OverlayMap({ widget, context }: { widget: OverlayMapWidget; context: ResolveContext }) {

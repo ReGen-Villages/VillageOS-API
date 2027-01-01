@@ -8,7 +8,7 @@ import { ChartTooltip, SeriesTable } from './chartChrome';
 import { FALLBACK_WIDTH } from './chartFrame';
 import { linearScale, niceTicks, paddedDomain } from './chartScale';
 import { extentOf } from './gridGeometry';
-import { formatNumber } from './format';
+import { formatNumber, formatWithUnit } from './format';
 
 const PLOT_HEIGHT = 200;
 const TOP_GUTTER = 8;
@@ -62,7 +62,7 @@ export function ProfileLine({ widget, context }: { widget: ProfileLineWidget; co
   const x = linearScale([0, furthest], [LEFT_GUTTER, width - RIGHT_GUTTER]);
   const y = linearScale([floor, ceiling], [TOP_GUTTER + PLOT_HEIGHT, TOP_GUTTER]);
   const height = TOP_GUTTER + PLOT_HEIGHT + AXIS_BAND;
-  const figure = (value: number) => `${formatNumber(value, widget.format)}${widget.unit ? ` ${widget.unit}` : ''}`;
+  const figure = (value: number) => formatWithUnit(value, widget.format, widget.unit);
   const distance = (metres: number) => `${formatNumber(metres, 'integer')} m`;
 
   if (!points) {

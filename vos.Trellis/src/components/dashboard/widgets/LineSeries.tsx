@@ -11,7 +11,7 @@ import { AxisLabel, AxisUnit, ChartBands, ChartLegend, ChartTooltip, HistoryWind
 import { frameOf } from './chartFrame';
 import { linearScale, paddedDomain } from './chartScale';
 import { foldsByMonthOfYear, groupNamesOf, inPlatformOrder } from './historySeries';
-import { formatNumber } from './format';
+import { formatWithUnit } from './format';
 
 const LINE_WIDTH = 2;
 const MARKER_RADIUS = 2.5;
@@ -63,7 +63,7 @@ export function LineSeries({ widget, context }: { widget: LineSeriesWidget; cont
   const { width, height, plotTop, plotBottom, plotLeft, plotRight, y, ticks } = frameOf(measuredWidth, domain);
   const x = linearScale([0, Math.max(1, keys.length - 1)], [plotLeft, plotRight]);
   const figure = (value: number | undefined) =>
-    value === undefined ? '—' : `${formatNumber(value, widget.format)}${widget.unit ? ` ${widget.unit}` : ''}`;
+    formatWithUnit(value, widget.format, widget.unit);
 
   const nearest = (event: MouseEvent<SVGSVGElement>) => {
     const box = event.currentTarget.getBoundingClientRect();

@@ -8,6 +8,7 @@ import type { ResolveContext, Row } from '@tendril-ui/tendril';
 import type { BehindTheFigure, FigureBreakdown, FigureTerms } from '../../../api/figureBreakdown';
 import { useElementWidth } from '../../../hooks/useElementWidth';
 import { useFigureBreakdown } from '../../../hooks/useFigureBreakdown';
+import { dateIn } from '../../../i18n/numbers';
 import { breakdownTable } from './breakdownTable';
 import { DataTable } from './DataTable';
 import { SearchBox } from './SearchBox';
@@ -277,7 +278,7 @@ function BucketTrace({
               {formatNumber(value, format)}
             </div>
             <div className="text-[10px] text-zinc-400 dark:text-zinc-500 tabular-nums">
-              {new Date(behind.endsAt - (parts - 1 - i) * behind.bucketSeconds * 1000).toLocaleTimeString(undefined, {
+              {dateIn(new Date(behind.endsAt - (parts - 1 - i) * behind.bucketSeconds * 1000), {
                 hour: '2-digit',
                 minute: '2-digit',
               })}

@@ -1,12 +1,21 @@
 import { statedForName, type BadgeTone, type NumberFormat, type TableColumn } from '@tendril-ui/tendril';
 import type { OriginKind } from '@tendril-ui/tendril';
 import type { Row } from '@tendril-ui/tendril';
-import { formatNumberIn } from '@tendril-ui/tendril';
+import { formatNumberIn, formatWithUnitIn, unitIn } from '@tendril-ui/tendril';
 import i18n from '../../../i18n';
 
 /** A figure in the format a page description names for it, in the page language. */
 export function formatNumber(value: number | null | undefined, fmt?: NumberFormat): string {
   return formatNumberIn(value, fmt, i18n.language);
+}
+
+/** The same with its unit behind it, for a text that cannot hold a `<bdi>` around the unit. */
+export function formatWithUnit(value: number | null | undefined, format: NumberFormat | undefined, unit: string | null | undefined): string {
+  return formatWithUnitIn(value, format, unit, i18n.language);
+}
+
+export function labelWithUnit(label: string, unit: string | undefined): string {
+  return unit ? `${label} (${unitIn(unit, i18n.language)})` : label;
 }
 
 /** Shared by the table's badge cell and the detail window's state pills, so the tones agree. Only neutral status

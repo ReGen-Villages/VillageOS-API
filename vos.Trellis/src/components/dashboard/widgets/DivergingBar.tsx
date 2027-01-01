@@ -11,7 +11,7 @@ import { ChartLegend, ChartTooltip, HistoryWindow, MonthColumn, SeriesTable, Val
 import { frameOf, PLOT_HEIGHT } from './chartFrame';
 import { linearScale, monthSlots, niceTicks } from './chartScale';
 import { monthNames } from './historySeries';
-import { formatNumber } from './format';
+import { formatNumber, formatWithUnit } from './format';
 
 const WIDEST_BAR = 24;
 const TICK_COUNT = 3;
@@ -56,7 +56,7 @@ export function DivergingBar({ widget, context }: { widget: DivergingBarWidget; 
   const yDown = linearScale([0, reach], [baseline, plotBottom]);
   const ticks = niceTicks(0, reach, TICK_COUNT).filter((tick) => tick > 0 && tick <= reach);
   const figure = (value: number | undefined) =>
-    value === undefined ? '—' : `${formatNumber(value, widget.format)}${widget.unit ? ` ${widget.unit}` : ''}`;
+    formatWithUnit(value, widget.format, widget.unit);
   const legendOf = (direction: Direction) => {
     const threshold = thresholds[direction];
     const side = SIDES.find((candidate) => candidate.direction === direction)!;

@@ -2,7 +2,7 @@
 import type { GridMapWidget, NumberFormat } from '../types/dashboard';
 import type { GridValue } from '../types/vos';
 import { MOST_CELLS_A_MAP_DRAWS, cellsIn } from '../utils/gridValue';
-import { formatNumberIn } from './formatNumber';
+import { formatNumberIn, formatWithUnitIn } from './formatNumber';
 
 export interface GridLegend {
   floor: number;
@@ -45,7 +45,7 @@ export function raisedSurfaceRange(grid: GridValue): SurfaceRange | null {
 }
 
 export function cellWords(value: number, format: NumberFormat | undefined, unit: string | undefined, language: string): string {
-  return `${formatNumberIn(value, format, language)}${unit ? ` ${unit}` : ''}`;
+  return formatWithUnitIn(value, format, unit, language);
 }
 
 export function cellCountWords(grid: GridValue, language: string): { cells: string; most: string } {

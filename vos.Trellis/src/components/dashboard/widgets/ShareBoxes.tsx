@@ -4,7 +4,7 @@ import type { ResolveContext, ShareBoxPart, SharePart, ShareBoxesWidget } from '
 import { asRows, movedShare, nullableNumber, shareBoxParts, shareOfHundred, useBindings } from '@tendril-ui/tendril';
 import { useStudyEditing, type StudyEditing } from '../../../study/studyEditing';
 import { usePopUps } from '../popUps';
-import { formatNumber } from './format';
+import { formatNumber, formatWithUnit } from './format';
 import { Refusal } from './InputControl';
 import { WidgetCard } from './WidgetCard';
 
@@ -81,7 +81,7 @@ export function ShareBoxes({ widget, context }: { widget: ShareBoxesWidget; cont
               </div>
               {box.amount !== null && (
                 <span className={`text-xs text-zinc-500 dark:text-zinc-400 ${box.unsaved === null ? '' : 'opacity-50'}`}>
-                  {[formatNumber(box.amount, widget.format), widget.unit].filter(Boolean).join(' ')}
+                  {formatWithUnit(box.amount, widget.format, widget.unit)}
                 </span>
               )}
               {stopped?.id === box.id && (

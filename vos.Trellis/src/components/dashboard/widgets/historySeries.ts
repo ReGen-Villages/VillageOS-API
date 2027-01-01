@@ -1,5 +1,5 @@
 /** Shared, so every chart reads a series and names a month the same way. */
-import { asRows, nullableNumber, type BindingResult } from '@tendril-ui/tendril';
+import { asRows, dateIn, nullableNumber, type BindingResult } from '@tendril-ui/tendril';
 import type { Binding } from '@tendril-ui/tendril';
 
 const SECONDS_PER_DAY = 86_400;
@@ -52,14 +52,12 @@ export function groupNamesOf(binding: Binding | undefined, locale: string): (key
 export function periodNamesOf(binding: Binding | undefined, locale: string): (key: string) => string {
   const foldsByMonth = binding?.kind === 'history' && binding.steps[binding.steps.length - 1]?.fold === 'month';
   if (!foldsByMonth) return groupNamesOf(binding, locale);
-  const format = new Intl.DateTimeFormat(locale, { month: 'short', year: 'numeric', timeZone: 'UTC' });
-  return (key) => format.format(new Date(key));
+  return (key) => dateIn(new Date(key), locale, { month: 'short', year: 'numeric', timeZone: 'UTC' });
 }
 
 /** The twelve month names in the reader's language, abbreviated, January first. */
 export function monthNames(locale: string): string[] {
-  const format = new Intl.DateTimeFormat(locale, { month: 'short', timeZone: 'UTC' });
-  return Array.from({ length: 12 }, (_, month) => format.format(new Date(Date.UTC(2001, month, 1))));
+  return Array.from({ length: 12 }, (_, month) => dateIn(new Date(Date.UTC(2001, month, 1)), locale, { month: 'short', timeZone: 'UTC' }));
 }
 
 /** A leap year, so the 366th day of a fold has a date to be named by. */
@@ -68,8 +66,7 @@ const LEAP_YEAR = 2000;
 /** A day of the year as a date in the reader's language — "Jan 1", "1 janv." — with no year, since a
  *  fold by day of year lays every year over the same days. */
 export function dayOfYearLabel(dayOfYear: number, locale: string): string {
-  const format = new Intl.DateTimeFormat(locale, { day: 'numeric', month: 'short', timeZone: 'UTC' });
-  return format.format(new Date(Date.UTC(LEAP_YEAR, 0, dayOfYear)));
+  return dateIn(new Date(Date.UTC(LEAP_YEAR, 0, dayOfYear)), locale, { day: 'numeric', month: 'short', timeZone: 'UTC' });
 }
 
 /** The first day of the year of each month, for an axis over days of the year. */

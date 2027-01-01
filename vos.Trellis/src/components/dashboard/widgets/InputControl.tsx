@@ -2,7 +2,9 @@ import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { StudyInput } from '@tendril-ui/tendril';
 import { nullableNumber, wordsInLanguage, writtenToItsStep } from '@tendril-ui/tendril';
+import { numberIn } from '../../../i18n/numbers';
 import type { StudyEditing } from '../../../study/studyEditing';
+import { formatNumber } from './format';
 
 export const CONTROL_CLASSES =
   'rounded-md border border-zinc-300 bg-white px-2 py-1 text-sm aria-busy:opacity-50 aria-invalid:border-red-600 disabled:cursor-not-allowed disabled:opacity-50 dark:border-zinc-700 dark:bg-zinc-900';
@@ -77,10 +79,10 @@ function NumberControl({ input, name, describedBy, value, isBusy, isDisabled, re
   onSet: (value: number) => void;
   onNothingToSave: () => void;
 }) {
-  const { t, i18n } = useTranslation();
+  const { t } = useTranslation();
   const [typed, setTyped] = useState<string | null>(null);
   const { lowest, highest, step } = input;
-  const inWords = (limit: number | undefined) => limit?.toLocaleString(i18n.language);
+  const inWords = (limit: number | undefined) => limit === undefined ? undefined : numberIn(limit);
   const isOutside = typed !== null && typed !== '' && isOutsideTheLimits(Number(typed), input);
 
   function type(text: string) {
@@ -125,7 +127,6 @@ function SliderControl({ lowest, highest, step, name, describedBy, value, isBusy
   refusal: string | undefined;
   onSet: (value: number) => void;
 }) {
-  const { i18n } = useTranslation();
   const slider = useRef<HTMLInputElement>(null);
   const [draggedOver, setDraggedOver] = useState<number | null>(null);
   const shown = draggedOver ?? value;
@@ -157,7 +158,7 @@ function SliderControl({ lowest, highest, step, name, describedBy, value, isBusy
         onChange={(event) => setDraggedOver(Number(event.target.value))}
         className="w-40 aria-busy:opacity-50 disabled:cursor-not-allowed disabled:opacity-50"
       />
-      <span className="text-sm tabular-nums">{shown?.toLocaleString(i18n.language) ?? '—'}</span>
+      <span className="text-sm tabular-nums">{formatNumber(shown)}</span>
       {refusal && <Refusal reason={refusal} />}
     </>
   );

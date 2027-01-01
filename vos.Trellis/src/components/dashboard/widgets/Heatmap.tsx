@@ -13,7 +13,7 @@ import { rampColour } from './chartRamp';
 import { linearScale } from './chartScale';
 import { useChartSurface } from './useChartSurface';
 import { dayOfYearLabel, monthNames, monthStarts, numbersByMonth } from './historySeries';
-import { formatNumber } from './format';
+import { formatNumber, formatWithUnit } from './format';
 
 const HOURS = 24;
 const DAYS = 366;
@@ -116,7 +116,7 @@ export function Heatmap({ widget, context }: { widget: HeatmapWidget; context: R
   const x = (column: number) => LEFT_GUTTER + (column - 1) * cellWidth;
   const y = (hour: number) => TOP_GUTTER + hour * cellHeight;
   const figure = (cell: number | undefined) =>
-    cell === undefined ? '—' : `${formatNumber(cell, widget.format)}${widget.unit ? ` ${widget.unit}` : ''}`;
+    formatWithUnit(cell, widget.format, widget.unit);
 
   useEffect(() => {
     const element = canvas.current;

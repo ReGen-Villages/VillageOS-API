@@ -697,7 +697,7 @@ export const fr: PartialResources = {
   },
   design: {
     readingModel: 'Lecture du modèle…',
-    noPage: 'Ouvrez une page à gauche, ou nommez-en une nouvelle.',
+    noPage: 'Ouvrez une page de la liste, ou nommez-en une nouvelle.',
     unsaved: 'modifications non enregistrées',
     seededNotice: 'Cette page vient de la graine. La conserver écrit une copie sous un nouveau nom ; la page semée reste telle quelle.',
     pages: {
@@ -1158,7 +1158,7 @@ export const fr: PartialResources = {
     intro: "Choisissez un type de chose. Ce que le modèle déclare pour lui est proposé ici ; chaque choix devient une colonne, un filtre ou le tri.",
     kind: "Type de chose",
     kindPlaceholder: "Choisir un type…",
-    chooseAKind: "Choisissez un type de chose à gauche pour commencer.",
+    chooseAKind: "Choisissez un type de chose pour commencer.",
     properties: "Propriétés",
     declaredBy: "de {{kind}}",
     example: "p. ex. {{value}}",
@@ -1186,7 +1186,7 @@ export const fr: PartialResources = {
     ascending: "Croissant",
     descending: "Décroissant",
     columns: "Colonnes",
-    noColumns: "Pas encore de colonnes — choisissez une propriété, un lien ou un état à gauche.",
+    noColumns: "Pas encore de colonnes — choisissez une propriété, un lien ou un état.",
     hops_one: "{{count}} saut",
     hops_other: "{{count}} sauts",
     thenProperty: "Puis lire une propriété de {{kind}}",
@@ -1565,9 +1565,9 @@ export const fr: PartialResources = {
       inAll: "{{total}} en tout",
       firstOfAll: "{{names}} … {{total}} en tout",
     },
-    noServicesBody: "Chargez un modèle comportant des connexions enregistrées (p. ex. la seed de démonstration du pipeline) — elles apparaissent dans les sorties à droite, sous Services, sous forme de nœuds à ajouter.",
+    noServicesBody: "Chargez un modèle comportant des connexions enregistrées (p. ex. la seed de démonstration du pipeline) — elles apparaissent dans les sorties, sous Services, sous forme de nœuds à ajouter.",
     findings: "Ce qui empêche ce pipeline de s'exécuter",
-    startBody: "Placez d'où vient l'exécution depuis les déclencheurs à gauche, ce qu'elle laisse derrière elle depuis les sorties à droite, et les services entre les deux ; puis faites glisser entre les ports pour les relier.",
+    startBody: "Placez d'où vient l'exécution depuis les déclencheurs, ce qu'elle laisse derrière elle depuis les sorties, et les services entre les deux ; puis faites glisser entre les ports pour les relier.",
     catalysts: {
       title: "Déclencheurs",
       expand: "Afficher les déclencheurs",

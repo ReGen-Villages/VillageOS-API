@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { formatNumber } from '../components/dashboard/widgets/format';
+import { dateIn } from '../i18n/numbers';
 import { triggerDownload } from '../utils/logDownload';
 import { changesAsCsv, changesWithTheirState, isAThing, stepsInWords, type StudyChangeStep } from './changeLog';
 
@@ -46,7 +47,6 @@ export function LogTab({
   }, [writes]);
 
   const steps = useMemo(() => stepsInWords(changes?.steps ?? [], i18n.language, nameOf), [changes, i18n.language, nameOf]);
-  const time = new Intl.DateTimeFormat(i18n.language, { dateStyle: 'medium', timeStyle: 'short' });
 
   const inWords = (value: unknown) => {
     if (value === null || value === undefined) return t('study.log.modelsOwn');
@@ -100,7 +100,7 @@ export function LogTab({
               .map(({ at, changedBy, thingId, thingName, inputId, input, before, after }) => (
                 <li key={`${at} ${thingId} ${inputId}`} className="mt-2 border-t border-zinc-200 pt-1 dark:border-zinc-800">
                   <time dateTime={at} className="block text-xs text-zinc-600 dark:text-zinc-300">
-                    {time.format(new Date(at))}
+                    {dateIn(new Date(at), { dateStyle: 'medium', timeStyle: 'short' })}
                   </time>
                   <span className="block font-semibold">{`${thingName}: ${input}`}</span>
                   <span>{`${inWords(before)} → ${inWords(after)}`}</span>

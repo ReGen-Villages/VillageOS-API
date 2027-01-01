@@ -1,4 +1,4 @@
-import { asRows, formatNumberIn, groupsByKey, nullableNumber, wordingIn, wordsInLanguage } from '@tendril-ui/tendril';
+import { asRows, formatWithUnitIn, groupsByKey, nullableNumber, wordingIn, wordsInLanguage } from '@tendril-ui/tendril';
 import type { BindingResult, OverlayMapWidget, OverlaySentence } from '@tendril-ui/tendril';
 
 export type TagWords = { month: string; bearing: string | null };
@@ -18,7 +18,7 @@ export function overlayTagLines(
     for (const [figureAt, figure] of sentence.figures.entries()) {
       const value = groupsByKey(answers[at]?.[figureAt] ?? null).get(String(month));
       if (value === undefined) return [];
-      texts.set(figure.key, `${formatNumberIn(value * (figure.scale ?? 1), figure.format, language)}${figure.unit ? ` ${figure.unit}` : ''}`);
+      texts.set(figure.key, formatWithUnitIn(value * (figure.scale ?? 1), figure.format, figure.unit, language));
     }
     const named = [...sentence.wordingKey.matchAll(/\{(\w+)\}/g)].map((match) => match[1]);
     if (named.some((key) => !texts.has(key))) return [];

@@ -43,7 +43,7 @@ function Value({ field, input }: { field: ValueField; input: StudyInput }) {
         {inputId !== undefined
           ? <InputControl input={input} inputId={inputId} name={name} describedBy={hint && hintId} editing={editing} asSlider={field.shownAs === 'slider'} />
           : <span className="tabular-nums">{inputText(input, field.format, i18n.language)}</span>}
-        {input.unit && <span className="text-xs text-zinc-500 dark:text-zinc-400">{wordsInLanguage(input.unit, i18n.language)}</span>}
+        {input.unit && <span className="text-xs text-zinc-500 dark:text-zinc-400"><bdi>{wordsInLanguage(input.unit, i18n.language)}</bdi></span>}
         {editing && inputId !== undefined && field.estimateLabel && input.isStated && !isTakenBack && (
           <button
             type="button"
