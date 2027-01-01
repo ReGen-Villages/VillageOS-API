@@ -1052,12 +1052,13 @@ public sealed class PipelineExecutor
 
         var pending = dag.Nodes.Where(Unsettled).ToList();
 
-        string? CalculateAgainFor(NodeRunResult failedSave)
+        // Answers the failure the save ends with where nothing before it can calculate again, and null where that has begun.
+        NodeRunResult? CalculateAgainFor(NodeRunResult failedSave)
         {
             var save = dag.Node(failedSave.NodeId)!;
             var (steps, refusal) = progress.StepsToCalculateAgain(dag, save, node => node.ProposesWrites);
-            if (refusal is not null) return $"{failedSave.Error} The steps before it cannot calculate again: {refusal}.";
-            if (steps.Count == 0) return failedSave.Error;
+            if (refusal is not null) return failedSave with { Error = $"{failedSave.Error} The steps before it cannot calculate again: {refusal}." };
+            if (steps.Count == 0) return failedSave;
 
             progress.TakeBack(dag, steps);
             progress.Trying[save.NodeId] = failedSave.AttemptsMade;
@@ -1075,8 +1076,8 @@ public sealed class PipelineExecutor
         {
             if (result.CalculateAgain && !halted && stopped is null)
             {
-                if (CalculateAgainFor(result) is not { } whyNot) return;
-                result = result with { Error = whyNot };
+                if (CalculateAgainFor(result) is not { } final) return;
+                result = final;
             }
             ReleaseItems(result, eachItemWentOn: result.Items is not null && SendsEachItemOn(dag.Node(result.NodeId)!));
             if (result.Status == RunStatus.Waiting)
