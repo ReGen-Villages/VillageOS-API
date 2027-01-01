@@ -209,6 +209,14 @@ publishes, or connections to services. The model marks those Things with a role
 | `set_input` | Sets one input on one Thing | An editor or an administrator | — | Yes, once the person agrees |
 | `set_shared_input` | Sets one input on a kind, for every Thing of that kind that has no value of its own | An editor or an administrator | — | Yes, once the person agrees |
 | `reset_input` | Removes the value a Thing or a kind sets for one input, so the inherited value applies again | An editor or an administrator | — | Yes, once the person agrees |
+| `create_thing` | Adds a Thing of a kind, with its values and relationships, in one write, so a refused write adds nothing. It names the Things of the kind that already have the name, and each service a relationship calls | An editor or an administrator | — | Yes, once the person agrees |
+| `rename_thing` | Gives a Thing another name; it keeps its identifier and its relationships. For a kind, a predicate or a property it says who asks for the old name | An editor or an administrator | — | Yes, once the person agrees |
+| `add_property` | Adds a property a Thing neither has nor inherits, with a value | An editor or an administrator | — | Yes, once the person agrees |
+| `delete_thing` | Removes one Thing with its relationships, which it shows first. It cannot be undone. The Things it contains stay | An editor or an administrator | — | Yes, once the person agrees |
+| `relate` | Relates one Thing to another along a predicate, and names the service the predicate calls, where it calls one | An editor or an administrator | — | Yes, once the person agrees |
+| `delete_relationship` | Removes one relationship and answers the values it held. The platform's own records of calls and states are refused, as they are by `relate` and `create_thing` | An editor or an administrator | — | Yes, once the person agrees |
+| `set_relationship_value` | States a value for one property of a relationship, and answers the earlier value | An editor or an administrator | — | Yes, once the person agrees |
+| `delete_relationship_value` | Removes the value a relationship itself has for one property, and answers it | An editor or an administrator | — | Yes, once the person agrees |
 | `list_actions` | Lists what can be pressed on a page: each list of rows waiting for a decision with the choices on a row, and each form, with the fields asked, what pressing it writes, and whether it can be pressed through Hypha | Every account | Pages it publishes | No |
 | `press` | Presses one choice on a row, or sends a form, making the same changes the console makes. A row already decided is refused, with what was decided | An editor or an administrator | Pages it publishes | Yes, once the person agrees |
 | `check_form` | Runs the check a form offers before it is sent: posts the answers to the service the form names and answers what the service said. It writes nothing to the model itself, but cannot know what the service does with the post, so a viewer is not offered it | An editor or an administrator | Pages it publishes | No |
@@ -473,7 +481,8 @@ with `[RequiresBoundRole]`, which makes that check before the tool runs.
 
 No tool writes a change the person has not seen, also one that only adds. `Agreement.AskAsync` takes the text
 describing what will change, and the answer to give while nothing is written. Where that answer comes back as
-`NotWritten`, the tool returns it and writes nothing. With `preview` true it always does.
+`NotWritten`, the tool returns it and writes nothing. With `preview` true it always does. A tool that changes
+Things or relationships does this through `AgreedChange`, which also makes the write and reports it.
 
 | The chat application | What happens |
 | --- | --- |

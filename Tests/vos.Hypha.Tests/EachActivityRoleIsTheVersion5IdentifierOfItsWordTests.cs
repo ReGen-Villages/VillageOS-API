@@ -16,6 +16,7 @@ public class EachActivityRoleIsTheVersion5IdentifierOfItsWordTests
         { "signOutActivity", OperatorActivityRoles.SignOutActivity },
         { "actionActivity", OperatorActivityRoles.ActionActivity },
         { "personalDetail", vos.Hypha.Registry.PersonalDetails.Role },
+        { "stateRecord", vos.Hypha.Tools.Generic.RelationshipWriteTools.StateRecordRole },
     };
 
     [Theory]

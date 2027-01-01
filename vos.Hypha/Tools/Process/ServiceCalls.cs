@@ -107,6 +107,24 @@ public static class ServiceCalls
             }
             return null;
         }
+
+        public NamedThing Named(Guid id) => new(id, Names.GetValueOrDefault(id, id.ToString()));
+
+        public NamedThing? ServiceOf(Guid connection, Guid? serviceKind) =>
+            Edges.FirstOrDefault(edge => edge.Subject == connection && IsOf(edge.Target, serviceKind)) is { } reached
+                ? Named(reached.Target)
+                : null;
+    }
+
+    public static bool NamesAConnection(Guid predicate, JsonElement selection) =>
+        new Selected(selection).NamedAlongNotifies(predicate) is not null;
+
+    public static ServiceCalledByRelating? CalledByRelating(Guid predicate, JsonElement selection)
+    {
+        var selected = new Selected(selection);
+        return selected.NamedAlongNotifies(predicate) is { } connection && selected.IsOf(connection, selected.BoundBy(ConnectionRole))
+            ? new ServiceCalledByRelating(selected.Named(connection), selected.ServiceOf(connection, selected.BoundBy(ServiceRole)))
+            : null;
     }
 
     // A connection named along notifies only by a kind of the predicate arrives after the read that carries the kind.
@@ -124,17 +142,12 @@ public static class ServiceCalls
         var selected = new Selected(selection);
         var edges = selected.Edges;
 
-        NamedThing Named(Guid id) => new(id, selected.Names.GetValueOrDefault(id, id.ToString()));
+        NamedThing Named(Guid id) => selected.Named(id);
 
         var connectionKind = selected.BoundBy(ConnectionRole);
         var serviceKind = selected.BoundBy(ServiceRole);
         var recordPredicate = selected.BoundBy(CallRecordRole);
         var awaits = selected.BoundBy(AwaitedThingRole);
-
-        NamedThing? ServiceOf(Guid connection) =>
-            edges.FirstOrDefault(edge => edge.Subject == connection && selected.IsOf(edge.Target, serviceKind)) is { } reached
-                ? Named(reached.Target)
-                : null;
 
         var calls = new List<ServiceCall>();
         foreach (var edge in edges.Where(edge => edge.Subject == thing))
@@ -151,7 +164,7 @@ public static class ServiceCalls
                 : default;
             var state = Text(stamps, "__CallState");
             calls.Add(new ServiceCall(
-                edge.Id, Named(connection), ServiceOf(connection),
+                edge.Id, Named(connection), selected.ServiceOf(connection, serviceKind),
                 startedByAState ? StartedByAState : StartedByARelationship,
                 KeptAcrossARestart: startedByAState,
                 EnteredState: Text(stamps, "__CallRecordState"),

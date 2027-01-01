@@ -18,7 +18,7 @@ public sealed class InputWriteTools(ModelClients clients, PageReader reader, ILo
     public const int MostThingsCounted = 500;
 
     private const string WhichInput = "The input, by the name of its property, as list_inputs gives it under term.";
-    private const string Why = "Why the change is made, in the person's words; reported to the operator activity record with the write. At most 500 characters.";
+    internal const string Why ="Why the change is made, in the person's words; reported to the operator activity record with the write. At most 500 characters.";
     private const string WhetherOutsideBounds =
         "True to write a value outside the input's declared bounds where the chat application cannot ask the person. The preview names such a value.";
     private const string HowAChangeIsAgreed =
@@ -200,7 +200,7 @@ public sealed class InputWriteTools(ModelClients clients, PageReader reader, ILo
         return composed;
     }
 
-    private static string? KindOf(JsonValueKind kind) => kind switch
+    internal static string? KindOf(JsonValueKind kind) => kind switch
     {
         JsonValueKind.Number => "a number",
         JsonValueKind.String => "text",
