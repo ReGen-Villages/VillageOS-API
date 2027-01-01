@@ -74,14 +74,14 @@ public sealed class ModelOfADrawnVillage
         Sewer = Include(AddElement(EcotoneRoles.SewerGridConnection), true);
         Include(AddElement(EcotoneRoles.ClimateSensors), true);
 
-        var sizes = AddTable(EcotoneRoles.SewerPipeSizeTable, country);
-        Hold(sizes, EcotoneRoles.SewerPipeSize, Put(Guid.NewGuid(), "200", ("diameterMillimetres", 200), ("leastGradientPercent", 0.5)));
+        SewerPipeSizeTable = AddTable(EcotoneRoles.SewerPipeSizeTable, country);
+        Hold(SewerPipeSizeTable, EcotoneRoles.SewerPipeSize, Put(Guid.NewGuid(), "200", ("diameterMillimetres", 200), ("leastGradientPercent", 0.5)));
         FireFlowTable = AddTable(EcotoneRoles.FireFlowTable, country, ("shareOfTheFlowWithSprinklers", 0.2), ("leastFlowWithSprinklersLitresPerSecond", 40));
         Hold(FireFlowTable, EcotoneRoles.FireFlowStep, Put(
             Guid.NewGuid(), "homes", ("homesUpTo", 2), ("floorAreaUpToSquareMetres", 300), ("litresPerSecond", 50), ("hours", 1)));
         Hold(FireFlowTable, EcotoneRoles.FireFlowStep, Put(Guid.NewGuid(), "others", ("floorAreaUpToSquareMetres", 5000), ("litresPerSecond", 90), ("hours", 3)));
-        var spacing = AddTable(EcotoneRoles.HydrantSpacingTable, country);
-        Hold(spacing, EcotoneRoles.HydrantSpacingStep, Put(
+        HydrantSpacingTable = AddTable(EcotoneRoles.HydrantSpacingTable, country);
+        Hold(HydrantSpacingTable, EcotoneRoles.HydrantSpacingStep, Put(
             Guid.NewGuid(), "spacing", ("flowUpToLitresPerSecond", 100), ("leastHydrants", 1), ("spacingMetres", 500), ("longestDistanceMetres", 1000)));
     }
 
@@ -92,6 +92,8 @@ public sealed class ModelOfADrawnVillage
     public Guid OneHome { get; }
     public Guid Sewer { get; }
     public Guid FireFlowTable { get; }
+    public Guid HydrantSpacingTable { get; }
+    public Guid SewerPipeSizeTable { get; }
     private Guid ElementOfTheHomes { get; }
 
     public bool AnswersTheModelClock { get; set; } = true;
@@ -175,7 +177,7 @@ public sealed class ModelOfADrawnVillage
     public void AddAFireFlowRowWithoutAFlow() =>
         Hold(FireFlowTable, EcotoneRoles.FireFlowStep, Put(Guid.NewGuid(), "larger buildings", ("floorAreaUpToSquareMetres", 9000), ("hours", 4)));
 
-    public void AddAFireFlowTable(string place, double litresPerSecond)
+    public Guid AddAFireFlowTable(string place, double litresPerSecond)
     {
         var table = AddTable(
             EcotoneRoles.FireFlowTable, _things.Values.Single(thing => thing.Name == place).Id, ("shareOfTheFlowWithSprinklers", 0.2),
@@ -184,6 +186,7 @@ public sealed class ModelOfADrawnVillage
             Guid.NewGuid(), "homes", ("homesUpTo", 2), ("floorAreaUpToSquareMetres", 300), ("litresPerSecond", litresPerSecond), ("hours", 1)));
         Hold(table, EcotoneRoles.FireFlowStep, Put(
             Guid.NewGuid(), "others", ("floorAreaUpToSquareMetres", 5000), ("litresPerSecond", 90), ("hours", 3)));
+        return table;
     }
 
     public void ForgetOfTheHomes(string figure) => _figures[ElementOfTheHomes].Remove(figure);

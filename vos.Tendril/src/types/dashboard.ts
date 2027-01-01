@@ -938,13 +938,18 @@ export interface GridMapWidget {
  *  `widthKey` column says in metres. A plot is a rectangle around its position, `widthKey` metres along its
  *  `bearingKey` direction and `depthKey` metres across it. A plot's `colourKey` and `wordingKey` columns, where they
  *  hold something, stand for its `colour` and `label`, so a kind in the model gives its plots their colour and words.
- *  A plot that several entries list is drawn once, by the last of them. */
+ *  A plot that several entries list is drawn once, by the last of them. A line without a `widthKey` is as wide as its
+ *  entry's `widthMetres` says, for a line whose own width is too small to be seen on a map.
+ *
+ *  A reader switches each of `groups` on and off with everything whose `group` is its `key`. A group that `startsOff`
+ *  is drawn once a reader switches it on. */
 export interface PlacesMapWidget {
   type: 'placesMap';
   title?: string;
   hint?: string;
   outline: Binding;
-  circles?: { label: string; colour: string; rows: Binding; latitudeKey: string; longitudeKey: string; radiusKey: string }[];
+  groups?: { key: string; label: string; startsOff?: boolean }[];
+  circles?: { label: string; colour: string; group?: string; rows: Binding; latitudeKey: string; longitudeKey: string; radiusKey: string }[];
   places?: {
     label: string;
     colour: string;
@@ -953,17 +958,20 @@ export interface PlacesMapWidget {
     longitudeKey: string;
     numberKey?: string;
     filledKey?: string;
-    /** These are the entrances of the study, which a person who may change it marks, moves and removes on the map. */
+    group?: string;
+    /** These are the entrances of the study, which a person who may change it marks, moves and removes on the map. They
+     *  belong to no group, because a person can mark them only while they are drawn. */
     markedAsEntrances?: boolean;
     /** A column holding 1 for an entrance with a mobility hub and 0 for one without, which a person switches under `mobilityHubLabel`. */
     mobilityHubKey?: string;
     mobilityHubLabel?: string;
   }[];
-  outlines?: { label: string; colour: string; rows: Binding; shapeKey: string }[];
-  lines?: { label: string; colour: string; rows: Binding; lineKey: string; widthKey: string }[];
+  outlines?: { label: string; colour: string; group?: string; rows: Binding; shapeKey: string }[];
+  lines?: { label: string; colour: string; group?: string; rows: Binding; lineKey: string; widthKey?: string; widthMetres?: number }[];
   plots?: {
     label: string;
     colour: string;
+    group?: string;
     rows: Binding;
     latitudeKey: string;
     longitudeKey: string;

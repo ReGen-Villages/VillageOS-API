@@ -222,6 +222,119 @@ describe('a map of places', () => {
     expect(screen.getAllByRole('button').map((entry) => entry.textContent)).toEqual(['Built land']);
   });
 
+  it('leaves the hole of an outline free', async () => {
+    const [outer] = border(0.004).coordinates;
+    const [hole] = border(0.002).coordinates;
+    const { layerFeatures } = await drawnMap({
+      ...holding(border(0.005), null),
+      circles: [],
+      outlines: [{
+        label: 'Ring', colour: '#c2410c', shapeKey: 'ring',
+        rows: bound({ kind: 'thingList', archetype: 'Ring' }, [{ id: 'ring', name: 'Ring', ring: { type: 'Polygon', coordinates: [outer, hole] } }]),
+      }],
+    });
+
+    const [drawnOuter, drawnHole] = (layerFeatures[0].geometry as Polygon).coordinates;
+    expect(drawnOuter).toEqual(expect.arrayContaining(outer));
+    expect(drawnHole).toEqual(expect.arrayContaining(hole));
+  });
+
+  describe('whose shapes and places are in groups', () => {
+    const grouped = (labels = { land: 'Land', water: 'Water' }): PlacesMapWidget => {
+      const { circles, places, ...rest } = holding(border(0.005), null);
+      return {
+        ...rest,
+        groups: [{ key: 'land', label: labels.land }, { key: 'water', label: labels.water, startsOff: true }, { key: 'empty', label: 'Empty' }],
+        circles: circles!.map((circle) => ({ ...circle, group: 'land' })),
+        places: [
+          ...places!.map((place) => ({ ...place, group: 'water' })),
+          {
+            label: 'Entrance', colour: '#0f172a', latitudeKey: 'latitude', longitudeKey: 'longitude', numberKey: 'number', markedAsEntrances: true,
+            rows: bound({ kind: 'thingList', archetype: 'Entrance' }, [{ id: 'entrance', name: 'Entrance', latitude: 24.995, longitude: 55, number: 1 }]),
+          },
+        ],
+      };
+    };
+    const latest = () => maps[maps.length - 1] as MapDrawn;
+    const drawnNow = () => [
+      ...latest().layerFeatures.map(({ name }) => name),
+      ...latest().markers.map(({ element }) => element.getAttribute('aria-label')),
+    ];
+    const listed = () => screen.getAllByRole('listitem').map((entry) => entry.textContent);
+    const switchNamed = (name: string) => screen.getByRole('switch', { name });
+
+    beforeEach(() => localStorage.clear());
+
+    it('opens without the groups that start off, and offers a switch for each group that has something to draw', async () => {
+      await drawnMap(grouped());
+
+      expect(drawnNow()).toEqual(['Built land', 'Entrance 1']);
+      expect(listed()).toEqual(['Entrance', 'Built land']);
+      expect(screen.getAllByRole('switch').map((entry) => [entry.closest('label')!.textContent, (entry as HTMLInputElement).checked]))
+        .toEqual([['Land', true], ['Water', false]]);
+    });
+
+    it('draws a group and names its kinds while its switch is on', async () => {
+      await drawnMap(grouped());
+
+      fireEvent.click(switchNamed('Water'));
+      expect(drawnNow()).toEqual(['Built land', 'Reservoir 1', 'Reservoir 2', 'Entrance 1']);
+      expect(listed()).toEqual(['Entrance', 'Built land', 'Reservoir']);
+
+      fireEvent.click(switchNamed('Land'));
+      expect(drawnNow()).toEqual(['Reservoir 1', 'Reservoir 2', 'Entrance 1']);
+      expect(listed()).toEqual(['Entrance', 'Reservoir']);
+    });
+
+    it('keeps the focus on the switch a person used', async () => {
+      await drawnMap(grouped());
+      const water = switchNamed('Water');
+      water.focus();
+
+      fireEvent.click(water);
+
+      expect(switchNamed('Water')).toHaveFocus();
+    });
+
+    it('opens again as a person left it, in another language too', async () => {
+      await drawnMap(grouped());
+      fireEvent.click(switchNamed('Water'));
+      fireEvent.click(switchNamed('Land'));
+      cleanup();
+
+      await drawnMap(grouped({ land: 'Grond', water: 'Wasser' }));
+
+      expect(drawnNow()).toEqual(['Reservoir 1', 'Reservoir 2', 'Entrance 1']);
+    });
+
+    it('draws what names a group the map does not list', async () => {
+      const widget = grouped();
+      await drawnMap({ ...widget, circles: widget.circles!.map((circle) => ({ ...circle, group: 'unlisted' })) });
+
+      expect(drawnNow()).toEqual(['Built land', 'Entrance 1']);
+      expect(listed()).toEqual(['Built land', 'Entrance']);
+    });
+
+    it('lets a person mark and drag the entrances with every group off', async () => {
+      const change = vi.fn<ChangeEntrance>().mockResolvedValue({ number: 1, latitude: 24.995, longitude: 55.001 });
+      render(
+        <EntranceChangesProvider value={change}>
+          <PlacesMap widget={grouped()} context={{} as ResolveContext} />
+        </EntranceChangesProvider>,
+      );
+      await screen.findByTestId('map');
+      fireEvent.click(switchNamed('Land'));
+
+      expect(drawnNow()).toEqual(['Entrance 1']);
+      expect(latest().markers[0].onDragged).toBeDefined();
+      expect(screen.getByRole('button', { name: 'Remove Entrance 1' })).toBeInTheDocument();
+      fireEvent.click(screen.getByRole('button', { name: 'Mark on the map: Entrance' }));
+      await act(async () => latest().onPositionPick!({ latitude: 24.995, longitude: 55.001 }));
+
+      expect(change).toHaveBeenCalledExactlyOnceWith({ latitude: 24.995, longitude: 55.001 });
+    });
+  });
+
   describe('whose places a person marks as entrances', () => {
     const change = vi.fn<ChangeEntrance>();
     const entrances = (...numbers: number[]): PlacesMapWidget => ({

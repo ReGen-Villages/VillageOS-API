@@ -136,6 +136,40 @@ public class InfrastructureStepTests
     }
 
     [Fact]
+    public async Task The_study_names_each_table_the_checks_read()
+    {
+        await RunAsync();
+
+        _model.Along(_model.Study, EcotoneRoles.UsesTable).Should()
+            .BeEquivalentTo([_model.FireFlowTable, _model.HydrantSpacingTable, _model.SewerPipeSizeTable]);
+    }
+
+    [Fact]
+    public async Task A_run_that_reads_another_table_lets_go_of_the_one_before()
+    {
+        await RunAsync();
+        var nearer = _model.AddAFireFlowTable("Valley", 70);
+
+        await RunAsync();
+
+        _model.Along(_model.Study, EcotoneRoles.UsesTable).Should().BeEquivalentTo([nearer, _model.HydrantSpacingTable, _model.SewerPipeSizeTable]);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_table_that_does_not_apply_or_leaves_a_figure_out_is_not_named(bool leavesAFigureOut)
+    {
+        await RunAsync();
+        if (leavesAFigureOut) _model.AddAFireFlowRowWithoutAFlow();
+        else _model.TakeTheFireFlowTableAway();
+
+        await RunAsync();
+
+        _model.Along(_model.Study, EcotoneRoles.UsesTable).Should().BeEquivalentTo([_model.HydrantSpacingTable, _model.SewerPipeSizeTable]);
+    }
+
+    [Fact]
     public async Task The_sewer_runs_under_the_streets_to_the_entrance_where_the_public_sewer_takes_it()
     {
         await RunAsync();
@@ -333,6 +367,7 @@ public class InfrastructureStepTests
         await RunAsync();
 
         foreach (var kind in EcotoneRoles.Drawn) _model.Held(kind).Should().BeEmpty();
+        _model.Along(_model.Study, EcotoneRoles.UsesTable).Should().BeEmpty();
         foreach (var figure in new[] { "infrastructureCheckedAt", "homesReachedByFireEngines", "sewerManholes", "sensorCableMetres", "wildfireRing" })
             _model.States(figure).Should().BeFalse(figure);
     }

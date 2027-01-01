@@ -11,6 +11,9 @@ model, so it follows a changed assumption at once: the drive in minutes, the vol
 
 **A missing input leaves the figures of its own check unknown,** and the other checks are still worked out.
 
+**The study names each table the checks read** along `usesTable`, so a page can show how far that table is sourced. A table
+that does not apply, or that leaves out a figure it needs, is not named.
+
 | Check | What is worked out | Unknown without |
 |---|---|---|
 | Ways for fire engines | The homes reached, and each way from an entrance and from the fire station, along streets at least as wide as the lane; homes behind one street, homes that depend on one entrance, homes the storm cuts off, and a length of street to raise that is enough to join every home | an entrance; a lane, from the rule or stated. The storm figures need the site's storm grids, and the homes behind one street need the limit on dead ends |
