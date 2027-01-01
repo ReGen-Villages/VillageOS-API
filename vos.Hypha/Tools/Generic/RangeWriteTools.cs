@@ -180,11 +180,7 @@ public sealed class RangeWriteTools(ModelClients clients, ILogger<ActivityReport
     {
         var shown = new JsonObject { ["write"] = write, ["range"] = range };
         if (judged.Relationship is { } along)
-            shown["relationship"] = new JsonObject
-            {
-                ["id"] = along.Id.ToString(), ["subject"] = AgreedChange.Shown(along.Subject), ["predicate"] = along.Predicate,
-                ["target"] = AgreedChange.Shown(along.Target),
-            };
+            shown["relationship"] = RelationshipWriteTools.Shown(along);
         else
             shown[judged.IsKind ? "kind" : "thing"] = AgreedChange.Shown(new NamedThing(judged.Id, judged.Name));
         return shown;

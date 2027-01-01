@@ -196,6 +196,12 @@ public sealed class RelationshipWriteTools(ModelClients clients, ILogger<Activit
 
     internal sealed record Found(Guid Id, NamedThing Subject, Guid PredicateId, string Predicate, NamedThing Target, JsonElement Held);
 
+    internal static JsonObject Shown(Found along) => new()
+    {
+        ["id"] = along.Id.ToString(), ["subject"] = AgreedChange.Shown(along.Subject), ["predicate"] = along.Predicate,
+        ["target"] = AgreedChange.Shown(along.Target),
+    };
+
     internal static async Task<Found> FindAsync(AgreedChange change, string relationship)
     {
         if (!Guid.TryParse(relationship, out var id)) throw new McpException(ThingTools.RelationshipByIdentifier);
@@ -220,7 +226,7 @@ public sealed class RelationshipWriteTools(ModelClients clients, ILogger<Activit
 
     private static bool IsWrittenAboutACall(string property) => property.StartsWith(WhatThePlatformWritesAboutACall, StringComparison.Ordinal);
 
-    private static void RefuseWhatThePlatformWrites(string property)
+    internal static void RefuseWhatThePlatformWrites(string property)
     {
         if (IsWrittenAboutACall(property))
             throw new McpException($"{QuotedText.Of(property)} is written by the platform about a service call, so it is not changed here.");

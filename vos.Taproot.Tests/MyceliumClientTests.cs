@@ -1044,6 +1044,35 @@ public class MyceliumClientTests
     }
 
     [Fact]
+    public async Task ShowGroupAsync_AsksForAPreview_AndAnswersTheGroup()
+    {
+        JsonElement? capturedBody = null;
+        var (client, _) = NewClient(req =>
+        {
+            if (req.RequestUri!.AbsolutePath == TokenRoute.Path) return TokenResponse(ServiceToken);
+            req.RequestUri!.AbsoluteUri.Should().Be($"{MyceliumUrl}/api/model/prune");
+            capturedBody = ReadJsonBody(req);
+            return JsonResponse("{\"group\":[{\"name\":\"Spring 1\"}]}");
+        });
+
+        var group = await client.ShowGroupAsync(Guid.NewGuid(), ["contains"]);
+
+        capturedBody!.Value.GetProperty("Preview").GetBoolean().Should().BeTrue();
+        group[0].GetProperty("name").GetString().Should().Be("Spring 1");
+    }
+
+    [Fact]
+    public async Task ShowGroupAsync_SaysTheGroupMayBeGone_WhenTheAnswerIsNotAPreview()
+    {
+        var (client, _) = NewClient(req =>
+            req.RequestUri!.AbsolutePath == TokenRoute.Path ? TokenResponse(ServiceToken) : JsonResponse("{\"removed\":[]}"));
+
+        var show = () => client.ShowGroupAsync(Guid.NewGuid(), ["contains"]);
+
+        (await show.Should().ThrowAsync<HttpRequestException>()).Which.Message.Should().Contain("may have been removed");
+    }
+
+    [Fact]
     public async Task JudgeCriteriaAsync_PostsTheConditionsInTheOrderGiven()
     {
         var thingId = Guid.NewGuid();
