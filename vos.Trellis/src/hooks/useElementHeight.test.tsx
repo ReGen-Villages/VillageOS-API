@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { render, screen, act } from '@testing-library/react';
 import { installResizeObserverDouble } from '../testResizeObserver';
-import { useElementHeight } from './useElementHeight';
+import { useElementHeight } from '@tendril-ui/tendril';
 
 function MeasuredHeader() {
   const [reference, height] = useElementHeight();

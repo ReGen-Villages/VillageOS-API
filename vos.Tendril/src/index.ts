@@ -22,6 +22,7 @@ export * from './design/unboundSlots';
 export * from './hooks/useAskedOptions';
 export * from './hooks/useTermWords';
 export * from './hooks/useBinding';
+export * from './hooks/useElementHeight';
 export * from './i18n/chartWords';
 export * from './i18n/languages';
 export * from './i18n/termWording';

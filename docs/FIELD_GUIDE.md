@@ -3550,7 +3550,8 @@ An `action` widget can say more than its listed choices:
 - **`reads`** states, for a key under `shows`, the words for each fixed name its cells hold, as a table
   column's `reads` does: `{ "standing": { "inUse": "in use" } }`.
 - **`visibleRows`** caps the list at that many rows and scrolls the rest inside the card; every row
-  stays in the page, unlike a table's.
+  stays in the page, unlike a table's. The list is never lower than its first row, however many lines
+  its fields and buttons take, and shows its scroll bar while more rows follow.
 
 **Setting the inputs of a study.** On a page that takes edits, an `inputs` widget, a table's `editable` column
 (chapter 89), `shareBoxes` and `checkList` (chapter 91) set what the model lets a submitter set, saving each change as it
