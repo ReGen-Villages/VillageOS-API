@@ -32,7 +32,7 @@ public class RelationshipsAreMadeAndRemovedTests
     }
 
     [Fact]
-    public async Task A_relationship_agreed_to_is_written_and_answered_with_its_identifier()
+    public async Task A_relationship_agreed_to_is_written_and_answered_with_the_identifier_the_platform_gave_it()
     {
         await using var server = await _model.ServerAsync();
 
@@ -40,12 +40,11 @@ public class RelationshipsAreMadeAndRemovedTests
 
         answer.GetProperty("change").TryGetProperty("calls", out _).Should().BeFalse("feeds calls no service");
         var sent = _model.Writes.Should().ContainSingle().Subject;
-        sent.Path.Should().Be("/api/model/fragment");
-        var made = sent.Body!["Relationships"]!.AsArray().Should().ContainSingle().Subject!;
-        made["Id"]!.GetValue<string>().Should().Be(answer.GetProperty("relationship").GetString());
-        made["Subject"]!.GetValue<string>().Should().Be(_model.Gauge.ToString());
-        made["Predicate"]!.GetValue<string>().Should().Be(_model.Feeds.ToString());
-        made["Target"]!.GetValue<string>().Should().Be(_model.Reservoir.ToString());
+        (sent.Method, sent.Path).Should().Be(("POST", "/api/relationships"));
+        sent.Body!["SubjectId"]!.GetValue<string>().Should().Be(_model.Gauge.ToString());
+        sent.Body["PredicateId"]!.GetValue<string>().Should().Be(_model.Feeds.ToString());
+        sent.Body["TargetId"]!.GetValue<string>().Should().Be(_model.Reservoir.ToString());
+        answer.GetProperty("relationship").GetString().Should().Be(_model.IdentifierGiven.ToString());
     }
 
     [Fact]

@@ -50,6 +50,7 @@ internal sealed class AModelTakingChanges
     public List<Guid> Group { get; } = [];
     public bool IgnoresThatAPreviewWasAskedFor { get; set; }
     public List<WriteSent> Writes { get; } = [];
+    public Guid IdentifierGiven { get; } = Guid.NewGuid();
     public List<JsonNode> Reported { get; } = [];
     public Func<WriteSent, HttpResponseMessage?> Refusing { get; set; } = _ => null;
     public string Declarations { get; set; } = """{"ReaderCategoriesSearched":[],"Properties":[],"Predicates":[],"Archetypes":[]}""";
@@ -277,7 +278,7 @@ internal sealed class AModelTakingChanges
         }
         var sent = new WriteSent(request.Method.Method, path, body);
         Writes.Add(sent);
-        return Refusing(sent) ?? Json("{}");
+        return Refusing(sent) ?? Json(path == "/api/relationships" ? $$"""{"Id":"{{IdentifierGiven}}"}""" : "{}");
     }
 
     public static JsonElement Parsed(ModelContextProtocol.Protocol.CallToolResult answer)
