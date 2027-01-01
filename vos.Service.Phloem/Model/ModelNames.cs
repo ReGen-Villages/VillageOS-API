@@ -70,6 +70,8 @@ public static class ModelNames
     // A service that answers a repeated call for the same run, node and item with its first answer, so a call a restart
     // caught before it answered may be made again.
     public const string MayBeCalledAgain = "mayBeCalledAgain";
+    // The out port that carries what a service proposes to write, as the platform signed it.
+    public const string Proposal = "proposal";
     public const string Rehearsal = "rehearsal";
     // On a stop request: the sentence a person wrote, which each run it stops records as its error.
     public const string Reason = "reason";

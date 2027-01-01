@@ -58,6 +58,20 @@ public class PipelineExecutorTests
         outputs["echo"].GetString().Should().Be("hi");
     }
 
+    [Theory]
+    [InlineData("""{"error":"the gauge has no identifier"}""", "Node 'Generate' returned HTTP 422: the gauge has no identifier")]
+    [InlineData("<html>a page</html>", "Node 'Generate' returned HTTP 422.")]
+    public async Task A_refused_call_says_why_where_the_answer_does(string body, string error)
+    {
+        var (fx, pipelineId) = TestGraphs.DemoPipeline();
+        var gateway = new FakeGateway(fx.Build()) { OnCall = (_, _) => new NodeCallResult(422, body) };
+        var executor = new PipelineExecutor(gateway, NullLogger<PipelineExecutor>.Instance, new ModelClock());
+
+        var result = await executor.RunAsync(pipelineId, default, CancellationToken.None);
+
+        result.Nodes.Single(n => n.Name == "Generate").Error.Should().Be(error);
+    }
+
     [Fact]
     public async Task RunAsync_NodeFailure_HaltsDependentsAndFailsRun()
     {

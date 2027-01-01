@@ -202,7 +202,7 @@ public sealed class MyceliumGateway : MyceliumClientBase, IMyceliumGateway, IAsy
             [ModelNames.Status] = refusal is not null ? RunStatus.Refused : queueNumber is null ? RunStatus.Running : RunStatus.Queued,
             [ModelNames.StartedUtc] = now,
             [ModelNames.FinishedUtc] = refusal is null ? null : now,
-            [ModelNames.Parameters] = parameters is { ValueKind: not JsonValueKind.Undefined } given ? given.GetRawText() : null,
+            [ModelNames.Parameters] = parameters is { ValueKind: not JsonValueKind.Undefined } given ? SignedParts.LeftOutOf(given).GetRawText() : null,
             [ModelNames.Result] = null,
             [ModelNames.Error] = refusal,
             [ModelNames.Rehearsal] = rehearsal ? "true" : "false",
@@ -377,7 +377,7 @@ public sealed class MyceliumGateway : MyceliumClientBase, IMyceliumGateway, IAsy
     private static string RunName(Guid runId) => $"PipelineRun {runId:N}";
 
     private static string OutputsText(IReadOnlyDictionary<string, JsonElement> outputs) =>
-        JsonSerializer.Serialize(outputs);
+        JsonSerializer.Serialize(outputs.ToDictionary(output => output.Key, output => SignedParts.LeftOutOf(output.Value)));
 
     // The broker takes an edge it already holds as nothing new, so the status fragment of a run not released always holds it.
     public async Task SetRunStatusAsync(Guid runId, string status, CancellationToken cancellationToken, string? error = null, bool heldUntilReported = false)
@@ -698,7 +698,7 @@ public sealed class MyceliumGateway : MyceliumClientBase, IMyceliumGateway, IAsy
     }
 
     public Task SetRunResultAsync(Guid runId, JsonElement result, CancellationToken cancellationToken) =>
-        SetPropertyAsync(runId, ModelNames.Result, result.GetRawText(), cancellationToken);
+        SetPropertyAsync(runId, ModelNames.Result, SignedParts.LeftOutOf(result).GetRawText(), cancellationToken);
 
     public async Task<StopDelivery> ReadStopDeliveryAsync(Guid relationshipId, CancellationToken cancellationToken)
     {
@@ -817,7 +817,7 @@ public sealed class MyceliumGateway : MyceliumClientBase, IMyceliumGateway, IAsy
         var messageId = Guid.NewGuid();
         var messageKind = await BoundAsync(PipelineRoles.SentMessage, cancellationToken);
         await WriteThingInOneFragmentAsync(messageId, $"Message to {telling.SystemName} {runId:N}",
-            new Dictionary<string, string?> { [ModelNames.Payload] = payload.GetRawText() },
+            new Dictionary<string, string?> { [ModelNames.Payload] = SignedParts.LeftOutOf(payload).GetRawText() },
         [
             (messageId, await ResolveByNameAsync(PlatformPredicates.Is, cancellationToken), messageKind),
             (runId, await BoundAsync(PipelineRoles.HoldsMessage, cancellationToken), messageId),

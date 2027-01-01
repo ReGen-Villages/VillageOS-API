@@ -1925,7 +1925,10 @@ public sealed class PipelineExecutor
         }
 
         if (nodeCall.StatusCode is < 200 or >= 300)
-            return new CallOutcome(Failure(node, $"Node '{node.Name}' returned HTTP {nodeCall.StatusCode}."), CanBeTriedAgain: nodeCall.StatusCode >= 500);
+        {
+            var why = PlatformAnswer.ErrorWordsIn(nodeCall.Body) is { } words ? $": {words}" : ".";
+            return new CallOutcome(Failure(node, $"Node '{node.Name}' returned HTTP {nodeCall.StatusCode}{why}"), CanBeTriedAgain: nodeCall.StatusCode >= 500);
+        }
 
         var (answer, retry) = ParseNodeResponse(node, nodeCall.Body);
         return new CallOutcome(NodeChoices.Choose(node, inputs, answer, Clock), retry is not null, retry?.AfterSeconds, retry is { NothingSent: true });
@@ -1949,6 +1952,8 @@ public sealed class PipelineExecutor
             if (root.TryGetProperty("outputs", out var o) && o.ValueKind == JsonValueKind.Object)
                 foreach (var p in o.EnumerateObject())
                     outputs[p.Name] = p.Value.Clone();
+            if (root.TryGetProperty(ModelNames.Proposal, out var proposal) && proposal.ValueKind == JsonValueKind.String)
+                outputs[ModelNames.Proposal] = proposal.Clone();
 
             if (answered == ModelNames.ResultFail)
             {
