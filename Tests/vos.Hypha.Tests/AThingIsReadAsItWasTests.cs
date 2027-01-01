@@ -20,6 +20,9 @@ public class AThingIsReadAsItWasTests
         private readonly Dictionary<Guid, JsonObject> _held = [];
         private readonly HashSet<Guid> _deletedSince = [];
         private readonly Dictionary<Guid, JsonObject> _propertiesNow = [];
+        private readonly List<(Guid Id, Guid Subject, Guid Predicate, Guid Target)> _everRelated = [];
+
+        public bool LeavesOlderChangesOut { get; set; }
 
         public AModelHeld Now { get; } = new();
 
@@ -40,15 +43,51 @@ public class AThingIsReadAsItWasTests
             return id;
         }
 
-        public void Related(Guid subject, Guid predicate, Guid target)
+        public void Related(Guid subject, Guid predicate, Guid target) =>
+            RelatedThen(subject, predicate, target, RelatedAtAnotherTime(subject, predicate, target));
+
+        public void RelatedThenAndNotListedAsAChange(Guid subject, Guid predicate, Guid target) =>
+            RelatedThen(subject, predicate, target, Guid.NewGuid());
+
+        public Guid RelatedAtAnotherTime(Guid subject, Guid predicate, Guid target)
+        {
+            var id = Guid.NewGuid();
+            _everRelated.Add((id, subject, predicate, target));
+            return id;
+        }
+
+        private void RelatedThen(Guid subject, Guid predicate, Guid target, Guid id)
         {
             JsonObject Each() => new()
             {
-                ["Id"] = Guid.NewGuid().ToString(), ["SubjectId"] = subject.ToString(),
+                ["Id"] = id.ToString(), ["SubjectId"] = subject.ToString(),
                 ["PredicateId"] = predicate.ToString(), ["TargetId"] = target.ToString(),
             };
             if (_held.TryGetValue(subject, out var from)) from["OutgoingRelationships"]!.AsArray().Add(Each());
             if (_held.TryGetValue(target, out var to)) to["IncomingRelationships"]!.AsArray().Add(Each());
+        }
+
+        private string Changes(JsonNode asked)
+        {
+            HashSet<Guid> Named(string list) => [.. asked[list]!.AsArray().Select(id => id!.GetValue<Guid>())];
+            var (things, predicates) = (Named("Things"), Named("Predicates"));
+            asked["Since"]!.GetValue<string>().Should().Be("0001-01-01T00:00:00Z");
+            return new JsonObject
+            {
+                ["More"] = LeavesOlderChangesOut,
+                ["Changes"] = new JsonArray([.. _everRelated
+                    .Where(each => things.Contains(each.Subject) && predicates.Contains(each.Predicate))
+                    .Select(each => new JsonObject
+                    {
+                        ["At"] = "2026-01-01T00:00:00Z", ["ThingId"] = each.Subject.ToString(), ["ThingName"] = "", ["Property"] = null,
+                        ["Before"] = null, ["After"] = null,
+                        ["Relationship"] = new JsonObject
+                        {
+                            ["Id"] = each.Id.ToString(), ["PredicateId"] = each.Predicate.ToString(),
+                            ["TargetId"] = each.Target.ToString(), ["TargetName"] = "", ["Withdrawn"] = false,
+                        },
+                    })]),
+            }.ToJsonString();
         }
 
         public void Replaced(Guid thing, Guid kind, string kindName, string property, JsonNode value) =>
@@ -87,6 +126,8 @@ public class AThingIsReadAsItWasTests
             }
             if (segments is ["api", "things", var holder, "properties"] && _propertiesNow.TryGetValue(Guid.Parse(holder), out var properties))
                 return Json(properties.ToJsonString());
+            if (segments is ["api", "temporal", "changes"])
+                return Json(Changes(JsonNode.Parse(request.Content!.ReadAsStringAsync().Result)!));
 
             return Now.Answer(request) ?? new HttpResponseMessage(HttpStatusCode.NotFound);
         }
@@ -238,8 +279,92 @@ public class AThingIsReadAsItWasTests
     {
         var past = new APast();
         var contactKind = past.Held("Contact");
-        past.Now.Relate(past.Now.Thing("personalDetail", PersonalDetails.Role), past.Now.Thing("binds"), contactKind);
+        var binds = past.Now.Thing("binds");
+        past.Now.Relate(past.Now.Thing("personalDetail", PersonalDetails.Role), binds, contactKind);
+        past.RelatedAtAnotherTime(PersonalDetails.Role, binds, contactKind);
         return (past, contactKind);
+    }
+
+    private static Guid ADeletedVisitor(APast past)
+    {
+        var visitor = past.HeldAndDeletedSince("Rowan", ("phone", Phone));
+        past.Related(visitor, past.Now.Is, past.Held("Visitor"));
+        return visitor;
+    }
+
+    private static async Task<string> RefusalToReadTheDeletedAsync(APast past, Guid thing)
+    {
+        await using var server = await ServerOn(past);
+        var refusal = await RefusalAsync(server, ("thing", thing.ToString()), ("at", FirstOfMarch), ("retracted", true));
+        refusal.Should().NotContain(Phone).And.NotContain("Rowan");
+        return refusal;
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_deleted_Thing_that_became_a_personal_detail_only_later_is_withheld(bool throughAKindDeletedSince)
+    {
+        var (past, contactKind) = AModelMarkingContactsAsPersonal();
+        var visitor = ADeletedVisitor(past);
+        var between = past.HeldAndDeletedSince("Site contact");
+        past.RelatedAtAnotherTime(between, past.Now.Is, contactKind);
+        past.RelatedAtAnotherTime(visitor, past.Now.Is, throughAKindDeletedSince ? between : contactKind);
+
+        (await RefusalToReadTheDeletedAsync(past, visitor)).Should().Contain(PersonalDetails.Refusal);
+    }
+
+    [Fact]
+    public async Task A_deleted_Thing_of_a_kind_that_is_no_longer_marked_personal_is_withheld()
+    {
+        var past = new APast();
+        var contactKind = past.Held("Contact");
+        past.RelatedAtAnotherTime(PersonalDetails.Role, past.Now.Thing("binds"), contactKind);
+        var contact = past.HeldAndDeletedSince("Rowan", ("phone", Phone));
+        past.Related(contact, past.Now.Is, contactKind);
+
+        (await RefusalToReadTheDeletedAsync(past, contact)).Should().Contain(PersonalDetails.Refusal);
+    }
+
+    [Fact]
+    public async Task A_deleted_Thing_that_never_was_a_personal_detail_is_answered_where_the_model_marks_them()
+    {
+        var (past, _) = AModelMarkingContactsAsPersonal();
+        var visitor = ADeletedVisitor(past);
+        await using var server = await ServerOn(past);
+
+        var read = await ReadAsync(server, ("thing", visitor.ToString()), ("at", FirstOfMarch), ("retracted", true));
+
+        Values(read).Should().Equal(("phone", Phone, null));
+    }
+
+    [Fact]
+    public async Task A_deleted_Thing_is_withheld_where_the_list_of_its_kinds_was_cut()
+    {
+        var (past, _) = AModelMarkingContactsAsPersonal();
+        past.LeavesOlderChangesOut = true;
+
+        (await RefusalToReadTheDeletedAsync(past, ADeletedVisitor(past))).Should().Contain("cannot be told");
+    }
+
+    [Fact]
+    public async Task A_deleted_Thing_is_withheld_where_the_list_lacks_a_kind_it_had_at_the_instant()
+    {
+        var (past, _) = AModelMarkingContactsAsPersonal();
+        var visitor = ADeletedVisitor(past);
+        past.RelatedThenAndNotListedAsAChange(visitor, past.Now.Is, past.Held("Guest"));
+
+        (await RefusalToReadTheDeletedAsync(past, visitor)).Should().Contain("cannot be told");
+    }
+
+    [Fact]
+    public async Task A_deleted_Thing_is_withheld_where_a_kind_deleted_since_has_no_kind_listed()
+    {
+        var (past, _) = AModelMarkingContactsAsPersonal();
+        var visitor = ADeletedVisitor(past);
+        past.Related(visitor, past.Now.Is, past.HeldAndDeletedSince("Former kind"));
+
+        (await RefusalToReadTheDeletedAsync(past, visitor)).Should().Contain("cannot be told");
     }
 
     [Fact]
