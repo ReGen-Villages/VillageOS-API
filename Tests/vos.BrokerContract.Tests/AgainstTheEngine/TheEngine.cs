@@ -195,6 +195,13 @@ public sealed class TheEngine : IAsyncLifetime
     public async Task RelateToItsServiceAsync(Guid connection, Guid service) =>
         await RelateAsync(connection, await JoinedAlongAsync(RunsOn), service);
 
+    public async Task StateItsProgramAsync(Guid service, string executablePath)
+    {
+        var launchSettings = await DeclareAsync($"launch settings {Guid.NewGuid():N}",
+            properties: new Dictionary<string, object?> { ["ExecutablePath"] = executablePath });
+        await RelateAsync(service, await JoinedAlongAsync(ServiceLaunchSettings), launchSettings);
+    }
+
     private async Task<bool> HoldsAsync(Guid identifier)
     {
         var read = await Admin.GetAsync($"/api/things/{identifier}");
@@ -260,6 +267,7 @@ public sealed class TheEngine : IAsyncLifetime
 
     private static readonly Role ServiceKind = new("service", RoleIdentity.Of("service"));
     private static readonly Role RunsOn = new("runsOn", RoleIdentity.Of("runsOn"));
+    private static readonly Role ServiceLaunchSettings = new("serviceLaunchSettings", RoleIdentity.Of("serviceLaunchSettings"));
 
     private static JsonElement Field(JsonElement answer, string name) =>
         answer.EnumerateObject().First(field => string.Equals(field.Name, name, StringComparison.OrdinalIgnoreCase)).Value;

@@ -147,9 +147,9 @@ public sealed class PhloemReportsAStateEntrysRunTests : IClassFixture<TheEngine>
 
             var service = await engine.DeclareAsync($"orchestrator service {Guid.NewGuid():N}", properties: new Dictionary<string, object?>
             {
-                ["ExecutablePath"] = "the orchestrator, already running",
                 ["ServicePort"] = orchestratorPort.ToString(),
             });
+            await engine.StateItsProgramAsync(service, "the orchestrator, already running");
             await engine.RelateAsync(service, isPredicate, serviceKind);
             var estimateRainfall = await engine.DeclareAsync("Estimate-Rainfall");
             await engine.RelateAsync(estimateRainfall, isPredicate, connectionKind);

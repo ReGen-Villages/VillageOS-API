@@ -2570,8 +2570,10 @@ left off.
 
 ### 77. Services in a deployment
 The server launches a service as a child process when something first needs it, or at load when
-the service is marked to start automatically. The executable path is stated once on the service
-kind as a template with a placeholder for the program's name, and each prototype supplies only its
+the service is marked to start automatically. Which program that is, and with which arguments, stands on
+the service's **launch settings**, a Thing the service or its prototype names, which only an administrator
+reads or changes. The executable path is stated once on the launch settings
+kind as a template with a placeholder for the program's name, and each prototype's settings supply only the
 name; a deployed layout changes that one value and nothing else. Every launched service listens only
 on the local machine and is reachable only through the server. On shutdown the server stops every
 service it started and asks every other known service to stop, and reports any that did not.
@@ -2748,7 +2750,7 @@ The model is loaded once — the Things, narrowed to the properties the model's 
 its pages are drawn with, and the relationships — into the model store, and the stream keeps that
 store current. The graph mapper turns the store into the renderer's graph:
 
-- **Classification.** A Thing used as a predicate, or carrying a service's launch settings, is a
+- **Classification.** A Thing used as a predicate, or carrying a service's port, is a
   predicate node. A Thing that is the target of an `is` is a kind node. Everything else is a member.
 - **Colour** is data-driven throughout. Members are coloured by the classifying property the
   display settings name (the building element class by default) through a fixed table, falling

@@ -51,9 +51,11 @@ describe('getThingType', () => {
     expect(getThingType(monitorsPredicate, index)).toBe('predicate');
   });
 
-  it('classifies things with ExecutablePath as predicates', () => {
-    const handler = makeThing('h1', 'MyHandler', { ExecutablePath: '/bin/foo' });
-    expect(getThingType(handler, index)).toBe('predicate');
+  it('classifies things with a ServicePort as predicates, and the launch settings of a service as an instance', () => {
+    const service = makeThing('h1', 'Echo service', { ServicePort: 5790 });
+    const launchSettings = makeThing('h2', 'Echo launch settings', { ExecutablePath: '/bin/foo' });
+    expect(getThingType(service, index)).toBe('predicate');
+    expect(getThingType(launchSettings, index)).toBe('default');
   });
 
   it('classifies type targets of "is" relationships', () => {

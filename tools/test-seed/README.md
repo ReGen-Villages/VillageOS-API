@@ -33,14 +33,15 @@ Change the model by editing `build_seed.py`, run it, and commit the script and b
 | `surveysCatchment` | A connection a state starts, so a catchment awaiting a survey gets a call record |
 | `echo` | The same echo service at a subdomain, which the page's form and one choice post to |
 | The `Catchments` page | Every kind of binding the reader resolves, a form, and an action list whose choices come from the model plus three of its own: one gives a choice of the model's the page's own words, one posts to `echo`, and one posts to `/api/operator-activity`, a platform route that refuses the body a page sends, so a press tool must refuse that choice before sending |
-| The `Service` kind | What the platform starts a service from, described below |
+| The `Service` and `LaunchSettings` kinds | What the platform starts a service from, described below |
 
-The `Service` kind declares what the platform starts a service from: `ExecutablePathTemplate`, a port,
-arguments, and `AutoStart` false, so a test host that loads a seed starts nothing. The template is
+The `Service` kind declares a port, and `AutoStart` false, so a test host that loads a seed starts nothing.
+The `LaunchSettings` kind declares what the platform starts a service from: `ExecutablePathTemplate` and
+arguments. The echo prototype reaches its launch settings along `launchedWith`. The template is
 empty, because where a service is built depends on the machine. With it empty the platform builds no
 path and starts no service, so a call record the seed's connection writes stays `Pending`. Whoever runs
 the seed with a live service writes the template into its copy, as a deployment does, and the platform
-fills `{service}` from the prototype's `ServiceAssembly`. The echo service states its own port nested
+fills `{service}` from the `ServiceAssembly` the echo service's launch settings state. The echo service states its own port nested
 under its prototype and then the `Service` kind, the shape the platform reads for a name declared two
 kinds up. Once the template is written, the first call to the echo service starts it. Every service a
 connection binds is listed, so `GET api/mycelium/services` lists the echo service, reading `Unknown`

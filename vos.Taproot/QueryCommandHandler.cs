@@ -231,22 +231,18 @@ namespace vos.Taproot
         {
             var allThings = await _mycelium.GetAllThingsAsync();
             var allRelationships = await _mycelium.GetAllRelationshipsAsync();
+            var handlerCount = ListCommandHandler.HandlersAmong(await _mycelium.GetAllConnectionsAsync()).Count;
 
             var thingCount = allThings.ValueKind == JsonValueKind.Array ? allThings.GetArrayLength() : 0;
             var relationshipCount = allRelationships.ValueKind == JsonValueKind.Array ? allRelationships.GetArrayLength() : 0;
 
             var totalProperties = 0;
-            var handlerCount = 0;
             if (allThings.ValueKind == JsonValueKind.Array)
             {
                 foreach (var thing in allThings.EnumerateArray())
                 {
                     if (thing.TryGetProperty("Properties", out var props) && props.ValueKind == JsonValueKind.Object)
-                    {
                         totalProperties += props.EnumerateObject().Count();
-                        if (props.TryGetProperty("ExecutablePath", out _))
-                            handlerCount++;
-                    }
                 }
             }
 

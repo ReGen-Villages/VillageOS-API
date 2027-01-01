@@ -1,5 +1,7 @@
 import { useTranslation } from 'react-i18next';
-import type { VosThing, VosRelationship } from '@tendril-ui/tendril';
+import { modelIndexFor, thingIdBoundBy, thingsOfArchetypeBoundBy, thingsRelatedTo } from '@tendril-ui/tendril';
+import type { ModelIndex, VosThing, VosRelationship } from '@tendril-ui/tendril';
+import { ROLE } from '../../pipeline/model';
 
 interface Props {
   things: VosThing[];
@@ -7,6 +9,14 @@ interface Props {
   /** False until the store holds the whole model. A narrower set counted here would read as the
    *  size of the model, so the card says the model is being read instead. */
   wholeModelHeld: boolean;
+}
+
+function connectionsBoundToAService(index: ModelIndex): VosThing[] {
+  const runsOn = thingIdBoundBy(ROLE.RunsOn, index);
+  if (!runsOn) return [];
+  const services = new Set(thingsOfArchetypeBoundBy(ROLE.Service, index));
+  return thingsOfArchetypeBoundBy(ROLE.Connection, index)
+    .filter((connection) => thingsRelatedTo(connection.Id, runsOn, index).some((reached) => services.has(reached)));
 }
 
 function figuresOf(things: VosThing[], relationships: VosRelationship[]) {
@@ -22,7 +32,7 @@ function figuresOf(things: VosThing[], relationships: VosRelationship[]) {
     relationships: relationships.length,
     predicates: new Set(relationships.map((r) => r.PredicateId)).size,
     properties: things.reduce((sum, t) => sum + (t.Properties ? Object.keys(t.Properties).length : 0), 0),
-    handlers: things.filter((t) => t.Properties && 'ExecutablePath' in t.Properties).length,
+    handlers: connectionsBoundToAService(modelIndexFor(things, relationships)).length,
     topPredicates: [...predicateCounts.entries()].sort((a, b) => b[1] - a[1]).slice(0, 5),
   };
 }

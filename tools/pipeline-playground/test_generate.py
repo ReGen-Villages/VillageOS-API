@@ -1073,12 +1073,30 @@ class TheStandaloneSeedStartsARunTests(unittest.TestCase):
         self.assertEqual(len(services), 1, "the phloem connection holds one service")
         return connections[0], services[0]
 
-    def test_the_orchestrator_role_binds_a_kind_of_service_naming_the_program_it_runs_from(self):
+    def test_the_orchestrator_role_binds_a_kind_of_service_whose_launch_settings_name_the_program_it_runs_from(self):
         orchestrators = bound_in_seed(self.seed, "orchestrator")
         self.assertEqual(len(orchestrators), 1)
         [service_archetype] = bound_in_seed(self.seed, "service")
         self.assertIn(service_archetype, self.kinds_of(orchestrators[0]))
-        self.assertTrue(value(self.things[orchestrators[0]]["Properties"], "ExecutablePath").endswith("vos.Service.Phloem.dll"))
+        [settings] = related_along(self.seed, orchestrators[0], "serviceLaunchSettings")
+        self.assertTrue(value(self.things[settings]["Properties"], "ExecutablePath").endswith("vos.Service.Phloem.dll"))
+
+    def test_every_set_of_launch_settings_is_beneath_the_kind_the_role_binds_which_is_directly_a_protected_category(self):
+        [kind] = bound_in_seed(self.seed, "launchSettings")
+        is_ids = {t["Id"] for t in self.seed["Things"] if t["Name"] == "is"}
+        self.assertEqual([r["Target"] for r in self.seed["Relationships"] if r["Subject"] == kind and r["Predicate"] in is_ids],
+                         bound_in_seed(self.seed, "protectedCategory"))
+        launched = {tid: related_along(self.seed, tid, "serviceLaunchSettings") for tid in self.things}
+        pointing = {tid: settings for tid, settings in launched.items() if settings}
+        self.assertEqual(len(pointing), 1 + len([service for service in catalog.SERVICES if "program" in service]))
+        for settings in pointing.values():
+            self.assertEqual(len(settings), 1)
+            self.assertIn(kind, self.kinds_of(settings[0]))
+
+    def test_no_service_and_no_kind_of_one_states_a_program(self):
+        [service_archetype] = bound_in_seed(self.seed, "service")
+        self.assertEqual([thing["Name"] for tid, thing in self.things.items()
+                          if service_archetype in self.kinds_of(tid) and "ExecutablePath" in thing["Properties"]], [])
 
     def test_the_broker_finds_an_endpoint_under_phloem_reached_over_http_started_with_the_broker_on_its_port(self):
         connection, service = self.orchestrator_service()
@@ -1136,6 +1154,10 @@ class AMergeIntoAModelBindingItsOwnOrchestratorTests(unittest.TestCase):
         added_services = [t["Name"] for t in self.seed["Things"]
                           if "target-prototype" in is_ancestors(self.seed["Things"], self.seed["Relationships"], t["Id"])]
         self.assertEqual(added_services, ["Pipeline runner"])
+
+    def test_the_models_own_orchestrator_is_given_no_launch_settings(self):
+        self.assertEqual(related_along(self.seed, "target-prototype", "serviceLaunchSettings"), [])
+        self.assertEqual([t["Name"] for t in self.seed["Things"] if "ExecutablePath" in t["Properties"]], [])
 
     def test_the_stop_connection_holds_the_models_own_orchestrator_service(self):
         [stops] = bound_in_seed(self.seed, "runStopping")
@@ -1238,11 +1260,16 @@ class TheProgramsTheBrokerStartsTests(unittest.TestCase):
 
     @staticmethod
     def started_in(seed):
-        """The port and program stated by each service of the catalog, by the name of its connection."""
+        """The port of each service of the catalog and the program its launch settings name, by the name of its connection."""
         named = {f"{service['name']} service": service["name"] for service in catalog.SERVICES}
-        return {named[t["Name"]]: (t["Properties"].get("ServicePort"), value(t["Properties"], "ExecutablePath"))
-                for t in seed["Things"]
-                if t["Name"] in named and {"ServicePort", "ExecutablePath"} & set(t["Properties"])}
+        things = {t["Id"]: t for t in seed["Things"]}
+        started = {}
+        for service in (t for t in seed["Things"] if t["Name"] in named):
+            launched_with = related_along(seed, service["Id"], "serviceLaunchSettings")
+            if launched_with or "ServicePort" in service["Properties"]:
+                program = value(things[launched_with[0]]["Properties"], "ExecutablePath") if launched_with else ""
+                started[named[service["Name"]]] = (service["Properties"].get("ServicePort"), program)
+        return started
 
     def test_in_the_stand_alone_seed_each_service_with_a_program_states_it_and_a_port_of_its_own(self):
         started = self.started_in(self.written("--out"))

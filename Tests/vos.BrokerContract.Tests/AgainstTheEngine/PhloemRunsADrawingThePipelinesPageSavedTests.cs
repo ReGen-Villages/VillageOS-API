@@ -214,9 +214,9 @@ public sealed class PhloemRunsADrawingThePipelinesPageSavedTests : IClassFixture
 
         var orchestrator = await _engine.DeclareAsync("orchestrator service", properties: new Dictionary<string, object?>
         {
-            ["ExecutablePath"] = "the stand-in, already running",
             ["ServicePort"] = _orchestrator.Port.ToString(),
         });
+        await _engine.StateItsProgramAsync(orchestrator, "the stand-in, already running");
         await _engine.RelateAsync(orchestrator, @is, serviceKind);
         var resumesRun = await _engine.DeclareAsync("ResumesRunConnection");
         await _engine.RelateAsync(resumesRun, @is, connectionKind);
@@ -225,9 +225,9 @@ public sealed class PhloemRunsADrawingThePipelinesPageSavedTests : IClassFixture
 
         var service = model["works-out-service"] = await _engine.DeclareAsync("works out service", properties: new Dictionary<string, object?>
         {
-            ["ExecutablePath"] = "the stand-in, already running",
             ["ServicePort"] = _service.Port.ToString(),
         });
+        await _engine.StateItsProgramAsync(service, "the stand-in, already running");
         await _engine.RelateAsync(service, @is, serviceKind);
         var connection = model["works-out-connection"] = await _engine.DeclareAsync("worksOut connection");
         await _engine.RelateAsync(connection, @is, connectionKind);

@@ -231,17 +231,7 @@ namespace vos.Taproot
         // platform resolves by walking a relationship, and would go wrong again the next time one moved.
         private async Task ListHandlersAsync()
         {
-            var connections = await _mycelium.GetAllConnectionsAsync();
-
-            if (connections.ValueKind != JsonValueKind.Array)
-            {
-                _writer.WriteLine("No handlers found.");
-                return;
-            }
-
-            var handlers = connections.EnumerateArray()
-                .Where(c => c.IsTrue("BindsService"))
-                .ToList();
+            var handlers = HandlersAmong(await _mycelium.GetAllConnectionsAsync());
 
             if (handlers.Count == 0)
             {
@@ -256,23 +246,28 @@ namespace vos.Taproot
             }
         }
 
+        internal static List<JsonElement> HandlersAmong(JsonElement connections) =>
+            connections.ValueKind == JsonValueKind.Array
+                ? connections.EnumerateArray().Where(connection => connection.IsTrue("BindsService")).ToList()
+                : [];
+
         private void WriteHandlerEntry(JsonElement handler)
         {
             var id = handler.GetStringOrDefault("ConnectionId");
             var name = handler.GetStringOrDefault("Name");
 
             _writer.WriteLine($"  {_options.FormatIdentifier(name, id)}");
-            _writer.WriteLine($"    Executable: {ResolvedOrNotStated(handler, "ExecutablePath")}");
-            _writer.WriteLine($"    Mode: {ResolvedOrNotStated(handler, "RunMode")}");
-            _writer.WriteLine($"    Reached by: {ResolvedOrNotStated(handler, "Trigger")}");
+            _writer.WriteLine($"    Executable: {ResolvedOr("not stated, or only an administrator may read it", handler, "ExecutablePath")}");
+            _writer.WriteLine($"    Mode: {ResolvedOr("not stated", handler, "RunMode")}");
+            _writer.WriteLine($"    Reached by: {ResolvedOr("not stated", handler, "Trigger")}");
         }
 
         // A value the platform resolved, or a plain statement that nothing did, because a default shown for
         // silence would have this command state something no model says.
-        private static string ResolvedOrNotStated(JsonElement handler, string field) =>
+        private static string ResolvedOr(string unanswered, JsonElement handler, string field) =>
             handler.TryGetProperty(field, out var value) && value.ValueKind == JsonValueKind.String
                 ? value.GetString()!
-                : "not stated";
+                : unanswered;
 
         private async Task ListServicesAsync()
         {

@@ -690,7 +690,7 @@ never told it created a Thing the model no longer holds live.
   what the whole batch leaves. Send big graphs as one fragment rather than many single writes.
 - **What a service may not write.** A service's fragment may declare neither ranges nor derived
   properties. Only an administrator writes or removes a relationship along the protected-category
-  grant, secret, run-mode, only-caller, trigger or own-deletion grant predicates, or a predicate
+  grant, secret, launch-settings, run-mode, only-caller, trigger or own-deletion grant predicates, or a predicate
   beneath one; writes a service's or a connection's launch settings or its `callParameters`; deletes
   a predicate a role binds or gives it another kind; or writes a `binds` from a role that already
   binds something or to a predicate the model already holds. A role's first binding to a predicate

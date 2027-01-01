@@ -12,7 +12,7 @@ When a relationship like `Cottage-01 --[consumes]--> VillageElectricityPool` is 
 
 ### One program, two predicates
 
-`consumes` and `produces` are mirror images — one decrements, the other increments. Rather than maintain two nearly-identical projects, a single `Metabolism` program accepts `--mode=consumes` or `--mode=produces`. The `ServiceArguments` property on the Service each predicate's connection `has` tells Mycelium which mode to pass:
+`consumes` and `produces` are mirror images — one decrements, the other increments. Rather than maintain two nearly-identical projects, a single `Metabolism` program accepts `--mode=consumes` or `--mode=produces`. The Service each predicate's connection `has` names its launch settings along `launchedWith`, and their `ServiceArguments` property tells Mycelium which mode to pass:
 
 ```json
 { "ServiceArguments": "--mode=consumes" }
@@ -210,8 +210,9 @@ be read is refused: `/handle` answers `400` and names the property.
 Each predicate names a connection, and the connection `has` a Service. The platform calls a connection
 for a relationship only when the relationship's predicate names that connection along the predicate the
 `NotifiedConnection` role binds (`notifies` in the platform template); a predicate that names no
-connection calls nothing, even when it is a connection itself. One shared prototype carries the program
-and each service holds only what differs between the two:
+connection calls nothing, even when it is a connection itself. The services share one prototype and hold
+only their own ports. The program stands on the prototype's launch settings, and each service's mode on
+launch settings of its own beneath them:
 
 ```json
 { "Name": "consumes", "Properties": { } }
@@ -219,35 +220,40 @@ and each service holds only what differs between the two:
 { "Name": "consumes connection", "Properties": { } }
 { "Name": "produces connection", "Properties": { } }
 
+{ "Name": "Metabolism prototype", "IsArchetype": true, "Properties": { } }
+{ "Name": "consumes service", "Properties": {
+    "ServicePort": { "typeInfo": "vos.LongInteger", "value": 7102 },
+    "AutoStart":   { "typeInfo": "vos.Boolean", "value": true } } }
+{ "Name": "produces service", "Properties": {
+    "ServicePort": { "typeInfo": "vos.LongInteger", "value": 7103 },
+    "AutoStart":   { "typeInfo": "vos.Boolean", "value": true } } }
+
 {
-  "Name": "Metabolism prototype",
+  "Name": "Metabolism launch settings",
   "IsArchetype": true,
   "Properties": {
     "ServiceAssembly": { "typeInfo": "vos.String", "value": "vos.Service.Metabolism" }
   }
 }
-
-{ "Name": "consumes service", "Properties": {
-    "ServicePort": { "typeInfo": "vos.LongInteger", "value": 7102 },
-    "ServiceArguments": { "typeInfo": "vos.String", "value": "--mode=consumes" },
-    "AutoStart":   { "typeInfo": "vos.Boolean", "value": true } } }
-{ "Name": "produces service", "Properties": {
-    "ServicePort": { "typeInfo": "vos.LongInteger", "value": 7103 },
-    "ServiceArguments": { "typeInfo": "vos.String", "value": "--mode=produces" },
-    "AutoStart":   { "typeInfo": "vos.Boolean", "value": true } } }
+{ "Name": "consumes launch settings", "Properties": {
+    "ServiceArguments": { "typeInfo": "vos.String", "value": "--mode=consumes" } } }
+{ "Name": "produces launch settings", "Properties": {
+    "ServiceArguments": { "typeInfo": "vos.String", "value": "--mode=produces" } } }
 ```
 
 Relationships wire them: `consumes notifies "consumes connection"`, `"consumes connection" is
 PlatformServiceConnection`, `"consumes connection" triggeredBy graph`, `"consumes connection" has
-"consumes service"`, `"consumes service" is "Metabolism prototype"`, `"Metabolism prototype" is Service`
-— and the same for `produces`. The prototype also declares what the program writes: it relates along
+"consumes service"`, `"consumes service" is "Metabolism prototype"`, `"Metabolism prototype" is Service`,
+`"Metabolism prototype" launchedWith "Metabolism launch settings"`, `"Metabolism launch settings" is
+LaunchSettings`, `"consumes service" launchedWith "consumes launch settings"`, `"consumes launch settings"
+is "Metabolism launch settings"` — and the same for `produces`. The prototype also declares what the program writes: it relates along
 the predicate the `writesPropertiesOf` role binds to each kind whose `quantity` it changes, and along
 the predicate the `writesRelationship` role binds to two Things of the kind the `RelationshipWrite`
 role binds, one for `consumes` and one for `produces`. Each of those names its predicate (`along`), the
 kinds the relationship starts at (`from`) and the kinds it ends at (`reaching`). Mycelium refuses the
-service's writes to any other kind, along any other predicate and between any other kinds. The `Service` archetype carries the
-`ExecutablePathTemplate` that turns `ServiceAssembly` into a path, and relates to the `daemon` run
-mode; the trigger and the run mode are Things the seed declares, never words on a connection. The full shape, and the roles the platform finds the two archetypes through, are in
+service's writes to any other kind, along any other predicate and between any other kinds. The `LaunchSettings` archetype carries the
+`ExecutablePathTemplate` that turns `ServiceAssembly` into a path. The `Service` archetype relates to the `daemon` run
+mode; the trigger and the run mode are Things the seed declares, never words on a connection. The full shape, and the roles the platform finds the archetypes through, are in
 [`RELATIONSHIP_SERVICES.md`](RELATIONSHIP_SERVICES.md#platformserviceconnection--service-configuration).
 
 `AutoStart: true` is important: when a seed is loaded, Mycelium starts the service and calls its handler for every relationship the seed already holds. A service that sets `SentItsRelationshipsAtLoad` to false is started but not sent them. Since simulation state is in-memory (not serialized), simulations must be re-started on every load.
