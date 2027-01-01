@@ -17,6 +17,7 @@ const LEFT_GUTTER = 48;
 const RIGHT_GUTTER = 8;
 const TICKS = 5;
 const POINT_RADIUS = 3;
+const HALF_A_DISTANCE_LABEL_WIDTH = 24;
 
 /** The known values as unbroken runs, so a value that is not known leaves a gap in the line. */
 function runsOf(points: ProfilePoint[]): ProfilePoint[][] {
@@ -97,7 +98,7 @@ export function ProfileLine({ widget, context }: { widget: ProfileLineWidget; co
             </g>
           ))}
           {niceTicks(0, furthest, TICKS).filter((tick) => tick <= furthest).map((tick) => (
-            <AxisLabel key={`distance-${tick}`} x={x(tick)} y={TOP_GUTTER + PLOT_HEIGHT + 14} fontSize={10} textAnchor="middle" fill="var(--chart-ink-muted)" className="tabular-nums">
+            <AxisLabel key={`distance-${tick}`} x={x(tick)} y={TOP_GUTTER + PLOT_HEIGHT + 14} fontSize={10} textAnchor={x(tick) + HALF_A_DISTANCE_LABEL_WIDTH > width ? 'end' : 'middle'} fill="var(--chart-ink-muted)" className="tabular-nums">
               {distance(tick)}
             </AxisLabel>
           ))}
