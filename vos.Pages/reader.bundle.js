@@ -2933,6 +2933,10 @@
   function primarySubtag(tag) {
     return tag.split("-")[0]?.toLowerCase() ?? "";
   }
+  var RIGHT_TO_LEFT_SUBTAGS = /* @__PURE__ */ new Set(["ar"]);
+  function isRightToLeft(code) {
+    return RIGHT_TO_LEFT_SUBTAGS.has(primarySubtag(code));
+  }
 
   // vos.Tendril/src/i18n/words.ts
   var TENDRIL_NAMESPACE = "tendril";
@@ -3000,8 +3004,28 @@
     }
     return format.format(value);
   }
+  var dateFormats = /* @__PURE__ */ new Map();
+  function dateIn(at, language, options) {
+    const key = `${language}|${JSON.stringify(options)}`;
+    let format = dateFormats.get(key);
+    if (!format) {
+      format = new Intl.DateTimeFormat(language, { numberingSystem: "latn", ...options });
+      dateFormats.set(key, format);
+    }
+    return format.format(at);
+  }
+  var FIRST_STRONG_ISOLATE = "⁨";
+  var POP_DIRECTIONAL_ISOLATE = "⁩";
+  function unitIn(unit, language) {
+    return isRightToLeft(language) ? `${FIRST_STRONG_ISOLATE}${unit}${POP_DIRECTIONAL_ISOLATE}` : unit;
+  }
+  function formatWithUnitIn(value, format, unit, language) {
+    const figure = formatNumberIn(value, format, language);
+    return unit && figure !== NO_FIGURE ? `${figure} ${unitIn(unit, language)}` : figure;
+  }
+  var NO_FIGURE = "—";
   function formatNumberIn(value, format, language) {
-    if (value === null || value === void 0 || isNaN(value)) return "—";
+    if (value === null || value === void 0 || isNaN(value)) return NO_FIGURE;
     switch (format) {
       case "integer":
         return numberIn(Math.round(value), language);
@@ -3071,7 +3095,7 @@
       const figureFormat = ownFormat ?? format;
       if (!isTheJudgedFigure(name)) return Object.hasOwn(named, name) ? namedFigureIn(named[name], figureFormat, language) : written;
       const figure = name === "value" ? figures.value : figures.target;
-      return figure === null ? "" : `${formatNumberIn(figure, figureFormat, language)}${unit ? ` ${unit}` : ""}`;
+      return figure === null ? "" : formatWithUnitIn(figure, figureFormat, unit, language);
     });
     return substituted.replace(/\s{2,}/g, " ").trim();
   }
@@ -5286,7 +5310,7 @@
     return lowest <= highest ? { lowest, highest, difference: highest - lowest } : null;
   }
   function profileWords(figures, format, unit, language) {
-    const worded = (value) => `${formatNumberIn(value, format, language)}${unit ? ` ${unit}` : ""}`;
+    const worded = (value) => formatWithUnitIn(value, format, unit, language);
     return { lowest: worded(figures.lowest), highest: worded(figures.highest), difference: worded(figures.difference) };
   }
 
@@ -6057,7 +6081,7 @@
     return hasTwoRowsAndColumns(grid) ? knownRange(grid.values, () => true) : null;
   }
   function cellWords(value, format, unit, language) {
-    return `${formatNumberIn(value, format, language)}${unit ? ` ${unit}` : ""}`;
+    return formatWithUnitIn(value, format, unit, language);
   }
   function cellCountWords(grid, language) {
     return { cells: formatNumberIn(cellsIn(grid), "integer", language), most: formatNumberIn(MOST_CELLS_A_MAP_DRAWS, "integer", language) };
@@ -6217,7 +6241,7 @@
     }
     const number2 = asNumber(answer);
     if (number2 === null) return null;
-    return { words: `${formatNumberIn(number2, figure.format, language)}${figure.unit ? ` ${figure.unit}` : ""}` };
+    return { words: formatWithUnitIn(number2, figure.format, figure.unit, language) };
   }
   function monthsFigure(figure, answer, drawn, monthName, language, spanWords) {
     const months = monthsCrossing(drawn, asNumber(answer), figure.months?.atOrAbove !== void 0 ? "atOrAbove" : "below");
@@ -6228,8 +6252,7 @@
   }
   function monthNamer(widget, rows, language) {
     if (widget.type !== "monthStrip" || widget.monthWords === void 0) {
-      const format = new Intl.DateTimeFormat(language, { month: "long", timeZone: "UTC" });
-      return (month) => format.format(new Date(Date.UTC(2001, month - 1, 1)));
+      return (month) => dateIn(new Date(Date.UTC(2001, month - 1, 1)), language, { month: "long", timeZone: "UTC" });
     }
     return modelMonthNamer(widget.monthWords, rows, language);
   }

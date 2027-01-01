@@ -1,5 +1,6 @@
 import { tendrilWord } from '../i18n/words';
 import type { InputChange, RecordChanges } from '../types/vos';
+import { dateIn } from '../wording/formatNumber';
 import { subjectOf, valueText } from './differingLines';
 
 const HEADINGS = {
@@ -9,7 +10,7 @@ const HEADINGS = {
 
 export function changesHeading({ comparedWith, comparedAt, changes }: RecordChanges, language: string): string | null {
   if (comparedWith === null || comparedAt === null) return null;
-  const at = new Date(comparedAt).toLocaleString(language, { dateStyle: 'medium', timeStyle: 'short' });
+  const at = dateIn(new Date(comparedAt), language, { dateStyle: 'medium', timeStyle: 'short' });
   const heading = HEADINGS[comparedWith];
   return tendrilWord(changes.length > 0 ? heading.changed : heading.same, { at });
 }

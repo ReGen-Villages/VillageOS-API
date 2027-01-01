@@ -12,7 +12,6 @@ internal static class RunRetirementSeed
 {
     private static readonly Role StateRecordRole = new("stateRecord", RoleIdentity.Of("stateRecord"));
     private static readonly Role RetiringStateRole = new("retiringState", RoleIdentity.Of("retiringState"));
-    private static readonly Role HoldingRole = new("holding", RoleIdentity.Of("holding"));
 
     public static readonly TimeSpan Period = TimeSpan.FromHours(1);
 

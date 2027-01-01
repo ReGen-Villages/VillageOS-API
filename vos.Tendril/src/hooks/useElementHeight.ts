@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 
-/** The full height, padding and border included, because a caller stacking rows needs it. Otherwise as
- *  `useElementWidth`. */
+/** The full height, padding and border included, because a caller stacking rows needs it. 0 until the element
+ *  is laid out, and where ResizeObserver is unavailable. */
 export function useElementHeight(): [(element: HTMLElement | null) => void, number] {
   const [element, setElement] = useState<HTMLElement | null>(null);
   const [height, setHeight] = useState(0);

@@ -48,7 +48,7 @@ public class TemporalCommandHandler
         if (!resolveResult.IsSuccess)
             throw new CommandRefusedException(resolveResult.ErrorMessage);
 
-        var timeRange = ParseTimeRange(args, 2);
+        var timeRange = TimeArguments.Window(args, 2);
         var result = await _client.GetPropertyVersionsAsync(resolveResult.Id, args[1], timeRange.Start, timeRange.End);
         CommandParser.WriteFormattedJson(_writer, result);
     }
@@ -97,7 +97,7 @@ public class TemporalCommandHandler
 
     private async Task HandleModelMutationsAsync(string[] args)
     {
-        var timeRange = ParseTimeRange(args, 0);
+        var timeRange = TimeArguments.Window(args, 0);
         var result = await _client.GetModelMutationsAsync(timeRange.Start, timeRange.End);
         CommandParser.WriteFormattedJson(_writer, result);
     }
@@ -111,7 +111,7 @@ public class TemporalCommandHandler
         if (!resolveResult.IsSuccess)
             throw new CommandRefusedException(resolveResult.ErrorMessage);
 
-        var timeRange = ParseTimeRange(args, 1);
+        var timeRange = TimeArguments.Window(args, 1);
         var result = await _client.GetThingMutationsAsync(resolveResult.Id, timeRange.Start, timeRange.End);
         CommandParser.WriteFormattedJson(_writer, result);
     }
@@ -124,7 +124,7 @@ public class TemporalCommandHandler
         if (!Guid.TryParse(args[0], out var relationshipId))
             throw new CommandRefusedException($"Invalid relationship ID: {args[0]}");
 
-        var timeRange = ParseTimeRange(args, 1);
+        var timeRange = TimeArguments.Window(args, 1);
         var result = await _client.GetRelationshipMutationsAsync(relationshipId, timeRange.Start, timeRange.End);
         CommandParser.WriteFormattedJson(_writer, result);
     }
@@ -140,34 +140,13 @@ public class TemporalCommandHandler
                   Omit type to show all model mutations
                 """);
 
-        var timeRange = ParseTimeRange(args, 1);
+        var timeRange = TimeArguments.Window(args, 1);
         var result = await _client.GetThingMutationsAsync(resolveResult.Id, timeRange.Start, timeRange.End);
         CommandParser.WriteFormattedJson(_writer, result);
     }
 
-    private static DateTime? ParseTimestampOrNow(string input)
-    {
-        if (input.Equals("now", StringComparison.OrdinalIgnoreCase))
-            return null;
-
-        if (Timestamps.TryParse(input, out var parsed))
-            return parsed;
-
-        throw new CommandRefusedException($"Invalid timestamp: {input}{Environment.NewLine}{Timestamps.ExpectedForm}");
-    }
-
-    private TimeRange ParseTimeRange(string[] args, int startIndex)
-    {
-        DateTime? start = null;
-        DateTime? end = null;
-
-        if (args.Length > startIndex && Timestamps.TryParse(args[startIndex], out var st))
-            start = st;
-        if (args.Length > startIndex + 1 && Timestamps.TryParse(args[startIndex + 1], out var et))
-            end = et;
-
-        return new TimeRange(start, end);
-    }
+    private static DateTime? ParseTimestampOrNow(string input) =>
+        input.Equals("now", StringComparison.OrdinalIgnoreCase) ? null : TimeArguments.Instant(input);
 
     private const string Usage = """
         Temporal query commands:
@@ -193,16 +172,4 @@ public class TemporalCommandHandler
         Note: <thing> can be a GUID or a unique name.
         Timestamps use ISO 8601 format: 2026-01-15T12:30:00Z
         """;
-
-    private readonly struct TimeRange
-    {
-        public DateTime? Start { get; }
-        public DateTime? End { get; }
-
-        public TimeRange(DateTime? start, DateTime? end)
-        {
-            Start = start;
-            End = end;
-        }
-    }
 }

@@ -49,12 +49,7 @@ export function getThingType(
   thing: VosThing,
   index: RelationshipIndex,
 ): 'predicate' | 'type' | 'default' {
-  if (
-    thing.Properties &&
-    ('ExecutablePath' in thing.Properties || 'ServicePort' in thing.Properties)
-  ) {
-    return 'predicate';
-  }
+  if (thing.Properties && 'ServicePort' in thing.Properties) return 'predicate';
   if (index.predicateIds.has(thing.Id)) return 'predicate';
   if (index.isTypeTargets.has(thing.Id)) return 'type';
   return 'default';

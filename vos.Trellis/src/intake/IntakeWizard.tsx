@@ -18,6 +18,7 @@ import { Check } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { intakeApi, type SubmissionAccepted } from '../api/intakeApi';
 import { toast } from '../components/common/toastStore';
+import { numberIn } from '../i18n/numbers';
 import type { BasemapSource } from '../types/basemap';
 import { locationFromMapLink, type MapLinkReading } from '../utils/mapLink';
 import { borderAreaHectares, type AreaMethod } from '../utils/borderArea';
@@ -436,31 +437,22 @@ function SiteMap({
   );
 }
 
+function areaInWords(hectares: number, unit: AreaUnit): string {
+  return numberIn(fromHectares(hectares, unit), { maximumFractionDigits: 2 });
+}
+
 function ProgrammeStep({
   draft,
   categories,
   wordsFor,
   onChange,
 }: StepProps & { categories: readonly string[]; wordsFor: (term: string) => string }) {
-  const { t, i18n } = useTranslation();
+  const { t } = useTranslation();
   const hectares = statedAreaHectares(draft);
   const refusals = figureRefusals(draft);
   const shown = wholePercentages(draft.shares);
-  // One formatter for every row rather than one per row per render: the rows redraw on each keystroke
-  // anywhere in this step, and building a formatter is the expensive half of formatting one number.
-  const percentage = useMemo(
-    () => new Intl.NumberFormat(i18n.language, { style: 'percent' }),
-    [i18n.language],
-  );
-  const equivalent = useMemo(() => {
-    if (hectares === null) return null;
-    const other: AreaUnit = draft.areaUnit === 'hectares' ? 'acres' : 'hectares';
-    return t(`intake.areaEquivalent.${other}`, {
-      value: new Intl.NumberFormat(i18n.language, { maximumFractionDigits: 2 }).format(
-        fromHectares(hectares, other),
-      ),
-    });
-  }, [hectares, draft.areaUnit, t, i18n.language]);
+  const other: AreaUnit = draft.areaUnit === 'hectares' ? 'acres' : 'hectares';
+  const equivalent = hectares === null ? null : t(`intake.areaEquivalent.${other}`, { value: areaInWords(hectares, other) });
 
   return (
     <>
@@ -514,7 +506,6 @@ function ProgrammeStep({
               label={wordsFor(category)}
               chosen={category in draft.shares}
               share={shown[category]}
-              percentage={percentage}
               onToggle={(chosen) =>
                 onChange({
                   shares: chosen
@@ -537,21 +528,13 @@ function ParcelStep({
   areaMethod,
   onChange,
 }: StepProps & { sources: BasemapSource[]; areaMethod: AreaMethod | null }) {
-  const { t, i18n } = useTranslation();
+  const { t } = useTranslation();
   const position = coordinatesFrom(draft);
   const stated = statedAreaHectares(draft);
   const drawn = areaMethod !== null && draft.boundary.length >= 3 ? borderAreaHectares(draft.boundary, areaMethod) : null;
   const compared = drawn !== null && stated !== null ? areaMatch(drawn, stated) : null;
   const drafted = boundaryDrafted(draft);
   const unit = t(`intake.${draft.areaUnit}`);
-  const area = useMemo(
-    () => new Intl.NumberFormat(i18n.language, { maximumFractionDigits: 2 }),
-    [i18n.language],
-  );
-  const percentage = useMemo(
-    () => new Intl.NumberFormat(i18n.language, { style: 'percent', maximumFractionDigits: 1 }),
-    [i18n.language],
-  );
 
   if (!position) {
     return (
@@ -596,10 +579,10 @@ function ParcelStep({
 
       <div className="mt-3 text-sm text-zinc-700 dark:text-zinc-200 tabular-nums">
         {stated !== null && (
-          <p>{t('intake.statedReadout', { value: area.format(fromHectares(stated, draft.areaUnit)), unit })}</p>
+          <p>{t('intake.statedReadout', { value: areaInWords(stated, draft.areaUnit), unit })}</p>
         )}
         {drawn !== null ? (
-          <p>{t('intake.drawnReadout', { value: area.format(fromHectares(drawn, draft.areaUnit)), unit })}</p>
+          <p>{t('intake.drawnReadout', { value: areaInWords(drawn, draft.areaUnit), unit })}</p>
         ) : (
           <p className="text-zinc-400 dark:text-zinc-500">{t('intake.noBoundaryYet')}</p>
         )}
@@ -609,7 +592,7 @@ function ParcelStep({
           <p className="mt-1 text-[11px] text-emerald-600 dark:text-emerald-400">{t('intake.areaWithin')}</p>
         ) : (
           <p className="mt-1 text-[11px] text-amber-600 dark:text-amber-400">
-            {t('intake.areaApart', { difference: percentage.format(compared.relativeDifference) })}
+            {t('intake.areaApart', { difference: numberIn(compared.relativeDifference, { style: 'percent', maximumFractionDigits: 1 }) })}
           </p>
         ))}
     </>
@@ -620,7 +603,6 @@ function CategoryRow({
   label,
   chosen,
   share,
-  percentage,
   onToggle,
   onShare,
 }: {
@@ -629,7 +611,6 @@ function CategoryRow({
   /** A whole percentage, from a set that adds to a hundred across the chosen categories, so what is on
    *  screen and what the split claims to describe are the same thing. */
   share?: number;
-  percentage: Intl.NumberFormat;
   onToggle: (chosen: boolean) => void;
   onShare: (share: number) => void;
 }) {
@@ -654,7 +635,7 @@ function CategoryRow({
         className="flex-1 accent-emerald-600 disabled:opacity-30"
       />
       <span className="w-14 text-right text-sm tabular-nums text-zinc-600 dark:text-zinc-300">
-        {share === undefined ? '—' : percentage.format(share / 100)}
+        {share === undefined ? '—' : numberIn(share / 100, { style: 'percent' })}
       </span>
     </div>
   );

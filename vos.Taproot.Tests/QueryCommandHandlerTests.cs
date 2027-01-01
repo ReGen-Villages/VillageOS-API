@@ -469,22 +469,26 @@ public class QueryCommandHandlerTests
     }
 
     [Fact]
-    public async Task QueryStats_HandlerThings_CountsHandlers()
+    public async Task QueryStats_CountsAsHandlersTheConnectionsBoundToAService()
     {
         var json = $@"[
-            {{""Id"":""{Guid.NewGuid()}"",""Name"":""Sensor"",""Properties"":{{""temp"":100}}}},
-            {{""Id"":""{Guid.NewGuid()}"",""Name"":""IsHandler"",""Properties"":{{""ExecutablePath"":""/path/to/exec""}}}}
+            {{""Id"":""{Guid.NewGuid()}"",""Name"":""Echo launch settings"",""Properties"":{{""ExecutablePath"":""/path/to/exec""}}}}
         ]";
-        var thingsArray = JsonSerializer.Deserialize<JsonElement>(json);
+        var connections = $@"[
+            {{""ConnectionId"":""{Guid.NewGuid()}"",""Name"":""echo"",""BindsService"":true}},
+            {{""ConnectionId"":""{Guid.NewGuid()}"",""Name"":""reverse"",""BindsService"":true}},
+            {{""ConnectionId"":""{Guid.NewGuid()}"",""Name"":""unbound"",""BindsService"":false}}
+        ]";
         var emptyRels = JsonSerializer.Deserialize<JsonElement>("[]");
 
-        _myceliumMock.Setup(b => b.GetAllThingsAsync()).ReturnsAsync(thingsArray);
+        _myceliumMock.Setup(b => b.GetAllThingsAsync()).ReturnsAsync(JsonSerializer.Deserialize<JsonElement>(json));
         _myceliumMock.Setup(b => b.GetAllRelationshipsAsync()).ReturnsAsync(emptyRels);
+        _myceliumMock.Setup(b => b.GetAllConnectionsAsync()).ReturnsAsync(JsonSerializer.Deserialize<JsonElement>(connections));
 
         await ExecuteHandler("stats");
 
         var output = _writer.ToString();
-        Assert.Contains("Handlers: 1", output);
+        Assert.Contains("Handlers: 2", output);
     }
 
     [Fact]

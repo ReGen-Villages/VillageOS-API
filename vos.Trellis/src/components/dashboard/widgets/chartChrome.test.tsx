@@ -1,5 +1,5 @@
-import { beforeEach, describe, it, expect, vi } from 'vitest';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { afterEach, beforeEach, describe, it, expect, vi } from 'vitest';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import type { Binding, ResolveContext } from '@tendril-ui/tendril';
 import i18n from '../../../i18n';
 import { asked, values } from '../../../testBindingValues';
@@ -8,7 +8,7 @@ import { formatNumber } from './format';
 vi.mock('@tendril-ui/tendril', async (importOriginal) =>
   (await import('../../../testBindingValues')).withAnsweredBindings(importOriginal));
 
-const { AxisUnit, ChartBands, HistoryWindow, MonthColumn, SeriesTable, ValueGridlines } = await import('./chartChrome');
+const { AxisLabel, AxisUnit, ChartBands, HistoryWindow, MonthColumn, SeriesTable, ValueGridlines } = await import('./chartChrome');
 
 describe('ValueGridlines', () => {
   const drawn = (format?: 'percent') => render(
@@ -38,6 +38,29 @@ describe('ChartBands', () => {
 
     const band = container.querySelector('rect[data-band="Below"]')!;
     expect([band.getAttribute('y'), band.getAttribute('height')]).toEqual(['50', '50']);
+  });
+});
+
+describe('Bug 10905: a text in a chart reaches to the same side in every language', () => {
+  const anchorsIn = async (language: string) => {
+    await act(() => i18n.changeLanguage(language));
+    const { container } = render(
+      <svg>
+        {(['start', 'middle', 'end'] as const).map((side) => <AxisLabel key={side} textAnchor={side}>{side}</AxisLabel>)}
+      </svg>,
+    );
+    return [...container.querySelectorAll('text')].map((text) => text.getAttribute('text-anchor'));
+  };
+  afterEach(async () => {
+    await act(() => i18n.changeLanguage('en'));
+  });
+
+  it('by swapping start and end in Arabic, where a text starts on the right', async () => {
+    expect(await anchorsIn('ar-SA')).toEqual(['end', 'middle', 'start']);
+  });
+
+  it('by leaving them as they are in a language read from left to right', async () => {
+    expect(await anchorsIn('de')).toEqual(['start', 'middle', 'end']);
   });
 });
 
@@ -104,6 +127,15 @@ describe('AxisUnit', () => {
 
     expect(container.querySelector('text')).toHaveTextContent('°C');
     expect(container.querySelector('text')!.getAttribute('y')).toBe('243');
+  });
+
+  it('Bug 10895: sets the unit apart in Arabic', async () => {
+    await act(() => i18n.changeLanguage('ar-SA'));
+    const { container } = render(<svg><AxisUnit unit="°C" left={40} plotBottom={228} /></svg>);
+    const written = container.querySelector('text')!.textContent;
+    await act(() => i18n.changeLanguage('en'));
+
+    expect(written).toBe('\u2068°C\u2069');
   });
 
   it('writes nothing for a chart with no unit', () => {

@@ -153,9 +153,19 @@ class EmptySeedTests(unittest.TestCase):
     def test_nothing_was_found(self):
         self.assertEqual(self.found, {})
 
-    def test_the_service_carries_its_program_port_and_rehearsal_and_is_what_the_service_role_binds(self):
+    def test_the_services_launch_settings_name_its_program_beneath_the_kind_the_role_binds(self):
         [service] = things_named(self.seed, "Raster reader service")
-        self.assertEqual(value(service, "ExecutablePath"), "/srv/raster/app.py")
+        [settings] = reached_along(self.seed, service["Id"], "serviceLaunchSettings")
+        [stated] = [t for t in self.seed["Things"] if t["Id"] == settings]
+        self.assertEqual(stated["Properties"], {"ExecutablePath": {"typeInfo": "vos.String", "value": "/srv/raster/app.py"}})
+        [kind] = bound_in_seed(self.seed, "launchSettings")
+        self.assertEqual(len(rels_of(self.seed, settings, "is", kind)), 1)
+        [protected] = bound_in_seed(self.seed, "protectedCategory")
+        self.assertEqual(len(rels_of(self.seed, kind, "is", protected)), 1)
+
+    def test_the_service_carries_its_port_and_rehearsal_and_is_what_the_service_role_binds(self):
+        [service] = things_named(self.seed, "Raster reader service")
+        self.assertNotIn("ExecutablePath", service["Properties"])
         self.assertEqual(service["Properties"]["ServicePort"], {"typeInfo": "vos.LongInteger", "value": 5110})
         self.assertEqual(service["Properties"]["rehearses"], {"typeInfo": "vos.Boolean", "value": True})
         [archetype] = bound_in_seed(self.seed, "service")
@@ -224,7 +234,8 @@ class EmptySeedTests(unittest.TestCase):
                      "pipelineWire", "inputConnector", "outputConnector", "takenOn", "success", "fail", "errorPort",
                      "decisionPath", "comparesWith", "httpTrigger", "configuration", "operation", "predicate",
                      "holdsBox", "holdsPort", "callsThrough", "runsOn", "holdsWire", "holdsPath", "holdsRun",
-                     "holdsNodeRun", "holdsAttempt", "holdsMessage", "runOf", "nodeRunOf"):
+                     "holdsNodeRun", "holdsAttempt", "holdsMessage", "runOf", "nodeRunOf", "serviceLaunchSettings",
+                     "launchSettings", "protectedCategory"):
             self.assertEqual(len(bound_in_seed(self.seed, word)), 1, word)
 
     def test_the_service_node_binds_each_required_in_port_to_the_run_parameter_of_its_name_and_no_input_node_is_drawn(self):
@@ -262,7 +273,8 @@ class EmptySeedTests(unittest.TestCase):
 
     def test_remove_takes_the_service_its_connection_its_ports_and_the_pipeline_out_and_leaves_the_vocabulary(self):
         G.remove_from(self.kit, self.seed)
-        for name in ("Raster reader", "Raster reader service", "Raster reader pipeline", "Input", "Output"):
+        for name in ("Raster reader", "Raster reader service", "Raster reader service launch settings", "Raster reader pipeline",
+                     "Input", "Output"):
             self.assertEqual(things_named(self.seed, name), [], name)
         self.assertEqual([t for t in self.seed["Things"] if "portName" in t["Properties"] and value(t, "portName") != "error"], [])
         for word in ("connection", "service", "pipeline", "errorPort"):
@@ -288,7 +300,7 @@ def seed_declaring_its_own_service(binding_the_roles=True):
         {"Id": "v-service-kind", "Name": "Programme", "IsArchetype": True, "Properties": {}},
         {"Id": "v-prototype", "Name": "Raster prototype", "IsArchetype": True,
          "Properties": {"ServicePort": {"typeInfo": "vos.LongInteger", "value": 7110}}},
-        {"Id": "v-service", "Name": "The reader", "Properties": {"ExecutablePath": {"typeInfo": "vos.String", "value": "/opt/reader"}}},
+        {"Id": "v-service", "Name": "The reader", "Properties": {}},
         {"Id": "v-connection", "Name": "Reader connection", "Properties": {"Subdomain": {"typeInfo": "vos.String", "value": "Raster"}}},
         {"Id": "v-port-raster", "Name": "the raster", "Properties": {"portName": {"typeInfo": "vos.String", "value": "raster"},
                                                                      "direction": {"typeInfo": "vos.String", "value": "in"},
@@ -330,6 +342,10 @@ class SeedAlreadyDeclaringTheServiceTests(unittest.TestCase):
         self.assertEqual(things_named(self.seed, "Raster reader"), [t for t in things_named(self.seed, "Raster reader") if "operation" in t["Properties"]])
         self.assertEqual(things_named(self.seed, "Raster reader service"), [])
         self.assertEqual([r for r in self.seed["Relationships"] if r["Subject"] == "v-connection" and r["Id"] not in ("r1", "r2")], [])
+
+    def test_the_seeds_own_service_is_given_no_second_set_of_launch_settings(self):
+        self.assertEqual(reached_along(self.seed, "v-service", "serviceLaunchSettings"), [])
+        self.assertEqual([t["Name"] for t in self.seed["Things"] if "ExecutablePath" in t["Properties"]], [])
 
     def test_the_ports_the_seed_lacks_are_added_to_its_own_service(self):
         [error_port] = bound_in_seed(self.seed, "errorPort")

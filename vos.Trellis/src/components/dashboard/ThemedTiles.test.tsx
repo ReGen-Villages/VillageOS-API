@@ -419,6 +419,12 @@ describe('a card the section declares', () => {
     expect(card.getByText('Yearly peak 44.1 °C')).toBeInTheDocument();
   });
 
+  it('Bug 10895: lets the unit of a card keep its own direction', () => {
+    drawCards();
+
+    expect(within(screen.getByRole('button', { name: 'Temperature' })).getByText('°C').tagName).toBe('BDI');
+  });
+
   it('reads "not assessed" with no number, unit or detail line where the reading has no answer', () => {
     drawCards();
     const card = within(screen.getByRole('button', { name: 'Sun' }));

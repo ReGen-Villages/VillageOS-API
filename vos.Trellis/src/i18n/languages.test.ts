@@ -3,7 +3,6 @@ import { BASE_LANGUAGE } from '@tendril-ui/tendril';
 import {
   detectInitialLanguage,
   directionFor,
-  isRightToLeft,
   loadStoredLanguage,
   persistLanguage,
 } from './languages';
@@ -81,12 +80,12 @@ describe('language helpers', () => {
 
 describe('text direction', () => {
   it('reports Arabic locales as right-to-left', () => {
-    expect(isRightToLeft('ar-SA')).toBe(true);
+    expect(directionFor('ar-SA')).toBe('rtl');
     expect(directionFor('ar-AE')).toBe('rtl');
   });
 
   it('reports Latin-script locales as left-to-right', () => {
-    expect(isRightToLeft('en')).toBe(false);
+    expect(directionFor('en')).toBe('ltr');
     expect(directionFor('es')).toBe('ltr');
   });
 });

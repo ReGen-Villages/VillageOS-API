@@ -117,6 +117,17 @@ describe('a grid section', () => {
     expect(cells[1].style.gridRow).toBe('1 / span 3');
   });
 
+  it('Bug 10906: scrolls inside a place that is lower than its widget, so the one below is not covered', () => {
+    const { cells } = draw(section, true);
+    for (const cell of cells) expect(cell).toHaveClass('overflow-auto');
+  });
+
+  it('Bug 10906: does not scroll where a widget is as high as it needs, on a narrow screen or in another layout', () => {
+    const { cells } = draw(section, false);
+    const { cells: single } = draw({ layout: 'single', widgets: [figure('a')] }, true);
+    for (const cell of [...cells, ...single]) expect(cell).not.toHaveClass('overflow-auto');
+  });
+
   it('stacks in reading order when the screen is narrow', () => {
     const { grid, cells } = draw(section, false);
     expect(grid.style.gridTemplateColumns).toBe('minmax(0, 1fr)');

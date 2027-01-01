@@ -1,7 +1,7 @@
 import { useTranslation } from 'react-i18next';
 import { groupsByKey, type HistoryTableWidget, type ResolveContext } from '@tendril-ui/tendril';
 import { FigureTable, HistoryWindow } from './chartChrome';
-import { formatNumber } from './format';
+import { formatNumber, labelWithUnit } from './format';
 import { inPlatformOrder, periodNamesOf } from './historySeries';
 import { useChartBindings } from './useChartBindings';
 import { WidgetCard } from './WidgetCard';
@@ -26,7 +26,7 @@ export function HistoryTable({ widget, context }: { widget: HistoryTableWidget; 
           <FigureTable
             caption={widget.title ?? ''}
             isCaptionHidden
-            columns={widget.series.map(({ label, unit }) => (unit ? `${label} (${unit})` : label))}
+            columns={widget.series.map(({ label, unit }) => labelWithUnit(label, unit))}
             rows={rows}
           />
         </div>

@@ -1,5 +1,5 @@
 import { useTranslation } from 'react-i18next';
-import { formatNumber } from '../components/dashboard/widgets/format';
+import { formatWithUnit } from '../components/dashboard/widgets/format';
 import type { FeatureFigure, KindFeatures, ThemeKinds } from './layerKindsAndFeatures';
 import { TabbedDrawer } from './TabbedDrawer';
 
@@ -102,7 +102,7 @@ function Figure({ figure }: { figure: FeatureFigure }) {
   const shown =
     typeof figure.value === 'boolean'
       ? t(figure.value ? 'study.drawer.yes' : 'study.drawer.no')
-      : [formatNumber(figure.value), figure.unit].filter(Boolean).join(' ');
+      : formatWithUnit(figure.value, undefined, figure.unit);
   return (
     <>
       <dt>{figure.label}</dt>

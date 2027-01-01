@@ -75,18 +75,22 @@ public class MyceliumStatusCommandHandlerTests
     }
 
     [Fact]
-    public async Task Endpoints_WithItems_ListsEachWithSubdomainAndUrl()
+    public async Task Bug10888_Endpoints_as_the_route_answers_them_are_listed_with_their_connection_and_port()
     {
-        var json = "[{\"Subdomain\":\"echo\",\"BaseUrl\":\"https://echo.local\"},{\"Subdomain\":\"meta\",\"BaseUrl\":\"https://meta.local\"}]";
-        _myceliumMock.Setup(b => b.GetEndpointsAsync()).ReturnsAsync(Parse(json));
+        _myceliumMock.Setup(b => b.GetEndpointsAsync()).ReturnsAsync(Parse("""
+            [{ "ObjectId": "0b0f6a52-6a0e-4a0f-9a53-0d6a3f3f7c11", "Name": "EchoConnection", "Subdomain": "echo",
+               "ServicePort": "5601", "AcceptsAnonymousCallers": false, "Stats": {} },
+             { "ObjectId": "7f6d2f0e-3b0c-4a55-8a0b-5a5d1f0c2e44", "Name": "MetaConnection", "Subdomain": "meta",
+               "ServicePort": "5602", "AcceptsAnonymousCallers": true, "Stats": {} }]
+            """));
 
         await ExecuteHandler("endpoints");
 
         var output = _writer.ToString();
         Assert.Contains("Endpoint services:", output);
-        Assert.Contains("echo", output);
-        Assert.Contains("https://echo.local", output);
-        Assert.Contains("meta", output);
+        Assert.Contains("echo → EchoConnection, port 5601", output);
+        Assert.Contains("meta → MetaConnection, port 5602", output);
+        Assert.DoesNotContain("unknown", output);
     }
 
     [Fact]

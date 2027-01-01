@@ -1,7 +1,8 @@
 import { describe, it, expect, vi } from 'vitest';
-import { cleanup, render, screen, fireEvent } from '@testing-library/react';
+import { act, cleanup, render, screen, fireEvent } from '@testing-library/react';
 import type { Binding, ProfileLineWidget } from '@tendril-ui/tendril';
 import type { BindingResult, ResolveContext } from '@tendril-ui/tendril';
+import i18n from '../../../i18n';
 
 const values = new Map<string, BindingResult>();
 
@@ -46,6 +47,29 @@ describe('the profile line', () => {
     const pieces = [...container.querySelectorAll('path[data-profile]')];
     expect(pieces).toHaveLength(2);
     expect(pieces[0].getAttribute('d')).toMatch(/^M[\d.]+,[\d.]+ L[\d.]+,[\d.]+$/);
+  });
+
+  it('Bug 10905: ends the figures of its axis before the lines in Arabic too', async () => {
+    await act(() => i18n.changeLanguage('ar-SA'));
+    const { container } = draw();
+    const sides = new Set([...container.querySelectorAll('g > text')].map((figure) => figure.getAttribute('text-anchor')));
+    await act(() => i18n.changeLanguage('en'));
+
+    expect([...sides]).toEqual(['start']);
+  });
+
+  it.each([
+    ['ends a distance at the end of the line', 30, 'end'],
+    ['ends a distance just before the end of the line', 31, 'end'],
+    ['centres a distance with room beside it', 32.5, 'middle'],
+  ])('%s at its place, so the chart\'s edge does not cut it', (_, cellSizeMetres, anchor) => {
+    const profile = held({ kind: 'value', property: `cells of ${cellSizeMetres}` }, { ...along(1, 5, [84, 112, 105, 96, 70]), cellSizeMetres });
+    const { container } = draw({ ...widget, profile, span: undefined });
+
+    const distances = [...container.querySelectorAll('svg > text')];
+    expect(distances.at(-1)?.textContent).toBe('120 m');
+    expect(distances.at(-1)?.getAttribute('text-anchor')).toBe(anchor);
+    expect(distances.slice(0, -1).every((each) => each.getAttribute('text-anchor') === 'middle')).toBe(true);
   });
 
   it('shades the span from its start to its end along the line', () => {

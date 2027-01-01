@@ -11,7 +11,7 @@ import { AxisLabel, AxisUnit, ChartLegend, ChartTooltip, HistoryWindow, MonthCol
 import { frameOf } from './chartFrame';
 import { monthSlots, paddedDomain } from './chartScale';
 import { monthNames } from './historySeries';
-import { formatNumber } from './format';
+import { formatNumber, formatWithUnit } from './format';
 import { useChartBindings } from './useChartBindings';
 
 const WIDEST_BAR = 24;
@@ -74,9 +74,9 @@ export function MonthStrip({ widget, context }: { widget: MonthStripWidget; cont
   const barWidth = Math.min(WIDEST_BAR, slotWidth * 0.6);
 
   const figure = (stated: number | null) =>
-    stated === null ? '' : `${formatNumber(stated, widget.format)}${widget.unit ? ` ${widget.unit}` : ''}`;
+    stated === null ? '' : formatWithUnit(stated, widget.format, widget.unit);
   const noteFigure = (stated: number | null) =>
-    stated === null ? '' : `${formatNumber(stated, widget.note?.format)}${widget.note?.unit ? ` ${widget.note.unit}` : ''}`;
+    stated === null ? '' : formatWithUnit(stated, widget.note?.format, widget.note?.unit);
   const readOut = (month: Month) =>
     [month.low === null ? figure(month.value) : `${figure(month.low)} – ${figure(month.value)}`, noteFigure(month.note)]
       .filter(Boolean).join(', ');

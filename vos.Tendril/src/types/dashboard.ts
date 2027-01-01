@@ -1414,8 +1414,8 @@ export interface ActionWidget {
    *  ask. */
   asks?: AskedValue[];
   /** Rows shown before the list scrolls inside its card, as a table's `visibleRows`. Absent, the
-   *  list grows with its rows. Unlike a table, every row stays in the page, because a row holds what
-   *  a person has typed into it. */
+   *  list grows with its rows. The first row is always shown whole. Unlike a table, every row stays in
+   *  the page, because a row holds what a person has typed into it. */
   visibleRows?: number;
   writes: ActionRecords;
   /** The rows already decided about, drawn behind a switch with what was decided and nothing to

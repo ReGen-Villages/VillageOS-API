@@ -4,7 +4,7 @@ import { asNumber, useBindings } from '@tendril-ui/tendril';
 import type { DashboardSection, KpiWidget, ResolveContext } from '@tendril-ui/tendril';
 import { makeSpecificationTranslator } from '../api/dashboardLocalization';
 import { ThemedTiles, type FactsLayout } from '../components/dashboard/ThemedTiles';
-import { formatNumber } from '../components/dashboard/widgets/format';
+import { formatWithUnit } from '../components/dashboard/widgets/format';
 import { DrawnPage } from './DrawnPage';
 import { EditedPage, type EditedStudy } from './EditedPage';
 import type { PageAsked } from './usePageFindings';
@@ -53,8 +53,7 @@ function Facts({ section, context, layout }: { section: DashboardSection; contex
             <div key={at}>
               <dt className="text-xs text-zinc-500 dark:text-zinc-400">{figure.title}</dt>
               <dd className="text-sm font-semibold tabular-nums">
-                {formatNumber(answered, figure.format)}
-                {answered !== null && figure.unit ? ` ${figure.unit}` : ''}
+                {formatWithUnit(answered, figure.format, figure.unit)}
               </dd>
             </div>
           );

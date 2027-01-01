@@ -8,7 +8,7 @@ import { WidgetCard } from './WidgetCard';
 import { AxisUnit, ChartBands, ChartLegend, ChartTooltip, HistoryWindow, MonthColumn, SeriesTable, ValueGridlines } from './chartChrome';
 import { frameOf } from './chartFrame';
 import { monthSlots } from './chartScale';
-import { formatNumber } from './format';
+import { formatWithUnit } from './format';
 import { useMonthlyFigures, type Period } from './useMonthlyFigures';
 
 type Part = (typeof BOX_PLOT_PARTS)[number];
@@ -26,7 +26,7 @@ export function BoxPlot({ widget, context }: { widget: BoxPlotWidget; context: R
   const { slotWidth, centreOf } = monthSlots(plotLeft, plotRight, !!widget.annual);
   const boxWidth = Math.min(WIDEST_BOX, slotWidth * 0.6);
   const figure = (value: number | undefined) =>
-    value === undefined ? '—' : `${formatNumber(value, widget.format)}${widget.unit ? ` ${widget.unit}` : ''}`;
+    formatWithUnit(value, widget.format, widget.unit);
   const label = (part: Part) => {
     const percentile = percentileOf(widget.months[part]);
     return percentile === null ? t(`widgets.boxPlot.${part}`) : t('widgets.boxPlot.percentile', { value: percentile });

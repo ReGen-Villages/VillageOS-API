@@ -126,7 +126,7 @@ function Assumption({ assumption }: { assumption: ListedAssumption }) {
               </span>
             ))}
       </td>
-      <td className="py-1 pe-3">{assumption.unit}</td>
+      <td className="py-1 pe-3"><bdi>{assumption.unit}</bdi></td>
       <td className="py-1 pe-3">{assumption.status}</td>
       <td className="py-1 pe-3">
         {assumption.restsOn.map(({ title, address }, at) => (

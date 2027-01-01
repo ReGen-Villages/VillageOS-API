@@ -6,6 +6,7 @@
 import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ChevronDown, ChevronRight } from 'lucide-react';
+import { unitIn } from '@tendril-ui/tendril';
 import { formatDateTime, formatPropertyValue } from '../../../utils/formatters';
 import { useNumberDisplaySettings } from '../../../hooks/useNumberDisplaySettings';
 import { useDecisionExplanations } from './useDecisionExplanations';
@@ -47,7 +48,7 @@ function ConsiderationRow({
   settled: boolean;
   openDetail: (thingId: string) => void;
 }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const numbers = useNumberDisplaySettings();
   const comparisons = comparisonsOf(decision, consideration, readings);
   const named = consideration.refusedCandidates;
@@ -60,17 +61,13 @@ function ConsiderationRow({
         : t('entityDetail.loading')
       : formatPropertyValue(value, 'vos.Double', numbers);
 
-  const measureText = (comparison: Comparison) =>
-    comparison.limit === undefined
-      ? t('entityDetail.decisionMeasure', {
-          measure: amount(comparison.measure),
-          unit: comparison.unit ?? '',
-        }).trim()
-      : t('entityDetail.decisionMeasureAgainstLimit', {
-          measure: amount(comparison.measure),
-          limit: amount(comparison.limit),
-          unit: comparison.unit ?? '',
-        }).trim();
+  const measureText = (comparison: Comparison) => {
+    const measure = amount(comparison.measure);
+    const unit = comparison.unit ? unitIn(comparison.unit, i18n.language) : '';
+    return comparison.limit === undefined
+      ? t('entityDetail.decisionMeasure', { measure, unit }).trim()
+      : t('entityDetail.decisionMeasureAgainstLimit', { measure, limit: amount(comparison.limit), unit }).trim();
+  };
 
   return (
     <li className="text-[11.5px]">

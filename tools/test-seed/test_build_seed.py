@@ -162,7 +162,8 @@ class WhatTheSeedHoldsTests(unittest.TestCase):
         for word in ("page", "displaySettings", "propertyName", "connection", "service", "trigger", "httpTrigger",
                      "graphTrigger", "stateTrigger", "stateWatch", "range", "judgedThing", "callRecord",
                      "notifiedConnection", "completesWhen", "callCompletion", "whenTheServiceAnswers",
-                     "configuration", "operation", "predicate", "assistantSettings"):
+                     "configuration", "operation", "predicate", "assistantSettings", "launchSettings",
+                     "serviceLaunchSettings", "protectedCategory"):
             with self.subTest(word):
                 self.assertEqual(1, len(self.seed.bound_by(word)))
 
@@ -183,22 +184,25 @@ class WhatTheSeedHoldsTests(unittest.TestCase):
         self.assertEqual(B.MOST_BYTES_HANDED_TO_A_VIEW, stated["value"])
         self.assertNotEqual(1_048_576, stated["value"])
 
-    def test_the_service_kind_declares_what_the_platform_starts_a_service_from_and_starts_none_by_itself(self):
+    def test_the_service_kind_declares_a_port_and_starts_no_service_by_itself(self):
         (service_kind,) = self.seed.bound_by("service")
         declared = {name: each["value"] for name, each in service_kind["Properties"].items()}
-        self.assertEqual({
-            "ExecutablePath": "",
-            "ExecutablePathTemplate": "",
-            "ServicePort": 0,
-            "ServiceArguments": "",
-            "AutoStart": False,
-        }, declared)
+        self.assertEqual({"ServicePort": 0, "AutoStart": False}, declared)
+
+    def test_the_launch_settings_kind_declares_what_the_platform_starts_a_service_from_and_is_a_protected_category(self):
+        (settings_kind,) = self.seed.bound_by("launchSettings")
+        declared = {name: each["value"] for name, each in settings_kind["Properties"].items()}
+        self.assertEqual({"ExecutablePath": "", "ExecutablePathTemplate": "", "ServiceArguments": ""}, declared)
+        self.assertEqual(self.seed.bound_by("protectedCategory"), self.seed.reached(settings_kind["Id"], "is"))
 
     def test_the_echo_service_states_its_own_port_and_is_not_started_when_the_model_loads(self):
         (service_kind,) = self.seed.bound_by("service")
         service = self.seed.one("Echo service")
         (prototype,) = self.seed.reached(service["Id"], "is")
-        self.assertEqual("vos.Service.CSharp.Echo", prototype["Properties"]["ServiceAssembly"]["value"])
+        (launched_along,) = self.seed.bound_by("serviceLaunchSettings")
+        (settings,) = self.seed.reached(prototype["Id"], launched_along["Name"])
+        self.assertEqual(self.seed.bound_by("launchSettings"), self.seed.reached(settings["Id"], "is"))
+        self.assertEqual("vos.Service.CSharp.Echo", settings["Properties"]["ServiceAssembly"]["value"])
         self.assertEqual([prototype["Id"]], list(service["InheritedOverrides"]))
         through_the_prototype = service["InheritedOverrides"][prototype["Id"]]
         self.assertEqual({}, through_the_prototype["Properties"])

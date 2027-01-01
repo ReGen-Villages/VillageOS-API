@@ -102,7 +102,7 @@ export function KpiCard({
             <div className="mt-0.5 flex items-center justify-between gap-3 flex-wrap text-[10px] text-zinc-400 dark:text-zinc-500 tabular-nums">
               <span>
                 {t('widgets.kpi.peak')} {formatNumber(peak, widget.format)} · {t('widgets.kpi.trough')} {formatNumber(trough, widget.format)}
-                {widget.unit && ` ${widget.unit}`}
+                {widget.unit && <> <bdi>{widget.unit}</bdi></>}
               </span>
               {baseline !== null && widget.sparkBaselineLabel && (
                 <span className="flex items-center gap-1">

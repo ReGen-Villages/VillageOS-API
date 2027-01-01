@@ -24,6 +24,7 @@ playing a role by what the target's role Thing binds — so a model that renamed
 """
 
 import argparse
+import copy
 import json
 import shutil
 import sys
@@ -93,6 +94,8 @@ ARCHETYPE_ROLE = {
     "Cadence": "cadence",
     "DecisionPath": "decisionPath",
     "RelationshipRule": "relationshipRule",
+    "LaunchSettings": "launchSettings",
+    "ProtectedCategory": "protectedCategory",
 }
 
 PREDICATE_ROLE = {
@@ -128,6 +131,7 @@ PREDICATE_ROLE = {
     "repeats": "repeatedRun",
     "notifies": "notifiedConnection",
     "runsAs": "runMode",
+    "launchedWith": "serviceLaunchSettings",
     "requires": "requires",
     "along": "along",
     "arrivingAlong": "arrivingAlong",
@@ -205,7 +209,7 @@ class Kit:
         self.role_of = {}         # id of a Thing playing a role -> the role's id (how a target's copy is found)
         self.role_things = set()  # ids of the role Things, which a target holds under the same ids or not at all
         self.predicates = set()   # ids of every predicate declared, whether or not a relationship runs along it
-        self.held_by_shared = {}  # id of a Thing a shared Thing holds -> the holder
+        self.held_by = {}         # id of a Thing a merge leaves out where the target keeps its own holder -> the holder
         self.instance_of_shared = {}  # id of a Thing that is a shared kind -> that kind
         self.site_template_things = set()  # ids a target holds under the site template's identifier or not at all
         self._name = {}           # id -> Name (for readable relationship labels)
@@ -272,7 +276,8 @@ def port_of(port_ids, node_id, also_held_by, name, direction):
 def declare_dag_vocabulary(k):
     """What the orchestrator resolves a drawing from and records a run along, every role it requires bound: the
     predicates, the archetypes, the two results a wire is taken on, the error port and the trigger a service's
-    connection is reached over. Shared, so a merge reuses what a target already holds."""
+    connection is reached over; and the kind of launch settings the broker starts a service with. Shared, so a
+    merge reuses what a target already holds."""
     v = SimpleNamespace()
     v.is_ = k.predicate("is")
     v.holds_box = k.predicate("holdsBox")
@@ -293,6 +298,7 @@ def declare_dag_vocabulary(k):
     v.output_connector = k.predicate("outputConnector")
     v.taken_on = k.predicate("takenOn")
     v.compares_with = k.predicate("comparesWith")
+    k.predicate("launchedWith")
 
     v.Pipeline = k.archetype("Pipeline")
     v.PipelineNode = k.archetype("PipelineNode")
@@ -303,6 +309,8 @@ def declare_dag_vocabulary(k):
     v.Connection = k.archetype("Connection", "PlatformServiceConnection")
     v.PipelineWire = k.archetype("PipelineWire")
     v.DecisionPath = k.archetype("DecisionPath")
+    v.ProtectedCategory = k.archetype("ProtectedCategory")
+    k.rel(k.archetype("LaunchSettings"), v.is_, v.ProtectedCategory)
 
     # Every service's connection is an HTTP connection at its subdomain, which is what makes it a catalyst
     # the Pipelines page lists. The trigger is a Thing the connection relates to, as the platform reads it.
@@ -347,6 +355,16 @@ def declare_port(k, v, port_ids, owner_id, owner_key, name, direction, type, req
     return pid
 
 
+def state_launch_settings(k, service, key, program, tag=_TAG):
+    """The launch settings the broker starts `service` with, naming its program. They are left out of a merge
+    where the target keeps its own service, because a service is started with one set of them."""
+    stated = {"ExecutablePath": typed(program, "vos.String")} if program is not None else {}
+    settings = k.thing(stable_id(tag, "launchSettings", key), f"{k.things[service]['Name']} launch settings", stated)
+    k.held_by[settings] = service
+    k.rel(settings, k.predicate("is"), k.archetype("LaunchSettings"))
+    k.rel(service, k.predicate("launchedWith"), settings)
+
+
 def graph_connection_notified_by(k, v, predicate, graph, service, connection_id):
     """The connection a relationship along `predicate` calls, which the predicate names along `notifies`."""
     connection = k.thing(connection_id, f"{k.things[predicate]['Name']} connection")
@@ -359,18 +377,18 @@ def graph_connection_notified_by(k, v, predicate, graph, service, connection_id)
 
 def declare_orchestrator(k, v):
     """The orchestrator a seed loaded on its own needs before a run can start: the kind of service the
-    orchestrator role binds, naming its program; its service, which the broker starts with itself on its port as
-    a daemon; and the connection reaching it over HTTP at its subdomain. A target binding its own orchestrator
-    keeps it, so this service then stands for the one the target holds and the connection is not added. Returns
-    the service and the kind of run mode."""
+    orchestrator role binds, with launch settings naming its program; its service, which the broker starts with
+    itself on its port as a daemon; and the connection reaching it over HTTP at its subdomain. A target binding
+    its own orchestrator keeps it, so this service then stands for the one the target holds, and neither the
+    connection nor the launch settings are added. Returns the service and the kind of run mode."""
     runs_as = k.predicate("runsAs")
     run_mode = k.thing(stable_id(_TAG, "archetype", "ServiceRunMode"), "ServiceRunMode", shared=True, archetype=True)
     daemon = k.bind(DAEMON_RUN_MODE_ROLE, k.thing(stable_id(_TAG, "runMode", "daemon"), "daemon", shared=True))
     k.rel(daemon, v.is_, run_mode)
     prototype = k.bind(ORCHESTRATOR_ROLE, k.thing(
-        stable_id(_TAG, "archetype", "Phloem prototype"), "Phloem prototype",
-        {"ExecutablePath": typed(ORCHESTRATOR_PROGRAM, "vos.String")}, shared=True, archetype=True))
+        stable_id(_TAG, "archetype", "Phloem prototype"), "Phloem prototype", shared=True, archetype=True))
     k.rel(prototype, v.is_, v.Service)
+    state_launch_settings(k, prototype, "orchestrator", ORCHESTRATOR_PROGRAM)
     service = k.thing(stable_id(_TAG, "service", "orchestrator"), "Orchestrator service", {
         "wording": wording(ORCHESTRATOR_LABEL),
         "ServicePort": typed(ORCHESTRATOR_PORT, "vos.LongInteger"),
@@ -383,7 +401,7 @@ def declare_orchestrator(k, v):
     connection = k.thing(stable_id(_TAG, "connection", ORCHESTRATOR_SUBDOMAIN), "Phloem",
                          {"wording": wording(_words(*["Phloem"] * 7)),
                           "Subdomain": typed(ORCHESTRATOR_SUBDOMAIN, "vos.String")})
-    k.held_by_shared[connection] = prototype
+    k.held_by[connection] = prototype
     k.rel(connection, v.is_, v.Connection)
     k.rel(connection, v.triggered_by, v.http)
     k.rel(connection, v.reaches_service, service)
@@ -425,7 +443,7 @@ def place_under_roots(k, v, configured=(), operational=()):
     Role = k.thing(ROLE_ARCHETYPE, "Role", archetype=True)
     RelationshipRule = require_each_role_to_bind_one(k, v, Role, binds, (Configuration, Operation, Predicate))
     for archetype in (v.Pipeline, v.PipelineNode, v.Port, v.Service, v.Connection, v.PipelineWire, v.DecisionPath,
-                      v.ConnectionTrigger, v.Result, RelationshipRule, *configured):
+                      v.ProtectedCategory, v.ConnectionTrigger, v.Result, RelationshipRule, *configured):
         k.rel(archetype, v.is_, Configuration)
     for archetype in operational:
         k.rel(archetype, v.is_, Operation)
@@ -487,7 +505,7 @@ def build():
     stop_kind = run_by_the_orchestrator["stop"]
     for (name, direction, type, required) in (("things", "in", "any", True), ("reason", "in", "string", False),
                                               ("requested", "out", "number", False)):
-        k.held_by_shared[make_port(stop_kind, "PipelineStop", name, direction, type, required, False)] = stop_kind
+        k.held_by[make_port(stop_kind, "PipelineStop", name, direction, type, required, False)] = stop_kind
 
     # A stop request is related along this predicate, and the broker sends it to the orchestrator through the
     # connection the predicate names; that connection has no subdomain, so no HTTP request reaches it.
@@ -495,7 +513,7 @@ def build():
     k.predicates.add(stops)
     orchestrator, run_mode = declare_orchestrator(k, v)
     stops_connection = graph_connection_notified_by(k, v, stops, graph, orchestrator, stable_id(_TAG, "connection", "stops connection"))
-    k.held_by_shared[stops_connection] = stops
+    k.held_by[stops_connection] = stops
 
     # Each service → a Service (declaring its ports) wrapped in a PlatformServiceConnection (the palette
     # entry, carrying the Subdomain it is called at).
@@ -711,24 +729,27 @@ def dump_seed(seed, path):
         f.write("}\n")
 
 
-def _what_the_broker_starts():
-    """The port and program of each service that can run, by the service's identifier. Only the seed loaded on its own
+def _with_what_the_broker_starts(kit):
+    """The kit with the port and the launch settings of each service that can run. Only the seed loaded on its own
     states them: the broker addresses a token to the service's Thing, so two models holding the playground under
     different identifiers would each want a program of its own on the one port."""
     if _id_namespace != _ROOT_NAMESPACE:
-        return {}
-    return {stable_id(_TAG, "service", svc["key"]): {"ServicePort": typed(svc["port"], "vos.LongInteger"),
-                                                     "ExecutablePath": typed(svc["program"], "vos.String")}
-            for svc in SERVICES if "program" in svc}
+        return kit
+    kit = copy.deepcopy(kit)
+    for svc in SERVICES:
+        if "program" in svc:
+            service = stable_id(_TAG, "service", svc["key"])
+            kit.things[service]["Properties"]["ServicePort"] = typed(svc["port"], "vos.LongInteger")
+            state_launch_settings(kit, service, svc["key"], svc["program"])
+    return kit
 
 
 def as_fragment(kit):
-    started = _what_the_broker_starts()
+    kit = _with_what_the_broker_starts(kit)
     return {
         "Id": stable_id(_TAG, "seed"),
         "Name": "PipelinePlayground",
-        "Things": [{**t, "Properties": {**t["Properties"], **started[tid]}} if tid in started else t
-                   for tid, t in kit.things.items()],
+        "Things": list(kit.things.values()),
         "Relationships": list(kit.rels.values()),
     }
 
@@ -802,7 +823,7 @@ def merge_into(kit, seed, found=None):
 
     # A target's own Thing already holds what it needs: a second set of a kind's ports would leave a required one
     # unfilled on every node of that kind, and a second service under a connection would be sent every call too.
-    held_by_a_kept_holder = {held for held, holder in kit.held_by_shared.items() if holder in remap}
+    held_by_a_kept_holder = {held for held, holder in kit.held_by.items() if holder in remap}
 
     added_things = 0
     added = []
@@ -870,7 +891,8 @@ def _without_an_is_another_is_reaches(things, held, added):
 def remove_from(kit, seed):
     """Strip a previously-merged playground back out, leaving the reconciled shared vocabulary in place
     along with the role Things, what they bind, and where each sits under the roots."""
-    kept = kit.shared | kit.role_things | set(kit.held_by_shared)
+    kept = kit.shared | kit.role_things
+    kept |= {held for held, holder in kit.held_by.items() if holder in kept}
     drop_things = {tid for tid in kit.things if tid not in kept}
     drop_rels = {r["Id"] for r in kit.rels.values() if r["Subject"] not in kept or r["Target"] not in kept}
     before_t, before_r = len(seed.get("Things", [])), len(seed.get("Relationships", []))

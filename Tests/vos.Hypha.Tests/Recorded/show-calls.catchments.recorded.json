@@ -2,9 +2,9 @@
  "recordingOf": "Catchments.seed.json, with one relationship written along drainsInto, a predicate that notifies the connection echo",
  "thing": "90598a37-60b6-5172-922b-43809f17a4b1",
  "firstSelection": {
-  "watermark": 441,
+  "watermark": 454,
   "snapshot": {
-   "watermark": 441,
+   "watermark": 454,
    "things": [
     {
      "Id": "1c28e786-1c22-51f9-aa9f-050220ddbf6f",
@@ -307,6 +307,7 @@
      "States": [],
      "Relationships": [
       "0d775f16-875d-5293-825a-99838ea610a4",
+      "106c9d7d-e061-51f8-a9c2-0d2e49361d85",
       "151df5f2-b91b-52a2-8872-d4d65a357744",
       "2b73e9a1-30e2-524b-b802-7e78a0b9ce09",
       "54188623-57c9-507b-a143-01ebf1a06dc2",
@@ -324,7 +325,9 @@
       "a58cf532-e2eb-54ab-85fa-a93e9b6b64de",
       "a8fccc5e-68dc-5a0e-97c7-48dbb9ea98e4",
       "ac09ab61-61e3-5800-b3a3-a6b6457021a1",
+      "b6d293c6-7e73-59c3-9e6e-d2ac4fe1f2eb",
       "ba1d64b4-6d27-5b5c-a86b-6020dfd948ea",
+      "bf076252-69c7-5028-ab1e-7c50da1ac700",
       "c317372e-af81-5aa2-87aa-c26ebe543230",
       "d3ec5106-c3a1-5171-b41a-6f1b61b8cabb",
       "daa7890a-9d43-5116-a8bf-34829d2a26fc",
@@ -473,6 +476,7 @@
      "Relationships": [
       "1cc47331-eeee-5cc7-befe-6c69388ee4ad",
       "3c801068-876d-52dd-a57c-216a3adee17a",
+      "3d557db8-e5f6-555c-a25b-17561e5f67fc",
       "4e5dd3b3-fb7e-5afd-a403-3ff25cb1859b",
       "4ea6ce83-baa7-5185-8483-2b4b48b6b4fc",
       "520fa7b2-662b-553e-8d82-51ed99ed3f59",
@@ -544,21 +548,9 @@
      "Name": "Service",
      "IsArchetype": true,
      "Properties": {
-      "ExecutablePath": {
-       "typeInfo": "vos.String",
-       "value": ""
-      },
-      "ExecutablePathTemplate": {
-       "typeInfo": "vos.String",
-       "value": ""
-      },
       "ServicePort": {
        "typeInfo": "vos.LongInteger",
        "value": 0
-      },
-      "ServiceArguments": {
-       "typeInfo": "vos.String",
-       "value": ""
       },
       "AutoStart": {
        "typeInfo": "vos.Boolean",
@@ -597,6 +589,7 @@
       "b8b4419e-9f14-5635-9e8f-ee5995fd79ed",
       "da1153dc-2471-56c3-8fce-12310d9a31ef",
       "e1a6a3da-ff72-51f9-a21b-edc77dd1fed4",
+      "e9acca8a-c089-5956-81d7-4abe2c7760cf",
       "fb5baf6b-3bfe-5e28-94b3-2ef921324ca4"
      ]
     }
@@ -626,6 +619,16 @@
      "Id": "0d775f16-875d-5293-825a-99838ea610a4",
      "Name": null,
      "SubjectId": "ee172cef-4a89-53c6-b9d4-604b31137cb2",
+     "PredicateId": "e4401414-db02-515e-943c-5022d12f1b36",
+     "TargetId": "7e25da68-e710-5d0d-9d6e-ca34e6a16dcb",
+     "Properties": {},
+     "InheritedOverrides": null,
+     "States": []
+    },
+    {
+     "Id": "106c9d7d-e061-51f8-a9c2-0d2e49361d85",
+     "Name": null,
+     "SubjectId": "406d9ffd-cce8-549f-8473-ea21eee05f9d",
      "PredicateId": "e4401414-db02-515e-943c-5022d12f1b36",
      "TargetId": "7e25da68-e710-5d0d-9d6e-ca34e6a16dcb",
      "Properties": {},
@@ -776,6 +779,16 @@
      "Id": "3c801068-876d-52dd-a57c-216a3adee17a",
      "Name": null,
      "SubjectId": "bb0cec0f-b489-5a5e-a2ae-f58b96607a41",
+     "PredicateId": "e4401414-db02-515e-943c-5022d12f1b36",
+     "TargetId": "b8dc60c5-3c5d-5bb8-a996-4432a8906fba",
+     "Properties": {},
+     "InheritedOverrides": null,
+     "States": []
+    },
+    {
+     "Id": "3d557db8-e5f6-555c-a25b-17561e5f67fc",
+     "Name": null,
+     "SubjectId": "8c589aa2-b444-557a-8218-c108edd6a075",
      "PredicateId": "e4401414-db02-515e-943c-5022d12f1b36",
      "TargetId": "b8dc60c5-3c5d-5bb8-a996-4432a8906fba",
      "Properties": {},
@@ -1174,6 +1187,16 @@
      "States": []
     },
     {
+     "Id": "b6d293c6-7e73-59c3-9e6e-d2ac4fe1f2eb",
+     "Name": null,
+     "SubjectId": "2841f9be-abe8-582c-bc73-f8869f8ef812",
+     "PredicateId": "e4401414-db02-515e-943c-5022d12f1b36",
+     "TargetId": "7e25da68-e710-5d0d-9d6e-ca34e6a16dcb",
+     "Properties": {},
+     "InheritedOverrides": null,
+     "States": []
+    },
+    {
      "Id": "b8b4419e-9f14-5635-9e8f-ee5995fd79ed",
      "Name": null,
      "SubjectId": "700d486e-c25b-570f-8d03-838e669b3d37",
@@ -1187,6 +1210,16 @@
      "Id": "ba1d64b4-6d27-5b5c-a86b-6020dfd948ea",
      "Name": null,
      "SubjectId": "0499de92-4e55-5861-be48-bec6bad357f1",
+     "PredicateId": "e4401414-db02-515e-943c-5022d12f1b36",
+     "TargetId": "7e25da68-e710-5d0d-9d6e-ca34e6a16dcb",
+     "Properties": {},
+     "InheritedOverrides": null,
+     "States": []
+    },
+    {
+     "Id": "bf076252-69c7-5028-ab1e-7c50da1ac700",
+     "Name": null,
+     "SubjectId": "2c1030c6-cfa6-5586-90ca-8c3658bbe5a1",
      "PredicateId": "e4401414-db02-515e-943c-5022d12f1b36",
      "TargetId": "7e25da68-e710-5d0d-9d6e-ca34e6a16dcb",
      "Properties": {},
@@ -1345,6 +1378,16 @@
      "States": []
     },
     {
+     "Id": "e9acca8a-c089-5956-81d7-4abe2c7760cf",
+     "Name": null,
+     "SubjectId": "c23483c7-49f2-5707-bd1e-8b00a6ae2bb7",
+     "PredicateId": "e4401414-db02-515e-943c-5022d12f1b36",
+     "TargetId": "f3a5d479-ca86-5fca-88d4-6c9a74b9b9b6",
+     "Properties": {},
+     "InheritedOverrides": null,
+     "States": []
+    },
+    {
      "Id": "eb7e1028-5d47-5b49-a659-ac8e14c61333",
      "Name": null,
      "SubjectId": "90598a37-60b6-5172-922b-43809f17a4b1",
@@ -1363,12 +1406,12 @@
       },
       "__CallLastAttemptAt": {
        "typeInfo": "vos.DateTime",
-       "value": "2026-12-21T01:16:59.31507Z",
+       "value": "2027-01-01T14:55:28.94912Z",
        "mode": "CurrentOnly"
       },
       "__CallLastError": {
        "typeInfo": "vos.String",
-       "value": "Cannot call the service for relationship eb7e1028-5d47-5b49-a659-ac8e14c61333 via 'echo': Connection 'echo' has no bound service with an ExecutablePath.",
+       "value": "Cannot call the service for relationship eb7e1028-5d47-5b49-a659-ac8e14c61333 via 'echo': Connection 'echo' has no bound service whose launch settings give an ExecutablePath.",
        "mode": "CurrentOnly"
       }
      },
@@ -1430,9 +1473,9 @@
   }
  },
  "secondSelection": {
-  "watermark": 441,
+  "watermark": 454,
   "snapshot": {
-   "watermark": 441,
+   "watermark": 454,
    "things": [
     {
      "Id": "020b529b-ac47-5005-aee6-635d4c45d6a9",
@@ -1517,12 +1560,7 @@
      "Id": "48510d9a-5ed7-54f5-a4f2-f87b35a2c2b2",
      "Name": "Echo prototype",
      "IsArchetype": true,
-     "Properties": {
-      "ServiceAssembly": {
-       "typeInfo": "vos.String",
-       "value": "vos.Service.CSharp.Echo"
-      }
-     },
+     "Properties": {},
      "DerivedProperties": null,
      "InheritedOverrides": null,
      "States": [],
@@ -1592,6 +1630,7 @@
      "Relationships": [
       "1cc47331-eeee-5cc7-befe-6c69388ee4ad",
       "3c801068-876d-52dd-a57c-216a3adee17a",
+      "3d557db8-e5f6-555c-a25b-17561e5f67fc",
       "4e5dd3b3-fb7e-5afd-a403-3ff25cb1859b",
       "4ea6ce83-baa7-5185-8483-2b4b48b6b4fc",
       "520fa7b2-662b-553e-8d82-51ed99ed3f59",
@@ -1648,21 +1687,9 @@
      "Name": "Service",
      "IsArchetype": true,
      "Properties": {
-      "ExecutablePath": {
-       "typeInfo": "vos.String",
-       "value": ""
-      },
-      "ExecutablePathTemplate": {
-       "typeInfo": "vos.String",
-       "value": ""
-      },
       "ServicePort": {
        "typeInfo": "vos.LongInteger",
        "value": 0
-      },
-      "ServiceArguments": {
-       "typeInfo": "vos.String",
-       "value": ""
       },
       "AutoStart": {
        "typeInfo": "vos.Boolean",
@@ -1701,6 +1728,7 @@
       "b8b4419e-9f14-5635-9e8f-ee5995fd79ed",
       "da1153dc-2471-56c3-8fce-12310d9a31ef",
       "e1a6a3da-ff72-51f9-a21b-edc77dd1fed4",
+      "e9acca8a-c089-5956-81d7-4abe2c7760cf",
       "fb5baf6b-3bfe-5e28-94b3-2ef921324ca4"
      ]
     }
@@ -1840,6 +1868,16 @@
      "Id": "3c801068-876d-52dd-a57c-216a3adee17a",
      "Name": null,
      "SubjectId": "bb0cec0f-b489-5a5e-a2ae-f58b96607a41",
+     "PredicateId": "e4401414-db02-515e-943c-5022d12f1b36",
+     "TargetId": "b8dc60c5-3c5d-5bb8-a996-4432a8906fba",
+     "Properties": {},
+     "InheritedOverrides": null,
+     "States": []
+    },
+    {
+     "Id": "3d557db8-e5f6-555c-a25b-17561e5f67fc",
+     "Name": null,
+     "SubjectId": "8c589aa2-b444-557a-8218-c108edd6a075",
      "PredicateId": "e4401414-db02-515e-943c-5022d12f1b36",
      "TargetId": "b8dc60c5-3c5d-5bb8-a996-4432a8906fba",
      "Properties": {},
@@ -2148,6 +2186,16 @@
      "States": []
     },
     {
+     "Id": "e9acca8a-c089-5956-81d7-4abe2c7760cf",
+     "Name": null,
+     "SubjectId": "c23483c7-49f2-5707-bd1e-8b00a6ae2bb7",
+     "PredicateId": "e4401414-db02-515e-943c-5022d12f1b36",
+     "TargetId": "f3a5d479-ca86-5fca-88d4-6c9a74b9b9b6",
+     "Properties": {},
+     "InheritedOverrides": null,
+     "States": []
+    },
+    {
      "Id": "ec9078e4-b3de-58d0-b7c6-efcd6c0c54f8",
      "Name": null,
      "SubjectId": "7142407e-bf50-5b21-8915-5071f308fdef",
@@ -2239,8 +2287,8 @@
    "Properties": {
     "__CallState": "Failed",
     "__CallAttempts": 1,
-    "__CallLastAttemptAt": "2026-12-21T01:16:59.31507Z",
-    "__CallLastError": "Cannot call the service for relationship eb7e1028-5d47-5b49-a659-ac8e14c61333 via 'echo': Connection 'echo' has no bound service with an ExecutablePath."
+    "__CallLastAttemptAt": "2027-01-01T14:55:28.94912Z",
+    "__CallLastError": "Cannot call the service for relationship eb7e1028-5d47-5b49-a659-ac8e14c61333 via 'echo': Connection 'echo' has no bound service whose launch settings give an ExecutablePath."
    },
    "MadeBy": "8d3e38a6-b149-53e5-8ef5-e6828e8eeef7"
   }

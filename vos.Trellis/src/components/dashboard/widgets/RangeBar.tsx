@@ -8,7 +8,7 @@ import { WidgetCard } from './WidgetCard';
 import { AxisUnit, ChartBands, ChartLegend, ChartTooltip, HistoryWindow, MonthColumn, SeriesTable, ValueGridlines } from './chartChrome';
 import { frameOf } from './chartFrame';
 import { monthSlots } from './chartScale';
-import { formatNumber } from './format';
+import { formatWithUnit } from './format';
 import { useMonthlyFigures, type Period } from './useMonthlyFigures';
 
 type Statistic = (typeof RANGE_BAR_STATISTICS)[number];
@@ -37,7 +37,7 @@ export function RangeBar({ widget, context }: { widget: RangeBarWidget; context:
   const { slotWidth, centreOf } = monthSlots(plotLeft, plotRight, !!widget.annual);
   const barWidth = Math.min(WIDEST_BAR, slotWidth * 0.6);
   const figure = (value: number | undefined) =>
-    value === undefined ? '—' : `${formatNumber(value, widget.format)}${widget.unit ? ` ${widget.unit}` : ''}`;
+    formatWithUnit(value, widget.format, widget.unit);
   const label = (statistic: Statistic) => t(`widgets.rangeBar.${statistic}`);
   const readOut = (period: Period<Statistic>) =>
     `${period.name}: ${RANGE_BAR_STATISTICS.filter((statistic) => period.figures[statistic] !== undefined)

@@ -2,7 +2,7 @@ import { asNumber, asRows, type BindingResult } from '../api/dashboardApi';
 import { wordingIn, wordsInLanguage } from '../i18n/termWording';
 import type { Binding, Widget, WidgetFigure } from '../types/dashboard';
 import { groupsByKey } from './chartGroups';
-import { formatNumberIn } from './formatNumber';
+import { dateIn, formatWithUnitIn } from './formatNumber';
 import { monthSpans, monthsCrossing, widgetSentences, wordedText, type FigureWords } from './monthStripWords';
 import { verdictSentence, type NamedFigures } from './verdictSentence';
 
@@ -62,7 +62,7 @@ function valueFigure(figure: WidgetFigure, answer: BindingResult, language: stri
   }
   const number = asNumber(answer);
   if (number === null) return null;
-  return { words: `${formatNumberIn(number, figure.format, language)}${figure.unit ? ` ${figure.unit}` : ''}` };
+  return { words: formatWithUnitIn(number, figure.format, figure.unit, language) };
 }
 
 function monthsFigure(
@@ -83,8 +83,7 @@ function monthsFigure(
 /** The model's month words where the strip binds them, else the reader's language. */
 function monthNamer(widget: Widget, rows: BindingResult, language: string): (month: number) => string | undefined {
   if (widget.type !== 'monthStrip' || widget.monthWords === undefined) {
-    const format = new Intl.DateTimeFormat(language, { month: 'long', timeZone: 'UTC' });
-    return (month) => format.format(new Date(Date.UTC(2001, month - 1, 1)));
+    return (month) => dateIn(new Date(Date.UTC(2001, month - 1, 1)), language, { month: 'long', timeZone: 'UTC' });
   }
   return modelMonthNamer(widget.monthWords, rows, language);
 }

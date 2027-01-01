@@ -52,6 +52,18 @@ describe('KpiCard trace summary', () => {
     expect(screen.getByText(/12-hour average 210/)).toBeInTheDocument();
   });
 
+  it('Bug 10895: lets the unit behind the peak and the trough keep its own direction', () => {
+    const widget: KpiWidget = {
+      type: 'kpi', title: 'Temperature', format: 'integer', unit: '°C', value: bind('temperature', 21), spark: bind('temperatures', [12, 30]),
+    };
+
+    render(<KpiCard widget={widget} context={{} as ResolveContext} />);
+
+    const line = screen.getByText(/peak 30 · trough 12/);
+    expect(line).toHaveTextContent(/trough 12 °C$/);
+    expect(line.querySelector('bdi')).toHaveTextContent('°C');
+  });
+
   it('leaves the summary out when there is no series to summarise', () => {
     const widget: KpiWidget = {
       type: 'kpi',

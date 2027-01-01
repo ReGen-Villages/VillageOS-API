@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { GRID_COLUMNS, type DashboardSection, type Widget } from '@tendril-ui/tendril';
 import {
   DEFAULT_SIZE,
+  GRID_GAP,
   GRID_ROW_HEIGHT,
   WIDGET_KINDS,
   defaultSizeOf,
@@ -82,6 +83,21 @@ describe('defaultSizeOf', () => {
     const plain = figure('plain');
     const traced: Widget = { ...plain, spark: { kind: 'const', value: 0 } } as Widget;
     expect(defaultSizeOf(traced).height).toBeGreaterThan(defaultSizeOf(plain).height);
+  });
+
+  it.each([
+    ['stackedShares', 358],
+    ['smallMultiples', 462],
+    ['divergingBar', 358],
+    ['columns', 333],
+    ['profileLine', 334],
+    ['rangeBar', 378],
+    ['heatmap', 378],
+    ['exceptionBar', 189],
+    ['historyTable', 379],
+  ] as const)('Bug 10906: gives %s the %i pixels its card needs to be drawn whole', (kind, needed) => {
+    const { height } = DEFAULT_SIZE[kind];
+    expect(height * GRID_ROW_HEIGHT + (height - 1) * GRID_GAP).toBeGreaterThanOrEqual(needed);
   });
 });
 

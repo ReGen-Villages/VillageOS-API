@@ -52,8 +52,9 @@ public class MyceliumStatusCommandHandler
         foreach (var ep in endpoints.EnumerateArray())
         {
             var subdomain = ep.GetStringOrDefault("Subdomain", "unknown");
-            var url = ep.GetStringOrDefault("BaseUrl", "unknown");
-            _writer.WriteLine($"  {subdomain} → {url}");
+            var connection = ep.GetStringOrDefault("Name", "unknown");
+            var port = ep.GetStringOrDefault("ServicePort", "unknown");
+            _writer.WriteLine($"  {subdomain} → {connection}, port {port}");
         }
     }
 

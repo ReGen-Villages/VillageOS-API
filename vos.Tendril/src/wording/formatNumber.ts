@@ -1,3 +1,4 @@
+import { isRightToLeft } from '../i18n/languages';
 import type { NumberFormat } from '../types/dashboard';
 
 const formats = new Map<string, Intl.NumberFormat>();
@@ -17,9 +18,39 @@ export function numberIn(value: number, language: string, options: Intl.NumberFo
   return format.format(value);
 }
 
+const dateFormats = new Map<string, Intl.DateTimeFormat>();
+
+/** A date or a time the way a language writes it, with Western digits as `numberIn` has them. */
+export function dateIn(at: Date, language: string, options: Intl.DateTimeFormatOptions): string {
+  const key = `${language}|${JSON.stringify(options)}`;
+  let format = dateFormats.get(key);
+  if (!format) {
+    format = new Intl.DateTimeFormat(language, { numberingSystem: 'latn', ...options });
+    dateFormats.set(key, format);
+  }
+  return format.format(at);
+}
+
+const FIRST_STRONG_ISOLATE = '\u2068';
+const POP_DIRECTIONAL_ISOLATE = '\u2069';
+
+/** A unit that keeps its own direction inside a text read from right to left, where "°C" is otherwise drawn as "C°". */
+export function unitIn(unit: string, language: string): string {
+  return isRightToLeft(language) ? `${FIRST_STRONG_ISOLATE}${unit}${POP_DIRECTIONAL_ISOLATE}` : unit;
+}
+
+export function formatWithUnitIn(
+  value: number | null | undefined, format: NumberFormat | undefined, unit: string | null | undefined, language: string,
+): string {
+  const figure = formatNumberIn(value, format, language);
+  return unit && figure !== NO_FIGURE ? `${figure} ${unitIn(unit, language)}` : figure;
+}
+
+const NO_FIGURE = '—';
+
 /** A figure in the format a page description names for it, or a dash where there is no figure. */
 export function formatNumberIn(value: number | null | undefined, format: NumberFormat | undefined, language: string): string {
-  if (value === null || value === undefined || isNaN(value)) return '—';
+  if (value === null || value === undefined || isNaN(value)) return NO_FIGURE;
   switch (format) {
     case 'integer':
       return numberIn(Math.round(value), language);

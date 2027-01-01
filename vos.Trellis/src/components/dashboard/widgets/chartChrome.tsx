@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 import { SmallPicture } from './smallPicture';
 import { TableInPlace, TableSlot } from './tableInPlace';
-import { asSeries, useBindings, type Binding, type NumberFormat, type ResolveContext } from '@tendril-ui/tendril';
+import { asSeries, isRightToLeft, unitIn, useBindings, type Binding, type NumberFormat, type ResolveContext } from '@tendril-ui/tendril';
 import { countedYearsOf, windowOf } from './historySeries';
 import { formatNumber } from './format';
 
@@ -36,8 +36,16 @@ function firstToLast(years: number[]): string {
   return first === last ? String(first) : `${first}–${last}`;
 }
 
-export function AxisLabel(label: SVGAttributes<SVGTextElement>) {
-  return useContext(SmallPicture) === null ? <text {...label} /> : null;
+type Anchor = 'start' | 'middle' | 'end';
+
+const SWAPPED: Record<Anchor, Anchor> = { start: 'end', middle: 'middle', end: 'start' };
+
+/** `textAnchor` is the side as it is in English. A browser starts an Arabic text on the right, so start and end
+ *  change places there and the text keeps its side of the axis. */
+export function AxisLabel({ textAnchor, ...label }: SVGAttributes<SVGTextElement> & { textAnchor: Anchor }) {
+  const { i18n } = useTranslation();
+  if (useContext(SmallPicture) !== null) return null;
+  return <text {...label} textAnchor={isRightToLeft(i18n.language) ? SWAPPED[textAnchor] : textAnchor} />;
 }
 
 export function ChartLegend({ children }: { children: ReactNode }) {
@@ -233,10 +241,11 @@ export function MonthColumn({
 }
 
 export function AxisUnit({ unit, left, plotBottom }: { unit: string | undefined; left: number; plotBottom: number }) {
+  const { i18n } = useTranslation();
   if (!unit) return null;
   return (
     <AxisLabel x={left - 6} y={plotBottom + 15} fontSize={10} textAnchor="end" fill="var(--chart-ink-muted)">
-      {unit}
+      {unitIn(unit, i18n.language)}
     </AxisLabel>
   );
 }

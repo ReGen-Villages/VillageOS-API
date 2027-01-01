@@ -1,9 +1,14 @@
-import { numberIn as numberInALanguage } from '@tendril-ui/tendril';
+import { dateIn as dateInALanguage, numberIn as numberInALanguage } from '@tendril-ui/tendril';
 import i18n from './index';
 
 /** A number written the way the chosen language writes it, with Western digits in every language. */
 export function numberIn(value: number, options: Intl.NumberFormatOptions = {}): string {
   return numberInALanguage(value, i18n.language, options);
+}
+
+/** A date or a time the way the chosen language writes it, with Western digits in every language. */
+export function dateIn(at: Date, options: Intl.DateTimeFormatOptions): string {
+  return dateInALanguage(at, i18n.language, options);
 }
 
 const RELATIVE_UNITS: [Intl.RelativeTimeFormatUnit, number][] = [

@@ -1,4 +1,4 @@
-const CLASS_NAME = /^[a-z0-9!-][a-z0-9:/.[\]()%#_,!-]*$/i;
+const CLASS_NAME = /^[a-z0-9![-][a-z0-9:/.[\]()%#_,!&-]*$/i;
 
 /** Also the value of each `…_CLASS` constant, because a `className` can name one. */
 function classNameExpressions(source) {
@@ -73,7 +73,7 @@ export function classNamesIn(source) {
 }
 
 function selectorFor(className) {
-  return `.${className.replace(/[:/.[\]()%#,!]/g, (character) => `\\${character}`)}`;
+  return `.${className.replace(/[:/.[\]()%#,!&]/g, (character) => `\\${character}`)}`;
 }
 
 /** A selector counts only where it ends, so `min-w-4` is not found inside `min-w-40`. */

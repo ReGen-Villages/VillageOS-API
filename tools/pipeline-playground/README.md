@@ -79,8 +79,8 @@ one, or with one the service refuses, it says so and changes nothing.
   node is written with the setting's `default`, else the first of its `values` when it is `required`, else
   empty — declared empty because a property write on a Thing updates and never creates.
 
-**What it writes, or confirms the seed already holds:** the service (its program path, port and
-`rehearses`), its connection triggered over http and carrying the subdomain, one Port Thing per manifest
+**What it writes, or confirms the seed already holds:** the service (its port and
+`rehearses`), the launch settings naming its program, its connection triggered over http and carrying the subdomain, one Port Thing per manifest
 port, the port the `ErrorPort` role binds, and every role Phloem requires, bound. Then a published
 pipeline: the service node carrying the settings and binding each required in port to the run parameter
 of its name, with no Input node drawn; a wire from each out port to the Output node taken on success; and
@@ -91,7 +91,7 @@ keeps the Input node it was given then.
 **A seed that already declares the service keeps its own Things.** The connection is found by its subdomain,
 the service along the predicate the seed's `RunsOn` role binds, and each port along the one its `HoldsPort`
 role binds, by name and direction, on the service or a kind above it; what the manifest lists and the seed
-lacks is added, and the rest is left as it is. A seed binding neither role keeps its connection and gets the
+lacks is added, and the rest is left as it is, the service's launch settings included. A seed binding neither role keeps its connection and gets the
 manifest's service and ports, because nothing says which of its own the connection runs on. The vocabulary reconciles as the playground's does: through what the seed's role Things bind, then by name. The
 tool prints what it found and what it added. `--remove` takes out what it added and leaves the seed's own
 Things and the shared vocabulary.
@@ -112,7 +112,7 @@ playground's own predicates, and drawings of its own that are joined along `has`
 role binds `has` there; bind the roles to it before merging. A model that binds its own stop
 kind keeps that kind's ports, and one that binds its own `stops` predicate keeps the connection it names: the playground adds neither the kind nor a `stops connection` to such a model,
 which would leave a required port unfilled on every stop node or send each stop request to a second
-service. The playground adds its orchestrator (the `Phloem prototype` kind, its service and the `phloem`
+service. The playground adds its orchestrator (the `Phloem prototype` kind with its launch settings, its service and the `phloem`
 connection) unless the model binds the `Orchestrator` role; a model that does keeps its own, and the
 playground's stop connection holds that model's orchestrator service. A model that binds the
 `RunStopping` role but not the `Orchestrator` role is refused, by `generate.py --into` and
@@ -123,8 +123,8 @@ host model's own Things.
 
 The playground also declares the roots every archetype in a model sits under, `Configuration`,
 `Operation` and `Predicate`, bound by the `Configuration`, `Operation` and `Predicate` roles, and places
-what it mints: the pipeline, node, port, wire, service, connection, external-system, message-kind and
-strategy archetypes under `Configuration`; every predicate it declares under `Predicate`; every role
+what it mints: the pipeline, node, port, wire, service, connection, external-system, message-kind,
+strategy and protected-category archetypes under `Configuration`; `LaunchSettings` under `ProtectedCategory`; every predicate it declares under `Predicate`; every role
 Thing `is Role`, and `Role` is under `Configuration`; the run, node-run, sent-message and stop-request archetypes,
 which record what a run did, under `Operation`. Merged into a model that already binds the roots, the placements land on that model's own
 roots, like the rest of the shared vocabulary. Merged into one that does not, the roots arrive with the
@@ -144,7 +144,7 @@ a `Service` that declares typed ports): text and data transforms (Echo, Uppercas
 Format Report), sources (Generate Text, Timer Tick, Random Number, Site Parameters), arithmetic (Multiply,
 Sum), the site-analysis domains (Water Reserve, Metabolism, Model Bridge), a fan-out Scorer
 and Batch Enrich, a Decide block whose `strategy` port offers Things to choose from, and a Publish
-sink. In the stand-alone seed Echo, Water Reserve and Model Bridge state a port and a program, so a
+sink. In the stand-alone seed Echo, Water Reserve and Model Bridge have a port and launch settings naming a program, so a
 run can call them; every other service, and all of them in a model the playground is merged into, are stand-ins for the editor; [what runs and what does not](../../docs/PIPELINE_PLAYGROUND.md#what-actually-runs-vs-whats-editor-only)
 says how to get a run with real output.
 
@@ -198,6 +198,9 @@ predicates are named below; each is bound by the role of the same word, except `
   as `x` / `y`; a parameter binding rides as a `parameterBindings` JSON property.
 - A **connection** `is PlatformServiceConnection`, carries a `Subdomain`, and `reachesService` a `Service`; the
   service `holdsPort` each `Port` (`portName` / `direction` / `type` / `required` / `collection` / `eachItemOnce`).
+- A service the broker starts carries its `ServicePort` and is `launchedWith` a Thing that `is LaunchSettings` and
+  states the program in `ExecutablePath`. `launchedWith` is bound by the `ServiceLaunchSettings` role. `LaunchSettings`
+  is bound by the role of its own name and `is ProtectedCategory`, as seed validation requires.
 - A **wire** is a Thing of the wire archetype that its node `holdsWire`. It reaches the node it feeds along
   `carries`, the out port it takes its value from along `inputConnector` and the in port it delivers to
   along `outputConnector`. `carries` is bound by the `WirePredicate` role, and `inputConnector` and

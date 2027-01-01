@@ -218,9 +218,9 @@ public sealed class PhloemRelatesAThingAlongAPredicateTests : IClassFixture<TheE
 
         var service = await _engine.DeclareAsync($"works out service {Guid.NewGuid():N}", properties: new Dictionary<string, object?>
         {
-            ["ExecutablePath"] = "the stand-in, already running",
             ["ServicePort"] = _service.Port.ToString(),
         });
+        await _engine.StateItsProgramAsync(service, "the stand-in, already running");
         await _engine.RelateAsync(service, @is, serviceKind);
         var connection = await _engine.DeclareAsync($"worksOut connection {Guid.NewGuid():N}");
         await _engine.RelateAsync(connection, @is, connectionKind);

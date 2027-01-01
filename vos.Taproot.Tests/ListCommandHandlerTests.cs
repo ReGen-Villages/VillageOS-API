@@ -220,7 +220,7 @@ public class ListCommandHandlerTests
         JsonSerializer.Deserialize<JsonElement>(body);
 
     private static string Connection(Guid id, string name, bool bindsService = true,
-        string executablePath = "/path/to/exec", string? runMode = "daemon", string? trigger = "graph")
+        string? executablePath = "/path/to/exec", string? runMode = "daemon", string? trigger = "graph")
     {
         string Field(string field, string? value) => value is null ? $"\"{field}\":null" : $"\"{field}\":\"{value}\"";
         return $"{{\"ConnectionId\":\"{id}\",\"Name\":\"{name}\"," +
@@ -279,6 +279,17 @@ public class ListCommandHandlerTests
         var output = _writer.ToString();
         Assert.Contains("Mode: not stated", output);
         Assert.DoesNotContain("Mode: daemon", output);
+    }
+
+    [Fact]
+    public async Task ListHandlers_AnExecutableThePlatformDoesNotAnswer_SaysItMayBeForAnAdministratorOnly()
+    {
+        _myceliumMock.Setup(b => b.GetAllConnectionsAsync())
+            .ReturnsAsync(Connections($"[{Connection(Guid.NewGuid(), "Echo", executablePath: null)}]"));
+
+        await ExecuteHandler("handlers");
+
+        Assert.Contains("Executable: not stated, or only an administrator may read it", _writer.ToString());
     }
 
     [Fact]

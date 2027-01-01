@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { act, render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import type { ActionWidget, Binding } from '../types/dashboard';
 import type { ResolveContext } from '../api/dashboardApi';
@@ -225,6 +225,102 @@ describe('ActionList', () => {
 
       expect(listOf('SPRING-1').style.maxHeight).toBe('');
       expect(listOf('SPRING-1')).not.toHaveClass('overflow-y-auto');
+    });
+
+    describe('Bug 10904: the first record', () => {
+      const observers = new Map<Element, ResizeObserverCallback>();
+      const drawnAs = (name: string, height: number) => {
+        const record = screen.getByText(name).closest('div')!;
+        record.getBoundingClientRect = () => ({ height }) as DOMRect;
+        act(() => observers.get(record)?.([{ target: record } as unknown as ResizeObserverEntry], {} as ResizeObserver));
+      };
+      const capped: ActionWidget = { ...JUDGE, visibleRows: 2 };
+
+      beforeEach(() => {
+        observers.clear();
+        vi.stubGlobal('ResizeObserver', class {
+          callback: ResizeObserverCallback;
+          observed: Element[] = [];
+          constructor(callback: ResizeObserverCallback) { this.callback = callback; }
+          observe(element: Element) { this.observed.push(element); observers.set(element, this.callback); }
+          unobserve() {}
+          disconnect() { this.observed.forEach((element) => observers.delete(element)); }
+        });
+      });
+      afterEach(() => vi.unstubAllGlobals());
+
+      it('is never cut off where its fields and buttons wrap', () => {
+        render(<ActionList widget={capped} context={context} />);
+
+        drawnAs('SPRING-1', 130.4);
+
+        expect(listOf('SPRING-1').style.minHeight).toBe('131px');
+      });
+
+      it('sets the height anew when it is drawn higher or lower, as in another width or language', () => {
+        render(<ActionList widget={capped} context={context} />);
+
+        drawnAs('SPRING-1', 130);
+        drawnAs('SPRING-1', 84);
+
+        expect(listOf('SPRING-1').style.minHeight).toBe('84px');
+      });
+
+      it('leaves the cap as it is where it is one line high', () => {
+        render(<ActionList widget={capped} context={context} />);
+
+        drawnAs('SPRING-1', 32);
+
+        expect(listOf('SPRING-1').style.minHeight).toBe('32px');
+        expect(listOf('SPRING-1').style.maxHeight).toBe('calc(4.75rem)');
+      });
+
+      it('is the next one once the first has left the list', () => {
+        const { rerender } = render(<ActionList widget={capped} context={context} />);
+        drawnAs('SPRING-1', 130);
+
+        mockRows.mockReturnValue([{ id: 's2', name: 'SPRING-2' }]);
+        rerender(<ActionList widget={capped} context={context} />);
+        drawnAs('SPRING-2', 60);
+
+        expect(listOf('SPRING-2').style.minHeight).toBe('60px');
+      });
+
+      it('leaves no empty height behind once the last record has left the list', () => {
+        const { container, rerender } = render(<ActionList widget={capped} context={context} />);
+        drawnAs('SPRING-1', 130);
+
+        mockRows.mockReturnValue([]);
+        rerender(<ActionList widget={capped} context={context} />);
+
+        expect(parseFloat(container.querySelector<HTMLElement>('.overflow-y-auto')!.style.minHeight)).toBe(0);
+      });
+
+      it('is a decided one where no other is left', () => {
+        const decidedRows: Binding = { kind: 'thingList', archetype: 'Verdict' };
+        mockRows.mockReturnValue([]);
+        mockOptions.mockReturnValue([{ id: 'd1', name: 'SPRING-9', verdict: 'Potable' }]);
+        render(<ActionList widget={{ ...capped, decided: { rows: decidedRows, decision: 'verdict' } }} context={context} />);
+        fireEvent.click(screen.getByRole('checkbox', { name: 'Show decided' }));
+
+        drawnAs('SPRING-9', 90);
+
+        expect(listOf('SPRING-9').style.minHeight).toBe('90px');
+      });
+
+      it('leaves a list with no cap to grow with its rows', () => {
+        render(<ActionList widget={JUDGE} context={context} />);
+
+        drawnAs('SPRING-1', 130);
+
+        expect(listOf('SPRING-1').style.minHeight).toBe('');
+      });
+    });
+
+    it('Bug 10904: draws its own scroll bar, because a Mac hides the browser\'s until somebody scrolls', () => {
+      render(<ActionList widget={{ ...JUDGE, visibleRows: 3 }} context={context} />);
+
+      expect(listOf('SPRING-1').className).toContain('[&::-webkit-scrollbar-thumb]:bg-');
     });
   });
 

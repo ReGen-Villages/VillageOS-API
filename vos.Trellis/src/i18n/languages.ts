@@ -1,4 +1,4 @@
-import { BASE_LANGUAGE, primarySubtag } from '@tendril-ui/tendril';
+import { BASE_LANGUAGE, isRightToLeft, primarySubtag } from '@tendril-ui/tendril';
 
 export const SUPPORTED_LANGUAGES = [
   { code: 'en', label: 'English', flag: '🇬🇧' },
@@ -32,13 +32,6 @@ function matchSupportedLanguage(tag: string): LanguageCode | null {
   const primary = primarySubtag(tag);
   const byPrimary = SUPPORTED_LANGUAGES.find((language) => primarySubtag(language.code) === primary);
   return byPrimary ? byPrimary.code : null;
-}
-
-const RIGHT_TO_LEFT_SUBTAGS = new Set(['ar']);
-
-/** Whether a language reads right-to-left, keyed on its primary subtag. */
-export function isRightToLeft(code: string): boolean {
-  return RIGHT_TO_LEFT_SUBTAGS.has(primarySubtag(code));
 }
 
 export function directionFor(code: string): 'rtl' | 'ltr' {

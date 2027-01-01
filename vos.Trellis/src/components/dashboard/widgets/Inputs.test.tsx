@@ -54,6 +54,12 @@ describe('a field for a number', () => {
     expect(screen.getByText('storeys')).toBeInTheDocument();
   });
 
+  it('Bug 10895: lets the unit keep its own direction', () => {
+    draw(LEVELS);
+
+    expect(screen.getByText('storeys').tagName).toBe('BDI');
+  });
+
   it('speaks the page language', async () => {
     await act(() => i18n.changeLanguage('de'));
     draw(LEVELS);
@@ -183,6 +189,15 @@ describe('a number shown as a slider', () => {
     expect([slider().min, slider().max, slider().step, slider().value]).toEqual(['1', '30', '0.5', '2']);
     expect(slider()).toHaveAccessibleDescription('Storeys of a town house.');
     expect(screen.queryByRole('spinbutton')).toBeNull();
+  });
+
+  it('Bug 10896: shows its value in the digits of the rest of the page in Arabic', async () => {
+    await act(() => i18n.changeLanguage('ar-SA'));
+    draw(SLIDER);
+
+    fireEvent.input(screen.getByRole('slider'), { target: { value: '9' } });
+
+    expect(screen.getByText('9')).toBeInTheDocument();
   });
 
   it('writes the value it is dragged over, and hands it to the page only once it is let go', () => {

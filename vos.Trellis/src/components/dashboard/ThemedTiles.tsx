@@ -10,7 +10,7 @@ import { DynamicIcon, iconNames, type IconName } from 'lucide-react/dynamic';
 import type { PageSource, ResolveContext, SourcesSpecification } from '@tendril-ui/tendril';
 import { creditsFor, pageSourcesOf, propertiesShownBy, sourcesWaitedFor, useBindings } from '@tendril-ui/tendril';
 import type { DashboardSection, DeclaredTheme, TermWording, Widget } from '@tendril-ui/tendril';
-import { wordsInLanguage } from '@tendril-ui/tendril';
+import { unitIn, wordsInLanguage } from '@tendril-ui/tendril';
 import { DESKTOP_WIDTH, useIsWide } from '../../hooks/useIsWide';
 import { inkFor } from '../../utils/colors';
 import { Bulletin } from './Bulletin';
@@ -341,7 +341,7 @@ function ThemeCard({
           {figures.reading !== null && (
             <span className="flex items-baseline gap-1.5">
               <span className="text-2xl font-bold tabular-nums">{figures.reading}</span>
-              {figures.unit !== undefined && <span className="text-xs">{figures.unit}</span>}
+              {figures.unit !== undefined && <span className="text-xs"><bdi>{figures.unit}</bdi></span>}
             </span>
           )}
           {absent !== null && <span className="text-xs font-semibold">{t(absent)}</span>}
@@ -374,20 +374,20 @@ function ThemeCard({
   );
 }
 
-function readingWords(section: DashboardSection, figures: CardFigures, words: (absent: AbsentReading) => string): string {
+function readingWords(section: DashboardSection, figures: CardFigures, language: string, words: (absent: AbsentReading) => string): string {
   const absent = absentReading(section, figures);
   if (absent !== null) return words(absent);
-  return [figures.reading, figures.unit].filter((part) => part !== null && part !== undefined).join(' ');
+  return [figures.reading, figures.unit && unitIn(figures.unit, language)].filter(Boolean).join(' ');
 }
 
 function TopicHeading({ name, section, figures }: { name: string; section: DashboardSection; figures: CardFigures | null }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   return (
     <h3 className="flex items-baseline gap-3 text-base font-semibold text-zinc-900 dark:text-zinc-100">
       <span>{name}</span>
       {figures !== null && (
         <span className="text-sm font-normal tabular-nums text-zinc-600 dark:text-zinc-400">
-          {readingWords(section, figures, (absent) => t(absent))}
+          {readingWords(section, figures, i18n.language, (absent) => t(absent))}
         </span>
       )}
     </h3>
@@ -395,7 +395,7 @@ function TopicHeading({ name, section, figures }: { name: string; section: Dashb
 }
 
 function StripEntry({ tile, name, figures }: { tile: Tile; name: string; figures: CardFigures | null }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
 
   return (
     <li className="flex items-start gap-2">
@@ -407,7 +407,7 @@ function StripEntry({ tile, name, figures }: { tile: Tile; name: string; figures
       <span className="text-zinc-600 dark:text-zinc-400">{name}</span>
       {figures !== null && (
         <span className="ms-auto font-semibold tabular-nums text-zinc-900 dark:text-zinc-100">
-          {readingWords(tile.section, figures, (absent) => t(absent))}
+          {readingWords(tile.section, figures, i18n.language, (absent) => t(absent))}
         </span>
       )}
     </li>

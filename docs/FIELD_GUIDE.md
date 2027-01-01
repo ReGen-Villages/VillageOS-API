@@ -1151,8 +1151,9 @@ The **Pipelines** page in the console is the editor.
   its kind's ports, and the stop row a **stop node** (chapter 42); each is offered only where the model
   binds its kind. The pipeline rows leave out the open pipeline, any draft of a live pipeline, and, on
   an open draft, the live pipeline it revises. The **services** stand under the outputs: clicking
-  one drops a node bound to its connection, with the typed ports the service declares. Under its name
-  each service says what it does, where its `explanation` states that (chapter 43). Only a service
+  one drops a node bound to its connection, with the typed ports the service declares. Each
+  entry shows the connection's name, then which service it calls, and under that what the service does, where its
+  `explanation` states that (chapter 43). Only a service
   that declares at least one port is listed, so the platform's own connections (the orchestrator
   and Delta), which declare none, are not.
 - **A boundary node stands for its catalyst or its outcome**, read through roles, never by name. The
@@ -2569,8 +2570,10 @@ left off.
 
 ### 77. Services in a deployment
 The server launches a service as a child process when something first needs it, or at load when
-the service is marked to start automatically. The executable path is stated once on the service
-kind as a template with a placeholder for the program's name, and each prototype supplies only its
+the service is marked to start automatically. Which program that is, and with which arguments, stands on
+the service's **launch settings**, a Thing the service or its prototype names, which only an administrator
+reads or changes. The executable path is stated once on the launch settings
+kind as a template with a placeholder for the program's name, and each prototype's settings supply only the
 name; a deployed layout changes that one value and nothing else. Every launched service listens only
 on the local machine and is reachable only through the server. On shutdown the server stops every
 service it started and asks every other known service to stop, and reports any that did not.
@@ -2747,7 +2750,7 @@ The model is loaded once — the Things, narrowed to the properties the model's 
 its pages are drawn with, and the relationships — into the model store, and the stream keeps that
 store current. The graph mapper turns the store into the renderer's graph:
 
-- **Classification.** A Thing used as a predicate, or carrying a service's launch settings, is a
+- **Classification.** A Thing used as a predicate, or carrying a service's port, is a
   predicate node. A Thing that is the target of an `is` is a kind node. Everything else is a member.
 - **Colour** is data-driven throughout. Members are coloured by the classifying property the
   display settings name (the building element class by default) through a fixed table, falling
@@ -3107,7 +3110,8 @@ reader chooses that Thing; it then opens in a pop-up with every other section na
 behind stays in use. A section with `drawer: true` is a tab of the page's drawer, named by the section's
 title; a page without a drawer draws the section in its place. A section's `layout` sets how its widgets sit:
 `kpi-strip` in equal columns,
-`split` in two weighted columns, `single` at full width, `grid` each where its own placement says, and
+`split` in two weighted columns, `single` at full width, `grid` each where its own placement says,
+scrolling inside its place where it needs more height on a wide screen, and
 `bulletin` one at a time, in order, as pages. In a bulletin each widget's title is the page's title
 and its `hint` the line under it, with forward and back controls and which page of how many.
 A bulletin holds the month shown for every page and keeps it when the reader turns the page. It may
@@ -3550,7 +3554,8 @@ An `action` widget can say more than its listed choices:
 - **`reads`** states, for a key under `shows`, the words for each fixed name its cells hold, as a table
   column's `reads` does: `{ "standing": { "inUse": "in use" } }`.
 - **`visibleRows`** caps the list at that many rows and scrolls the rest inside the card; every row
-  stays in the page, unlike a table's.
+  stays in the page, unlike a table's. The list is never lower than its first row, however many lines
+  its fields and buttons take, and shows its scroll bar while more rows follow.
 
 **Setting the inputs of a study.** On a page that takes edits, an `inputs` widget, a table's `editable` column
 (chapter 89), `shareBoxes` and `checkList` (chapter 91) set what the model lets a submitter set, saving each change as it

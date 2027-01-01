@@ -72,6 +72,13 @@ describe('the assumptions in the Sources window', () => {
     expect(levels.getByText('The survey counts three.')).toBeInTheDocument();
   });
 
+  it('Bug 10895: lets the unit keep its own direction', async () => {
+    render(<AssumptionsRegister read={read} />);
+    await screen.findByRole('table', { name: 'Assumptions' });
+
+    expect(within(rowOf('townhome levels')).getByText('levels').tagName).toBe('BDI');
+  });
+
   it('marks an assumption with no source yet, and no other', async () => {
     render(<AssumptionsRegister read={read} />);
     await screen.findByRole('table', { name: 'Assumptions' });

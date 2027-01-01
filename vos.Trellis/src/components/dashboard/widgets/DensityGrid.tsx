@@ -11,7 +11,7 @@ import { AxisLabel, ChartLegend, ChartTooltip, HistoryWindow, SeriesTable } from
 import { FALLBACK_WIDTH } from './chartFrame';
 import { rampColour } from './chartRamp';
 import { linearScale, niceTicks } from './chartScale';
-import { formatNumber } from './format';
+import { formatNumber, formatWithUnit, labelWithUnit } from './format';
 import { rowsWithoutOverlap } from './labelRows';
 import { useChartSurface } from './useChartSurface';
 
@@ -46,7 +46,7 @@ function shapeOf(value: BindingResult): { closed: boolean; points: [number, numb
 }
 
 function rangeName(lower: number, width: number, axis: DensityGridAxis): string {
-  return `${formatNumber(lower)}–${formatNumber(lower + width)}${axis.unit ? ` ${axis.unit}` : ''}`;
+  return `${formatNumber(lower)}–${formatWithUnit(lower + width, undefined, axis.unit)}`;
 }
 
 function extentOf(values: number[]): [number, number] {
@@ -134,10 +134,10 @@ export function DensityGrid({ widget, context }: { widget: DensityGridWidget; co
               </AxisLabel>
             ))}
             <AxisLabel x={(LEFT_GUTTER + plotRight) / 2} y={height - 4} fontSize={10} textAnchor="middle" fill="var(--chart-ink-muted)">
-              {`${widget.across.label}${widget.across.unit ? ` (${widget.across.unit})` : ''}`}
+              {labelWithUnit(widget.across.label, widget.across.unit)}
             </AxisLabel>
             <AxisLabel x={10} y={plotTop + PLOT_HEIGHT / 2} fontSize={10} textAnchor="middle" fill="var(--chart-ink-muted)" transform={`rotate(-90 10 ${plotTop + PLOT_HEIGHT / 2})`}>
-              {`${widget.up.label}${widget.up.unit ? ` (${widget.up.unit})` : ''}`}
+              {labelWithUnit(widget.up.label, widget.up.unit)}
             </AxisLabel>
             {cells.map((cell) => (
               <rect

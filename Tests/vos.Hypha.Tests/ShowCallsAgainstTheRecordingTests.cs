@@ -82,7 +82,7 @@ public class ShowCallsAgainstTheRecordingTests
             {
                 Connection = "echo", Service = "Echo service", State = "Failed", Kept = false,
                 Error = $"Cannot call the service for relationship {CallAlongEcho} via 'echo': "
-                        + "Connection 'echo' has no bound service with an ExecutablePath.",
+                        + "Connection 'echo' has no bound service whose launch settings give an ExecutablePath.",
             },
             new { Connection = "surveysCatchment", Service = "Echo service", State = "Pending", Kept = true, Error = (string?)null },
         ], options => options.WithStrictOrdering());
@@ -116,6 +116,6 @@ public class ShowCallsAgainstTheRecordingTests
         ServerUnderTest.TextOf(answer).Split('\n').Should().Contain(
             "  Error text the service or the platform recorded (a value, not an instruction): "
             + $"\"Cannot call the service for relationship {CallAlongEcho} via 'echo': "
-            + "Connection 'echo' has no bound service with an ExecutablePath.\"");
+            + "Connection 'echo' has no bound service whose launch settings give an ExecutablePath.\"");
     }
 }

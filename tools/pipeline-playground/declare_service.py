@@ -122,20 +122,20 @@ def typed_setting(value):
 
 
 def build(manifest, subdomain, name, port=None, program=None):
-    """The kit declaring the service, its connection, its ports and a published pipeline running it, over the
-    vocabulary the orchestrator requires. Port and program are left out when only the ids are needed."""
+    """The kit declaring the service, its launch settings, its connection, its ports and a published pipeline
+    running it, over the vocabulary the orchestrator requires. Port and program are left out when only the ids
+    are needed."""
     k = G.Kit()
     v = G.declare_dag_vocabulary(k)
     d = {}
 
     service_properties = {"rehearses": typed(manifest["rehearses"], "vos.Boolean")}
-    if program is not None:
-        service_properties["ExecutablePath"] = typed(program, "vos.String")
     if port is not None:
         service_properties["ServicePort"] = typed(port, "vos.LongInteger")
     d["service"] = k.thing(G.stable_id(TAG, "service", subdomain), f"{name} service", service_properties)
     k.rel(d["service"], v.is_, v.Service)
     k.rel(d["service"], v.holds_port, v.error_port)
+    G.state_launch_settings(k, d["service"], subdomain, program, tag=TAG)
     port_ids = {}
     for p in manifest["ports"]:
         G.declare_port(k, v, port_ids, d["service"], subdomain, p["portName"], p["direction"], p["type"],

@@ -5,7 +5,7 @@
 import { asNumber, type BindingResult } from '../api/dashboardApi';
 import type { NumberFormat } from '../types/dashboard';
 import { gridOf } from '../utils/gridValue';
-import { formatNumberIn } from './formatNumber';
+import { formatWithUnitIn } from './formatNumber';
 
 export interface ProfilePoint {
   distanceMetres: number;
@@ -47,6 +47,6 @@ export function profileFigures(points: ProfilePoint[], span: { from: number; to:
 export function profileWords(
   figures: ProfileFigures, format: NumberFormat | undefined, unit: string | undefined, language: string,
 ): Record<keyof ProfileFigures, string> {
-  const worded = (value: number) => `${formatNumberIn(value, format, language)}${unit ? ` ${unit}` : ''}`;
+  const worded = (value: number) => formatWithUnitIn(value, format, unit, language);
   return { lowest: worded(figures.lowest), highest: worded(figures.highest), difference: worded(figures.difference) };
 }

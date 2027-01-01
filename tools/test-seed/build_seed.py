@@ -278,15 +278,20 @@ def declare_service_calls(model, ranges):
     kit = model.kit
     service_kind = kit.archetype("Service")
     kit.things[service_kind]["Properties"] = {
+        "ServicePort": typed(0, "vos.LongInteger"),
+        "AutoStart": typed(False, "vos.Boolean"),
+    }
+    settings_kind = kit.archetype("LaunchSettings")
+    kit.things[settings_kind]["Properties"] = {
         "ExecutablePath": typed("", "vos.String"),
         # Empty, because where a service is built depends on the machine, so whoever runs the seed with a live service writes it in.
         "ExecutablePathTemplate": typed("", "vos.String"),
-        "ServicePort": typed(0, "vos.LongInteger"),
         "ServiceArguments": typed("", "vos.String"),
-        "AutoStart": typed(False, "vos.Boolean"),
     }
+    protected_category = kit.archetype("ProtectedCategory")
+    model.relate(settings_kind, model.is_, protected_category)
     connection_kind = kit.archetype("Connection", "PlatformServiceConnection")
-    model.configured += [service_kind, connection_kind]
+    model.configured += [service_kind, connection_kind, protected_category]
     kit.bind("runsOn", model.has)
     triggered_by = model.predicate("triggeredBy")
     watches = model.predicate("watches", role="stateWatch")
@@ -306,9 +311,12 @@ def declare_service_calls(model, ranges):
         {"wording": wording("When the service answers", "Wenn der Dienst antwortet", "عندما تجيب الخدمة")}))
     model.relate(when_the_service_answers, model.is_, completion_kind)
 
-    prototype = kit.thing(identifier("service", "Echo prototype"), "Echo prototype",
-                        {"ServiceAssembly": typed("vos.Service.CSharp.Echo", "vos.String")}, archetype=True)
+    prototype = kit.thing(identifier("service", "Echo prototype"), "Echo prototype", archetype=True)
     model.relate(prototype, model.is_, service_kind)
+    settings = kit.thing(identifier("launchSettings", "Echo"), "Echo launch settings",
+                       {"ServiceAssembly": typed("vos.Service.CSharp.Echo", "vos.String")})
+    model.relate(settings, model.is_, settings_kind)
+    model.relate(prototype, model.predicate("launchedWith"), settings)
     model.relate(prototype, completes_when, when_the_service_answers)
     service = kit.thing(identifier("service", "Echo service"), "Echo service")
     # A value stated over a name declared two kinds up is read only where it is nested under each kind on the way.

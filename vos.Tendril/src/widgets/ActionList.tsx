@@ -6,6 +6,7 @@ import { useBindings } from '../hooks/useBinding';
 import { rostersForRow } from '../api/askedOptions';
 import { useAskedOptions } from '../hooks/useAskedOptions';
 import { useChangesSincePromotion } from '../hooks/useChangesSincePromotion';
+import { useElementHeight } from '../hooks/useElementHeight';
 import { tendrilWord } from '../i18n/words';
 import type { DifferingLine, EndpointAnswer } from '../api/dashboardWrites';
 import { statedForName } from '../wording/statedForName';
@@ -14,19 +15,23 @@ import { ChangesOfARow } from './ChangesOfARow';
 import { changesUnreadable } from './changeSentences';
 import { choicesToSend, withChoices, type ChoiceOfALine, type Picked, type Side } from './differingLines';
 import { LinesKept, LinesToChoose } from './LinesToChoose';
-import { ACTION_CLASS, MUTED_CLASS, QUIET_CLASS, REFUSAL_CLASS, TEXT_CLASS } from './roleClasses';
+import { ACTION_CLASS, MUTED_CLASS, QUIET_CLASS, REFUSAL_CLASS, SCROLL_BAR_CLASS, TEXT_CLASS } from './roleClasses';
 import {
   asksOf, choiceLabelOf, complete, isOfferedOn, nameOf, offeredChoices, pressOf, sendPress, statesOfferedIn, type Entered, type OfferedChoice,
 } from './writeRequest';
 
 /* A row is a button's line and padding tall, with the gap between rows, in rem so the cap follows
-   the font. A row whose asked fields wrap stands taller and the cap shows fewer of them. */
+   the font. A row whose asked fields wrap stands taller and the cap shows fewer of them, but never
+   less than the whole first one: a minimum height wins over a maximum. */
 const ROW_HEIGHT = '2rem';
 const ROW_GAP = '0.75rem';
 
-function capStyle(visibleRows: number | undefined) {
+function capStyle(visibleRows: number | undefined, firstRowHeight: number) {
   if (!visibleRows) return undefined;
-  return { maxHeight: `calc(${visibleRows} * ${ROW_HEIGHT} + ${visibleRows - 1} * ${ROW_GAP})` };
+  return {
+    maxHeight: `calc(${visibleRows} * ${ROW_HEIGHT} + ${visibleRows - 1} * ${ROW_GAP})`,
+    minHeight: Math.ceil(firstRowHeight),
+  };
 }
 
 const identifiersOf = (rows: Row[]) => rows.map((row) => String(row.id ?? ''));
@@ -73,6 +78,8 @@ export function ActionList({ widget, context }: { widget: ActionWidget; context:
   const [showingDecided, setShowingDecided] = useState(false);
   const [choosing, setChoosing] = useState<{ rowId: string; offered: OfferedChoice; lines: DifferingLine[]; picked: Picked; sent: ChoiceOfALine[] } | null>(null);
   const [kept, setKept] = useState<DifferingLine[]>([]);
+  const [measureFirstRow, firstRowHeight] = useElementHeight();
+  const firstRow = widget.visibleRows ? rows[0] ?? (showingDecided ? decidedRows[0] : undefined) : undefined;
 
   async function press(row: Row, choice: OfferedChoice, choices: ChoiceOfALine[] = []) {
     if (writing) return;
@@ -166,7 +173,7 @@ export function ActionList({ widget, context }: { widget: ActionWidget; context:
           {tendrilWord('showDecided')}
         </label>
       )}
-      <div className={`mt-2 flex flex-col gap-3 ${widget.visibleRows ? 'overflow-y-auto' : ''}`} style={capStyle(widget.visibleRows)}>
+      <div className={`mt-2 flex flex-col gap-3 ${widget.visibleRows ? `overflow-y-auto ${SCROLL_BAR_CLASS}` : ''}`} style={capStyle(widget.visibleRows, firstRow ? firstRowHeight : 0)}>
         {rows.map((row) => {
           const id = String(row.id ?? '');
           const already = decided[id];
@@ -176,7 +183,7 @@ export function ActionList({ widget, context }: { widget: ActionWidget; context:
           const askingHere = asking?.rowId === id ? asking : null;
           const choosingHere = choosing?.rowId === id ? choosing : null;
           return (
-            <div key={id} className="flex flex-wrap items-center gap-2" data-decided={Boolean(already)}>
+            <div key={id} ref={row === firstRow ? measureFirstRow : undefined} className="flex flex-wrap items-center gap-2" data-decided={Boolean(already)}>
               <span className={`min-w-40 text-sm ${TEXT_CLASS}`}>{nameOf(widget, row)}</span>
               <span className={`flex-1 text-sm ${MUTED_CLASS}`}>{shown(row)}</span>
               {already && <span className={`text-sm ${MUTED_CLASS}`}>{already}</span>}
@@ -211,7 +218,7 @@ export function ActionList({ widget, context }: { widget: ActionWidget; context:
         })}
         {showingDecided &&
           decidedRows.map((row) => (
-            <div key={String(row.id ?? '')} className="flex flex-wrap items-center gap-2" data-decided>
+            <div key={String(row.id ?? '')} ref={row === firstRow ? measureFirstRow : undefined} className="flex flex-wrap items-center gap-2" data-decided>
               <span className={`min-w-40 text-sm ${TEXT_CLASS}`}>{nameOf(widget, row)}</span>
               <span className={`flex-1 text-sm ${MUTED_CLASS}`}>{shown(row)}</span>
               <span className={`text-sm ${MUTED_CLASS}`}>{String(row[widget.decided!.decision] ?? '')}</span>

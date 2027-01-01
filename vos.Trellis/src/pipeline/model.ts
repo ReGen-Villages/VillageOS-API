@@ -309,6 +309,7 @@ export interface ConnectionInformation {
   name: string;
   subdomain: string;
   serviceId: string;
+  serviceName: string;
   ports: PortInformation[];
   explanation?: string;
 }
@@ -811,7 +812,7 @@ export class PipelineModel implements OutsideEditors {
       if (!service) continue;
       const ports = this.resolvePorts(service.Id);
       if (ports.length === 0) continue;
-      result.push({ connectionId: t.Id, name: t.Name, subdomain, serviceId: service.Id, ports });
+      result.push({ connectionId: t.Id, name: t.Name, subdomain, serviceId: service.Id, serviceName: service.Name, ports });
     }
     return result;
   }
@@ -820,6 +821,7 @@ export class PipelineModel implements OutsideEditors {
     return this.connections().map((connection) => ({
       ...connection,
       name: this.labelOf(connection.connectionId, language),
+      serviceName: this.labelOf(connection.serviceId, language),
       explanation: this.textsOf(connection.serviceId, language).explanation,
     }));
   }

@@ -9,7 +9,7 @@ import { WidgetCard } from './WidgetCard';
 import { AxisLabel, ChartLegend, ChartTooltip, SeriesTable } from './chartChrome';
 import { FALLBACK_WIDTH } from './chartFrame';
 import { linearScale, niceTicks } from './chartScale';
-import { formatNumber } from './format';
+import { formatNumber, formatWithUnit } from './format';
 
 const ROW_HEIGHT = 22;
 const ROW_GAP = 6;
@@ -39,7 +39,7 @@ export function DepthProfile({ widget, context }: { widget: DepthProfileWidget; 
   const plotBottom = TOP_GUTTER + layers.length * (ROW_HEIGHT + ROW_GAP);
   const ticks = niceTicks(floor, ceiling, TICK_COUNT).filter((tick) => tick >= floor && tick <= ceiling);
   const figure = (value: number | null) =>
-    value === null ? '—' : `${formatNumber(value, widget.format)}${widget.unit ? ` ${widget.unit}` : ''}`;
+    formatWithUnit(value, widget.format, widget.unit);
   const readOut = (layer: DepthLayer) =>
     `${layer.label}: ${widget.parts.map((part, at) => `${part.label} ${figure(layer.values[at])}`).join(', ')}`;
   const shownAt = layers.findIndex((layer) => layer.label === active);

@@ -22,6 +22,10 @@ export const REFUSAL_CLASS =
 export const ACTION_CLASS =
   'bg-[var(--tendril-action,var(--color-emerald-600))] text-[color:var(--tendril-action-text,var(--color-white))] hover:bg-[var(--tendril-action-hover,var(--color-emerald-700))]';
 
+/** A Mac hides the browser's own scroll bar until somebody scrolls. One with colours of its own stays in sight. */
+export const SCROLL_BAR_CLASS =
+  '[&::-webkit-scrollbar]:w-2 [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-[var(--tendril-muted,var(--color-zinc-400))]';
+
 export const FIELD_BORDER_CLASS =
   'border-[color:var(--tendril-field-border,var(--color-zinc-300))] dark:border-[color:var(--tendril-field-border,var(--color-zinc-600))]';
 

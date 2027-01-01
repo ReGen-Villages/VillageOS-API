@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { formatNumberIn } from './formatNumber';
+import { dateIn, formatNumberIn, formatWithUnitIn } from './formatNumber';
 
 describe('formatNumberIn', () => {
   it('writes a dash where there is no figure', () => {
@@ -80,5 +80,37 @@ describe('formatNumberIn', () => {
     expect(formatNumberIn(-29, 'utcOffset', 'en')).toBe('UTC+0');
     expect(formatNumberIn(29, 'utcOffset', 'en')).toBe('UTC+0');
     expect(formatNumberIn(-30, 'utcOffset', 'en')).toBe('UTC-0:01');
+  });
+});
+
+describe('formatWithUnitIn', () => {
+  it.each(['°C', '% of the site', 'm'])('Bug 10895: sets the unit %s apart in Arabic', (unit) => {
+    expect(formatWithUnitIn(21, 'integer', unit, 'ar-SA')).toBe(`21 \u2068${unit}\u2069`);
+  });
+
+  it('adds nothing but a space in a language read from left to right', () => {
+    expect(formatWithUnitIn(21, 'integer', '°C', 'en')).toBe('21 °C');
+    expect(formatWithUnitIn(21, 'integer', undefined, 'ar-SA')).toBe('21');
+  });
+
+  it('writes no unit behind a figure that is not there', () => {
+    expect(formatWithUnitIn(null, 'integer', '°C', 'ar-SA')).toBe('—');
+  });
+});
+
+describe('dateIn', () => {
+  const day = new Date('2027-01-05T00:00:00Z');
+
+  it('Bug 10896: writes a date in Western digits in Arabic', () => {
+    const written = dateIn(day, 'ar-SA', { day: 'numeric', month: 'long', timeZone: 'UTC' });
+
+    expect(written).toMatch(/[0-9]/);
+    expect(written).not.toMatch(/[٠-٩]/);
+  });
+
+  it('writes two languages in turn without one leaking into the other', () => {
+    const written = (language: string) => dateIn(day, language, { day: 'numeric', month: 'long', timeZone: 'UTC' });
+
+    expect([written('en'), written('de'), written('en')]).toEqual(['January 5', '5. Januar', 'January 5']);
   });
 });
