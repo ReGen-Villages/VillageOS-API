@@ -724,11 +724,17 @@ Several services can each work out a part of one change, and one service saves a
    carries `ReliedOn` or `Adjustments`. The connection of the service names an only caller. The platform
    replaces the field by a signed text, the **part**. Where it cannot sign, the caller is answered `422` with
    the reason, and calling again does not help.
-2. **List something your own fragment changes,** such as the state it finishes. Once the part is saved that
-   entry no longer holds, so the same part sent again writes nothing.
+2. **Make a Thing of your own,** or find your earlier result as point 3 says. The platform knows a saved part
+   by the Things it made, whatever their values are since, and answers it `alreadyApplied`. At least one of
+   them must belong to this step of this run alone: make its identifier from the run and the node the call
+   names. A Thing that other parts may make too does not count.
 3. **Look for your own earlier work first.** Calculating again happens after a change and after a restart. A
-   service that finds its result in the model already proposes nothing.
-4. **Save.** A service whose kind carries `savesProposals` sends the parts as it received them.
+   service that finds its result in the model already, by that identifier or by the state it finishes,
+   proposes nothing.
+4. **List something your own fragment changes,** such as the state it finishes. A part that makes no Thing is
+   known as saved only while everything it writes stands and the parts sent with it were saved too. Otherwise
+   it is compared with its list, and that entry keeps it from being written twice.
+5. **Save.** A service whose kind carries `savesProposals` sends the parts as it received them.
 
 | Route | Body | Success |
 |---|---|---|
@@ -745,7 +751,7 @@ Several services can each work out a part of one change, and one service saves a
 - A refusal that concerns one part names the service that calculated it in `calculatedBy`. Decide by
   `type`, never by the text.
 
-ModelBridge does step 4 for any pipeline, in its *save* mode ([MODELBRIDGE.md](MODELBRIDGE.md)).
+ModelBridge does step 5 for any pipeline, in its *save* mode ([MODELBRIDGE.md](MODELBRIDGE.md)).
 
 ### Reference: write the three kinds, per language
 
