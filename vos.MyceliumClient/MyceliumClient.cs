@@ -873,23 +873,11 @@ public partial class MyceliumClient
     public virtual async Task<JsonElement> GetStatesAsync(Guid thingId) =>
         await ReadAsync($"{_myceliumUrl}/api/things/{thingId}/states");
 
-    public virtual Task<JsonElement> GetStateTransitionsAsync(Guid thingId, DateTime? from, DateTime? to) =>
-        StateTransitionsAsync(thingId, from, to, limit: null);
+    public virtual async Task<JsonElement> GetStateTransitionsAsync(Guid thingId, DateTime? from, DateTime? to, int? limit = null) =>
+        await ReadAsync($"{_myceliumUrl}/api/things/{thingId}/state-transitions{Window(from, to, limit)}");
 
-    public virtual Task<JsonElement> GetStateTransitionsAsync(Guid thingId, DateTime? from, DateTime? to, int limit) =>
-        StateTransitionsAsync(thingId, from, to, limit);
-
-    private Task<JsonElement> StateTransitionsAsync(Guid thingId, DateTime? from, DateTime? to, int? limit) =>
-        ReadAsync($"{_myceliumUrl}/api/things/{thingId}/state-transitions{Window(from, to, limit)}");
-
-    public virtual Task<JsonElement> GetStateOccurrencesAsync(Guid thingId, string stateName, DateTime? from, DateTime? to) =>
-        StateOccurrencesAsync(thingId, stateName, from, to, limit: null);
-
-    public virtual Task<JsonElement> GetStateOccurrencesAsync(
-        Guid thingId, string stateName, DateTime? from, DateTime? to, int limit) =>
-        StateOccurrencesAsync(thingId, stateName, from, to, limit);
-
-    private async Task<JsonElement> StateOccurrencesAsync(Guid thingId, string stateName, DateTime? from, DateTime? to, int? limit) =>
+    public virtual async Task<JsonElement> GetStateOccurrencesAsync(
+        Guid thingId, string stateName, DateTime? from, DateTime? to, int? limit = null) =>
         await ReadAsync($"{_myceliumUrl}/api/things/{thingId}/states/{NameInPath(stateName)}/occurrences{Window(from, to, limit)}");
 
     private static string Window(DateTime? from, DateTime? to, int? limit) =>

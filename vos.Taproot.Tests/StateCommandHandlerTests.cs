@@ -151,7 +151,7 @@ public class StateCommandHandlerTests
     public async Task History_ReadsTheTransitionsInTheWindowAndPrintsEachWithItsCause()
     {
         var thingId = SetupSensor();
-        _myceliumMock.Setup(b => b.GetStateTransitionsAsync(thingId, Start, End)).ReturnsAsync(Parse(
+        _myceliumMock.Setup(b => b.GetStateTransitionsAsync(thingId, Start, End, null)).ReturnsAsync(Parse(
             "{\"ThingName\":\"Sensor1\"," + Coverage("\"hot\",\"warm\"", "") + "," + OneTransition + "}"));
 
         await ExecuteHandler("history Sensor1 2026-09-20T08:00:00Z 2026-09-20T12:00:00Z");
@@ -166,7 +166,7 @@ public class StateCommandHandlerTests
     public async Task History_NamesTheRangesThatKeepNoHistoryBeforeTheTransitions()
     {
         var thingId = SetupSensor();
-        _myceliumMock.Setup(b => b.GetStateTransitionsAsync(thingId, null, null)).ReturnsAsync(Parse(
+        _myceliumMock.Setup(b => b.GetStateTransitionsAsync(thingId, null, null, null)).ReturnsAsync(Parse(
             "{\"ThingName\":\"Sensor1\"," + Coverage("\"hot\",\"warm\"", "\"cold\",\"tepid\"") + "," + OneTransition + "}"));
 
         await ExecuteHandler("history Sensor1");
@@ -182,7 +182,7 @@ public class StateCommandHandlerTests
     public async Task History_WithNoWindow_AsksForEverythingAndSaysWhenNothingChanged()
     {
         var thingId = SetupSensor();
-        _myceliumMock.Setup(b => b.GetStateTransitionsAsync(thingId, null, null))
+        _myceliumMock.Setup(b => b.GetStateTransitionsAsync(thingId, null, null, null))
             .ReturnsAsync(Parse("{\"ThingName\":\"Sensor1\"," + Coverage("\"hot\"", "") + ",\"Transitions\":[]}"));
 
         await ExecuteHandler("history Sensor1");
@@ -194,7 +194,7 @@ public class StateCommandHandlerTests
     public async Task History_WhereNoRangeKeepsHistory_SaysSoInsteadOfNoChanges()
     {
         var thingId = SetupSensor();
-        _myceliumMock.Setup(b => b.GetStateTransitionsAsync(thingId, null, null))
+        _myceliumMock.Setup(b => b.GetStateTransitionsAsync(thingId, null, null, null))
             .ReturnsAsync(Parse("{\"ThingName\":\"Sensor1\"," + Coverage("", "\"cold\",\"hot\"") + ",\"Transitions\":[]}"));
 
         await ExecuteHandler("history Sensor1");
@@ -214,14 +214,14 @@ public class StateCommandHandlerTests
         await ExecuteHandler("history Sensor1 yesterday");
 
         Assert.Contains("Invalid timestamp: yesterday", _writer.ToString());
-        _myceliumMock.Verify(b => b.GetStateTransitionsAsync(It.IsAny<Guid>(), It.IsAny<DateTime?>(), It.IsAny<DateTime?>()), Times.Never);
+        _myceliumMock.Verify(b => b.GetStateTransitionsAsync(It.IsAny<Guid>(), It.IsAny<DateTime?>(), It.IsAny<DateTime?>(), It.IsAny<int?>()), Times.Never);
     }
 
     [Fact]
     public async Task Occurrences_ReadsEachSpellInTheStateAndNamesOneStillOpen()
     {
         var thingId = SetupSensor();
-        _myceliumMock.Setup(b => b.GetStateOccurrencesAsync(thingId, "hot", Start, null)).ReturnsAsync(Parse(
+        _myceliumMock.Setup(b => b.GetStateOccurrencesAsync(thingId, "hot", Start, null, null)).ReturnsAsync(Parse(
             "{\"ThingName\":\"Sensor1\",\"StateName\":\"hot\"," + Coverage("\"hot\"", "\"cold\"") + ","
             + "\"Occurrences\":[{\"EnteredAt\":\"2026-09-20T09:00:00Z\",\"ExitedAt\":\"2026-09-20T10:00:00Z\"},{\"EnteredAt\":\"2026-09-20T11:00:00Z\",\"ExitedAt\":null}]}"));
 
@@ -238,7 +238,7 @@ public class StateCommandHandlerTests
     public async Task Occurrences_NeverInTheState_SaysSo()
     {
         var thingId = SetupSensor();
-        _myceliumMock.Setup(b => b.GetStateOccurrencesAsync(thingId, "cold", null, null))
+        _myceliumMock.Setup(b => b.GetStateOccurrencesAsync(thingId, "cold", null, null, null))
             .ReturnsAsync(Parse("{\"ThingName\":\"Sensor1\",\"StateName\":\"cold\"," + Coverage("\"cold\"", "") + ",\"Occurrences\":[]}"));
 
         await ExecuteHandler("occurrences Sensor1 cold");
@@ -250,7 +250,7 @@ public class StateCommandHandlerTests
     public async Task Occurrences_OfARangeKeepingNoHistory_SaysSoInsteadOfNever()
     {
         var thingId = SetupSensor();
-        _myceliumMock.Setup(b => b.GetStateOccurrencesAsync(thingId, "cold", null, null))
+        _myceliumMock.Setup(b => b.GetStateOccurrencesAsync(thingId, "cold", null, null, null))
             .ReturnsAsync(Parse("{\"ThingName\":\"Sensor1\",\"StateName\":\"cold\"," + Coverage("\"hot\"", "\"cold\"") + ",\"Occurrences\":[]}"));
 
         await ExecuteHandler("occurrences Sensor1 cold");
@@ -265,7 +265,7 @@ public class StateCommandHandlerTests
     public async Task Bug9067_Occurrences_OfANameThatIsNoRangeOfTheThing_IsReportedFailedSayingSo()
     {
         var thingId = SetupSensor();
-        _myceliumMock.Setup(b => b.GetStateOccurrencesAsync(thingId, "frozen", null, null))
+        _myceliumMock.Setup(b => b.GetStateOccurrencesAsync(thingId, "frozen", null, null, null))
             .ReturnsAsync(Parse("{\"ThingName\":\"Sensor1\",\"StateName\":\"frozen\"," + Coverage("\"hot\"", "\"cold\"") + ",\"Occurrences\":[]}"));
 
         var succeeded = await ExecuteHandler("occurrences Sensor1 frozen");
@@ -291,7 +291,7 @@ public class StateCommandHandlerTests
     public async Task History_WhenThePlatformRefuses_WritesItsWords()
     {
         var thingId = SetupSensor();
-        _myceliumMock.Setup(b => b.GetStateTransitionsAsync(thingId, null, null))
+        _myceliumMock.Setup(b => b.GetStateTransitionsAsync(thingId, null, null, null))
             .ThrowsAsync(new HttpRequestException("503 Service Unavailable: {\"error\":\"Reactive range evaluation is not active for this model.\"}"));
 
         await ExecuteHandler("history Sensor1");
