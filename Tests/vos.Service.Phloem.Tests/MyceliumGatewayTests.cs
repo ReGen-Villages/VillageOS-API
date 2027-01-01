@@ -1202,6 +1202,28 @@ public class MyceliumGatewayTests
             [(messageId, PredicateId, SentMessageArchetypeId), (runId, HoldsMessagePredicateId, messageId), (messageId, telling.PredicateId, telling.SystemId)]);
     }
 
+    [Fact]
+    public async Task Nothing_the_gateway_writes_into_the_model_holds_a_signed_part()
+    {
+        var runId = Guid.NewGuid();
+        var nodeId = Guid.NewGuid();
+        var part = JsonSerializer.SerializeToElement(new { proposal = SignedPartsTests.APart() });
+        var outputs = new Dictionary<string, JsonElement> { ["proposal"] = part.GetProperty("proposal") };
+        var (gateway, handler) = NewGateway();
+
+        await gateway.CreateRunAsync(runId, Guid.NewGuid(), CancellationToken.None, parameters: part);
+        await gateway.SetNodeRunStatusAsync(runId, nodeId, "Gauge", RunStatus.Succeeded, null, CancellationToken.None, outputs: outputs);
+        await gateway.SetNodeRunStatusAsync(runId, nodeId, "Gauge", RunStatus.Succeeded, null, CancellationToken.None, outputs: outputs);
+        await gateway.ResumeFromWaitAsync(runId, nodeId, "Gauge", outputs, null, new Watch(Guid.NewGuid(), Guid.NewGuid()), CancellationToken.None);
+        await gateway.SendMessageAsync(runId, new Telling(Guid.NewGuid(), "Reporting office", Guid.NewGuid()), part, CancellationToken.None);
+        await gateway.SetRunResultAsync(runId, part, CancellationToken.None);
+
+        var written = await Task.WhenAll(handler.Requests.Where(request => request.Content is not null)
+            .Select(request => request.Content!.ReadAsStringAsync()));
+        written.Should().NotContain(body => body.Contains(outputs["proposal"].GetString()!));
+        written.Count(body => body.Contains("proposedThings")).Should().Be(6);
+    }
+
     // The result is known only once the run ends, and the property route sets a property the Thing already
     // carries — so a run that does not declare it at creation can never be given one.
     [Fact]

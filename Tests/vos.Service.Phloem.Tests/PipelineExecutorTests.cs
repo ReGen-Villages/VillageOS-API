@@ -39,6 +39,26 @@ public class PipelineExecutorTests
     }
 
     [Fact]
+    public async Task What_a_service_proposes_is_an_output_of_its_node_as_it_came()
+    {
+        var (fx, pipelineId) = TestGraphs.DemoPipeline();
+        var part = SignedPartsTests.APart();
+        var gateway = new FakeGateway(fx.Build())
+        {
+            OnCall = (subdomain, _) => subdomain == "gen"
+                ? new NodeCallResult(200, JsonSerializer.Serialize(new { result = "success", outputs = new { echo = "hi" }, proposal = part }))
+                : NodeOk(("echo", "x")),
+        };
+        var executor = new PipelineExecutor(gateway, NullLogger<PipelineExecutor>.Instance, new ModelClock());
+
+        var result = await executor.RunAsync(pipelineId, default, CancellationToken.None);
+
+        var outputs = result.Nodes.Single(n => n.Name == "Generate").Outputs;
+        outputs["proposal"].GetString().Should().Be(part);
+        outputs["echo"].GetString().Should().Be("hi");
+    }
+
+    [Fact]
     public async Task RunAsync_NodeFailure_HaltsDependentsAndFailsRun()
     {
         var (fx, pipelineId) = TestGraphs.DemoPipeline();
