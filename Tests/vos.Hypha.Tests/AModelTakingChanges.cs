@@ -28,6 +28,8 @@ internal sealed class AModelTakingChanges
     private readonly Guid _judges;
     private readonly Guid _watches;
     private readonly Guid _gaugeConnection;
+    private readonly Guid _connectionKind;
+    private readonly Guid _notifies;
 
     public Guid IsPredicate => _held.Is;
     public Guid SpringKind { get; }
@@ -61,28 +63,28 @@ internal sealed class AModelTakingChanges
         SpringKind = Kind("Spring");
         var reservoirKind = Kind("Reservoir");
         var contactKind = Kind("Contact");
-        var connectionKind = Kind("Connection");
+        _connectionKind = Kind("Connection");
         var serviceKind = Kind("Service");
         Contains = _held.Thing("contains");
         Feeds = _held.Thing("feeds");
         Reads = _held.Thing("reads");
         CallRecord = _held.Thing("hasCall");
         StateRecord = _held.Thing("isInState");
-        var notifies = _held.Thing("notifies");
+        _notifies = _held.Thing("notifies");
         var runsOn = _held.Thing("runsOn");
         Relate(_held.Thing("personalDetail", PersonalDetails.Role), binds, contactKind);
-        Relate(_held.Thing("connection", ServiceCalls.ConnectionRole), binds, connectionKind);
+        Relate(_held.Thing("connection", ServiceCalls.ConnectionRole), binds, _connectionKind);
         Relate(_held.Thing("service", ServiceCalls.ServiceRole), binds, serviceKind);
         Relate(_held.Thing("callRecord", ServiceCalls.CallRecordRole), binds, CallRecord);
         Relate(_held.Thing("stateRecord", new Guid("100fdd31-d006-5024-b3d2-9a59dd8d2d64")), binds, StateRecord);
-        Relate(_held.Thing("notifiedConnection", ServiceCalls.NotifiedConnectionRole), binds, notifies);
+        Relate(_held.Thing("notifiedConnection", ServiceCalls.NotifiedConnectionRole), binds, _notifies);
 
         _gaugeConnection = _held.Thing("Gauge connection");
         var gaugeService = _held.Thing("Gauge service");
-        Relate(_gaugeConnection, _held.Is, connectionKind);
+        Relate(_gaugeConnection, _held.Is, _connectionKind);
         Relate(gaugeService, _held.Is, serviceKind);
         Relate(_gaugeConnection, runsOn, gaugeService);
-        Relate(Reads, notifies, _gaugeConnection);
+        Relate(Reads, _notifies, _gaugeConnection);
 
         _rangeKind = Kind("Range");
         _judges = _held.Thing("judges");
@@ -125,6 +127,9 @@ internal sealed class AModelTakingChanges
         _ends[id] = (subject, predicate, target);
         return id;
     }
+
+    public void DeclareAPredicateCallingAConnectionWithoutAService(string predicate, string connection) =>
+        Relate(Thing(predicate), _notifies, Thing(connection, _connectionKind));
 
     public void Hold(Guid holder, string property, string value, string type, bool inherited = false) =>
         _properties[(holder, property)] =

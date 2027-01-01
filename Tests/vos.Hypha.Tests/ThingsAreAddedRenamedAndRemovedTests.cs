@@ -136,6 +136,18 @@ public class ThingsAreAddedRenamedAndRemovedTests
         refusal.Should().Contain(named);
     }
 
+    [Fact]
+    public async Task A_value_for_a_property_the_platform_works_out_is_refused_and_nothing_is_written()
+    {
+        _model.Hold(_model.SpringKind, "flow", "0", "vos.DerivedDecimal");
+        await using var server = await _model.ServerAsync();
+
+        var refusal = await AskingATool.RefusalAsync(server, "create_thing", With(ASecondSpring()));
+
+        refusal.Should().Contain("flow").And.Contain("derived property");
+        _model.Writes.Should().BeEmpty();
+    }
+
     [Theory]
     [InlineData("create_thing")]
     [InlineData("rename_thing")]
@@ -227,6 +239,18 @@ public class ThingsAreAddedRenamedAndRemovedTests
             server, "add_property", With([("thing", "Spring 1"), ("property", "flow"), ("value", 12)]));
 
         refusal.Should().Contain("flow").And.Contain("set_input");
+    }
+
+    [Fact]
+    public async Task A_property_whose_name_would_lead_to_another_route_is_refused_in_words_and_nothing_is_written()
+    {
+        await using var server = await _model.ServerAsync();
+
+        var refusal = await AskingATool.RefusalAsync(
+            server, "add_property", With([("thing", "Spring 1"), ("property", "../flow"), ("value", 12)]));
+
+        refusal.Should().Contain("../flow").And.Contain("is not a path to one of the platform's routes");
+        _model.Writes.Should().BeEmpty();
     }
 
     [Fact]
