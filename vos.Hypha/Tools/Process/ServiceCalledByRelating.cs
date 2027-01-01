@@ -14,9 +14,10 @@ public sealed record ServiceCalledByRelating(NamedThing Connection, NamedThing? 
 
         for (var reads = 1; reads < SelectionReadsAtMost; reads++)
         {
-            if (ServiceCalls.CalledByRelating(predicate, selection) is { Service: not null } whole) return whole;
-
             var missing = ServiceCalls.NamedButNotCarried(Guid.Empty, selection);
+            if (ServiceCalls.CalledByRelating(predicate, selection) is { Service: { } service } called
+                && !missing.Contains(called.Connection.Id) && !missing.Contains(service.Id)) return called;
+
             if (missing.Count == 0) break;
             selection = ServiceCalls.Together(
                 selection, (await mycelium.ReadSelectionAsync(ServiceCalls.SelectorOf(missing))).GetProperty("snapshot"));
