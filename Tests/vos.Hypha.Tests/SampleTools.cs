@@ -36,13 +36,14 @@ public sealed class SampleTools(MyceliumClient mycelium)
     }
 
     [McpServerTool(Name = "sample_set", Idempotent = true)]
-    [Description("Sets a property after asking the person where the chat application can ask.")]
+    [Description("Sets a property after the person has seen the value.")]
     [RequiresPolicy(MyceliumPolicy.ModifyData)]
     public async Task<string> SetAsync(
-        RequestContext<CallToolRequestParams> call, Guid thing, string value, CancellationToken cancellationToken)
+        RequestContext<CallToolRequestParams> call, Guid thing, string value, CancellationToken cancellationToken,
+        [Description("The digest a first call answered with.")] string? confirm_digest = null)
     {
         var confirmed = await Confirmation.AskAsync(
-            call, $"Set level to {value}.", destroys: false, digestGiven: null, cancellationToken);
+            call, $"Set level to {value}.", destroys: false, confirm_digest, cancellationToken);
         if (!confirmed.MayWrite) return confirmed.Refusal;
 
         await mycelium.SetPropertyAsync(thing, "level", "string", value);
