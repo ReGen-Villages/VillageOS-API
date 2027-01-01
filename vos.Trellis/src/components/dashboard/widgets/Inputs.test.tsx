@@ -185,6 +185,15 @@ describe('a number shown as a slider', () => {
     expect(screen.queryByRole('spinbutton')).toBeNull();
   });
 
+  it('Bug 10896: shows its value in the digits of the rest of the page in Arabic', async () => {
+    await act(() => i18n.changeLanguage('ar-SA'));
+    draw(SLIDER);
+
+    fireEvent.input(screen.getByRole('slider'), { target: { value: '9' } });
+
+    expect(screen.getByText('9')).toBeInTheDocument();
+  });
+
   it('writes the value it is dragged over, and hands it to the page only once it is let go', () => {
     draw(SLIDER);
 
