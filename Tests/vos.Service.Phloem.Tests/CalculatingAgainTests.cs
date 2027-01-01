@@ -167,6 +167,29 @@ public class CalculatingAgainTests
             .Should().BeEquivalentTo([(0, 1), (1, 1), (0, 2), (1, 2)]);
     }
 
+    [Fact]
+    public async Task A_save_that_runs_once_per_item_ends_at_once_when_something_changed_and_has_nothing_calculated_again()
+    {
+        var drawing = TestGraphs.SavePipeline(secondProposes: true, secondMayBeCalledAgain: false);
+        drawing.Fixture.State(drawing.Fixture.PortOf(drawing.Save, "in", "in"), ModelNames.Collection, true);
+        drawing.Fixture.TriesAgain(drawing.Save, PipelineRoles.SomethingChanged, (ModelNames.Attempts, 5));
+        var gateway = new FakeGateway(drawing.Fixture.Build())
+        {
+            OnCall = (subdomain, _) => subdomain switch
+            {
+                "draw" => new(200, JsonSerializer.Serialize(new { result = "success", outputs = new { @out = new[] { "north" } } })),
+                "save" => FailureOfKind(FailureKinds.SomethingChanged),
+                _ => Answering("level"),
+            },
+        };
+
+        var result = await Running(gateway).RunAsync(drawing.PipelineId, Seed(), CancellationToken.None);
+
+        result.Success.Should().BeFalse();
+        gateway.CalledSoFar().Should().Equal(OneRound);
+        gateway.NodeStatuses.Should().NotContain(("Save", RunStatus.Trying));
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
