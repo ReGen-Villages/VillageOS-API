@@ -192,7 +192,7 @@ describe('DesignPage', () => {
 
   it('starts a new page from a name as one empty section', async () => {
     await renderAt('/design');
-    expect(screen.getByText('Open a page on the left, or name a new one.')).toBeInTheDocument();
+    expect(screen.getByText('Open a page from the list, or name a new one.')).toBeInTheDocument();
     fireEvent.change(screen.getByLabelText('New page name'), { target: { value: 'Catchments' } });
     fireEvent.click(screen.getByRole('button', { name: 'Start a page named Catchments' }));
     expect(await screen.findByRole('heading', { name: 'Catchments' })).toBeInTheDocument();

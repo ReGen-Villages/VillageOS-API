@@ -1,5 +1,5 @@
 import { beforeEach, describe, it, expect, vi } from 'vitest';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import type { Binding, ResolveContext } from '@tendril-ui/tendril';
 import i18n from '../../../i18n';
 import { asked, values } from '../../../testBindingValues';
@@ -104,6 +104,15 @@ describe('AxisUnit', () => {
 
     expect(container.querySelector('text')).toHaveTextContent('°C');
     expect(container.querySelector('text')!.getAttribute('y')).toBe('243');
+  });
+
+  it('Bug 10895: sets the unit apart in Arabic', async () => {
+    await act(() => i18n.changeLanguage('ar-SA'));
+    const { container } = render(<svg><AxisUnit unit="°C" left={40} plotBottom={228} /></svg>);
+    const written = container.querySelector('text')!.textContent;
+    await act(() => i18n.changeLanguage('en'));
+
+    expect(written).toBe('\u2068°C\u2069');
   });
 
   it('writes nothing for a chart with no unit', () => {

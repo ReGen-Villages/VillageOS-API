@@ -54,6 +54,12 @@ describe('a field for a number', () => {
     expect(screen.getByText('storeys')).toBeInTheDocument();
   });
 
+  it('Bug 10895: lets the unit keep its own direction', () => {
+    draw(LEVELS);
+
+    expect(screen.getByText('storeys').tagName).toBe('BDI');
+  });
+
   it('speaks the page language', async () => {
     await act(() => i18n.changeLanguage('de'));
     draw(LEVELS);

@@ -2,7 +2,7 @@ import { describe, it, expect, afterEach } from 'vitest';
 import i18n from '../../../i18n';
 import type { TableColumn } from '@tendril-ui/tendril';
 import type { Row } from '@tendril-ui/tendril';
-import { columnMaxima, deltaTone, formatNumber } from './format';
+import { columnMaxima, deltaTone, formatNumber, formatWithUnit, labelWithUnit } from './format';
 
 describe('columnMaxima', () => {
   const ageColumns: TableColumn[] = [
@@ -104,5 +104,14 @@ describe('formatNumber', () => {
 
     expect(formatNumber(1234, 'integer')).toBe('1,234');
     expect(formatNumber(0.42, 'percent')).toBe('42٪');
+  });
+
+  it('Bug 10895: sets a unit apart from the text before it in Arabic alone', async () => {
+    expect([formatWithUnit(21, 'integer', '°C'), labelWithUnit('Mean', '°C')]).toEqual(['21 °C', 'Mean (°C)']);
+
+    await i18n.changeLanguage('ar-SA');
+
+    expect([formatWithUnit(21, 'integer', '°C'), labelWithUnit('Mean', '°C')]).toEqual(['21 \u2068°C\u2069', 'Mean (\u2068°C\u2069)']);
+    expect(labelWithUnit('Mean', undefined)).toBe('Mean');
   });
 });
