@@ -9,4 +9,7 @@ public static class Timestamps
 
     public static bool TryParse(string input, out DateTime result) =>
         DateTime.TryParse(input, null, DateTimeStyles.RoundtripKind, out result);
+
+    public static DateTime InUniversalTime(DateTime instant) =>
+        instant.Kind == DateTimeKind.Unspecified ? DateTime.SpecifyKind(instant, DateTimeKind.Utc) : instant.ToUniversalTime();
 }

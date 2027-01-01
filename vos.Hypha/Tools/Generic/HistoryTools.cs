@@ -27,9 +27,6 @@ public sealed class HistoryTools(ModelClients clients)
         "This platform does not take a limit on a history. The newest values of its answer are shown.";
     public const string PeriodsInUniversalTime = "Each period begins and ends in Coordinated Universal Time.";
 
-    private static readonly string[] Periods = ["Hour", "Day", "Month", "Year"];
-    private static readonly string[] Functions = ["Average", "Min", "Max", "Sum", "Count"];
-
     private sealed record Question(string Property, DateTime? From, DateTime? To, int Limit);
 
     [McpServerTool(
@@ -67,27 +64,26 @@ public sealed class HistoryTools(ModelClients clients)
 
         var (begins, ends) = PastInstant.Window(from, to);
         var question = new Question(property, begins, ends, ListingLimits.For(limit));
-        var steps = StepsOf(by, function, question, relationship is not null);
-
-        var mycelium = await clients.ForAsync(model);
         try
         {
+            var step = StepOf(by, function, question, relationship is not null);
+            var mycelium = await clients.ForAsync(model);
             if (relationship is not null)
                 return await OfARelationshipAsync(
                     mycelium, await ThingTools.RelationshipNotWithheldAsync(mycelium, relationship), question);
 
             var holder = await ThingTools.ThingNotWithheldAsync(mycelium, thing!);
-            return steps is null
+            return step is null
                 ? await OfAThingAsync(mycelium, holder, question)
-                : await ForEachPeriodAsync(mycelium, holder, question, steps);
+                : await ForEachPeriodAsync(mycelium, holder, question, step);
         }
-        catch (ArgumentException notARoute)
+        catch (ArgumentException refused)
         {
-            throw new McpException(notARoute.Message);
+            throw new McpException(refused.Message);
         }
     }
 
-    private static JsonObject? StepsOf(string? by, string? function, Question question, bool ofARelationship)
+    private static JsonObject? StepOf(string? by, string? function, Question question, bool ofARelationship)
     {
         if (by is null)
             return function is null ? null : throw new McpException("Give by beside function: hour, day, month or year.");
@@ -97,15 +93,8 @@ public sealed class HistoryTools(ModelClients clients)
         if (question.From is null) throw new McpException("Give from beside by, to say where the periods begin.");
         if (function is null) throw new McpException("Give function beside by: Average, Min, Max, Sum or Count.");
 
-        return new JsonObject
-        {
-            ["Fold"] = OneOf(Periods, by) ?? throw new McpException("by is hour, day, month or year."),
-            ["Function"] = OneOf(Functions, function) ?? throw new McpException("function is Average, Min, Max, Sum or Count."),
-        };
+        return HistoryByPeriod.StepOf(by, function);
     }
-
-    private static string? OneOf(string[] words, string asked) =>
-        words.FirstOrDefault(word => word.Equals(asked, StringComparison.OrdinalIgnoreCase));
 
     private static async Task<PropertyHistory> OfAThingAsync(MyceliumClient mycelium, Guid thing, Question question)
     {
@@ -144,18 +133,7 @@ public sealed class HistoryTools(ModelClients clients)
     private static async Task<PropertyHistory> ForEachPeriodAsync(
         MyceliumClient mycelium, Guid thing, Question question, JsonObject step)
     {
-        var now = (await mycelium.GetPlatformTimeAsync()).GetProperty("Now").GetDateTimeOffset().UtcDateTime;
-        var seconds = Math.Ceiling((now - question.From!.Value).TotalSeconds);
-        if (seconds <= 0) throw new McpException("The window ends before it begins: from is not before the platform's present time.");
-        if (seconds > int.MaxValue) throw new McpException("from is further back than the platform works out periods for.");
-
-        var answered = await mycelium.ReduceHistoryAsync(new JsonObject
-        {
-            ["ThingId"] = thing.ToString(),
-            ["Property"] = question.Property,
-            ["WindowSeconds"] = (int)seconds,
-            ["Steps"] = new JsonArray(step),
-        });
+        var answered = await HistoryByPeriod.ReadAsync(mycelium, thing, question.Property, question.From!.Value, step);
         var figures = answered.GetProperty("Groups").EnumerateArray()
             .Select(group => new PeriodFigure(group.GetProperty("Key").GetString()!, group.GetProperty("Value").GetDecimal()))
             .ToList();

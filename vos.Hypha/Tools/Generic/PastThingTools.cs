@@ -7,8 +7,6 @@ using vos.PlatformClient;
 
 namespace vos.Hypha.Tools.Generic;
 
-public sealed record PropertyThen(string Name, JsonElement Value, string? InheritedFromName);
-
 public sealed record RelationshipThen(string? Predicate, string Direction, Guid ThingId, string? ThingName);
 
 public sealed record ThingThen(
@@ -22,13 +20,6 @@ public sealed class PastThingTools(ModelClients clients)
         "No Thing with that identifier can be read at that instant. A Thing deleted since is found only with retracted.";
     public const string KindNotReadable =
         "A kind this Thing was of can no longer be read, so the values it took from that kind are left out. Ask with retracted to read a deleted kind too.";
-
-    private sealed record Kind(string Name, JsonElement Then);
-
-    private sealed record KindsAbove(IReadOnlyList<IReadOnlyDictionary<Guid, Kind>> Levels, bool OneIsMissing)
-    {
-        public IEnumerable<Guid> Identifiers => Levels.SelectMany(level => level.Keys);
-    }
 
     [McpServerTool(
         Name = "read_at", Title = "Read a Thing as it was", ReadOnly = true, Idempotent = true, OpenWorld = false,
@@ -62,102 +53,31 @@ public sealed class PastThingTools(ModelClients clients)
             : mycelium.GetThingAtTimeAsync(each, instant);
 
         var then = await ThenAsync(id) ?? throw new McpException(NotThereThen);
-        var isPredicates = (await mycelium.GetThingByNameAsync("is")).Identifiers.ToHashSet();
-        var kinds = await KindsAboveAsync(id, then, isPredicates, ThenAsync);
+        var isPredicates = (await mycelium.GetThingByNameAsync("is")).Identifiers;
+        var kinds = await PastThings.KindsAboveAsync(id, then, isPredicates, ThenAsync);
         if (kinds.Identifiers.Any(personal.Holds)) throw new McpException(PersonalDetails.Refusal);
 
         var now = await ThingReads.UnlessNotFound(mycelium.GetPropertiesAsync(id));
         if (now is null)
             await new KindsOfADeletedThing(mycelium, personal, isPredicates).RefuseIfEverPersonalAsync(
-                id, IsRelationships(then, isPredicates).Select(each => each.GetProperty("Id").GetGuid()).ToList());
+                id, PastThings.IsRelationships(then, isPredicates).Select(each => each.GetProperty("Id").GetGuid()).ToList());
 
-        var workedOut = now is { } held ? WorkedOutIn(held) : await WorkedOutByKindsAsync(mycelium, kinds.Identifiers);
+        var workedOut = await PastThings.WorkedOutAsync(mycelium, now, kinds);
         var relationships = RelationshipsOf(then);
         var shown = relationships.Take(ListingLimits.For(limit)).ToList();
 
         return new ThingThen(
             id, then.GetStringOrDefault("Name", ""), instant,
-            [.. ValuesOf(then, kinds).Where(property => !workedOut.Contains(property.Name))],
+            [.. PastThings.ValuesOf(then, kinds).Where(property => !workedOut.Contains(property.Name))],
             [.. workedOut.Order(StringComparer.Ordinal)],
             await NamedAsync(mycelium, personal, id, shown),
             relationships.Count > shown.Count,
             kinds.OneIsMissing ? [KindNotReadable] : []);
     }
 
-    private static IEnumerable<JsonElement> IsRelationships(JsonElement then, IReadOnlySet<Guid> isPredicates) =>
-        Relationships(then, "OutgoingRelationships")
-            .Where(relationship => isPredicates.Contains(relationship.GetProperty("PredicateId").GetGuid()));
-
-    private static async Task<KindsAbove> KindsAboveAsync(
-        Guid thing, JsonElement then, IReadOnlySet<Guid> isPredicates, Func<Guid, Task<JsonElement?>> thenAsync)
-    {
-        IEnumerable<Guid> KindsOf(JsonElement each) => IsRelationships(each, isPredicates)
-            .Select(relationship => relationship.GetProperty("TargetId").GetGuid());
-
-        var levels = new List<IReadOnlyDictionary<Guid, Kind>>();
-        var oneIsMissing = false;
-        var reached = new HashSet<Guid> { thing };
-        var next = KindsOf(then).Where(reached.Add).ToList();
-        while (next.Count > 0)
-        {
-            var read = await Task.WhenAll(next.Select(async kind => (Id: kind, Then: await thenAsync(kind))));
-            oneIsMissing |= read.Any(kind => kind.Then is null);
-            var level = read.Where(kind => kind.Then is not null).ToDictionary(
-                kind => kind.Id, kind => new Kind(kind.Then!.Value.GetStringOrDefault("Name", ""), kind.Then.Value));
-            levels.Add(level);
-            next = level.Values.SelectMany(kind => KindsOf(kind.Then)).Where(reached.Add).ToList();
-        }
-        return new KindsAbove(levels, oneIsMissing);
-    }
-
-    private static IEnumerable<PropertyThen> ValuesOf(JsonElement then, KindsAbove kinds)
-    {
-        var decided = new HashSet<string>();
-        foreach (var own in then.GetProperty("Properties").EnumerateObject())
-        {
-            decided.Add(own.Name);
-            yield return new PropertyThen(own.Name, own.Value.Clone(), null);
-        }
-
-        var replaced = new HashSet<(Guid Source, string Property)>();
-        foreach (var source in Sources(then.GetProperty("InheritedOverrides")))
-            foreach (var value in source.GetProperty("Properties").EnumerateObject())
-                if (replaced.Add((source.GetProperty("SourceId").GetGuid(), value.Name)))
-                    yield return new PropertyThen(value.Name, value.Value.Clone(), source.GetStringOrDefault("SourceName", ""));
-
-        foreach (var level in kinds.Levels)
-        {
-            var stated = level
-                .SelectMany(kind => kind.Value.Then.GetProperty("Properties").EnumerateObject()
-                    .Select(value => (Kind: kind.Key, KindName: kind.Value.Name, Value: value)))
-                .Where(each => !decided.Contains(each.Value.Name))
-                .ToList();
-            foreach (var each in stated.Where(each => !replaced.Contains((each.Kind, each.Value.Name))))
-                yield return new PropertyThen(each.Value.Name, each.Value.Value.Clone(), each.KindName);
-            decided.UnionWith(stated.Select(each => each.Value.Name));
-        }
-    }
-
-    private static IEnumerable<JsonElement> Sources(JsonElement sets) => sets.EnumerateObject()
-        .SelectMany(set => Sources(set.Value.GetProperty("Inherited")).Prepend(set.Value));
-
-    private static async Task<IReadOnlySet<string>> WorkedOutByKindsAsync(MyceliumClient mycelium, IEnumerable<Guid> kinds)
-    {
-        var declared = await Task.WhenAll(kinds.Select(kind => ThingReads.UnlessNotFound(mycelium.GetPropertiesAsync(kind))));
-        return declared.OfType<JsonElement>().SelectMany(WorkedOutIn).ToHashSet();
-    }
-
-    // Where two sources declare one name, the platform puts the source's name and a dot before it.
-    private static IReadOnlySet<string> WorkedOutIn(JsonElement properties) => properties.EnumerateObject()
-        .Where(property => PropertyTypeNames.IsWorkedOut(property.Value.GetStringOrDefault("Type", "")))
-        .Select(property => property.Name[(property.Name.LastIndexOf('.') + 1)..])
-        .ToHashSet();
-
-    private static IEnumerable<JsonElement> Relationships(JsonElement then, string direction) => then.GetProperty(direction).EnumerateArray();
-
     private static List<JsonElement> RelationshipsOf(JsonElement then) =>
     [
-        .. Relationships(then, "OutgoingRelationships").Concat(Relationships(then, "IncomingRelationships"))
+        .. then.GetProperty("OutgoingRelationships").EnumerateArray().Concat(then.GetProperty("IncomingRelationships").EnumerateArray())
             .DistinctBy(each => each.GetProperty("Id").GetGuid())
             .OrderBy(each => each.GetProperty("PredicateId").GetGuid())
             .ThenBy(each => each.GetProperty("Id").GetGuid()),

@@ -1,6 +1,5 @@
 using System.ComponentModel;
 using System.Text.Json;
-using System.Text.Json.Nodes;
 using ModelContextProtocol;
 using ModelContextProtocol.Server;
 using vos.Hypha.Registry;
@@ -20,13 +19,11 @@ public sealed record ChangesListed(
 [McpServerToolType]
 public sealed class ChangeTools(ModelClients clients)
 {
-    public const int MostThings = 1000;
-
     public const string OlderChangesLeftOut =
         "Older changes were left out. Ask for more with limit, up to the ceiling, or name fewer Things or properties.";
 
     private static readonly string TooManyThings =
-        $"The platform lists changes for at most {MostThings:N0} Things in one request.";
+        $"The platform lists changes for at most {ChangeReads.MostThings:N0} Things in one request.";
 
     [McpServerTool(
         Name = "what_changed", Title = "List what changed", ReadOnly = true, Idempotent = true, OpenWorld = false,
@@ -58,7 +55,7 @@ public sealed class ChangeTools(ModelClients clients)
         var named = things ?? [];
         if (named.Length > 0 && kind is not null) throw new McpException("Give either things or kind, and only one of them.");
         if (within is not null && kind is null) throw new McpException("Give kind beside within.");
-        if (named.Length > MostThings) throw new McpException($"{TooManyThings} Name fewer.");
+        if (named.Length > ChangeReads.MostThings) throw new McpException($"{TooManyThings} Name fewer.");
 
         var mycelium = await clients.ForAsync(model);
         if (named.Length == 0 && kind is null) throw new McpException(await KindsToChooseFromAsync(mycelium));
@@ -72,17 +69,11 @@ public sealed class ChangeTools(ModelClients clients)
         var followed = await PredicatesAsync(mycelium, predicates ?? []);
         IReadOnlyList<string> read = properties is { Length: > 0 } ? properties
             : followed.Count > 0 ? []
-            : await DeclaredPropertiesAsync(mycelium, asked, kind);
+            : kind is null ? await ChangeReads.PropertiesDeclaredForAsync(mycelium, asked)
+            : await ChangeReads.PropertiesDeclaredByAsync(mycelium, kind);
         if (read.Count == 0 && followed.Count == 0) return Nothing(after, "These Things and their kinds declare no property.");
 
-        var answered = await mycelium.ListChangesAsync(new JsonObject
-        {
-            ["Things"] = Identifiers(asked),
-            ["Properties"] = new JsonArray([.. read.Select(name => (JsonNode)name)]),
-            ["Predicates"] = Identifiers(followed.Keys),
-            ["Since"] = after.ToString("O"),
-            ["Limit"] = ListingLimits.For(limit),
-        });
+        var answered = await ChangeReads.ListAsync(mycelium, after, asked, read, followed.Keys, ListingLimits.For(limit));
         var more = answered.GetProperty("More").GetBoolean();
         return new ChangesListed(
             after, await NamedAsync(mycelium, personal, followed, answered.GetProperty("Changes").EnumerateArray().ToList()),
@@ -90,8 +81,6 @@ public sealed class ChangeTools(ModelClients clients)
     }
 
     private static ChangesListed Nothing(DateTime since, string reason) => new(since, [], false, [reason]);
-
-    private static JsonArray Identifiers(IEnumerable<Guid> things) => [.. things.Select(id => (JsonNode)id.ToString())];
 
     private static async Task<string> KindsToChooseFromAsync(MyceliumClient mycelium)
     {
@@ -119,8 +108,8 @@ public sealed class ChangeTools(ModelClients clients)
         var listed = (await mycelium.GetThingsAsync(new ThingListNarrowing(
             Type: kind,
             Within: within is null ? null : await personal.ThingNotWithheldAsync(mycelium, within),
-            Limit: MostThings + 1))).EnumerateArray().Select(thing => thing.GetProperty("Id").GetGuid()).ToList();
-        if (listed.Count > MostThings)
+            Limit: ChangeReads.MostThings + 1))).EnumerateArray().Select(thing => thing.GetProperty("Id").GetGuid()).ToList();
+        if (listed.Count > ChangeReads.MostThings)
             throw new McpException($"{TooManyThings} {QuotedText.Of(kind)} has more. Narrow it with within, or name the Things.");
 
         return listed.Where(thing => !personal.Holds(thing)).ToList();
@@ -128,27 +117,14 @@ public sealed class ChangeTools(ModelClients clients)
 
     private static async Task<IReadOnlyDictionary<Guid, string>> PredicatesAsync(MyceliumClient mycelium, IEnumerable<string> names)
     {
-        var followed = new Dictionary<Guid, string>();
-        foreach (var name in names)
+        try
         {
-            var carrying = (await mycelium.GetThingByNameAsync(name)).Identifiers;
-            if (carrying.Count == 0) throw new McpException($"No predicate is named '{name}'.");
-            foreach (var predicate in carrying) followed[predicate] = name;
+            return await ChangeReads.PredicatesNamedAsync(mycelium, names);
         }
-        return followed;
-    }
-
-    private static async Task<IReadOnlyList<string>> DeclaredPropertiesAsync(
-        MyceliumClient mycelium, IReadOnlyList<Guid> things, string? kind)
-    {
-        var selector = new JsonObject { ["includeIsAncestors"] = true, ["includeRelationships"] = false };
-        if (kind is null) selector["ids"] = Identifiers(things);
-        else selector["names"] = new JsonArray(kind);
-
-        return (await mycelium.ReadSelectionAsync(selector)).GetProperty("snapshot").GetProperty("things").EnumerateArray()
-            .Where(thing => thing.TryGetProperty("Properties", out var held) && held.ValueKind == JsonValueKind.Object)
-            .SelectMany(thing => thing.GetProperty("Properties").EnumerateObject().Select(property => property.Name))
-            .Distinct().ToList();
+        catch (ArgumentException refused)
+        {
+            throw new McpException(refused.Message);
+        }
     }
 
     // A far end is named from the Things that stand now, because the platform also names a deleted one, which may have been a personal detail.

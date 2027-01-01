@@ -1,5 +1,3 @@
-using System.Text.Json;
-using System.Text.Json.Nodes;
 using ModelContextProtocol;
 using vos.PlatformClient;
 
@@ -10,8 +8,6 @@ public sealed class KindsOfADeletedThing(MyceliumClient mycelium, PersonalDetail
 {
     public const string NotKnownWhetherPersonal =
         "This Thing was deleted, and it cannot be told whether it ever was a personal detail. It is withheld.";
-
-    private const string EarliestInstant = "0001-01-01T00:00:00Z";
 
     private sealed record EverRelated(Guid Id, Guid Subject, Guid Target);
 
@@ -52,13 +48,7 @@ public sealed class KindsOfADeletedThing(MyceliumClient mycelium, PersonalDetail
     {
         if (predicates.Count == 0) return [];
 
-        var answered = await mycelium.ListChangesAsync(new JsonObject
-        {
-            ["Things"] = Identifiers(subjects),
-            ["Properties"] = new JsonArray(),
-            ["Predicates"] = Identifiers(predicates),
-            ["Since"] = EarliestInstant,
-        });
+        var answered = await ChangeReads.ListAsync(mycelium, DateTime.MinValue, subjects, [], predicates);
         if (answered.GetProperty("More").GetBoolean()) throw new McpException(NotKnownWhetherPersonal);
 
         return answered.GetProperty("Changes").EnumerateArray().Select(change =>
@@ -70,6 +60,4 @@ public sealed class KindsOfADeletedThing(MyceliumClient mycelium, PersonalDetail
                 relationship.GetProperty("TargetId").GetGuid());
         }).ToList();
     }
-
-    private static JsonArray Identifiers(IEnumerable<Guid> things) => [.. things.Select(id => (JsonNode)id.ToString())];
 }

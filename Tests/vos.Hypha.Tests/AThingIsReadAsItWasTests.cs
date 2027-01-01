@@ -71,7 +71,7 @@ public class AThingIsReadAsItWasTests
         {
             HashSet<Guid> Named(string list) => [.. asked[list]!.AsArray().Select(id => id!.GetValue<Guid>())];
             var (things, predicates) = (Named("Things"), Named("Predicates"));
-            asked["Since"]!.GetValue<string>().Should().Be("0001-01-01T00:00:00Z");
+            asked["Since"]!.GetValue<string>().Should().Be("0001-01-01T00:00:00.0000000Z");
             return new JsonObject
             {
                 ["More"] = LeavesOlderChangesOut,
