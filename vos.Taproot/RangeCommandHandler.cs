@@ -48,10 +48,36 @@ public class RangeCommandHandler
             throw new CommandRefusedException(resolveResult.ErrorMessage);
 
         var options = ParseCreateOptions(args);
+        if (args.Skip(3).Contains(PreviewOption, StringComparer.OrdinalIgnoreCase))
+        {
+            await WriteWhatItWouldChangeAsync(resolveResult.Id, options);
+            return;
+        }
+
         var result = await _client.CreateRangeAsync(
             resolveResult.Id, options.Name, options.Criteria, options.Property, options.Bounds);
         CommandParser.WriteFormattedJson(_writer, result);
     }
+
+    private async Task WriteWhatItWouldChangeAsync(Guid id, CreateRangeOptions options)
+    {
+        WriteValidationResult(await _client.ValidateCriteriaAsync(options.Criteria));
+        var thing = await _client.GetThingAsync(id) ?? throw new CommandRefusedException($"Thing not found: {id}");
+        var ranges = await _client.GetRangesAsync(id);
+        var held = ConditionHeld.Own(ranges, options.Name) ?? ConditionHeld.Inherited(ranges, options.Name);
+        var trial = await RangeTrial.OfAsync(
+            _client, new TriedThing(id, thing.GetProperty("Name").GetString() ?? ""), thing.IsTrue("IsArchetype"),
+            options.Name, held?.Criteria, options.Criteria);
+
+        _writer.WriteLine($"Now: {held?.Criteria ?? "no such range"}{(held?.InheritedFrom is { } kind ? $" (from {kind})" : "")}");
+        _writer.WriteLine($"Tried on {trial.Tried} of {trial.OfThings} Things.");
+        _writer.WriteLine($"Would enter '{options.Name}': {NamesOf(trial.WouldEnter)}");
+        _writer.WriteLine($"Would leave '{options.Name}': {NamesOf(trial.WouldLeave)}");
+        _writer.WriteLine("Nothing was written.");
+    }
+
+    private static string NamesOf(IReadOnlyList<TriedThing> things) =>
+        things.Count == 0 ? "none" : string.Join(", ", things.Select(thing => thing.Name));
 
     private static CreateRangeOptions ParseCreateOptions(string[] args)
     {
@@ -172,10 +198,13 @@ public class RangeCommandHandler
             throw new CommandRefusedException($"Invalid criteria: {error.GetString()}");
     }
 
+    private const string PreviewOption = "--preview";
+
     private const string CreateUsage = """
         Usage: range create <thing> <name> <criteria> [options]
 
         Options:
+          --preview            Show which Things would enter or leave the state, and write nothing
           --property <name>    Property this range describes
           --bounds-min <val>   Minimum numeric bound
           --bounds-max <val>   Maximum numeric bound
@@ -197,6 +226,7 @@ public class RangeCommandHandler
           range create <thing> <name> <criteria> [options]
             Create an expected range on a thing.
             Options:
+              --preview            Show which Things would enter or leave the state, and write nothing
               --property <name>    Property this range describes
               --bounds-min <val>   Minimum numeric bound
               --bounds-max <val>   Maximum numeric bound

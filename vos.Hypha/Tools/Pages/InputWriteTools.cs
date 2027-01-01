@@ -18,9 +18,7 @@ public sealed class InputWriteTools(ModelClients clients, PageReader reader, ILo
     public const int MostThingsCounted = 500;
 
     private const string WhichInput = "The input, by the name of its property, as list_inputs gives it under term.";
-    private const string Why = "Why the change is made, in the person's words; reported to the operator activity record with the write. At most 500 characters.";
-    private const string WhetherToPreview = "True to answer what would be written without writing it; false to write it once agreed.";
-    private const string DigestShown = "The digest a call answered with, where the person was shown the change and agreed to it.";
+    internal const string Why ="Why the change is made, in the person's words; reported to the operator activity record with the write. At most 500 characters.";
     private const string WhetherOutsideBounds =
         "True to write a value outside the input's declared bounds where the chat application cannot ask the person. The preview names such a value.";
     private const string HowAChangeIsAgreed =
@@ -50,8 +48,8 @@ public sealed class InputWriteTools(ModelClients clients, PageReader reader, ILo
         [Description(WhichInput)] string input,
         [Description("The value to state: a number, text, or true or false, as the input holds now.")] JsonElement value,
         [Description(Why)] string? reason,
-        [Description(WhetherToPreview)] bool preview = true,
-        [Description(DigestShown)] string? confirm_digest = null,
+        [Description(Agreement.WhetherToPreview)] bool preview = true,
+        [Description(Agreement.DigestShown)] string? confirm_digest = null,
         [Description(WhetherOutsideBounds)] bool outside_bounds = false,
         [Description(InputTools.WhichLanguage)] string? language = null,
         [Description(ModelClients.ParameterDescription)] string? model = null,
@@ -87,8 +85,8 @@ public sealed class InputWriteTools(ModelClients clients, PageReader reader, ILo
         [Description(WhichInput)] string input,
         [Description("The value to state: a number, text, or true or false, as the input holds now.")] JsonElement value,
         [Description(Why)] string? reason,
-        [Description(WhetherToPreview)] bool preview = true,
-        [Description(DigestShown)] string? confirm_digest = null,
+        [Description(Agreement.WhetherToPreview)] bool preview = true,
+        [Description(Agreement.DigestShown)] string? confirm_digest = null,
         [Description(WhetherOutsideBounds)] bool outside_bounds = false,
         [Description(InputTools.WhichLanguage)] string? language = null,
         [Description(ModelClients.ParameterDescription)] string? model = null,
@@ -123,8 +121,8 @@ public sealed class InputWriteTools(ModelClients clients, PageReader reader, ILo
         [Description("The Thing, by its identifier or its name.")] string thing,
         [Description(WhichInput)] string input,
         [Description(Why)] string? reason,
-        [Description(WhetherToPreview)] bool preview = true,
-        [Description(DigestShown)] string? confirm_digest = null,
+        [Description(Agreement.WhetherToPreview)] bool preview = true,
+        [Description(Agreement.DigestShown)] string? confirm_digest = null,
         [Description(InputTools.WhichLanguage)] string? language = null,
         [Description(ModelClients.ParameterDescription)] string? model = null,
         CancellationToken cancellation = default) =>
@@ -154,8 +152,8 @@ public sealed class InputWriteTools(ModelClients clients, PageReader reader, ILo
         });
 
     private sealed record Asked(
-        RequestContext<CallToolRequestParams> Call, MyceliumClient Mycelium, MyceliumPageReads Reads, Guid ThingId, string Input, JsonObject Held,
-        string Because, bool Preview, string? DigestGiven, bool OutsideBoundsAgreed, string Language, CancellationToken Cancellation)
+        Agreement Agreement, MyceliumClient Mycelium, MyceliumPageReads Reads, Guid ThingId, string Input, JsonObject Held,
+        string Because, bool OutsideBoundsAgreed, string Language, CancellationToken Cancellation)
     {
         public string Name => (string)Held["thing"]!["name"]!;
         public bool IsKind => (bool)Held["thing"]!["isKind"]!;
@@ -166,14 +164,14 @@ public sealed class InputWriteTools(ModelClients clients, PageReader reader, ILo
         RequestContext<CallToolRequestParams> call, string thing, string input, string? reason, bool preview, string? digestGiven,
         bool outsideBoundsAgreed, string? language, string? model, CancellationToken cancellation)
     {
-        var because = PressTools.ReasonGiven(reason, "A change to an input");
+        var because = ActivityReport.ReasonGiven(reason, "A change to an input");
         var mycelium = await clients.ForAsync(model);
         var reads = await MyceliumPageReads.WithholdingPersonalDetailsAsync(mycelium);
         var thingId = await reads.ThingAskedAsync(thing);
         var held = JsonNode.Parse(await reader.InputOfAsync(thingId, input, reads, cancellation))!.AsObject();
         var asked = new Asked(
-            call, mycelium, reads, Guid.Parse(thingId), input, held, because, preview, digestGiven, outsideBoundsAgreed,
-            language ?? InputTools.DefaultLanguage, cancellation);
+            new Agreement(call, preview, digestGiven, cancellation), mycelium, reads, Guid.Parse(thingId), input, held, because,
+            outsideBoundsAgreed, language ?? InputTools.DefaultLanguage, cancellation);
 
         return (string?)held["cannotBeStatedBecause"] switch
         {
@@ -202,7 +200,7 @@ public sealed class InputWriteTools(ModelClients clients, PageReader reader, ILo
         return composed;
     }
 
-    private static string? KindOf(JsonValueKind kind) => kind switch
+    internal static string? KindOf(JsonValueKind kind) => kind switch
     {
         JsonValueKind.Number => "a number",
         JsonValueKind.String => "text",
@@ -248,41 +246,20 @@ public sealed class InputWriteTools(ModelClients clients, PageReader reader, ILo
     private async Task<JsonElement> WrittenOnceAgreedAsync(Asked asked, JsonObject composed, string described, Func<Task<long>> write)
     {
         var before = await FiguresAsync(asked, asked.Reads);
-        var shown = "This change would be written:\n" + composed.ToJsonString(s_shownIndented);
-        var figuresAndStatesNow = before.ToJsonString();
-        JsonObject Unwritten(string digest) => new()
-        {
-            ["written"] = false, ["composed"] = composed.DeepClone(), ["digest"] = digest,
-            ["modelSequenceNumber"] = asked.Reads.SequenceNumberLastRead, ["before"] = before.DeepClone(),
-        };
-
-        if (asked.Preview) return PageTools.Answered(Unwritten(Confirmation.DigestOf(shown, figuresAndStatesNow)), asked.Reads);
-
-        var confirmed = await Confirmation.AskAsync(
-            asked.Call, shown, destroys: true, asked.DigestGiven, asked.Cancellation, restsOn: figuresAndStatesNow);
-        if (!confirmed.MayWrite)
-        {
-            var notWritten = Unwritten(confirmed.Digest);
-            notWritten["refusal"] = confirmed.Refusal;
-            return PageTools.Answered(notWritten, asked.Reads);
-        }
-        if (composed["outsideBounds"] is { } outside && !confirmed.PersonWasAsked && !asked.OutsideBoundsAgreed)
+        var agreed = await asked.Agreement.AskAsync(
+            "This change would be written:\n" + composed.ToJsonString(s_shownIndented),
+            new JsonObject
+            {
+                ["written"] = false, ["composed"] = composed.DeepClone(),
+                ["modelSequenceNumber"] = asked.Reads.SequenceNumberLastRead, ["before"] = before.DeepClone(),
+            },
+            restsOn: before.ToJsonString());
+        if (agreed.NotWritten is { } notWritten) return PageTools.Answered(notWritten, asked.Reads);
+        if (composed["outsideBounds"] is { } outside && !agreed.PersonWasAsked && !asked.OutsideBoundsAgreed)
             throw new McpException($"{outside} Nothing was written. Call again with outside_bounds set to true to write it.");
 
-        var report = new ActivityReport(asked.Mycelium, reportLogger);
-        string Reported(string what) => $"{what}, through an assistant, because: {QuotedText.Of(asked.Because)}";
-        long sequenceNumber;
-        try
-        {
-            sequenceNumber = await write();
-        }
-        catch (Exception refused) when (refused is HttpRequestException or KeyRefusedException)
-        {
-            await report.ReportAsync(Reported(described), succeeded: false);
-            throw new McpException($"The platform refused the write, and nothing was written: {refused.Message}");
-        }
-
-        var reported = await report.ReportAsync(Reported($"{described}, sequence number {sequenceNumber}"));
+        var (sequenceNumber, reported) = await new ActivityReport(asked.Mycelium, reportLogger).WriteAsync(
+            described, asked.Because, write, addedOnceWritten: number => $", sequence number {number}");
         var readAfter = await MyceliumPageReads.WithholdingPersonalDetailsAsync(asked.Mycelium);
         return PageTools.Answered(
             new JsonObject

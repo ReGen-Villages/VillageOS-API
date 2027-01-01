@@ -16,6 +16,11 @@ public class EachActivityRoleIsTheVersion5IdentifierOfItsWordTests
         { "signOutActivity", OperatorActivityRoles.SignOutActivity },
         { "actionActivity", OperatorActivityRoles.ActionActivity },
         { "personalDetail", vos.Hypha.Registry.PersonalDetails.Role },
+        { "stateRecord", vos.Hypha.Tools.Generic.RelationshipWriteTools.StateRecordRole },
+        { "range", vos.Hypha.Tools.Process.RangeDeclarations.RangeRole },
+        { "judgedThing", vos.Hypha.Tools.Process.RangeDeclarations.JudgedThingRole },
+        { "stateWatch", vos.Hypha.Tools.Process.RangeDeclarations.StateWatchRole },
+        { "runsOn", vos.Hypha.Tools.Process.RangeDeclarations.ServiceOfAConnectionRole },
     };
 
     [Theory]

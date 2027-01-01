@@ -550,6 +550,14 @@ public partial class MyceliumClient
     public virtual async Task<JsonElement> GetRelationshipRangesAsync(Guid id) =>
         await ReadAsync($"{_myceliumUrl}/api/relationships/{id}/ranges");
 
+    public virtual async Task<JsonElement> CreateRelationshipRangeAsync(Guid id, string name, string criteria) =>
+        await AnsweredAsync(await _httpClient.PostAsync(
+            $"{_myceliumUrl}/api/relationships/{id}/ranges", JsonBody(new { Name = name, Criteria = criteria })));
+
+    public virtual async Task<bool> DeleteRelationshipRangeAsync(Guid id, string rangeName) =>
+        await TrueUnlessNotFoundAsync(
+            await _httpClient.DeleteAsync($"{_myceliumUrl}/api/relationships/{id}/ranges/{NameInPath(rangeName)}"));
+
     public virtual async Task<JsonElement> GetRelationshipStatesAsync(Guid id) =>
         await ReadAsync($"{_myceliumUrl}/api/relationships/{id}/states");
 
@@ -645,6 +653,24 @@ public partial class MyceliumClient
         Guid rootThingId, IReadOnlyList<string> followedPredicateNames) =>
         await AnsweredAsync(await _httpClient.PostAsync(
             $"{_myceliumUrl}/api/model/prune", JsonBody(new { RootThingId = rootThingId, FollowedPredicateNames = followedPredicateNames })));
+
+    public virtual async Task<JsonElement> ShowGroupAsync(Guid rootThingId, IReadOnlyList<string> followedPredicateNames)
+    {
+        var answered = await AnsweredAsync(await _httpClient.PostAsync(
+            $"{_myceliumUrl}/api/model/prune",
+            JsonBody(new { RootThingId = rootThingId, FollowedPredicateNames = followedPredicateNames, Preview = true })));
+        // A platform that does not know the word Preview ignores it and removes the group.
+        return answered.TryGetProperty("group", out var group)
+            ? group
+            : throw new HttpRequestException(
+                "The platform did not answer with a preview, so the group may have been removed. Read its Things before doing anything else.");
+    }
+
+    public virtual async Task<JsonElement> PruneExactlyAsync(
+        Guid rootThingId, IReadOnlyList<string> followedPredicateNames, IReadOnlyList<Guid> expected) =>
+        await AnsweredAsync(await _httpClient.PostAsync(
+            $"{_myceliumUrl}/api/model/prune",
+            JsonBody(new { RootThingId = rootThingId, FollowedPredicateNames = followedPredicateNames, Expected = expected })));
 
     // Upload an IFC file to the Xylem ingestion service, which parses it and applies the graph to the
     // model (mode: "merge" | "new-model"). Authenticated with a Mycelium token; returns the service's
@@ -778,6 +804,17 @@ public partial class MyceliumClient
             $"{_myceliumUrl}/api/things/{thingId}/properties/{NameInPath(propertyName)}/mode",
             JsonBody(ModePayload(mode, ringBufferSize, sampleRate, sampleSeconds))));
 
+    public virtual async Task<JsonElement> GetRelationshipPropertyModeAsync(Guid relationshipId, string propertyName) =>
+        await ReadAsync($"{_myceliumUrl}/api/relationships/{relationshipId}/properties/{NameInPath(propertyName)}/mode");
+
+    public virtual async Task<JsonElement> SetRelationshipPropertyModeAsync(
+        Guid relationshipId, string propertyName, string mode, int? ringBufferSize = null, int? sampleRate = null, int? sampleSeconds = null) =>
+        await AnsweredAsync(await _httpClient.PutAsync(
+            $"{_myceliumUrl}/api/relationships/{relationshipId}/properties/{NameInPath(propertyName)}/mode",
+            JsonBody(ModePayload(mode, ringBufferSize, sampleRate, sampleSeconds))));
+
+    public virtual async Task<JsonElement> GetValueWritersAsync() => await ReadAsync($"{_myceliumUrl}/api/config/value-writers");
+
     // The platform answers a refusal with its reason, and the default status-code check throws that
     // body away — leaving the operator "400 (Bad Request)" and nothing to act on.
     internal static async Task EnsureSuccessCarryingTheReasonAsync(HttpResponseMessage response)
@@ -885,6 +922,10 @@ public partial class MyceliumClient
 
     public virtual async Task<JsonElement> ValidateCriteriaAsync(string criteria) =>
         await AnsweredAsync(await _httpClient.PostAsync($"{_myceliumUrl}/api/ranges/validate", JsonBody(new { Criteria = criteria })));
+
+    public virtual async Task<JsonElement> JudgeCriteriaAsync(Guid thingId, IReadOnlyList<string> conditions) =>
+        await AnsweredAsync(await _httpClient.PostAsync(
+            $"{_myceliumUrl}/api/things/{thingId}/criteria/verdicts", JsonBody(new { Texts = conditions })));
 
     // The narrowing is applied by the server, so the answer is the size of the caller's decision
     // rather than the size of the model. Kinds — the Things others `is` — are absent unless

@@ -7,7 +7,6 @@ using ModelContextProtocol.Protocol;
 using ModelContextProtocol.Server;
 using vos.Hypha.Registry;
 using vos.Pages;
-using vos.PlatformClient;
 using vos.StableIdentifiers;
 
 namespace vos.Hypha.Tools.Pages;
@@ -53,7 +52,7 @@ public sealed class PublishTools(ModelClients clients, PageReader reader, ILogge
         CancellationToken cancellation = default) =>
         PageTools.InWordsAsync(async () =>
         {
-            var because = PressTools.ReasonGiven(reason, "A publish");
+            var because = ActivityReport.ReasonGiven(reason, "A publish");
             var mycelium = await clients.ForAsync(model);
             var reads = await MyceliumPageReads.WithholdingPersonalDetailsAsync(mycelium);
             var check = JsonNode.Parse(await reader.CheckDescriptionAsync(
@@ -67,7 +66,7 @@ public sealed class PublishTools(ModelClients clients, PageReader reader, ILogge
             var publishes = replaced is null
                 ? $"This makes a new page, named {QuotedText.Of(publishedAs)}"
                 : $"This replaces the description of the page {QuotedText.Of(publishedAs)}";
-            JsonObject Unwritten() => new()
+            var unwritten = new JsonObject
             {
                 ["written"] = false,
                 ["publishes"] = publishes,
@@ -75,30 +74,17 @@ public sealed class PublishTools(ModelClients clients, PageReader reader, ILogge
                 ["refusals"] = check["refusals"]!.DeepClone(),
                 ["warnings"] = check["warnings"]!.DeepClone(),
             };
-            if (check["refusals"]!.AsArray().Count > 0) return PageTools.Answered(Unwritten(), reads);
+            if (check["refusals"]!.AsArray().Count > 0) return PageTools.Answered(unwritten, reads);
 
             var composed = (string)check["description"]!;
             var shown = string.Join('\n', new[] { $"{publishes}." }
                 .Concat(check["warnings"]!.AsArray().Select(warning => (string)warning!["sentence"]!)));
-            var restsOn = composed + (string?)replaced?["id"];
-            if (preview)
-            {
-                var previewed = Unwritten();
-                previewed["digest"] = Confirmation.DigestOf(shown, restsOn);
-                return PageTools.Answered(previewed, reads);
-            }
-
-            var confirmed = await Confirmation.AskAsync(call, shown, destroys: true, confirm_digest, cancellation, restsOn);
-            if (!confirmed.MayWrite)
-            {
-                var notWritten = Unwritten();
-                notWritten["digest"] = confirmed.Digest;
-                notWritten["refusal"] = confirmed.Refusal;
-                return PageTools.Answered(notWritten, reads);
-            }
+            var agreed = await new Agreement(call, preview, confirm_digest, cancellation)
+                .AskAsync(shown, unwritten, restsOn: composed + (string?)replaced?["id"]);
+            if (agreed.NotWritten is { } notWritten) return PageTools.Answered(notWritten, reads);
 
             Guid pageId;
-            Func<Task> write;
+            Func<Task<JsonElement>> write;
             if (replaced is null)
             {
                 if (check["pageKind"] is null || check["isPredicate"] is null)
@@ -116,19 +102,7 @@ public sealed class PublishTools(ModelClients clients, PageReader reader, ILogge
             var described = replaced is null
                 ? $"publish the page {QuotedText.Of(publishedAs)} as Thing {pageId}"
                 : $"replace the description of the page {QuotedText.Of(publishedAs)}, Thing {pageId}";
-            var report = new ActivityReport(mycelium, reportLogger);
-            string Reported() => $"{described}, through an assistant, because: {QuotedText.Of(because)}";
-            try
-            {
-                await write();
-            }
-            catch (Exception refused) when (refused is HttpRequestException or KeyRefusedException)
-            {
-                await report.ReportAsync(Reported(), succeeded: false);
-                throw new McpException($"The platform refused the write, and nothing was written: {refused.Message}");
-            }
-
-            var reported = await report.ReportAsync(Reported());
+            var (_, reported) = await new ActivityReport(mycelium, reportLogger).WriteAsync(described, because, write);
             return PageTools.Answered(
                 new JsonObject
                 {

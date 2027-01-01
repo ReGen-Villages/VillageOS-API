@@ -151,9 +151,12 @@ public class SubmissionsCommandHandler(string arg, TextWriter writer, MyceliumCl
     {
         if (args.Length == 0)
             throw new CommandRefusedException("""
-                Usage: submissions dispose <predicates>   - clear every rejected submission whose period has run
+                Usage: submissions dispose <predicates> [--preview]   - clear every rejected submission whose period has run
                   <predicates> is a comma-separated list saying what belongs with the site, as promote takes it. The predicate reaching the site is added to it: that one the model marks.
+                  --preview shows what would be cleared and removes nothing.
                 """);
+
+        var preview = args.Skip(1).Contains("--preview", StringComparer.OrdinalIgnoreCase);
 
         var model = await ModelSnapshot.ReadAsync(client);
         if (BoundBy(model, ProposedSiteRoleId) is not { } proposes)
@@ -203,15 +206,20 @@ public class SubmissionsCommandHandler(string arg, TextWriter writer, MyceliumCl
                 continue;
             }
 
-            var removed = await client.PruneAsync(submission.Id, followed);
+            var names = preview
+                ? NamesIn(await client.ShowGroupAsync(submission.Id, followed))
+                : Removed(await client.PruneAsync(submission.Id, followed));
             taken++;
-            foreach (var one in Removed(removed))
+            foreach (var one in names)
                 writer.WriteLine($"  {one}");
         }
 
-        writer.WriteLine(taken == 0
-            ? "Nothing here is due for disposal."
-            : $"Took {taken} submission(s) out of this model.");
+        writer.WriteLine((taken, preview) switch
+        {
+            (0, _) => "Nothing here is due for disposal.",
+            (_, true) => $"Would take {taken} submission(s) out of this model. Nothing was removed.",
+            _ => $"Took {taken} submission(s) out of this model.",
+        });
         if (notYetDue > 0)
             writer.WriteLine($"{notYetDue} rejected submission(s) not yet due.");
         if (leftWhereTheyAre.Count > 0)
@@ -220,14 +228,11 @@ public class SubmissionsCommandHandler(string arg, TextWriter writer, MyceliumCl
 
     // What a prune says it took, as the broker named it. Read from the answer rather than from what
     // was asked for, because the reach is the broker's to decide and a submission may have grown since.
-    private static IEnumerable<string> Removed(JsonElement pruned)
-    {
-        if (!pruned.TryGetProperty("removed", out var removed) || removed.ValueKind != JsonValueKind.Array)
-            yield break;
+    private static IEnumerable<string> Removed(JsonElement pruned) =>
+        pruned.TryGetProperty("removed", out var removed) && removed.ValueKind == JsonValueKind.Array ? NamesIn(removed) : [];
 
-        foreach (var one in removed.EnumerateArray())
-            yield return one.TryGetProperty("name", out var name) ? name.GetString() ?? "" : "";
-    }
+    private static IEnumerable<string> NamesIn(JsonElement things) =>
+        things.EnumerateArray().Select(one => one.TryGetProperty("name", out var name) ? name.GetString() ?? "" : "");
 
     // Relate a submission to what was decided about it, and record when. Who decided is the Fact
     // the write itself lays down, which is the record that cannot be typed in.
@@ -313,7 +318,7 @@ public class SubmissionsCommandHandler(string arg, TextWriter writer, MyceliumCl
           submissions decide <disposition> <submission>         - record any disposition this model holds
           submissions promote <submission> <template> <predicates> <project name>
                                                                 - copy one into a project model of its own
-          submissions dispose <predicates>                      - clear every rejection whose period has run
+          submissions dispose <predicates> [--preview]          - clear every rejection whose period has run, or show what would go
 
           A submission is identified by its identifier, its name, or the identifier it was
           submitted under. A name may contain spaces where it ends the line — which it does

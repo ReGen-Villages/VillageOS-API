@@ -13,7 +13,6 @@ namespace vos.Hypha.Tools.Pages;
 [McpServerToolType]
 public sealed class PressTools(ModelClients clients, PageReader reader, ILogger<ActivityReport> reportLogger)
 {
-    public const int LongestReason = 500;
     public const int MostRowsListed = 500;
 
     private const int DefaultRowLimit = 50;
@@ -96,7 +95,7 @@ public sealed class PressTools(ModelClients clients, PageReader reader, ILogger<
         CancellationToken cancellation = default) =>
         PageTools.InWordsAsync(async () =>
         {
-            var because = ReasonGiven(reason, "A press");
+            var because = ActivityReport.ReasonGiven(reason, "A press");
             var mycelium = await clients.ForAsync(model);
             var reads = await MyceliumPageReads.WithholdingPersonalDetailsAsync(mycelium);
             var asked = language ?? InputTools.DefaultLanguage;
@@ -106,21 +105,12 @@ public sealed class PressTools(ModelClients clients, PageReader reader, ILogger<
             var shown = "This press makes these writes, in this order:\n" + composed.ToJsonString(new JsonSerializerOptions { WriteIndented = true });
 
             var refusal = MyceliumPageWrites.RefusalToSend(composed["writes"]!.AsArray());
-            if (preview)
-            {
-                var previewed = Unsent(composed, Confirmation.DigestOf(shown));
-                if (refusal is not null) previewed["wouldNotBeSent"] = refusal;
-                return PageTools.Answered(previewed, reads);
-            }
-            if (refusal is not null) throw new McpException(refusal);
+            if (refusal is not null && !preview) throw new McpException(refusal);
 
-            var confirmed = await Confirmation.AskAsync(call, shown, destroys: true, confirm_digest, cancellation);
-            if (!confirmed.MayWrite)
-            {
-                var notWritten = Unsent(composed, confirmed.Digest);
-                notWritten["refusal"] = confirmed.Refusal;
-                return PageTools.Answered(notWritten, reads);
-            }
+            var unsent = new JsonObject { ["sent"] = false, ["composed"] = composed.DeepClone() };
+            if (refusal is not null) unsent["wouldNotBeSent"] = refusal;
+            var agreed = await new Agreement(call, preview, confirm_digest, cancellation).AskAsync(shown, unsent);
+            if (agreed.NotWritten is { } notWritten) return PageTools.Answered(notWritten, reads);
 
             var writes = new MyceliumPageWrites(mycelium, new ActivityReport(mycelium, reportLogger), because);
             var answerJson = await reader.SendPressAsync(composed["writes"]!.ToJsonString(), writes);
@@ -174,12 +164,4 @@ public sealed class PressTools(ModelClients clients, PageReader reader, ILogger<
             reader, page, scope is null ? [] : [scope], language, reads, cancellation, saidWhereNoPageIsFound: PlatformPagesAreNotPressed);
         return (pageId, scopeIds[0]);
     }
-
-    internal static string ReasonGiven(string? reason, string whatNeedsIt) =>
-        reason?.Trim() is { Length: > 0 and <= LongestReason } trimmed
-            ? trimmed
-            : throw new McpException($"{whatNeedsIt} needs a reason, in the person's words, of at most {LongestReason} characters.");
-
-    private static JsonObject Unsent(JsonObject composed, string digest) =>
-        new() { ["sent"] = false, ["composed"] = composed.DeepClone(), ["digest"] = digest };
 }

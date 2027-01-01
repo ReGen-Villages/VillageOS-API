@@ -113,7 +113,7 @@ public sealed class IntakeTools(IntakeClient intake)
         var areaMethod = ticked.Count == 0 ? (await intake.ReadFormAsync(cancellation)).GetProperty("areaMethod").GetString() : null;
         var preview = SubmissionPreview.Of(form, ticked, areaMethod);
         var confirmed = await Confirmation.AskAsync(
-            call, preview, destroys: true, confirm_digest, cancellation, restsOn: handle + JsonSerializer.Serialize(form));
+            call, preview, confirm_digest, cancellation, restsOn: handle + JsonSerializer.Serialize(form));
         if (!confirmed.MayWrite)
             return JsonSerializer.SerializeToElement(new { sent = false, refusal = confirmed.Refusal, digest = confirmed.Digest });
 
