@@ -27,7 +27,10 @@ public sealed class ModelNotNamedException(string message, IReadOnlyList<Reachab
 }
 
 // The Thing of a name, or none; Matching lists the Things when more than one holds the name.
-public sealed record ThingByName(JsonElement? Thing, IReadOnlyList<Guid> Matching);
+public sealed record ThingByName(JsonElement? Thing, IReadOnlyList<Guid> Matching)
+{
+    public IReadOnlyList<Guid> Identifiers => Thing is { } only ? [only.GetProperty("Id").GetGuid()] : Matching;
+}
 
 public partial class MyceliumClient
 {

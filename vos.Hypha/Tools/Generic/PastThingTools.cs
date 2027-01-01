@@ -22,8 +22,6 @@ public sealed class PastThingTools(ModelClients clients)
         "No Thing with that identifier can be read at that instant. A Thing deleted since is found only with retracted.";
     public const string KindNotReadable =
         "A kind this Thing was of can no longer be read, so the values it took from that kind are left out. Ask with retracted to read a deleted kind too.";
-    public const string NotKnownWhetherPersonal =
-        "This Thing was deleted and had no kind at that instant, so it cannot be told whether it was a personal detail. It is withheld.";
 
     private sealed record Kind(string Name, JsonElement Then);
 
@@ -46,6 +44,7 @@ public sealed class PastThingTools(ModelClients clients)
     [ReachesRoute("GET /api/things/{id:guid}")]
     [ReachesRoute("GET /api/things/{id:guid}/properties")]
     [ReachesRoute("POST /api/snapshots")]
+    [ReachesRoute("POST /api/temporal/changes")]
     public async Task<ThingThen> ReadAtAsync(
         [Description("The Thing, as an identifier or a name. One deleted since is given by its identifier.")] string thing,
         [Description("The instant, " + PastInstant.ExpectedForm)] string at,
@@ -63,11 +62,14 @@ public sealed class PastThingTools(ModelClients clients)
             : mycelium.GetThingAtTimeAsync(each, instant);
 
         var then = await ThenAsync(id) ?? throw new McpException(NotThereThen);
-        var kinds = await KindsAboveAsync(id, then, await IsPredicatesAsync(mycelium), ThenAsync);
+        var isPredicates = (await mycelium.GetThingByNameAsync("is")).Identifiers.ToHashSet();
+        var kinds = await KindsAboveAsync(id, then, isPredicates, ThenAsync);
         if (kinds.Identifiers.Any(personal.Holds)) throw new McpException(PersonalDetails.Refusal);
 
         var now = await ThingReads.UnlessNotFound(mycelium.GetPropertiesAsync(id));
-        if (now is null && personal.MarksAny && !kinds.Identifiers.Any()) throw new McpException(NotKnownWhetherPersonal);
+        if (now is null)
+            await new KindsOfADeletedThing(mycelium, personal, isPredicates).RefuseIfEverPersonalAsync(
+                id, IsRelationships(then, isPredicates).Select(each => each.GetProperty("Id").GetGuid()).ToList());
 
         var workedOut = now is { } held ? WorkedOutIn(held) : await WorkedOutByKindsAsync(mycelium, kinds.Identifiers);
         var relationships = RelationshipsOf(then);
@@ -82,17 +84,14 @@ public sealed class PastThingTools(ModelClients clients)
             kinds.OneIsMissing ? [KindNotReadable] : []);
     }
 
-    private static async Task<IReadOnlySet<Guid>> IsPredicatesAsync(MyceliumClient mycelium)
-    {
-        var found = await mycelium.GetThingByNameAsync("is");
-        return found.Thing is { } only ? new HashSet<Guid> { only.GetProperty("Id").GetGuid() } : found.Matching.ToHashSet();
-    }
+    private static IEnumerable<JsonElement> IsRelationships(JsonElement then, IReadOnlySet<Guid> isPredicates) =>
+        Relationships(then, "OutgoingRelationships")
+            .Where(relationship => isPredicates.Contains(relationship.GetProperty("PredicateId").GetGuid()));
 
     private static async Task<KindsAbove> KindsAboveAsync(
         Guid thing, JsonElement then, IReadOnlySet<Guid> isPredicates, Func<Guid, Task<JsonElement?>> thenAsync)
     {
-        IEnumerable<Guid> KindsOf(JsonElement each) => Relationships(each, "OutgoingRelationships")
-            .Where(relationship => isPredicates.Contains(relationship.GetProperty("PredicateId").GetGuid()))
+        IEnumerable<Guid> KindsOf(JsonElement each) => IsRelationships(each, isPredicates)
             .Select(relationship => relationship.GetProperty("TargetId").GetGuid());
 
         var levels = new List<IReadOnlyDictionary<Guid, Kind>>();

@@ -131,8 +131,7 @@ public sealed class ChangeTools(ModelClients clients)
         var followed = new Dictionary<Guid, string>();
         foreach (var name in names)
         {
-            var found = await mycelium.GetThingByNameAsync(name);
-            IReadOnlyList<Guid> carrying = found.Thing is { } only ? [only.GetProperty("Id").GetGuid()] : found.Matching;
+            var carrying = (await mycelium.GetThingByNameAsync(name)).Identifiers;
             if (carrying.Count == 0) throw new McpException($"No predicate is named '{name}'.");
             foreach (var predicate in carrying) followed[predicate] = name;
         }
