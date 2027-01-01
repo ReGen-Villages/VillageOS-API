@@ -22,9 +22,6 @@ public sealed class ChangeTools(ModelClients clients)
     public const string OlderChangesLeftOut =
         "Older changes were left out. Ask for more with limit, up to the ceiling, or name fewer Things or properties.";
 
-    private static readonly string TooManyThings =
-        $"The platform lists changes for at most {ChangeReads.MostThings:N0} Things in one request.";
-
     [McpServerTool(
         Name = "what_changed", Title = "List what changed", ReadOnly = true, Idempotent = true, OpenWorld = false,
         UseStructuredContent = true)]
@@ -55,7 +52,7 @@ public sealed class ChangeTools(ModelClients clients)
         var named = things ?? [];
         if (named.Length > 0 && kind is not null) throw new McpException("Give either things or kind, and only one of them.");
         if (within is not null && kind is null) throw new McpException("Give kind beside within.");
-        if (named.Length > ChangeReads.MostThings) throw new McpException($"{TooManyThings} Name fewer.");
+        if (named.Length > ChangeReads.MostThings) throw new McpException($"{ChangeReads.TooManyThings} Name fewer.");
 
         var mycelium = await clients.ForAsync(model);
         if (named.Length == 0 && kind is null) throw new McpException(await KindsToChooseFromAsync(mycelium));
@@ -110,7 +107,7 @@ public sealed class ChangeTools(ModelClients clients)
             Within: within is null ? null : await personal.ThingNotWithheldAsync(mycelium, within),
             Limit: ChangeReads.MostThings + 1))).EnumerateArray().Select(thing => thing.GetProperty("Id").GetGuid()).ToList();
         if (listed.Count > ChangeReads.MostThings)
-            throw new McpException($"{TooManyThings} {QuotedText.Of(kind)} has more. Narrow it with within, or name the Things.");
+            throw new McpException($"{ChangeReads.TooManyThings} {QuotedText.Of(kind)} has more. Narrow it with within, or name the Things.");
 
         return listed.Where(thing => !personal.Holds(thing)).ToList();
     }

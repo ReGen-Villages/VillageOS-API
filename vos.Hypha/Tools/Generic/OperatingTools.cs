@@ -1,4 +1,5 @@
 using System.ComponentModel;
+using System.Globalization;
 using System.Net;
 using System.Text.Json;
 using ModelContextProtocol;
@@ -30,8 +31,8 @@ public sealed class OperatingTools(ModelClients clients)
 
     private const int MostLookedThrough = 5000;
 
-    private static readonly string NotEveryRequestLookedThrough =
-        $"Only the newest {MostLookedThrough:N0} requests of the last day were looked through. Older ones may have failed too.";
+    private static readonly string NotEveryRequestLookedThrough = string.Create(
+        CultureInfo.InvariantCulture, $"Only the newest {MostLookedThrough:N0} requests of the last day were looked through. Older ones may have failed too.");
 
     [McpServerTool(
         Name = "platform_status", Title = "Say whether the platform is running", ReadOnly = true, Idempotent = true, OpenWorld = false,

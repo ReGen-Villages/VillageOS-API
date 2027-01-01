@@ -2023,7 +2023,9 @@ A command that fails or is refused prints its reason after `Error: ` and is repo
 matched exactly, case included, so two Things whose names differ only in case are two different
 names, not an ambiguous one. A name shared by two Things is refused with both identifiers listed. Add
 `--showguids` (or `-g`) anywhere in a command to print identifiers beside names. Timestamps are
-written `2026-01-15T12:30:00Z`, in universal time, or as `now`.
+written `2026-01-15T12:30:00Z`, in universal time, or as `now`. A day alone, `2026-01-15`, is its first
+instant. A date in another form, such as `03/04/2026`, is refused, because readers take it for
+different days.
 
 **Text with a space.** Put double quotation marks around a name, a value, a criterion or a path that
 holds a space: `set "Site Study" note "Holds the winter rain"`. An option's value is quoted after its

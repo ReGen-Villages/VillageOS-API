@@ -128,7 +128,7 @@ public class TemporalCommandHandler
         if (within is not null && kind is null)
             throw new CommandRefusedException("Give --kind beside --within.");
         if (named.Length > ChangeReads.MostThings)
-            throw new CommandRefusedException($"{TooManyThings} Name fewer.");
+            throw new CommandRefusedException($"{ChangeReads.TooManyThings} Name fewer.");
 
         var things = kind is null ? await ThingsAsync(named) : await ThingsOfKindAsync(kind, within);
         var predicates = await ChangeReads.PredicatesNamedAsync(_client, NamesIn(args, "--predicates"));
@@ -142,8 +142,6 @@ public class TemporalCommandHandler
 
         CommandParser.WriteFormattedJson(_writer, await ChangeReads.ListAsync(_client, since, things, properties, predicates.Keys, limit));
     }
-
-    private static readonly string TooManyThings = $"The platform lists changes for at most {ChangeReads.MostThings:N0} Things in one request.";
 
     private async Task<IReadOnlyList<Guid>> ThingsAsync(string[] named)
     {
@@ -161,7 +159,7 @@ public class TemporalCommandHandler
         if (things.Count == 0)
             throw new CommandRefusedException($"No Thing of kind '{kind}' was found.");
         if (things.Count > ChangeReads.MostThings)
-            throw new CommandRefusedException($"{TooManyThings} '{kind}' has more. Narrow it with --within, or name the Things with --things.");
+            throw new CommandRefusedException($"{ChangeReads.TooManyThings} '{kind}' has more. Narrow it with --within, or name the Things with --things.");
         return things;
     }
 

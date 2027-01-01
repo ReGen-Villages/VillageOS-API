@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 
@@ -6,6 +7,9 @@ namespace vos.PlatformClient;
 public static class ChangeReads
 {
     public const int MostThings = 1000;
+
+    public static readonly string TooManyThings = string.Create(
+        CultureInfo.InvariantCulture, $"The platform lists changes for at most {MostThings:N0} Things in one request.");
 
     public static async Task<JsonElement> ListAsync(
         MyceliumClient mycelium, DateTime since, IEnumerable<Guid> things, IEnumerable<string> properties,
