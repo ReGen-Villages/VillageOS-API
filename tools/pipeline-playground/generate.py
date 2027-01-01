@@ -363,7 +363,6 @@ def state_launch_settings(k, service, key, program, tag=_TAG):
     k.held_by[settings] = service
     k.rel(settings, k.predicate("is"), k.archetype("LaunchSettings"))
     k.rel(service, k.predicate("launchedWith"), settings)
-    return settings
 
 
 def graph_connection_notified_by(k, v, predicate, graph, service, connection_id):
