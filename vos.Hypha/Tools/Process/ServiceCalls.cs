@@ -44,9 +44,9 @@ public static class ServiceCalls
     private static readonly string[] StatesThatCanBeRetried = ["Failed", "Blocked"];
     private static readonly string[] KnownStates = [.. StatesStillGoing, .. StatesThatCanBeRetried, "Completed", "Refused"];
 
-    private sealed record Edge(Guid Id, Guid Subject, Guid Predicate, Guid Target);
+    internal sealed record Edge(Guid Id, Guid Subject, Guid Predicate, Guid Target);
 
-    private sealed class Selected
+    internal sealed class Selected
     {
         public IReadOnlyDictionary<Guid, string> Names { get; }
         public IReadOnlyList<Edge> Edges { get; }

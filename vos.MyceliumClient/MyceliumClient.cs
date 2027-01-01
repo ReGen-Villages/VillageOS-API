@@ -550,6 +550,14 @@ public partial class MyceliumClient
     public virtual async Task<JsonElement> GetRelationshipRangesAsync(Guid id) =>
         await ReadAsync($"{_myceliumUrl}/api/relationships/{id}/ranges");
 
+    public virtual async Task<JsonElement> CreateRelationshipRangeAsync(Guid id, string name, string criteria) =>
+        await AnsweredAsync(await _httpClient.PostAsync(
+            $"{_myceliumUrl}/api/relationships/{id}/ranges", JsonBody(new { Name = name, Criteria = criteria })));
+
+    public virtual async Task<bool> DeleteRelationshipRangeAsync(Guid id, string rangeName) =>
+        await TrueUnlessNotFoundAsync(
+            await _httpClient.DeleteAsync($"{_myceliumUrl}/api/relationships/{id}/ranges/{NameInPath(rangeName)}"));
+
     public virtual async Task<JsonElement> GetRelationshipStatesAsync(Guid id) =>
         await ReadAsync($"{_myceliumUrl}/api/relationships/{id}/states");
 
@@ -885,6 +893,10 @@ public partial class MyceliumClient
 
     public virtual async Task<JsonElement> ValidateCriteriaAsync(string criteria) =>
         await AnsweredAsync(await _httpClient.PostAsync($"{_myceliumUrl}/api/ranges/validate", JsonBody(new { Criteria = criteria })));
+
+    public virtual async Task<JsonElement> JudgeCriteriaAsync(Guid thingId, IReadOnlyList<string> conditions) =>
+        await AnsweredAsync(await _httpClient.PostAsync(
+            $"{_myceliumUrl}/api/things/{thingId}/criteria/verdicts", JsonBody(new { Texts = conditions })));
 
     // The narrowing is applied by the server, so the answer is the size of the caller's decision
     // rather than the size of the model. Kinds — the Things others `is` — are absent unless

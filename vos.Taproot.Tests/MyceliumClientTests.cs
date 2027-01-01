@@ -1044,6 +1044,62 @@ public class MyceliumClientTests
     }
 
     [Fact]
+    public async Task JudgeCriteriaAsync_PostsTheConditionsInTheOrderGiven()
+    {
+        var thingId = Guid.NewGuid();
+        JsonElement? capturedBody = null;
+        var (client, _) = NewClient(req =>
+        {
+            if (req.RequestUri!.AbsolutePath == TokenRoute.Path) return TokenResponse(ServiceToken);
+            req.Method.Should().Be(HttpMethod.Post);
+            req.RequestUri!.AbsoluteUri.Should().Be($"{MyceliumUrl}/api/things/{thingId}/criteria/verdicts");
+            capturedBody = ReadJsonBody(req);
+            return JsonResponse("{\"verdicts\":[\"holds\",\"doesNotHold\"]}");
+        });
+
+        await client.JudgeCriteriaAsync(thingId, ["temp > 50", "temp > 40"]);
+
+        capturedBody!.Value.GetProperty("Texts").EnumerateArray().Select(text => text.GetString()).Should().Equal("temp > 50", "temp > 40");
+    }
+
+    [Fact]
+    public async Task CreateRelationshipRangeAsync_PostsTheNameAndTheCondition()
+    {
+        var relationshipId = Guid.NewGuid();
+        JsonElement? capturedBody = null;
+        var (client, _) = NewClient(req =>
+        {
+            if (req.RequestUri!.AbsolutePath == TokenRoute.Path) return TokenResponse(ServiceToken);
+            req.Method.Should().Be(HttpMethod.Post);
+            req.RequestUri!.AbsoluteUri.Should().Be($"{MyceliumUrl}/api/relationships/{relationshipId}/ranges");
+            capturedBody = ReadJsonBody(req);
+            return JsonResponse("{}");
+        });
+
+        await client.CreateRelationshipRangeAsync(relationshipId, "Shared", "share < 1");
+
+        capturedBody!.Value.GetProperty("Name").GetString().Should().Be("Shared");
+        capturedBody!.Value.GetProperty("Criteria").GetString().Should().Be("share < 1");
+    }
+
+    [Theory]
+    [InlineData(HttpStatusCode.OK, true)]
+    [InlineData(HttpStatusCode.NotFound, false)]
+    public async Task DeleteRelationshipRangeAsync_SaysWhetherTheRangeWasThere(HttpStatusCode answered, bool wasThere)
+    {
+        var relationshipId = Guid.NewGuid();
+        var (client, _) = NewClient(req =>
+        {
+            if (req.RequestUri!.AbsolutePath == TokenRoute.Path) return TokenResponse(ServiceToken);
+            req.Method.Should().Be(HttpMethod.Delete);
+            req.RequestUri!.AbsoluteUri.Should().Be($"{MyceliumUrl}/api/relationships/{relationshipId}/ranges/Low%20flow");
+            return new HttpResponseMessage(answered);
+        });
+
+        (await client.DeleteRelationshipRangeAsync(relationshipId, "Low flow")).Should().Be(wasThere);
+    }
+
+    [Fact]
     public async Task CreateRangeAsync_OmitsOptionalPropertyAndBoundsWhenNull()
     {
         var thingId = Guid.NewGuid();

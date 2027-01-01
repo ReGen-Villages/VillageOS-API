@@ -194,9 +194,9 @@ public sealed class RelationshipWriteTools(ModelClients clients, ILogger<Activit
                 throw new McpException("The platform alone makes and removes relationships along this predicate: they are its records of service calls or of states.");
     }
 
-    private sealed record Found(Guid Id, NamedThing Subject, Guid PredicateId, string Predicate, NamedThing Target, JsonElement Held);
+    internal sealed record Found(Guid Id, NamedThing Subject, Guid PredicateId, string Predicate, NamedThing Target, JsonElement Held);
 
-    private static async Task<Found> FindAsync(AgreedChange change, string relationship)
+    internal static async Task<Found> FindAsync(AgreedChange change, string relationship)
     {
         if (!Guid.TryParse(relationship, out var id)) throw new McpException(ThingTools.RelationshipByIdentifier);
         if (await change.Mycelium.GetRelationshipAsync(id) is not { } held)
