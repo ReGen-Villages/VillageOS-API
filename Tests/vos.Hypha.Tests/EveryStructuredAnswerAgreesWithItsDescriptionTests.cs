@@ -14,7 +14,7 @@ public class EveryStructuredAnswerAgreesWithItsDescriptionTests
 {
     public static TheoryData<string> StructuredTools => new()
     {
-        "find_things", "describe_model", "get_thing", "read_property", "read_history", "list_relationships", "walk",
+        "find_things", "describe_model", "get_thing", "read_property", "read_at", "read_history", "what_changed", "list_relationships", "walk",
     };
 
     private static Func<HttpRequestMessage, HttpResponseMessage> AModelToDescribe() =>
@@ -43,6 +43,10 @@ public class EveryStructuredAnswerAgreesWithItsDescriptionTests
                 new() { ["thing"] = AThingAndOnePropertyAreReadTests.UpperSpring }),
             "read_property" => (await StartAsync(AThingAndOnePropertyAreReadTests.AModel(AnUpperSpringWithItsOwnFlow)),
                 new() { ["path"] = "flow", ["thing"] = AThingAndOnePropertyAreReadTests.UpperSpring }),
+            "read_at" => (await AThingIsReadAsItWasTests.ServerOn(AThingIsReadAsItWasTests.AReservoirOfTwoKinds().Past),
+                new() { ["thing"] = "North reservoir", ["at"] = "2026-03-01" }),
+            "what_changed" => (await StartAsync(WhatChangedIsListedTests.AModelWithOneChange()),
+                new() { ["since"] = "2026-09-20", ["kind"] = "Reservoir" }),
             "read_history" => (await StartAsync(TheHistoryOfAPropertyIsReadTests.AModelHoldingOneMeasuredFlow()),
                 new() { ["property"] = "flow", ["thing"] = AThingAndOnePropertyAreReadTests.UpperSpring }),
             "list_relationships" => (await AThingsRelationshipsAreListedAndWalkedTests.ServerOn(hillside.Model),

@@ -40,7 +40,7 @@ public class ThePressToolsTests
         var tools = (await server.Client.ListToolsAsync()).ToDictionary(tool => tool.Name, tool => tool.ProtocolTool.Annotations!);
 
         (await server.ListedToolNamesAsync()).Should().BeEquivalentTo(
-            ["list_models", "describe_model", "find_things", "list_relationships", "walk", "get_thing", "read_property", "read_history", "list_pages", "read_page", "explain", "list_actions", "press",
+            ["list_models", "describe_model", "find_things", "list_relationships", "walk", "get_thing", "read_property", "read_at", "read_history", "what_changed", "list_pages", "read_page", "explain", "list_actions", "press",
              "check_form", "publish_page", "list_inputs", "compare", "set_input", "set_shared_input", "reset_input"]);
         tools["check_form"].ReadOnlyHint.Should().BeFalse("the server cannot know what the service does with a post");
         tools["check_form"].DestructiveHint.Should().BeFalse();
@@ -57,7 +57,7 @@ public class ThePressToolsTests
         await using var server = await StartAsync(MyceliumFor(() => "viewer", ModelTakingPresses().Answer));
 
         (await server.ListedToolNamesAsync()).Should().BeEquivalentTo(
-            ["list_models", "describe_model", "find_things", "list_relationships", "walk", "get_thing", "read_property", "read_history", "list_pages", "read_page", "explain", "list_actions", "list_inputs", "compare"]);
+            ["list_models", "describe_model", "find_things", "list_relationships", "walk", "get_thing", "read_property", "read_at", "read_history", "what_changed", "list_pages", "read_page", "explain", "list_actions", "list_inputs", "compare"]);
     }
 
     [Fact]
@@ -105,7 +105,7 @@ public class ThePressToolsTests
         await using var server = await StartAsync(MyceliumFor(() => "editor", ModelTakingPresses(bindsThePageRole: false).Answer));
 
         (await server.ListedToolNamesAsync()).Should().BeEquivalentTo(
-            ["list_models", "describe_model", "find_things", "list_relationships", "walk", "get_thing", "read_property", "read_history", "list_pages", "read_page", "explain", "list_inputs", "compare",
+            ["list_models", "describe_model", "find_things", "list_relationships", "walk", "get_thing", "read_property", "read_at", "read_history", "what_changed", "list_pages", "read_page", "explain", "list_inputs", "compare",
              "set_input", "set_shared_input", "reset_input"]);
     }
 
