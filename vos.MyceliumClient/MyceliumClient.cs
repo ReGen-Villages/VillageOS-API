@@ -679,6 +679,8 @@ public partial class MyceliumClient
     public virtual async Task<JsonElement> GetSnapshotResolutionMetricsAsync() =>
         await ReadAsync($"{_myceliumUrl}/api/snapshots/resolution/metrics");
 
+    public virtual async Task<JsonElement> GetPastValuesHeldAsync() => await ReadAsync($"{_myceliumUrl}/api/model/versions");
+
     public virtual async Task<JsonElement> GetSeedStatusAsync() => await ReadAsync($"{_myceliumUrl}/api/mycelium/startup-status");
 
     public virtual async Task<JsonElement> ListLibrarySeedsAsync() => await ReadAsync($"{_myceliumUrl}/api/mycelium/library-seeds");

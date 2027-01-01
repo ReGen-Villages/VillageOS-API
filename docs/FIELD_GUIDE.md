@@ -2081,7 +2081,7 @@ whole of it are taken off.
 | `seeds list`, `seeds status`, `seeds load <name>`, `seeds save <name>`, `seeds reload` | The seed library and the startup load |
 | `model list`, `model switch <id or name>` | The models the server holds; move the session to another |
 | `config mode [Mode]`, `config mode get <thing> <property>`, `config mode set <thing> <property> <Mode>` | Retention: the default, and one property's. With the default, `--versionsinmemory=N` and `--secondsinmemory=N` set for the whole model how many versions a full-history property keeps in memory and for how long; one property's mode refuses them |
-| `mycelium status`, `mycelium endpoints` | Startup progress; the request connections the model registers |
+| `mycelium status`, `mycelium endpoints` | Startup progress, then each connection whose service is unhealthy, unreachable or failing; the request connections the model registers |
 | `submissions list`, `submissions decide <disposition> <id>`, `submissions reject <id>`, `submissions promote <id> <template> <predicates> <name>`, `submissions dispose <predicates>` | Review — `decide` records any disposition the model holds — and the retention pass |
 | `user list` | Every account, its role, the models it may enter, whether its password must change, and when it was created |
 | `user active` | How many accounts are active now, then each one with when it was last seen and whether it is still connected. Active means a request open now, or one in the last five minutes, made with the account's own credentials; services and API keys are not counted |

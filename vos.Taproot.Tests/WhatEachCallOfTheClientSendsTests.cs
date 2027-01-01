@@ -47,6 +47,7 @@ public class WhatEachCallOfTheClientSendsTests
         ["GET /api/engines/metrics"] = client => client.GetEngineMetricsAsync(),
         ["GET /api/engines/metrics/reactors"] = client => client.GetEngineReactorsAsync(),
         ["GET /api/snapshots/resolution/metrics"] = client => client.GetSnapshotResolutionMetricsAsync(),
+        ["GET /api/model/versions"] = client => client.GetPastValuesHeldAsync(),
         ["GET /api/mycelium/startup-status"] = client => client.GetSeedStatusAsync(),
         ["GET /api/mycelium/library-seeds"] = client => client.ListLibrarySeedsAsync(),
         [$"POST /api/mycelium/library-seeds/{Named}/load"] = client => client.LoadLibrarySeedAsync(AnyName),
