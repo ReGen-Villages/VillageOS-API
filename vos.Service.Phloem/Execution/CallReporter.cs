@@ -1,4 +1,5 @@
 using System.Net;
+using vos.Service.Phloem.Services;
 using vos.Service.Shared;
 using vos.Service.Shared.ServiceCalls;
 
@@ -26,7 +27,7 @@ public sealed class CallReporter
         _ when !RunStatus.IsFinished(status) => CallReport.Received,
         RunStatus.Succeeded or RunStatus.Rehearsed => CallReport.Completed,
         RunStatus.Cancelled => CallReport.Stopped(RunStatus.StoppedBecause(error)),
-        _ => CallReport.Failed(string.IsNullOrWhiteSpace(error) ? $"The run ended {status}, and its record gives no reason." : error),
+        _ => CallReport.Failed(string.IsNullOrWhiteSpace(error) ? $"The run ended {status}, and its record gives no reason." : SignedParts.LeftOutOf(error)),
     };
 
     public Task SendAsync(Guid runId, Guid callRecordId, CallReport report)

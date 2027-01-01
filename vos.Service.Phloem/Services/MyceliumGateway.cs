@@ -1063,7 +1063,7 @@ public sealed class MyceliumGateway : MyceliumClientBase, IMyceliumGateway, IAsy
     private static Dictionary<string, object> Envelopes(IReadOnlyDictionary<string, string?> properties) =>
         properties.ToDictionary(
             property => property.Key,
-            property => (object)new { typeInfo = PropertyType, value = property.Value });
+            property => (object)new { typeInfo = PropertyType, value = SignedParts.LeftOutOf(property.Value) });
 
     private Task SetPropertyAsync(Guid thingId, string name, string value, CancellationToken cancellationToken, string type = PropertyType) =>
         PutPropertyAsync($"things/{thingId}", name, value, cancellationToken, type);
@@ -1072,7 +1072,7 @@ public sealed class MyceliumGateway : MyceliumClientBase, IMyceliumGateway, IAsy
     {
         var client = await CreateAuthenticatedClientAsync(TimeSpan.FromSeconds(15));
         var response = await client.PutAsync($"{MyceliumUrl}/api/{holder}/properties",
-            JsonContent.Create(new { name, type, value }), cancellationToken);
+            JsonContent.Create(new { name, type, value = SignedParts.LeftOutOf(value) }), cancellationToken);
         await EnsureAcceptedAsync(response, $"the write of {name}", cancellationToken);
     }
 

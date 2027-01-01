@@ -1288,6 +1288,28 @@ public class MyceliumGatewayTests
         written.Count(body => body.Contains("proposedThings")).Should().Be(6);
     }
 
+    [Fact]
+    public async Task No_error_and_no_reason_the_gateway_writes_quotes_a_signed_part()
+    {
+        var runId = Guid.NewGuid();
+        var nodeId = Guid.NewGuid();
+        var part = SignedPartsTests.APart();
+        var error = $"Its rule answered \"{part}\", and a rule answers true or false.";
+        var (gateway, handler) = NewGateway();
+
+        await gateway.CreateRunAsync(runId, Guid.NewGuid(), CancellationToken.None, refusal: error);
+        await gateway.SetNodeRunStatusAsync(runId, nodeId, "Gauge", RunStatus.Failed, error, CancellationToken.None);
+        await gateway.RecordAttemptAsync(runId, nodeId, null,
+            new AttemptRecord(1, DateTimeOffset.UnixEpoch, DateTimeOffset.UnixEpoch, RunStatus.Failed, error), CancellationToken.None);
+        await gateway.SetRunStatusAsync(runId, RunStatus.Failed, CancellationToken.None, error);
+        await gateway.WriteStopRequestAsync(runId, Guid.NewGuid(), part, CancellationToken.None);
+
+        var written = await Task.WhenAll(handler.Requests.Where(request => request.Content is not null)
+            .Select(request => request.Content!.ReadAsStringAsync()));
+        written.Should().NotContain(body => body.Contains(part));
+        written.Count(body => body.Contains("(a signed part)")).Should().Be(5);
+    }
+
     // The result is known only once the run ends, and the property route sets a property the Thing already
     // carries — so a run that does not declare it at creation can never be given one.
     [Fact]

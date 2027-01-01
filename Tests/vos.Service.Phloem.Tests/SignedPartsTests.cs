@@ -59,6 +59,37 @@ public class SignedPartsTests
     [MemberData(nameof(WhatIsNoPart))]
     public void A_value_without_a_part_stays_letter_by_letter(string json) => WithoutParts(json).Should().Be(json);
 
+    [Fact]
+    public void A_sentence_that_quotes_parts_keeps_its_words_and_loses_the_parts()
+    {
+        SignedParts.LeftOutOf($"Its rule answered \"{APart()}\", and parts.{APart()} is no Thing.")
+            .Should().Be("Its rule answered \"(a signed part)\", and parts.(a signed part) is no Thing.");
+    }
+
+    [Fact]
+    public void A_sentence_inside_written_JSON_loses_the_part_it_quotes()
+    {
+        var written = JsonSerializer.Serialize(new { note = $"It answered \"{APart()}\"." });
+
+        SignedParts.LeftOutOf(written).Should().Be(JsonSerializer.Serialize(new { note = "It answered \"(a signed part)\"." }));
+    }
+
+    [Theory]
+    [InlineData("The gauge north.weir.level answered nothing.")]
+    [InlineData("eyJ.is.no header")]
+    [InlineData("")]
+    [InlineData(null)]
+    public void A_sentence_without_a_part_stays_letter_by_letter(string? sentence) =>
+        SignedParts.LeftOutOf(sentence).Should().Be(sentence);
+
+    [Fact]
+    public void A_sentence_that_quotes_another_signed_text_keeps_it()
+    {
+        var sentence = $"The service answered {Signed("""{"alg":"RS256","typ":"JWT"}""", "{}")}.";
+
+        SignedParts.LeftOutOf(sentence).Should().Be(sentence);
+    }
+
     [Theory]
     [InlineData("no JSON")]
     [InlineData("""{"fragment":{"Things":7}}""")]

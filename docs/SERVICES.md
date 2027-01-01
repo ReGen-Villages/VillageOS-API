@@ -1626,7 +1626,8 @@ binds, all that one answer named in one fragment, so none is related when the br
 run itself keeps `parameters` as given, and the fragment that writes `finishedUtc` when it ends also
 retracts the relationship that holds it, unless a report on it is still owed. No text the orchestrator
 writes into the model holds a signed part: the number of Things and relationships it proposes stands in
-its place, as `proposedThings` and `proposedRelationships`.
+its place, as `proposedThings` and `proposedRelationships`. A sentence that quotes one, such as the error
+of a rule, says `(a signed part)` there.
 
 **The broker retires finished runs.** The orchestrator reads no finished run and deletes none. The run
 kind's template declares, along the predicate the `RetiringState` role binds, the state a run must be

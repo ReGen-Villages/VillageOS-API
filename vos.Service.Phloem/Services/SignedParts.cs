@@ -1,15 +1,28 @@
 using System.Buffers.Text;
+using System.Diagnostics.CodeAnalysis;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using System.Text.RegularExpressions;
 using vos.Service.Phloem.Execution;
 
 namespace vos.Service.Phloem.Services;
 
 // Somebody who may read a run's record need not be allowed to read what a part proposes, so no text the engine stores holds one.
-public static class SignedParts
+public static partial class SignedParts
 {
     private const string Kind = "vos-part";
     private const string ProposedThings = "proposedThings";
+
+    // How every header of a signed text begins once it is encoded, because it is a JSON object: {" becomes eyJ.
+    private const string HeaderBegins = "eyJ";
+
+    // In JSON text the letter before a header may end an escape: a quotation mark is written \u0022.
+    [GeneratedRegex($@"(?:(?<![A-Za-z0-9_-])|(?<=\\u[0-9A-Fa-f]{{4}})){HeaderBegins}[A-Za-z0-9_-]*\.[A-Za-z0-9_-]*\.[A-Za-z0-9_-]*")]
+    private static partial Regex SignedText();
+
+    [return: NotNullIfNotNull(nameof(text))]
+    public static string? LeftOutOf(string? text) =>
+        text is null ? null : SignedText().Replace(text, found => IsOne(found.Value) ? "(a signed part)" : found.Value);
 
     public static JsonElement LeftOutOf(JsonElement value) =>
         HoldsOne(value) ? PayloadMapping.ToElement(Without(value)) : value;
@@ -39,7 +52,8 @@ public static class SignedParts
     };
 
     private static bool IsOne(string text) =>
-        text.Split('.') is [var header, _, _]
+        text.StartsWith(HeaderBegins, StringComparison.Ordinal)
+        && text.Split('.') is [var header, _, _]
         && Decoded(header) is { ValueKind: JsonValueKind.Object } members
         && members.TryGetProperty("typ", out var kind) && kind.ValueKind == JsonValueKind.String && kind.ValueEquals(Kind);
 
