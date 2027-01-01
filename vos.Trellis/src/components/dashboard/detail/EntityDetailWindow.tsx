@@ -267,7 +267,7 @@ function RelationGroups({
                 <div key={edge.thingId} className="rounded-md border border-zinc-200 dark:border-zinc-700">
                   <button
                     onClick={() => openDetail(edge.thingId)}
-                    className="block w-full text-left px-2 py-1.5 hover:bg-zinc-50 dark:hover:bg-zinc-800 transition-colors"
+                    className="block w-full text-start px-2 py-1.5 hover:bg-zinc-50 dark:hover:bg-zinc-800 transition-colors"
                   >
                     <div className="text-[10px] uppercase tracking-wide text-zinc-400 dark:text-zinc-500 truncate">
                       {edge.subjectName} <span className="mx-0.5">{group.predicate} →</span> {edge.targetName}
@@ -290,7 +290,7 @@ function RelationGroups({
                     )}
                   </button>
                   {edge.children.length > 0 && (
-                    <div className="ml-3 mb-1.5 mr-1.5 pl-2 border-l border-zinc-200 dark:border-zinc-700">
+                    <div className="ms-3 mb-1.5 me-1.5 ps-2 border-s border-zinc-200 dark:border-zinc-700">
                       <RelationGroups relations={edge.children} statesById={statesById} openDetail={openDetail} declaredTypes={declaredTypes} numbers={numbers} />
                     </div>
                   )}

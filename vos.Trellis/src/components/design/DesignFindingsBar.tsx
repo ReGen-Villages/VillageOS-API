@@ -30,7 +30,7 @@ export function DesignFindingsBar({ findings, onSelect }: { findings: DesignFind
             )
           }
           className={clsx(
-            'block w-full text-left text-xs hover:underline',
+            'block w-full text-start text-xs hover:underline',
             finding.severity === 'refusal' ? 'text-red-700 dark:text-red-400' : 'text-amber-700 dark:text-amber-400',
           )}
         >

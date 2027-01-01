@@ -83,7 +83,7 @@ function ConsiderationRow({
         )}
       </span>
       {comparisons.map((comparison, position) => (
-        <span key={comparison.candidate?.id ?? position} className="flex flex-wrap items-center gap-x-1.5 pl-3">
+        <span key={comparison.candidate?.id ?? position} className="flex flex-wrap items-center gap-x-1.5 ps-3">
           {comparison.candidate && <ThingLink thing={comparison.candidate} openDetail={openDetail} />}
           <span className="font-mono text-zinc-700 dark:text-zinc-200">
             {measureText(comparison)}
@@ -91,7 +91,7 @@ function ConsiderationRow({
         </span>
       ))}
       {consideration.half === 'refusal' && (named.length > 0 || total !== undefined) && (
-        <span className="flex flex-wrap items-center gap-x-1.5 pl-3 text-zinc-400 dark:text-zinc-500">
+        <span className="flex flex-wrap items-center gap-x-1.5 ps-3 text-zinc-400 dark:text-zinc-500">
           {t('entityDetail.decisionTurnedAway')}
           {named.map((candidate) => (
             <ThingLink key={candidate.id} thing={candidate} openDetail={openDetail} />

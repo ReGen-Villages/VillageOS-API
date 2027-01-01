@@ -136,6 +136,9 @@ public sealed class AssistedSendingTests : IDisposable
         return opened;
     }
 
+    private static string Stated(string property, string number) =>
+        $"\"{property}\":{{\"typeInfo\":\"{VosTypeNames.Double}\",\"value\":{number}";
+
     private int UnsentFiles() => Directory.Exists(_unsentFolder) ? Directory.GetFiles(_unsentFolder).Length : 0;
 
     [Fact]
@@ -154,8 +157,8 @@ public sealed class AssistedSendingTests : IDisposable
         submissions.Should().OnlyContain(submission => submission.GetProperty("sent").GetBoolean());
         WhyFilesWereNotKept(submissions).Should().OnlyContain(reason => reason == null);
         broker.Submissions.Should().HaveCount(2);
-        broker.Submissions[0].Should().Contain("south field").And.Contain("47.22");
-        broker.Submissions[1].Should().Contain("west field").And.Contain("47.21").And.Contain("8.31");
+        broker.Submissions[0].Should().Contain("south field").And.Contain(Stated("latitude", "47.22"));
+        broker.Submissions[1].Should().Contain("west field").And.Contain(Stated("latitude", "47.21")).And.Contain(Stated("longitude", "8.31"));
         broker.Submissions.Should().OnlyContain(submission => submission.Contains(WillowBend.Word("imported-from-file")));
 
         foreach (var reference in submissions.Select(submission => submission.GetProperty("reference").GetString()!))

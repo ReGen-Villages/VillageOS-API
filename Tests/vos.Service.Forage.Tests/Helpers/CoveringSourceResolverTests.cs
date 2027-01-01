@@ -345,6 +345,7 @@ public class CoveringSourceResolverTests
     {
         SourceCovering(model, "ClimateHistory", "Portugal");
         model.WithValue("ClimateHistory", "historyYears", "10")
+             .WithValue("ClimateHistory", "daysUntilYearCounts", "7")
              .WithValue("ClimateHistory", "granularity", "\"hourly\"")
              .Bound(CoveringSourceResolver.ProvidedVariableRole, "provides")
              .Relate("ClimateHistory", "provides", "temperatureCelsius")
@@ -434,20 +435,51 @@ public class CoveringSourceResolverTests
     }
 
     [Fact]
-    public void Resolve_ASiteStatingItsOffset_IsAskedForTheYearsCompleteInItsOwnTime()
+    public void Bug10887_Resolve_TwoSitesAroundNewYear_AreAskedForTheSameYearsWhetherOrNotTheyStateTheirOffset()
     {
-        var justAfterMidnightInKiribati = new DateTimeOffset(2025, 12, 31, 10, 30, 0, TimeSpan.Zero);
+        var newYearAtOneSiteOnly = new DateTimeOffset(2026, 12, 31, 22, 11, 0, TimeSpan.Zero);
         var model = ClimateHistory(new ModelBuilder()
-            .Relate("WillowBend", CoverageWords.IsIn, "Portugal"));
-        var stating = ClimateHistory(new ModelBuilder()
             .Relate("WillowBend", CoverageWords.IsIn, "Portugal")
-            .WithValue("WillowBend", CoveringSourceResolver.UtcOffsetProperty, "50400"));
+            .Relate("AlderCreek", CoverageWords.IsIn, "Portugal")
+            .WithValue("WillowBend", CoveringSourceResolver.UtcOffsetProperty, "7200"));
 
-        var unstated = CoveringSourceResolver.Resolve(model.Build(), model.Id("WillowBend"), justAfterMidnightInKiribati)[0].Calls[0].Values;
-        var stated = CoveringSourceResolver.Resolve(stating.Build(), stating.Id("WillowBend"), justAfterMidnightInKiribati)[0].Calls[0].Values;
+        WindowOf(model, "WillowBend", newYearAtOneSiteOnly).Should().Be(("2016-01-01", "2025-12-31"));
+        WindowOf(model, "AlderCreek", newYearAtOneSiteOnly).Should().Be(("2016-01-01", "2025-12-31"));
+    }
 
-        (unstated["startDate"], unstated["endDate"]).Should().Be(("2015-01-01", "2024-12-31"));
-        (stated["startDate"], stated["endDate"]).Should().Be(("2016-01-01", "2025-12-31"));
+    [Theory]
+    [InlineData("7", "2027-01-07T23:59:59Z", "2016-01-01", "2025-12-31")]
+    [InlineData("7", "2027-01-08T00:00:00Z", "2017-01-01", "2026-12-31")]
+    [InlineData("30", "2027-01-30T23:59:59Z", "2016-01-01", "2025-12-31")]
+    [InlineData("30", "2027-01-31T00:00:00Z", "2017-01-01", "2026-12-31")]
+    [InlineData("0", "2027-01-01T00:00:00Z", "2017-01-01", "2026-12-31")]
+    public void Bug10887_Resolve_AYearCountsAsManyDaysAfterItEndsAsTheSourceStates(string days, string now, string start, string end)
+    {
+        var model = ClimateHistory(new ModelBuilder()
+            .Relate("WillowBend", CoverageWords.IsIn, "Portugal"))
+            .WithValue("ClimateHistory", "daysUntilYearCounts", days);
+
+        WindowOf(model, "WillowBend", DateTimeOffset.Parse(now, System.Globalization.CultureInfo.InvariantCulture)).Should().Be((start, end));
+    }
+
+    [Theory]
+    [InlineData("null")]
+    [InlineData("-1")]
+    [InlineData("\"seven\"")]
+    public void Bug10887_Resolve_ASourceNotStatingWhenAYearCounts_GivesNoWindow(string days)
+    {
+        var model = ClimateHistory(new ModelBuilder()
+            .Relate("WillowBend", CoverageWords.IsIn, "Portugal"))
+            .WithValue("ClimateHistory", "daysUntilYearCounts", days);
+
+        CoveringSourceResolver.Resolve(model.Build(), model.Id("WillowBend"), Now)[0].Calls[0].Values
+            .Should().NotContainKey("startDate").And.NotContainKey("endDate");
+    }
+
+    private static (string Start, string End) WindowOf(ModelBuilder model, string site, DateTimeOffset now)
+    {
+        var values = CoveringSourceResolver.Resolve(model.Build(), model.Id(site), now)[0].Calls[0].Values;
+        return (values["startDate"], values["endDate"]);
     }
 
     [Fact]

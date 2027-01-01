@@ -43,4 +43,7 @@ public static class EffectivePropertyResolver
         value = default;
         return false;
     }
+
+    public static string Ambiguity(string name, IEnumerable<string> conflicts) =>
+        $"Endpoint thing has ambiguous properties for {name}: {string.Join(", ", conflicts)}.";
 }

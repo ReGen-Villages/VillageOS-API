@@ -95,23 +95,23 @@ export function Funnel({
               } ${isActive ? 'bg-blue-50 dark:bg-blue-900/20 ring-1 ring-blue-400' : clickable ? 'hover:bg-zinc-50 dark:hover:bg-zinc-700/40' : ''}`}
               style={{ gridTemplateColumns: '104px 1fr 96px' }}
             >
-              <div className="text-right">
+              <div className="text-end">
                 <div className="text-[12.5px] font-semibold text-zinc-600 dark:text-zinc-300 leading-tight">{stage.label}</div>
                 {stage.sublabel && <div className="text-[10px] text-zinc-400 dark:text-zinc-500">{stage.sublabel}</div>}
               </div>
               <div className="h-[26px] flex items-center">
                 {isMissing ? (
-                  <span className="pl-2.5 text-[12px] font-bold text-zinc-400 dark:text-zinc-500">—</span>
+                  <span className="ps-2.5 text-[12px] font-bold text-zinc-400 dark:text-zinc-500">—</span>
                 ) : (
                   <div
-                    className="h-[26px] rounded-md flex items-center pl-2.5 text-white text-[12px] font-bold tabular-nums transition-[width] duration-500"
+                    className="h-[26px] rounded-md flex items-center ps-2.5 text-white text-[12px] font-bold tabular-nums transition-[width] duration-500"
                     style={{ width: `${w}%`, background: color, minWidth: 34 }}
                   >
                     {counts[i].loading ? '' : formatNumber(count, 'integer')}
                   </div>
                 )}
               </div>
-              <div className="text-right text-[11px] text-zinc-400 dark:text-zinc-500">
+              <div className="text-end text-[11px] text-zinc-400 dark:text-zinc-500">
                 {i === 0 ? t('widgets.funnel.entry') : conv === null ? '—' : t('widgets.funnel.kept', { percent: conv })}
               </div>
             </div>

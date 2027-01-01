@@ -236,7 +236,7 @@ function DesignWorkbench({ opened, started, pages }: { opened?: DesignablePage; 
           </span>
           {dirty && <span className="text-[11px] text-amber-700 dark:text-amber-400">{t('design.unsaved')}</span>}
 
-          <div className="ml-auto flex items-center gap-2 flex-wrap">
+          <div className="ms-auto flex items-center gap-2 flex-wrap">
             {keepsInPlace ? (
               <>
                 <button type="button" className={headerButtonClass} disabled={busy || !dirty || refused} title={refused ? t('design.findings.refused') : undefined} onClick={() => void keep()}>

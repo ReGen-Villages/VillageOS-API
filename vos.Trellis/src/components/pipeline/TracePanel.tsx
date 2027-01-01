@@ -25,7 +25,7 @@ export function TracePanel({ thingName, runs, error, onOpenRun, onStop }: Props)
       <div className="flex flex-wrap items-center gap-2">
         <h2 className="text-base font-semibold text-zinc-800 dark:text-zinc-100">{title}</h2>
         {goingAbout > 0 && (
-          <button type="button" onClick={stop} className="ml-auto flex items-center gap-1 px-3 py-1 text-sm rounded bg-amber-600 text-white">
+          <button type="button" onClick={stop} className="ms-auto flex items-center gap-1 px-3 py-1 text-sm rounded bg-amber-600 text-white">
             <Ban size={14} /> {t('pipeline.trace.stopEvery', { name: thingName })}
           </button>
         )}
@@ -35,10 +35,10 @@ export function TracePanel({ thingName, runs, error, onOpenRun, onStop }: Props)
       <ul className="space-y-2">
         {runs.map((run) => (
           <li key={run.runId} className="rounded border border-zinc-200 dark:border-zinc-700 p-2 text-sm">
-            <button type="button" onClick={() => onOpenRun(run)} className="w-full text-left hover:underline">
+            <button type="button" onClick={() => onOpenRun(run)} className="w-full text-start hover:underline">
               <span className="font-medium text-zinc-800 dark:text-zinc-100">{run.pipelineName || t('pipeline.runLabel')}</span>
-              <span className="ml-2 text-xs text-zinc-500">{run.startedUtc.slice(0, 16).replace('T', ' ')}</span>
-              <span className={clsx('ml-2 text-xs', RUN_STATUS_COLOR[run.status])}>{run.status}</span>
+              <span className="ms-2 text-xs text-zinc-500">{run.startedUtc.slice(0, 16).replace('T', ' ')}</span>
+              <span className={clsx('ms-2 text-xs', RUN_STATUS_COLOR[run.status])}>{run.status}</span>
             </button>
             <div className="flex flex-wrap gap-2 text-xs text-zinc-600 dark:text-zinc-300">
               {run.about && <span>{t('pipeline.trace.about')}</span>}

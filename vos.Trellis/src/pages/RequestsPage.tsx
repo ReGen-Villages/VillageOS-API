@@ -114,7 +114,7 @@ function RequestLogView({ connection, onOpen }: { connection?: string; onOpen: (
           <div className="p-3 text-sm text-zinc-500">{t('requests.waiting')}</div>
         ) : (
           <table className="w-full text-xs">
-            <thead className="text-left text-zinc-500">
+            <thead className="[&_th]:text-start text-zinc-500">
               <tr>
                 <th className="px-3 py-2">{t('requests.time')}</th>
                 <th className="px-3 py-2">{t('requests.status')}</th>

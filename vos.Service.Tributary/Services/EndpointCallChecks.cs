@@ -83,21 +83,29 @@ public static class EndpointCallChecks
         {
             var missing = EndpointKindResolver.MissingRequirements(kind, effective);
             var aTokenServes = kind?.Name == TokenExchangeMechanism && missing.Intersect(TokenExchangeSettings).Any();
-            if (aTokenServes && StatesAToken(effective))
+            if (aTokenServes)
             {
-                missing = missing.Except(TokenExchangeSettings).ToList();
-                aTokenServes = false;
+                if (!TryOptionalText(effective, TokenProperty, out var token, out var tokenStatedTwice))
+                    return tokenStatedTwice;
+                if (!string.IsNullOrWhiteSpace(token))
+                {
+                    missing = missing.Except(TokenExchangeSettings).ToList();
+                    aTokenServes = false;
+                }
             }
-            if (missing.Count > 0)
-                return Refusal.BadRequest(
+            if (missing.Count == 0)
+                continue;
+
+            return missing.Select(setting => StatedTwice(effective, setting)).FirstOrDefault(refusal => refusal is not null)
+                ?? Refusal.BadRequest(
                     $"Endpoint reaches kind '{kind!.Name}' but does not supply: {string.Join(", ", missing)}."
                     + (aTokenServes ? " Supply the settings for asking for a token, or state a token issued beforehand." : ""));
         }
         return null;
     }
 
-    private static bool StatesAToken(IReadOnlyDictionary<string, JsonElement> effective) =>
-        TryOptionalText(effective, TokenProperty, out var token, out _) && !string.IsNullOrWhiteSpace(token);
+    private static Refusal? StatedTwice(IReadOnlyDictionary<string, JsonElement> effective, string setting) =>
+        TryOptionalText(effective, setting, out _, out var refusal) ? null : refusal;
 
     // A byte-level read wrapped in a base64 envelope. What presupposes a decodable string body —
     // a transform, offset paging — is refused by the check that knows about it.
@@ -139,18 +147,16 @@ public static class EndpointCallChecks
         [NotNullWhen(false)] out Refusal? refusal)
     {
         address = null;
-        List<string>? urlConflicts;
-        List<string>? methodConflicts = null;
-
-        if (!EffectivePropertyResolver.TryGetEffectiveProperty(effective, "url", out var urlElement, out urlConflicts)
-            || !EffectivePropertyResolver.TryGetEffectiveProperty(effective, "httpMethod", out var methodElement, out methodConflicts))
+        var hasUrl = EffectivePropertyResolver.TryGetEffectiveProperty(effective, "url", out var urlElement, out var urlConflicts);
+        var hasMethod = EffectivePropertyResolver.TryGetEffectiveProperty(effective, "httpMethod", out var methodElement, out var methodConflicts);
+        if (urlConflicts != null || methodConflicts != null)
         {
-            refusal = urlConflicts != null || methodConflicts != null
-                ? new Refusal(400, "Endpoint thing has ambiguous properties for url/httpMethod.", new Dictionary<string, object?>
-                {
-                    ["conflicts"] = new Dictionary<string, List<string>?> { ["url"] = urlConflicts, ["httpMethod"] = methodConflicts },
-                })
-                : Refusal.BadRequest("Endpoint thing is missing required properties: url, httpMethod");
+            refusal = Ambiguous(new() { ["url"] = urlConflicts, ["httpMethod"] = methodConflicts });
+            return false;
+        }
+        if (!hasUrl || !hasMethod)
+        {
+            refusal = Refusal.BadRequest("Endpoint thing is missing required properties: url, httpMethod");
             return false;
         }
 
@@ -596,10 +602,13 @@ public static class EndpointCallChecks
             + $"It implements: {string.Join(", ", implemented)}.");
 
     private static Refusal AmbiguousProperty(string name, List<string> conflicts) =>
-        new(400, $"Endpoint thing has ambiguous properties for {name}.", new Dictionary<string, object?>
-        {
-            ["conflicts"] = new Dictionary<string, List<string>> { [name] = conflicts },
-        });
+        Ambiguous(new() { [name] = conflicts });
+
+    private static Refusal Ambiguous(Dictionary<string, List<string>?> conflicts) =>
+        new(400,
+            string.Join(" ", conflicts.Where(entry => entry.Value != null)
+                .Select(entry => EffectivePropertyResolver.Ambiguity(entry.Key, entry.Value!))),
+            new Dictionary<string, object?> { ["conflicts"] = conflicts });
 
     private static string? Text(JsonElement element) =>
         element.ValueKind == JsonValueKind.String ? element.GetString() : element.ToString();

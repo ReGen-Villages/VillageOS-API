@@ -127,6 +127,40 @@ public class EndpointCallChecksTests
         refusal.Error.Should().Contain("ModelAsset").And.Contain("assetSubject");
     }
 
+    [Fact]
+    public void Bug10881_UnmetRequirement_SettingStatedTwice_IsAnsweredAsStatedTwiceBeforeOneThatIsMissing()
+    {
+        var kinds = new EndpointKinds(null, null, null, null, ModelAsset);
+
+        var refusal = EndpointCallChecks.UnmetRequirement(
+            kinds, Effective(("Endpoint.assetSubject", "SiteAlpha"), ("Other.assetSubject", "SiteBeta")));
+
+        refusal!.StatusCode.Should().Be(400);
+        refusal.Error.Should().Be(
+            "Endpoint thing has ambiguous properties for assetSubject: Endpoint.assetSubject, Other.assetSubject.");
+        refusal.Detail!["conflicts"].Should().BeEquivalentTo(
+            new Dictionary<string, List<string>> { ["assetSubject"] = ["Endpoint.assetSubject", "Other.assetSubject"] });
+    }
+
+    [Fact]
+    public void Bug10881_UnmetRequirement_TokenStatedTwice_IsAnsweredAsStatedTwice()
+    {
+        var kinds = new EndpointKinds(null, new ResolvedKind("TokenExchangeAuthentication", ["tokenUrl"]), null, null, null);
+
+        EndpointCallChecks.UnmetRequirement(kinds, Effective(("Endpoint.token", "ONE"), ("Other.token", "TWO")))!
+            .Error.Should().Be("Endpoint thing has ambiguous properties for token: Endpoint.token, Other.token.");
+    }
+
+    [Fact]
+    public void UnmetRequirement_StatedToken_ExcusesAnExchangeSettingStatedTwice()
+    {
+        var kinds = new EndpointKinds(null, new ResolvedKind("TokenExchangeAuthentication", ["tokenUrl"]), null, null, null);
+
+        EndpointCallChecks.UnmetRequirement(kinds, Effective(
+                ("token", "ISSUED"), ("Endpoint.tokenUrl", "https://one"), ("Other.tokenUrl", "https://two")))
+            .Should().BeNull();
+    }
+
     [Theory]
     [InlineData(null, false)]
     [InlineData("JsonResponse", false)]
@@ -181,6 +215,19 @@ public class EndpointCallChecksTests
         refusal!.Error.Should().Contain("ambiguous");
         refusal.Detail!["conflicts"].Should().BeEquivalentTo(
             new Dictionary<string, List<string>?> { ["url"] = ["a.url", "b.url"], ["httpMethod"] = null });
+    }
+
+    [Fact]
+    public void Bug10881_TryAddress_BothKeysDeclaredTwice_NamesEveryPathOfBoth()
+    {
+        var effective = Effective(
+            ("a.url", "https://one"), ("b.url", "https://two"), ("a.httpMethod", "GET"), ("b.httpMethod", "POST"));
+
+        EndpointCallChecks.TryAddress(effective, null, out _, out var refusal).Should().BeFalse();
+
+        refusal!.Error.Should().Be(
+            "Endpoint thing has ambiguous properties for url: a.url, b.url. "
+            + "Endpoint thing has ambiguous properties for httpMethod: a.httpMethod, b.httpMethod.");
     }
 
     [Fact]

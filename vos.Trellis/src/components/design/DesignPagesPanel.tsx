@@ -20,7 +20,7 @@ export function DesignPagesPanel({ pages, openedId, onOpen, onStart }: Props) {
   const { t } = useTranslation();
 
   return (
-    <aside className="w-full max-h-40 md:w-56 md:max-h-none flex-shrink-0 flex flex-col border-b md:border-b-0 md:border-r border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900">
+    <aside className="w-full max-h-40 md:w-56 md:max-h-none flex-shrink-0 flex flex-col border-b md:border-b-0 md:border-e border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900">
       <h2 className="px-3 pt-3 pb-1 text-[11px] uppercase tracking-wide text-zinc-500 dark:text-zinc-400">{t('design.pages.title')}</h2>
       <ul className="flex-1 overflow-y-auto p-2 space-y-0.5">
         {pages.map((page) => (
@@ -30,7 +30,7 @@ export function DesignPagesPanel({ pages, openedId, onOpen, onStart }: Props) {
               aria-label={t('design.pages.open', { name: page.specification.title })}
               onClick={() => onOpen(page)}
               className={clsx(
-                'w-full text-left rounded-md px-2.5 py-2 text-sm',
+                'w-full text-start rounded-md px-2.5 py-2 text-sm',
                 page.id === openedId
                   ? 'bg-blue-100 text-blue-800 dark:bg-blue-900/30 dark:text-blue-300'
                   : 'text-zinc-700 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800',

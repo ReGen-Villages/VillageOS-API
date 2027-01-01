@@ -1,13 +1,19 @@
 import { useCallback, useRef, useState } from 'react';
+import { pageRunsRightToLeft } from '../i18n/languages';
 
-/** `handleSide` lets one gesture, pulling the handle away from the canvas, mean the same on both sides of the
+/** `handleSide` lets one gesture, pulling the handle towards the canvas, widen a panel on either side of the
  *  screen. A width is not saved, because it is where someone put a panel while working, not a setting. */
 export interface PanelWidthBounds {
   initial: number;
   min: number;
   max: number;
   /** Which side of the panel the handle sits on — the side the canvas is on. */
-  handleSide: 'left' | 'right';
+  handleSide: 'start' | 'end';
+}
+
+function widthGainedByMovingRight(distance: number, handleSide: PanelWidthBounds['handleSide']): number {
+  const handleIsOnTheRight = (handleSide === 'end') !== pageRunsRightToLeft();
+  return handleIsOnTheRight ? distance : -distance;
 }
 
 /** How much one arrow key moves the handle. Coarse enough to cross a panel in a few presses. */
@@ -54,7 +60,7 @@ export function usePanelWidth({ initial, min, max, handleSide }: PanelWidthBound
       const start = from.current;
       if (!start) return;
       const travelled = event.clientX - start.pointerX;
-      setWidth(held(start.width + (handleSide === 'right' ? travelled : -travelled)));
+      setWidth(held(start.width + widthGainedByMovingRight(travelled, handleSide)));
     },
     [handleSide, held],
   );
@@ -77,7 +83,7 @@ export function usePanelWidth({ initial, min, max, handleSide }: PanelWidthBound
       const towards = event.key === 'ArrowRight' ? 1 : event.key === 'ArrowLeft' ? -1 : 0;
       if (towards === 0) return;
       event.preventDefault();
-      setWidth((standing) => held(standing + towards * KEYBOARD_STEP * (handleSide === 'right' ? 1 : -1)));
+      setWidth((standing) => held(standing + widthGainedByMovingRight(towards * KEYBOARD_STEP, handleSide)));
     },
     [handleSide, held],
   );

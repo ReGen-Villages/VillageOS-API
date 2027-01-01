@@ -7,13 +7,13 @@ import { changeLanguage } from '../../i18n';
 import { SUPPORTED_LANGUAGES } from '../../i18n/languages';
 
 /** Opens upward, for the sidebar footer. Pass `openDirection="down"` near the top of the viewport, and
- *  `align="right"` against the right edge, so the menu opens on screen. */
+ *  `align="end"` against the edge where a line of text ends, so the menu opens on screen. */
 export function LanguageSwitcher({
   openDirection = 'up',
-  align = 'left',
+  align = 'start',
 }: {
   openDirection?: 'up' | 'down';
-  align?: 'left' | 'right';
+  align?: 'start' | 'end';
 }) {
   const { t, i18n } = useTranslation();
   const [isOpen, setIsOpen] = useState(false);
@@ -51,7 +51,7 @@ export function LanguageSwitcher({
           aria-label={t('language.select')}
           className={clsx(
             'absolute z-20 max-h-64 w-44 overflow-auto rounded-md border border-zinc-200 bg-white py-1 shadow-lg dark:border-zinc-700 dark:bg-zinc-800',
-            align === 'right' ? 'right-0' : 'left-0',
+            align === 'end' ? 'end-0' : 'start-0',
             openDirection === 'down' ? 'top-full mt-1' : 'bottom-full mb-1',
           )}
         >
@@ -66,7 +66,7 @@ export function LanguageSwitcher({
                   aria-label={language.label}
                   onClick={() => select(language.code)}
                   className={clsx(
-                    'flex w-full items-center gap-2.5 px-3 py-1.5 text-left text-sm transition-colors',
+                    'flex w-full items-center gap-2.5 px-3 py-1.5 text-start text-sm transition-colors',
                     isActive
                       ? 'bg-blue-100 text-blue-700 dark:bg-blue-900/40 dark:text-blue-300'
                       : 'text-zinc-700 hover:bg-zinc-100 dark:text-zinc-200 dark:hover:bg-zinc-700',

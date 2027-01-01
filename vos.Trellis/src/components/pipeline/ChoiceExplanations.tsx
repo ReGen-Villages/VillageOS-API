@@ -64,7 +64,7 @@ export function OfferedChoices({ offered, chosenId, explanations, nameOf }: Offe
         <details>
           <summary className="cursor-pointer text-blue-500 hover:text-blue-600">{t('pipeline.explained.explainAll')}</summary>
           {explained.map(({ id, texts }) => (
-            <div key={id} className="mt-1 border-l-2 border-zinc-200 dark:border-zinc-700 pl-1">
+            <div key={id} className="mt-1 border-s-2 border-zinc-200 dark:border-zinc-700 ps-1">
               <div className="font-medium">{nameOf(id)}</div>
               <ExplanationTexts label={nameOf(id)} texts={texts} />
             </div>

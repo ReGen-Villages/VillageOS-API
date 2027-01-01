@@ -114,12 +114,12 @@ export function LoginForm({ onLogin, onSelectModel, onCancel, error, loading, av
                 </svg>
                 <span className="font-medium">{t('authentication.loadingSeed', { file: startupProgress.CurrentFile })}</span>
               </div>
-              <div className="text-xs text-blue-700 dark:text-blue-300 pl-6">
+              <div className="text-xs text-blue-700 dark:text-blue-300 ps-6">
                 {startupProgress.Phase}
                 {startupProgress.ThingsLoaded > 0 && ` — ${t('authentication.thingsLoaded', { n: numberIn(startupProgress.ThingsLoaded) })}`}
                 {startupProgress.RelationshipsLoaded > 0 && `, ${t('authentication.relationshipsLoaded', { n: numberIn(startupProgress.RelationshipsLoaded) })}`}
               </div>
-              <div className="text-xs text-blue-600 dark:text-blue-400 pl-6">
+              <div className="text-xs text-blue-600 dark:text-blue-400 ps-6">
                 {t('authentication.autoSignIn')}
               </div>
             </div>

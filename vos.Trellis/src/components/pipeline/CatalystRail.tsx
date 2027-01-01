@@ -50,7 +50,7 @@ export function CatalystRail({ groups, onPlace, onOpenPipeline, onHandOver, onSh
     return (
       <span
         title={title}
-        className={clsx('mt-0.5 max-w-[45%] shrink-0 truncate text-right text-[10px]',
+        className={clsx('mt-0.5 max-w-[45%] shrink-0 truncate text-end text-[10px]',
           handledBy.by === 'drawing' ? 'text-emerald-700 dark:text-emerald-400'
           : handledBy.by === 'service' ? 'text-zinc-500 dark:text-zinc-400' : 'text-zinc-400 italic dark:text-zinc-500')}
       >
@@ -68,7 +68,7 @@ export function CatalystRail({ groups, onPlace, onOpenPipeline, onHandOver, onSh
             type="button"
             onClick={() => onOpenPipeline(row.starts!.id)}
             title={t('pipeline.catalysts.openTitle', { pipeline: row.starts.name })}
-            className="block w-full text-left break-words text-[12px] text-zinc-700 dark:text-zinc-300 hover:underline"
+            className="block w-full text-start break-words text-[12px] text-zinc-700 dark:text-zinc-300 hover:underline"
           >
             {words(row)}
           </button>
@@ -116,7 +116,7 @@ export function CatalystRail({ groups, onPlace, onOpenPipeline, onHandOver, onSh
 
   return (
     <SidePanel
-      side="left"
+      side="start"
       bounds={RAIL_BOUNDS}
       name={t('pipeline.catalysts.title')}
       labels={{ expand: t('pipeline.catalysts.expand'), collapse: t('pipeline.catalysts.collapse'), resize: t('pipeline.catalysts.resize') }}

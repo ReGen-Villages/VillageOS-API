@@ -59,7 +59,7 @@ export function Sidebar() {
       )}
       <aside
         className={clsx(
-          'flex-shrink-0 bg-zinc-50 dark:bg-zinc-900 border-r border-zinc-200 dark:border-zinc-700 flex flex-col transition-all duration-300',
+          'flex-shrink-0 bg-zinc-50 dark:bg-zinc-900 border-e border-zinc-200 dark:border-zinc-700 flex flex-col transition-all duration-300',
           overlaid ? 'fixed inset-y-0 start-0 z-40 w-56 shadow-xl' : isCollapsed ? 'w-16' : 'w-56'
         )}
       >

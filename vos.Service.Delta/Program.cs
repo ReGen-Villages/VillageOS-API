@@ -164,9 +164,15 @@ static async Task<IResult> HandleRegisterEndpointRequestAsync(
         if (JsonValueCoercion.TryGetStringProperty(request.Properties, "httpMethod", out var requestMethod)
             && !string.IsNullOrWhiteSpace(requestMethod))
             effectiveMethod = requestMethod;
-        else if (EffectivePropertyResolver.TryGetEffectiveProperty(template.Properties, "httpMethod", out var templateMethod, out _)
-            && templateMethod.ValueKind == JsonValueKind.String)
-            effectiveMethod = templateMethod.GetString();
+        else
+        {
+            var isDeclaredOnce = EffectivePropertyResolver.TryGetEffectiveProperty(
+                template.Properties, "httpMethod", out var templateMethod, out var conflicts);
+            if (conflicts is not null)
+                return Results.BadRequest(new { error = EffectivePropertyResolver.Ambiguity("httpMethod", conflicts) });
+            if (isDeclaredOnce && templateMethod.ValueKind == JsonValueKind.String)
+                effectiveMethod = templateMethod.GetString();
+        }
 
         if (string.IsNullOrWhiteSpace(effectiveMethod))
             return Results.BadRequest(new { error = "Endpoint httpMethod must be a non-empty string." });

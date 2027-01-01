@@ -132,6 +132,24 @@ public class RegisterEndpointTests
     }
 
     [Fact]
+    public async Task Bug10881_Handle_TemplateStatingTheMethodTwice_Returns400NamingBoth()
+    {
+        var model = new EndpointModelStandIn();
+        var root = model.Declare(Model, "Endpoint", isArchetype: true, new Dictionary<string, string?>
+        {
+            ["url"] = "", ["Resource.httpMethod"] = "GET", ["Other.httpMethod"] = "POST",
+        });
+        model.BindEndpointRole(Model, root);
+
+        var response = await HandleAsync(model, new { name = "MyEndpoint", properties = new { url = "https://x.example/" } });
+
+        response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        (await response.Content.ReadAsStringAsync()).Should().Contain(
+            "Endpoint thing has ambiguous properties for httpMethod: Resource.httpMethod, Other.httpMethod.");
+        model.ThingsCreated.Should().BeEmpty();
+    }
+
+    [Fact]
     public async Task Handle_TemplateDeclaringNoProperties_Returns500()
     {
         var model = new EndpointModelStandIn();
