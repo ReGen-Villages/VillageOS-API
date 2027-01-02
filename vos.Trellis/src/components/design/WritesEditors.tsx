@@ -9,6 +9,7 @@ import { StringsField } from './FieldControls';
 import { dropAt, replaceAt } from '../../utils/listEdits';
 import { kindOffers, memberOffers, nestedClass, offeredFor, predicateOffers, shownFor, smallButtonClass, withKey } from './fieldSupport';
 import { Removable } from './Removable';
+import { AdditionEditor, CorrectionEditor } from './ModelChangeEditors';
 
 /**
  * The two widgets that write, wired from the panel: what a press or a form asks for first, and what
@@ -109,9 +110,19 @@ export function ActionWritesEditor({
                   return (
                     <Removable key={index} name={choice.label || t('design.list.item', { position: index + 1 })} onRemove={() => writeChoices(dropAt(held.choices, index))}>
                       <TextField label={t('design.writes.choiceLabel')} value={choice.label} onCommit={(text) => setChoice('label', text)} />
-                      <TextField label={t('design.writes.choiceAct')} value={choice.act ?? ''} mono onCommit={(act) => setChoice('act', act.trim() || undefined)} />
-                      <OfferedField label={t('design.writes.choiceTarget')} value={choice.target ?? ''} mono offered={targets} onCommit={(target) => setChoice('target', target.trim() || undefined)} />
-                      <OfferedField label={t('design.writes.choiceViaPredicate')} value={choice.viaPredicate ?? ''} mono offered={predicates} onCommit={(predicate) => setChoice('viaPredicate', predicate.trim() || undefined)} />
+                      <SwitchField label={t('design.writes.correctsTheRow')} value={choice.changes !== undefined} onCommit={(on) => writeChoices(replaceAt(held.choices, index, { label: choice.label, ...(choice.asks && { asks: choice.asks }), ...(on && { changes: {} }) }))} />
+                      {choice.changes ? (
+                        <>
+                          <AskedEditor label={t('design.writes.choiceAsks')} value={choice.asks} context={context} onChange={(asks) => setChoice('asks', asks)} />
+                          <CorrectionEditor value={choice.changes} context={context} onChange={(changes) => setChoice('changes', changes)} />
+                        </>
+                      ) : (
+                        <>
+                          <TextField label={t('design.writes.choiceAct')} value={choice.act ?? ''} mono onCommit={(act) => setChoice('act', act.trim() || undefined)} />
+                          <OfferedField label={t('design.writes.choiceTarget')} value={choice.target ?? ''} mono offered={targets} onCommit={(target) => setChoice('target', target.trim() || undefined)} />
+                          <OfferedField label={t('design.writes.choiceViaPredicate')} value={choice.viaPredicate ?? ''} mono offered={predicates} onCommit={(predicate) => setChoice('viaPredicate', predicate.trim() || undefined)} />
+                        </>
+                      )}
                     </Removable>
                   );
                 })}
@@ -133,13 +144,25 @@ export function FormWritesEditor({
 }: { label: string; value: FormWidget['writes'] | undefined; context: BindingContext; onChange: (value: FormWidget['writes']) => void }) {
   const { t } = useTranslation();
   const held: FormWidget['writes'] = value ?? { via: '', act: '' };
+  const archetype = held.adds ? held.adds.archetype : held.archetype;
   return (
     <Field title={label}>
       {() => (
         <div className={nestedClass}>
-          <OfferedField label={t('design.writes.via')} value={held.via} mono offered={offeredFor('endpoint', context, undefined, t)} onCommit={(via) => onChange({ ...held, via: via.trim() })} />
-          <TextField label={t('design.writes.act')} value={held.act} mono onCommit={(act) => onChange({ ...held, act: act.trim() })} />
-          <OfferedField label={t('design.writes.archetype')} value={held.archetype ?? ''} mono offered={kindOffers(context)} onCommit={(archetype) => onChange(withKey(held, 'archetype', archetype.trim() || undefined))} />
+          <SwitchField
+            label={t('design.writes.addsToTheModel')}
+            value={held.adds !== undefined}
+            onCommit={(on) => onChange(on ? { adds: { archetype: archetype ?? '', nameFrom: '', fields: {} } } : { via: '', act: '', ...(archetype && { archetype }) })}
+          />
+          {held.adds ? (
+            <AdditionEditor value={held.adds} context={context} onChange={(adds) => onChange({ adds })} />
+          ) : (
+            <>
+              <OfferedField label={t('design.writes.via')} value={held.via} mono offered={offeredFor('endpoint', context, undefined, t)} onCommit={(via) => onChange({ ...held, via: via.trim() })} />
+              <TextField label={t('design.writes.act')} value={held.act} mono onCommit={(act) => onChange({ ...held, act: act.trim() })} />
+              <OfferedField label={t('design.writes.archetype')} value={held.archetype ?? ''} mono offered={kindOffers(context)} onCommit={(kind) => onChange(withKey(held, 'archetype', kind.trim() || undefined))} />
+            </>
+          )}
         </div>
       )}
     </Field>

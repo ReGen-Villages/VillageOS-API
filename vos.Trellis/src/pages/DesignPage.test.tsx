@@ -7,6 +7,7 @@ vi.mock('../hooks/useSse', () => ({
   useSse: () => ({ connection: 'live', on: () => () => {} }),
   useSubscription: () => {},
 }));
+vi.mock('../hooks/useAuthentication', () => ({ useAuthentication: () => ({ role: 'editor' }) }));
 vi.mock('../api/thingApi', () => ({
   thingApi: { setProperty: vi.fn(), remove: vi.fn() },
 }));
@@ -127,6 +128,21 @@ describe('DesignPage', () => {
     await renderAt('/design/reservoirs');
     expect(screen.getByRole('button', { name: 'Select Full reservoirs' })).toHaveTextContent('Figure · Full reservoirs');
     expect(screen.getByRole('button', { name: 'Select section Levels' })).toBeInTheDocument();
+  });
+
+  it('draws a form that adds a Thing to the model as an editor will see it', async () => {
+    const adding = {
+      type: 'form', title: 'Another spring', fields: [{ key: 'name', label: 'Name of the spring' }], submit: 'Add a spring',
+      writes: { adds: { archetype: 'spring', nameFrom: 'name', fields: {} } },
+      placement: { column: 0, row: 0, width: 4, height: 4 },
+    };
+    useModelStore.setState((held) => ({
+      things: held.things.map((each) => each.Id === 'page-reservoirs'
+        ? thing(each.Id, each.Name, { [DASHBOARD_SPECIFICATION_PROPERTY]: JSON.stringify({ ...DESIGNED, sections: [{ title: 'Springs', layout: 'grid', widgets: [adding] }] }) })
+        : each),
+    }));
+    await renderAt('/design/reservoirs');
+    expect(screen.getByLabelText('Name of the spring')).toBeInTheDocument();
   });
 
   it('adds a widget from the palette to the selected section, waiting for its binding', async () => {

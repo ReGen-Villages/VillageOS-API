@@ -35,6 +35,17 @@ describe('the page', () => {
     }
     expect(edited()).toMatchObject({ title: 'Springs by flow', subtitle: 'sampled hourly', refreshSeconds: 30 });
   });
+
+  it('offers the compared entities as a list, and keeps that when the label is written', () => {
+    const { edited, redraw } = open({ on: 'page' }, { ...page(), compare: { label: 'Spring', archetype: 'spring-kind' } });
+    fireEvent.click(screen.getByLabelText('Chosen from a list'));
+    expect(edited().compare).toEqual({ label: 'Spring', archetype: 'spring-kind', shownAs: 'list' });
+    redraw();
+
+    fireEvent.change(screen.getByLabelText('Compares (label)'), { target: { value: 'Source' } });
+    fireEvent.blur(screen.getByLabelText('Compares (label)'));
+    expect(edited().compare).toEqual({ label: 'Source', archetype: 'spring-kind', shownAs: 'list' });
+  });
 });
 
 describe('a section', () => {
