@@ -1457,6 +1457,23 @@ export const fr: PartialResources = {
       connectionNamesTwoStates: "'{{name}}' nomme '{{connection}}', qui nomme plus d’un état attestant son travail",
     },
     danglingWire: "Cette liaison n’est pas raccordée aux deux bouts : {{from}} → {{to}}",
+    items: {
+      heading: "Lorsqu’il s’exécute une fois pour chaque élément d’une liste",
+      onItemError: "Après un élément en échec",
+      stop: "S’arrêter",
+      goOn: "Continuer avec les autres",
+      itemsAtOnce: "Éléments à la fois",
+      explained: "Si le champ est vide, autant d’éléments s’exécutent à la fois que l’orchestrateur le permet. Un nombre plus élevé n’a aucun effet.",
+    },
+    itemsAtOnceOutOfRange: "« {{node}} » a un nombre d’éléments à la fois qui n’est pas un entier d’au moins 1.",
+    fixedValues: {
+      heading: "Envoyé à chaque appel",
+      remove: "Retirer {{name}}",
+    },
+    failureRules: {
+      heading: "Réessaie selon le type d’échec",
+      row: "{{kind}} : tentatives {{attempts}}, première pause {{pause}} s, facteur de croissance de la pause {{growth}}",
+    },
     requiredInputUnbound: "L’entrée obligatoire « {{port}} » de « {{node}} » n’est ni raccordée ni liée à un paramètre d’exécution.",
     startCannotStart: "« {{node}} » est le début de ce pipeline et représente « {{named}} », qui ne démarre rien",
     endCannotEnd: "« {{node}} » est la fin de ce pipeline et représente « {{named}} », qu’une exécution ne peut pas laisser derrière elle",

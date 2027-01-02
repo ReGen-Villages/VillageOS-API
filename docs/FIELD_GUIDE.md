@@ -1206,17 +1206,24 @@ The **Pipelines** page in the console is the editor.
   (minutes)*, *Pause grows by*, *Random share added to the pause* and *Keeps trying for (minutes)*.
   The last four are greyed out while *Attempts* is empty, because the orchestrator reads none of them
   then, and one sentence beside them says which failures are tried again (chapter 42). No other kind of
-  node has them.
+  node has them. Where the node holds rules for a kind of failure, they are listed below, for reading only.
+- **Running over a list.** A node that calls a service and runs once for each item of a list has *After a
+  failed item*, which stops the node or goes on with the others, and *Items at once*. Left empty, the
+  orchestrator runs as many at once as it allows, and a higher number has no effect.
+- **Fixed values.** A property of the node that the page has no field for is sent with every call. Each is
+  listed under *Sent with every call* with its name and value, and can be removed.
 - **Parameters.** An unwired input can be bound to a run parameter by name; the parameters appear
   in a bar above the canvas where values are typed at run time.
 - **Validation** runs before every run: a required input that no wire, parameter or choice fills, a wire with a
   loose end, a wait node with no state, a relate node with no predicate or one the orchestrator would
   refuse (with the reason), a wait or relate node with nothing wired into its port, a limit that is
-  not a whole number of minutes above zero, and a retry number out of range each disable Run, **Try
+  not a whole number of minutes above zero, a retry number out of range, and a number of items at once
+  that is not a whole number of at least one each disable Run, **Try
   it** and **Publish** and say why. A follow-on node standing for a pipeline not yet published
   withholds Run and Publish but leaves Try it, because a rehearsal starts no other pipeline.
 - **Save and undo.** A new pipeline is saved unpublished. The first save of an edit to a live
-  pipeline saves a draft of it: a pipeline of its own whose nodes each revise the live node they copy.
+  pipeline saves a draft of it: a pipeline of its own whose nodes each revise the live node they copy
+  and state everything it states, so a rehearsal of the draft runs as the live pipeline would.
   Later saves update the draft, and the live pipeline keeps running as it was; the toolbar names it
   *Draft of <name>*. **Publish** puts a draft onto its live pipeline, a node by the live node it
   revises, a port by name and direction and a choice by name, and removes the draft; on a pipeline

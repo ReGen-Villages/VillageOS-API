@@ -3,8 +3,9 @@ import { relationshipApi } from '../api/relationshipApi';
 import { modelApi } from '../api/modelApi';
 import {
   NODE_KIND_ROLE, PipelineModel, ROLE, WIRE_TEXT_FIELDS, portsAreTheKinds, wireTextFrom,
-  type ChoiceInformation, type NodeKind, type PortInformation, type WireTextField,
+  type ChoiceInformation, type FailureRuleInformation, type NodeKind, type PortInformation, type TypedValue, type WireTextField,
 } from './model';
+import { ITEM_SETTINGS, itemSettingsOf, type ItemSettings } from './itemSettings';
 import { RETRY_FIELDS, retrySettingsOf, type RetrySettings } from './retry';
 import type { VosTypeName } from '../utils/constants';
 import i18n from '../i18n';
@@ -19,7 +20,16 @@ const BOOLEAN: VosTypeName = 'vos.Boolean';
 const INTEGER: VosTypeName = 'vos.Integer';
 const env = (typeInfo: VosTypeName, value: unknown) => ({ typeInfo, value });
 
-export interface EditorNode {
+const WAIT_LIMITS = ['waitsAtMostMinutes', 'waitsAtMostRealMinutes'] as const;
+
+function propertiesThePageSets(kind: NodeKind | undefined): readonly string[] {
+  const ofEveryNode = ['x', 'y', 'parameterBindings'];
+  if (!kind) return [...ofEveryNode, ...RETRY_FIELDS, ...ITEM_SETTINGS];
+  if (kind === 'output') return [...ofEveryNode, 'when'];
+  return kind === 'wait' || kind === 'relate' ? [...ofEveryNode, ...WAIT_LIMITS] : ofEveryNode;
+}
+
+export interface EditorNode extends ItemSettings {
   id: string;
   connectionId: string;
   label: string;
@@ -48,6 +58,12 @@ export interface EditorNode {
   waitsAtMostRealMinutes?: number;
   /** Only a node that calls a service is retried. */
   retry?: RetrySettings;
+  failureRules?: FailureRuleInformation[];
+  /** Every stated property the page has no field for. One the person removed stays here with the value null, so
+   *  publishing empties it on the live node. */
+  fixedValues?: Record<string, TypedValue>;
+  /** The in port of a service node whose Thing must enter the state the node waits for. */
+  awaitsThrough?: string;
   /** On a draft, the live node this node was copied from. */
   revises?: string;
 }
@@ -281,18 +297,24 @@ function pipelineFragment(
     if (n.kind === 'wait' || n.kind === 'relate') {
       // A fragment keeps a value it leaves out, so a cleared limit is written empty, and the orchestrator reads empty as none.
       const stated = model.stated(thingId);
-      for (const name of ['waitsAtMostMinutes', 'waitsAtMostRealMinutes'] as const) {
+      for (const name of WAIT_LIMITS) {
         if (n[name] !== undefined) props[name] = env(INTEGER, n[name]);
         else if (stated[name] !== undefined) props[name] = env(INTEGER, null);
       }
     }
-    if (!n.kind)
+    if (!n.kind) {
       for (const field of RETRY_FIELDS) {
         const type = field === 'attempts' ? INTEGER : DOUBLE;
         const value = n.retry?.[field];
         if (value !== undefined) props[field] = env(type, value);
         else if (model.stated(thingId)[field] !== undefined) props[field] = env(type, null);
       }
+      if (n.onItemError !== undefined) props.onItemError = env(STRING, n.onItemError);
+      if (n.itemsAtOnce !== undefined) props.itemsAtOnce = env(INTEGER, n.itemsAtOnce);
+    }
+    const alreadyStated = model.stated(thingId);
+    for (const [name, fixed] of Object.entries(n.fixedValues ?? {}))
+      if (alreadyStated[name] !== fixed.value) props[name] = fixed;
     // Each kind's archetype is itself a pipeline node archetype, so a node of a kind is typed by its kind alone.
     const archetype = n.kind ? roles.kindArchetype(n.kind)! : nodeArchetype;
     addHeldThing(fragment, roles, pipelineId, roles.holdsBox, { Id: thingId, Name: n.label, Properties: props }, archetype);
@@ -347,6 +369,27 @@ function addConnectionNode(n: EditorNode, thingId: string, roles: SavingRoles, m
       { Id: choice.id, Name: choice.name, Properties: { when: env(STRING, choice.when) } }, roles.choiceArchetype!);
   for (const persisted of model.choicesOf(thingId))
     if (!held.has(persisted.id)) fragment.choicesToRetract.push(persisted.id);
+  addFailureRules(n, thingId, roles, model, fragment);
+  if (!n.waitsFor || !n.awaitsThrough || model.waitOf(thingId).state) return;
+  for (const [roleId, target] of [[ROLE.CompletionRange, n.waitsFor], [ROLE.AwaitsThrough, n.awaitsThrough]] as const)
+    relateAlong(fragment, model, thingId, roleId, target);
+}
+
+function addFailureRules(n: EditorNode, thingId: string, roles: SavingRoles, model: PipelineModel, fragment: PipelineFragment) {
+  const alreadyHeld = new Set(model.failureRulesOf(thingId).map((rule) => rule.id));
+  for (const rule of n.failureRules ?? []) {
+    if (alreadyHeld.has(rule.id)) continue;
+    fragment.things.push({ Id: rule.id, Name: rule.name, Properties: rule.values });
+    for (const archetypeId of rule.archetypeIds)
+      fragment.relationships.push({ Name: 'is', Subject: rule.id, Predicate: roles.isId, Target: archetypeId });
+    relateAlong(fragment, model, thingId, ROLE.HoldsFailureRule, rule.id);
+    for (const kindOfFailureId of rule.kindOfFailureIds) relateAlong(fragment, model, rule.id, ROLE.OfFailureKind, kindOfFailureId);
+  }
+}
+
+function relateAlong(fragment: PipelineFragment, model: PipelineModel, subjectId: string, roleId: string, targetId: string) {
+  const predicateId = model.boundTo(roleId)!;
+  fragment.relationships.push({ Name: model.thing(predicateId)?.Name ?? '', Subject: subjectId, Predicate: predicateId, Target: targetId });
 }
 
 interface DesiredWire extends Record<WireTextField, string> {
@@ -427,13 +470,16 @@ async function retractWhatTheCanvasDropped(
   for (const choiceId of fragment.choicesToRetract) await thingApi.remove(choiceId);
   for (const relationshipId of fragment.standsForToRetract) await relationshipApi.remove(relationshipId);
 
-  // Saved nodes no longer on the canvas are retracted with any ports they declared, so none is left behind.
   const desiredThingIds = new Set(nodeThingId.values());
   for (const nid of persistedNodeIds)
-    if (!desiredThingIds.has(nid)) {
-      for (const r of model.ownPortRelationships(nid)) await thingApi.remove(r.portId);
-      await thingApi.remove(nid);
-    }
+    if (!desiredThingIds.has(nid)) await retractNode(nid, model);
+}
+
+async function retractNode(nodeId: string, model: PipelineModel): Promise<void> {
+  for (const held of model.ownPortRelationships(nodeId)) await thingApi.remove(held.portId);
+  for (const choice of model.choicesOf(nodeId)) await thingApi.remove(choice.id);
+  for (const rule of model.failureRulesOf(nodeId)) await thingApi.remove(rule.id);
+  await thingApi.remove(nodeId);
 }
 
 /** For a pipeline never published, whose drawing is already saved. */
@@ -449,9 +495,7 @@ export async function publishPipeline(pipelineId: string, name: string): Promise
 export async function retractPipeline(pipelineId: string, model: PipelineModel): Promise<void> {
   for (const nodeId of model.reachedAlong(pipelineId, ROLE.HoldsBox).filter((t) => model.isOf(t.Id, ROLE.PipelineNode)).map((t) => t.Id)) {
     for (const wire of model.outgoingWires(nodeId)) await thingApi.remove(wire.wireId);
-    for (const held of model.ownPortRelationships(nodeId)) await thingApi.remove(held.portId);
-    for (const choice of model.choicesOf(nodeId)) await thingApi.remove(choice.id);
-    await thingApi.remove(nodeId);
+    await retractNode(nodeId, model);
   }
   await thingApi.remove(pipelineId);
 }
@@ -508,15 +552,18 @@ export function loadPipeline(pipelineId: string, model: PipelineModel): LoadedPi
   const nodes: EditorNode[] = nodeThings.map((t, i) => {
     const stated = model.stated(t.Id);
     const revises = model.revisedNode(t.Id);
+    const kind = model.nodeKind(t.Id);
+    const setByThePage = new Set(propertiesThePageSets(kind));
+    const fixedValues = Object.fromEntries(Object.entries(model.typedValues(t.Id)).filter(([name]) => !setByThePage.has(name)));
     const base = {
       id: t.Id,
       label: t.Name,
       x: Number(stated.x ?? i * 280),
       y: Number(stated.y ?? 80),
       parameterBindings: parseParameterBindings(stated.parameterBindings),
+      ...(Object.keys(fixedValues).length > 0 ? { fixedValues } : {}),
       ...(revises ? { revises } : {}),
     };
-    const kind = model.nodeKind(t.Id);
     if (kind) {
       const stood = model.standsFor(t.Id);
       const rule = kind === 'output' && typeof stated.when === 'string' && stated.when.trim() !== '' ? stated.when : undefined;
@@ -537,10 +584,13 @@ export function loadPipeline(pipelineId: string, model: PipelineModel): LoadedPi
     const ports = conn ? connectionsById.get(conn.Id)?.ports ?? [] : [];
     const retry = retrySettingsOf(stated);
     const standsForIds = model.everyThingStoodFor(t.Id);
+    const failureRules = model.failureRulesOf(t.Id);
+    const { state, awaitsThrough: [through] } = model.waitOf(t.Id);
     return {
       ...base, connectionId: conn?.Id ?? '', ports, ...(standsForIds.length > 0 ? { standsForIds } : {}),
       choices: model.choicesOf(t.Id), chosen: model.chosenForEachInPort(t.Id, ports),
-      ...(retry ? { retry } : {}),
+      ...(retry ? { retry } : {}), ...itemSettingsOf(stated), ...(failureRules.length > 0 ? { failureRules } : {}),
+      ...(state && through ? { waitsFor: state.thingId, awaitsThrough: through.thingId } : {}),
     };
   });
 

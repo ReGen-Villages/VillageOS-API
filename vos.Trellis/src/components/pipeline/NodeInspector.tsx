@@ -1,6 +1,9 @@
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import type { AttemptInformation, ChoiceInformation, DeclaredState, PipelineNamed, PortInformation } from '../../pipeline/model';
+import type {
+  AttemptInformation, ChoiceInformation, DeclaredState, FailureRuleInformation, PipelineNamed, PortInformation, TypedValue,
+} from '../../pipeline/model';
+import { ON_ITEM_ERROR, type ItemSettings, type OnItemError } from '../../pipeline/itemSettings';
 import { RETRY_FIELDS, type RetryField, type RetrySettings } from '../../pipeline/retry';
 import { passedOn, removePassedOn, renamePassedOn } from '../../pipeline/passedOn';
 import type { RelateChoices } from '../../pipeline/relate';
@@ -36,6 +39,8 @@ interface Props {
   onSetWait: (nodeId: string, wait: WaitSetting) => void;
   relateChoices: RelateChoices;
   onSetRetry: (nodeId: string, retry: RetrySettings) => void;
+  onSetItemSettings: (nodeId: string, settings: ItemSettings) => void;
+  onRemoveFixedValue: (nodeId: string, name: string) => void;
   /** The node's attempts in the chosen run, absent when no run is chosen. */
   attempts?: AttemptInformation[];
   outsideEditorLinksOf: (thingId: string) => OutsideEditorLink[];
@@ -62,7 +67,7 @@ const NO_FAILURE_REACHED = '$count(failures) = 0';
 export function NodeInspector({
   nodeId, data, wiredInputs, offeredByPort, widerList, onWiden, nameOf, standsForOptions, onSetStandsFor,
   onSetPorts, onSetBinding, onSetChosen, onSetChoices, onSetRule, waitChoices, onSetWait, relateChoices,
-  onSetRetry, attempts, outsideEditorLinksOf, explanations, onClose,
+  onSetRetry, onSetItemSettings, onRemoveFixedValue, attempts, outsideEditorLinksOf, explanations, onClose,
 }: Props) {
   const { t } = useTranslation();
   const [searchingChoices, setSearchingChoices] = useState<ReadonlySet<string>>(new Set());
@@ -265,7 +270,14 @@ export function NodeInspector({
           )}
         </div>
       )}
-      {!data.kind && <RetryFields nodeId={nodeId} retry={data.retry ?? {}} onSetRetry={onSetRetry} />}
+      {!data.kind && (
+        <>
+          <RetryFields nodeId={nodeId} retry={data.retry ?? {}} onSetRetry={onSetRetry} />
+          {data.failureRules && data.failureRules.length > 0 && <FailureRuleList rules={data.failureRules} nameOf={nameOf} />}
+          <ItemFields nodeId={nodeId} settings={data} onSetItemSettings={onSetItemSettings} />
+          <FixedValues values={data.fixedValues ?? {}} onRemove={(name) => onRemoveFixedValue(nodeId, name)} />
+        </>
+      )}
       {attempts && attempts.length > 0 && <AttemptList attempts={attempts} />}
     </div>
   );
@@ -301,6 +313,95 @@ function RetryFields({ nodeId, retry, onSetRetry }: { nodeId: string; retry: Ret
         </label>
       ))}
       <p className="text-[11px] leading-snug text-zinc-500 dark:text-zinc-400">{t('pipeline.retry.whatIsTriedAgain')}</p>
+    </div>
+  );
+}
+
+const ON_ITEM_ERROR_LABEL_KEY = {
+  fail: 'pipeline.items.stop',
+  continue: 'pipeline.items.goOn',
+} as const satisfies Record<OnItemError, string>;
+
+interface ItemFieldsProperties {
+  nodeId: string;
+  settings: ItemSettings;
+  onSetItemSettings: (nodeId: string, settings: ItemSettings) => void;
+}
+
+function ItemFields({ nodeId, settings, onSetItemSettings }: ItemFieldsProperties) {
+  const { t } = useTranslation();
+  return (
+    <div className="mt-2 pt-2 border-t border-zinc-200 dark:border-zinc-700 flex flex-col gap-1">
+      <div className="text-zinc-400">{t('pipeline.items.heading')}</div>
+      <label className="flex items-center gap-1">
+        <span className="w-28 text-zinc-400">{t('pipeline.items.onItemError')}</span>
+        <select
+          aria-label={t('pipeline.items.onItemError')}
+          value={settings.onItemError ?? 'fail'}
+          onChange={(e) => onSetItemSettings(nodeId, { onItemError: e.target.value as OnItemError })}
+          className={FIELD}
+        >
+          {ON_ITEM_ERROR.map((choice) => <option key={choice} value={choice}>{t(ON_ITEM_ERROR_LABEL_KEY[choice])}</option>)}
+        </select>
+      </label>
+      <label className="flex items-center gap-1">
+        <span className="w-28 text-zinc-400">{t('pipeline.items.itemsAtOnce')}</span>
+        <input
+          type="number"
+          min={1}
+          step={1}
+          aria-label={t('pipeline.items.itemsAtOnce')}
+          value={settings.itemsAtOnce ?? ''}
+          onChange={(e) => onSetItemSettings(nodeId, { itemsAtOnce: e.target.value === '' ? null : Number(e.target.value) })}
+          className={FIELD}
+        />
+      </label>
+      <p className="text-[11px] leading-snug text-zinc-500 dark:text-zinc-400">{t('pipeline.items.explained')}</p>
+    </div>
+  );
+}
+
+function FixedValues({ values, onRemove }: { values: Record<string, TypedValue>; onRemove: (name: string) => void }) {
+  const { t } = useTranslation();
+  const sent = Object.entries(values).filter(([name, { value }]) => name !== 'wording' && value !== null);
+  if (sent.length === 0) return null;
+  return (
+    <div className="mt-2 pt-2 border-t border-zinc-200 dark:border-zinc-700">
+      <div className="text-zinc-400">{t('pipeline.fixedValues.heading')}</div>
+      <ul aria-label={t('pipeline.fixedValues.heading')}>
+        {sent.map(([name, { value }]) => (
+          <li key={name} className="flex items-center gap-1">
+            <span className="text-zinc-600 dark:text-zinc-300">{name}</span>
+            <span className="flex-1 break-words">{String(value)}</span>
+            <button
+              onClick={() => onRemove(name)}
+              aria-label={t('pipeline.fixedValues.remove', { name })}
+              className="text-zinc-400 hover:text-red-400 px-1"
+            >×</button>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+function FailureRuleList({ rules, nameOf }: { rules: FailureRuleInformation[]; nameOf: (thingId: string) => string }) {
+  const { t } = useTranslation();
+  return (
+    <div className="mt-2 pt-2 border-t border-zinc-200 dark:border-zinc-700">
+      <div className="text-zinc-400">{t('pipeline.failureRules.heading')}</div>
+      <ul aria-label={t('pipeline.failureRules.heading')} className="flex flex-col gap-1">
+        {rules.map((rule) => (
+          <li key={rule.id}>
+            {t('pipeline.failureRules.row', {
+              kind: rule.kindOfFailureIds.map(nameOf).join(', ') || rule.name,
+              attempts: String(rule.values.attempts?.value ?? ''),
+              pause: String(rule.values.pauseSeconds?.value ?? 0),
+              growth: String(rule.values.pauseGrowth?.value ?? 1),
+            })}
+          </li>
+        ))}
+      </ul>
     </div>
   );
 }

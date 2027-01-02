@@ -1457,6 +1457,23 @@ export const it: PartialResources = {
       connectionNamesTwoStates: "'{{name}}' nomina '{{connection}}', che nomina più di uno stato che provi il suo lavoro",
     },
     danglingWire: "Questo collegamento non è agganciato a entrambe le estremità: {{from}} → {{to}}",
+    items: {
+      heading: "Quando viene eseguito una volta per ogni elemento di un elenco",
+      onItemError: "Dopo un elemento non riuscito",
+      stop: "Fermarsi",
+      goOn: "Continuare con gli altri",
+      itemsAtOnce: "Elementi alla volta",
+      explained: "Se il campo è vuoto, vengono eseguiti alla volta tanti elementi quanti ne consente l’orchestratore. Un numero più alto non ha effetto.",
+    },
+    itemsAtOnceOutOfRange: "«{{node}}» ha un numero di elementi alla volta che non è un intero di almeno 1.",
+    fixedValues: {
+      heading: "Inviato a ogni chiamata",
+      remove: "Rimuovi {{name}}",
+    },
+    failureRules: {
+      heading: "Riprova in base al tipo di errore",
+      row: "{{kind}}: tentativi {{attempts}}, prima pausa {{pause}} s, fattore di crescita della pausa {{growth}}",
+    },
     requiredInputUnbound: "L’ingresso obbligatorio «{{port}}» di «{{node}}» non è collegato né associato a un parametro di esecuzione.",
     startCannotStart: "«{{node}}» è dove inizia questa pipeline e rappresenta «{{named}}», che non avvia nulla",
     endCannotEnd: "«{{node}}» è dove finisce questa pipeline e rappresenta «{{named}}», che un’esecuzione non può lasciare dietro di sé",

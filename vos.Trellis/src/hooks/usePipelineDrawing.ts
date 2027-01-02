@@ -9,6 +9,7 @@ import { validatePipeline, validateEnds } from '../pipeline/validate';
 import { relateRefusalReason, relatingLine } from '../pipeline/relate';
 import { type CatalystRow, type OutputRow } from '../pipeline/catalysts';
 import { passedOn } from '../pipeline/passedOn';
+import type { ItemSettings } from '../pipeline/itemSettings';
 import type { RetrySettings } from '../pipeline/retry';
 import { handStateToOrchestrator } from '../pipeline/handOver';
 import type { TFunction } from 'i18next';
@@ -63,7 +64,7 @@ export function usePipelineDrawing({ model, connections, setError }: PipelineDra
       }
       return {
         id: n.id, label: d.label, ports: d.ports, parameterBindings: d.parameterBindings, chosen: d.chosen, kind: d.kind, waitsFor: d.waitsFor,
-        waitsAtMostMinutes: d.waitsAtMostMinutes, waitsAtMostRealMinutes: d.waitsAtMostRealMinutes, retry: d.retry,
+        waitsAtMostMinutes: d.waitsAtMostMinutes, waitsAtMostRealMinutes: d.waitsAtMostRealMinutes, retry: d.retry, itemsAtOnce: d.itemsAtOnce,
         ...(stood ? { standsFor: { name: stood.name, kind: stood.kind, mayStart: stood.mayStart, mayEnd: stood.mayEnd, published: stood.published } } : {}),
       };
     });
@@ -201,7 +202,7 @@ export function usePipelineDrawing({ model, connections, setError }: PipelineDra
   const toEditorNodes = (): EditorNode[] =>
     nodes.map((n) => {
       const d = n.data as unknown as PipelineNodeData;
-      return { id: n.id, connectionId: d.connectionId ?? '', label: d.label, x: n.position.x, y: n.position.y, ports: d.ports, parameterBindings: d.parameterBindings, kind: d.kind, standsForId: d.standsForId, standsForIds: d.standsForIds, choices: d.choices, chosen: d.chosen, rule: d.rule, waitsFor: d.waitsFor, follows: d.follows, waitsAtMostMinutes: d.waitsAtMostMinutes, waitsAtMostRealMinutes: d.waitsAtMostRealMinutes, retry: d.retry, revises: d.revises };
+      return { id: n.id, connectionId: d.connectionId ?? '', label: d.label, x: n.position.x, y: n.position.y, ports: d.ports, parameterBindings: d.parameterBindings, kind: d.kind, standsForId: d.standsForId, standsForIds: d.standsForIds, choices: d.choices, chosen: d.chosen, rule: d.rule, waitsFor: d.waitsFor, follows: d.follows, waitsAtMostMinutes: d.waitsAtMostMinutes, waitsAtMostRealMinutes: d.waitsAtMostRealMinutes, retry: d.retry, onItemError: d.onItemError, itemsAtOnce: d.itemsAtOnce, failureRules: d.failureRules, fixedValues: d.fixedValues, awaitsThrough: d.awaitsThrough, revises: d.revises };
     });
 
   const toEditorEdges = (): EditorEdge[] =>
@@ -223,7 +224,7 @@ export function usePipelineDrawing({ model, connections, setError }: PipelineDra
       id: n.id,
       type: 'pipelineNode',
       position: { x: n.x, y: n.y },
-      data: { label: n.label, kind: n.kind, connectionId: n.connectionId, subdomain: connections.find((c) => c.connectionId === n.connectionId)?.subdomain ?? '', ports: n.ports, parameterBindings: n.parameterBindings, standsForId: n.standsForId, standsForIds: n.standsForIds, choices: n.choices, chosen: n.chosen, rule: n.rule, waitsFor: n.waitsFor, follows: n.follows, waitsAtMostMinutes: n.waitsAtMostMinutes, waitsAtMostRealMinutes: n.waitsAtMostRealMinutes, retry: n.retry, revises: n.revises } as unknown as Record<string, unknown>,
+      data: { label: n.label, kind: n.kind, connectionId: n.connectionId, subdomain: connections.find((c) => c.connectionId === n.connectionId)?.subdomain ?? '', ports: n.ports, parameterBindings: n.parameterBindings, standsForId: n.standsForId, standsForIds: n.standsForIds, choices: n.choices, chosen: n.chosen, rule: n.rule, waitsFor: n.waitsFor, follows: n.follows, waitsAtMostMinutes: n.waitsAtMostMinutes, waitsAtMostRealMinutes: n.waitsAtMostRealMinutes, retry: n.retry, onItemError: n.onItemError, itemsAtOnce: n.itemsAtOnce, failureRules: n.failureRules, fixedValues: n.fixedValues, awaitsThrough: n.awaitsThrough, revises: n.revises } as unknown as Record<string, unknown>,
     }));
     const canvasEdges: Edge[] = drawnEdges.map((e) => ({ id: e.id, source: e.source, sourceHandle: e.sourceHandle, target: e.target, targetHandle: e.targetHandle, data: { fromPath: e.fromPath, toPath: e.toPath, itemTransform: e.itemTransform, listTransform: e.listTransform, takenOn: e.takenOn } }));
     setNodes(canvasNodes);
@@ -390,6 +391,22 @@ export function usePipelineDrawing({ model, connections, setError }: PipelineDra
     setSavedId(null);
   }, [setNodes, recordSnapshot]);
 
+  const setItemSettings = useCallback((nodeId: string, settings: ItemSettings) => {
+    recordSnapshot();
+    setNodes((ns) => ns.map((n) => (n.id === nodeId ? { ...n, data: { ...n.data, ...settings } } : n)));
+    setSavedId(null);
+  }, [setNodes, recordSnapshot]);
+
+  const removeFixedValue = useCallback((nodeId: string, name: string) => {
+    recordSnapshot();
+    setNodes((ns) => ns.map((n) => {
+      const fixedValues = (n.data as unknown as PipelineNodeData).fixedValues;
+      if (n.id !== nodeId || !fixedValues?.[name]) return n;
+      return { ...n, data: { ...n.data, fixedValues: { ...fixedValues, [name]: { ...fixedValues[name], value: null } } } };
+    }));
+    setSavedId(null);
+  }, [setNodes, recordSnapshot]);
+
   // Recorded once when a node drag starts, not on every move, and before a delete, so undo restores the canvas
   // as it was. A delete also marks the canvas changed since the last save.
   const onNodeDragStart = useCallback(() => recordSnapshot(), [recordSnapshot]);
@@ -404,6 +421,7 @@ export function usePipelineDrawing({ model, connections, setError }: PipelineDra
     canUndo: history.canUndo, dirty: history.dirty, onUndo: history.onUndo,
     save, load, startNew, publish, discardDraft, place, addNode, placeStart, placeOutput, placeWait, placeRelate, handOver,
     setEdgePath, setEdgeTakenOn, setDeclaredPorts, setStandsFor, onConnect, setBinding, setChosen, setChoices, setRule, setWait, setRetry,
+    setItemSettings, removeFixedValue,
     onNodeDragStart, onNodesDelete, onEdgesDelete,
   };
 }

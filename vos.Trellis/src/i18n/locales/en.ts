@@ -1457,6 +1457,23 @@ export const en = {
       connectionNamesTwoStates: "'{{name}}' names '{{connection}}', which names more than one state its work is proven by",
     },
     danglingWire: "This wire is not attached at both ends: {{from}} → {{to}}",
+    items: {
+      heading: "When it runs once for each item of a list",
+      onItemError: "After a failed item",
+      stop: "Stop",
+      goOn: "Go on with the others",
+      itemsAtOnce: "Items at once",
+      explained: "Left empty, as many items run at once as the orchestrator allows. A higher number than that has no effect.",
+    },
+    itemsAtOnceOutOfRange: "“{{node}}” has a number of items at once that is not a whole number of at least 1.",
+    fixedValues: {
+      heading: "Sent with every call",
+      remove: "Remove {{name}}",
+    },
+    failureRules: {
+      heading: "Tries again by kind of failure",
+      row: "{{kind}}: attempts {{attempts}}, first pause {{pause}} s, pause grows by {{growth}}",
+    },
     requiredInputUnbound: "The required input “{{port}}” on “{{node}}” is neither wired nor bound to a run parameter.",
     startCannotStart: "'{{node}}' is where this pipeline starts and stands for '{{named}}', which starts nothing",
     endCannotEnd: "'{{node}}' is where this pipeline ends and stands for '{{named}}', which a run cannot leave behind",

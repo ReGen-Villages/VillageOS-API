@@ -1,4 +1,5 @@
 import { wireEnds, type EndKind, type NodeKind, type PortInformation } from './model';
+import { itemsAtOnceIsOutOfRange } from './itemSettings';
 import { retryIsOutOfRange, type RetrySettings } from './retry';
 import i18n from '../i18n';
 
@@ -19,6 +20,7 @@ export interface ValidationNode {
   waitsAtMostMinutes?: number;
   waitsAtMostRealMinutes?: number;
   retry?: RetrySettings;
+  itemsAtOnce?: number | null;
   /** Absent until a relate box stands for something. */
   relates?: { refusal?: string };
 }
@@ -34,7 +36,7 @@ type ValidationIssue =
   | { kind: 'unbound-required-input'; nodeId: string; port: string; message: string }
   | {
       kind: 'wait-without-state' | 'wait-without-thing' | 'wait-limit-not-whole-minutes' | 'wait-limit-on-both-clocks'
-        | 'relate-without-predicate' | 'relate-refused' | 'relate-without-thing' | 'retry-out-of-range';
+        | 'relate-without-predicate' | 'relate-refused' | 'relate-without-thing' | 'retry-out-of-range' | 'items-at-once-out-of-range';
       nodeId: string;
       message: string;
     }
@@ -160,9 +162,12 @@ export function validatePipeline(nodes: ValidationNode[], edges: ValidationEdge[
       issues.push({ kind: 'wait-limit-on-both-clocks', nodeId: n.id, message: i18n.t('pipeline.waitLimitOnBothClocks', { node: n.label }) });
   }
 
-  for (const n of nodes)
+  for (const n of nodes) {
     if (retryIsOutOfRange(n.retry))
       issues.push({ kind: 'retry-out-of-range', nodeId: n.id, message: i18n.t('pipeline.retryOutOfRange', { node: n.label }) });
+    if (itemsAtOnceIsOutOfRange(n.itemsAtOnce))
+      issues.push({ kind: 'items-at-once-out-of-range', nodeId: n.id, message: i18n.t('pipeline.itemsAtOnceOutOfRange', { node: n.label }) });
+  }
 
   return issues;
 }

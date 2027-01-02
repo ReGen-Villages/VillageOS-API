@@ -1457,6 +1457,23 @@ export const de: PartialResources = {
       connectionNamesTwoStates: "'{{name}}' benennt '{{connection}}', die mehr als einen Zustand nennt, durch den ihre Arbeit belegt ist",
     },
     danglingWire: "Diese Verbindung ist nicht an beiden Enden angeschlossen: {{from}} → {{to}}",
+    items: {
+      heading: "Wenn er für jedes Element einer Liste einmal läuft",
+      onItemError: "Nach einem fehlgeschlagenen Element",
+      stop: "Anhalten",
+      goOn: "Mit den anderen weitermachen",
+      itemsAtOnce: "Elemente gleichzeitig",
+      explained: "Ohne Angabe laufen so viele Elemente gleichzeitig, wie der Orchestrator zulässt. Eine höhere Zahl hat keine Wirkung.",
+    },
+    itemsAtOnceOutOfRange: "„{{node}}“ hat eine Zahl gleichzeitiger Elemente, die keine ganze Zahl von mindestens 1 ist.",
+    fixedValues: {
+      heading: "Wird mit jedem Aufruf gesendet",
+      remove: "{{name}} entfernen",
+    },
+    failureRules: {
+      heading: "Versucht es je nach Fehlerart erneut",
+      row: "{{kind}}: Versuche {{attempts}}, erste Pause {{pause}} s, Wachstumsfaktor der Pause {{growth}}",
+    },
     requiredInputUnbound: "Der erforderliche Eingang „{{port}}“ an „{{node}}“ ist weder verbunden noch an einen Laufparameter gebunden.",
     startCannotStart: "„{{node}}“ ist der Anfang dieser Pipeline und steht für „{{named}}“, das nichts startet",
     endCannotEnd: "„{{node}}“ ist das Ende dieser Pipeline und steht für „{{named}}“, das ein Lauf nicht hinterlassen kann",

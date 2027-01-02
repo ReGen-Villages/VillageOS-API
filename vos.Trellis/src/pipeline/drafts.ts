@@ -30,6 +30,10 @@ function rewired(edges: EditorEdge[], renamed: Map<string, string>): EditorEdge[
   }));
 }
 
+function withNewRules(n: EditorNode, newId: () => string): Pick<EditorNode, 'failureRules'> {
+  return n.failureRules ? { failureRules: n.failureRules.map((rule) => ({ ...rule, id: newId() })) } : {};
+}
+
 /** Everything a draft saves as its own Thing gets a new identifier, so saving the draft never writes over the live
  *  pipeline's Things. */
 export function draftCopy(
@@ -45,7 +49,7 @@ export function draftCopy(
     const id = copy(n.id);
     const ports = holdsItsPorts(n) ? n.ports.map((port) => ({ ...port, portId: copy(port.portId) })) : n.ports;
     const choices = n.choices?.map((choice) => ({ ...choice, id: copy(choice.id) }));
-    return { ...n, id, ports, ...(choices ? { choices } : {}), revises: liveNodeOf(n.id) };
+    return { ...n, id, ports, ...(choices ? { choices } : {}), ...withNewRules(n, newId), revises: liveNodeOf(n.id) };
   });
   return { nodes: copied, edges: rewired(edges, renamed) };
 }
@@ -74,7 +78,8 @@ export function onToTheLivePipeline({ nodes, edges }: Drawing, model: PipelineMo
     const liveChoices = liveNodeId ? model.choicesOf(liveNodeId) : [];
     const choices = n.choices?.map((choice) =>
       ({ ...choice, id: matchOrNew(choice.id, liveChoices, (live) => live.name === choice.name, (live) => live.id) }));
-    return { ...n, id, ports, ...(choices ? { choices } : {}), revises: undefined };
+    const failureRules = liveNodeId ? { failureRules: model.failureRulesOf(liveNodeId) } : withNewRules(n, newId);
+    return { ...n, id, ports, ...(choices ? { choices } : {}), ...failureRules, revises: undefined };
   });
   return { nodes: handedOn, edges: rewired(edges, renamed) };
 }

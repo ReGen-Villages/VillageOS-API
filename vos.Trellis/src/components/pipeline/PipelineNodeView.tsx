@@ -1,10 +1,13 @@
 import { Handle, Position, type NodeProps } from '@xyflow/react';
 import clsx from 'clsx';
 import { useTranslation } from 'react-i18next';
-import type { ChoiceInformation, EndInformation, EndKind, NodeKind, NodeRunProgress, PortInformation } from '../../pipeline/model';
+import type {
+  ChoiceInformation, EndInformation, EndKind, FailureRuleInformation, NodeKind, NodeRunProgress, PortInformation, TypedValue,
+} from '../../pipeline/model';
+import type { ItemSettings } from '../../pipeline/itemSettings';
 import type { RetrySettings } from '../../pipeline/retry';
 
-export interface PipelineNodeData {
+export interface PipelineNodeData extends ItemSettings {
   label: string;
   /** Absent for a node calling a service. */
   kind?: NodeKind;
@@ -31,6 +34,9 @@ export interface PipelineNodeData {
   waitsForName?: string;
   relating?: string;
   retry?: RetrySettings;
+  failureRules?: FailureRuleInformation[];
+  fixedValues?: Record<string, TypedValue>;
+  awaitsThrough?: string;
   revises?: string;
   /** The sentence the orchestrator wrote on the node run of the chosen run. */
   error?: string;

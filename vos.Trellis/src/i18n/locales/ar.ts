@@ -1555,6 +1555,23 @@ export const ar: WithArabicPluralForms<Resources> = {
       connectionNamesTwoStates: "'{{name}}' يسمّي '{{connection}}' الذي يسمّي أكثر من حالة تثبت عمله",
     },
     danglingWire: "هذه الوصلة غير موصولة من الطرفين: {{from}} → {{to}}",
+    items: {
+      heading: "عند التشغيل مرة لكل عنصر في قائمة",
+      onItemError: "بعد فشل عنصر",
+      stop: "التوقف",
+      goOn: "المتابعة مع العناصر الأخرى",
+      itemsAtOnce: "العناصر في آن واحد",
+      explained: "إذا تُرك الحقل فارغًا، يعمل في آن واحد أكبر عدد من العناصر يسمح به المنسق. والعدد الأكبر من ذلك لا أثر له.",
+    },
+    itemsAtOnceOutOfRange: "لدى «{{node}}» عدد عناصر في آن واحد ليس عددًا صحيحًا لا يقل عن 1.",
+    fixedValues: {
+      heading: "يُرسل مع كل اتصال",
+      remove: "إزالة {{name}}",
+    },
+    failureRules: {
+      heading: "يعيد المحاولة حسب نوع الفشل",
+      row: "{{kind}}: المحاولات {{attempts}}، الاستراحة الأولى {{pause}} ث، معامل نمو الاستراحة {{growth}}",
+    },
     requiredInputUnbound: "المدخل المطلوب «{{port}}» في «{{node}}» غير موصول وغير مربوط بمعامل تشغيل.",
     startCannotStart: "«{{node}}» هو بداية خط المعالجة هذا ويمثّل «{{named}}»، الذي لا يبدأ شيئًا",
     endCannotEnd: "«{{node}}» هو نهاية خط المعالجة هذا ويمثّل «{{named}}»، الذي لا يمكن للتشغيل أن يتركه خلفه",

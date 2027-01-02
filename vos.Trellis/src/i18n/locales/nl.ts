@@ -1457,6 +1457,23 @@ export const nl: PartialResources = {
       connectionNamesTwoStates: "'{{name}}' noemt '{{connection}}', die meer dan één toestand noemt die haar werk bewijst",
     },
     danglingWire: "Deze verbinding is niet aan beide uiteinden bevestigd: {{from}} → {{to}}",
+    items: {
+      heading: "Als hij één keer per item van een lijst draait",
+      onItemError: "Na een mislukt item",
+      stop: "Stoppen",
+      goOn: "Doorgaan met de andere",
+      itemsAtOnce: "Items tegelijk",
+      explained: "Als dit leeg is, draaien er zoveel items tegelijk als de orkestrator toestaat. Een hoger getal heeft geen effect.",
+    },
+    itemsAtOnceOutOfRange: "“{{node}}” heeft een aantal items tegelijk dat geen geheel getal van minstens 1 is.",
+    fixedValues: {
+      heading: "Wordt bij elke aanroep meegestuurd",
+      remove: "{{name}} verwijderen",
+    },
+    failureRules: {
+      heading: "Probeert opnieuw per soort fout",
+      row: "{{kind}}: pogingen {{attempts}}, eerste pauze {{pause}} s, factor waarmee de pauze groeit {{growth}}",
+    },
     requiredInputUnbound: "De verplichte invoer ‘{{port}}’ op ‘{{node}}’ is niet verbonden en niet gekoppeld aan een uitvoeringsparameter.",
     startCannotStart: "‘{{node}}’ is waar deze pipeline begint en staat voor ‘{{named}}’, dat niets start",
     endCannotEnd: "‘{{node}}’ is waar deze pipeline eindigt en staat voor ‘{{named}}’, dat een uitvoering niet kan achterlaten",

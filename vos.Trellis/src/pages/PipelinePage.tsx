@@ -283,6 +283,8 @@ export function PipelinePage() {
                 onSetWait={drawing.setWait}
                 relateChoices={relateChoices}
                 onSetRetry={drawing.setRetry}
+                onSetItemSettings={drawing.setItemSettings}
+                onRemoveFixedValue={drawing.removeFixedValue}
                 attempts={run.runId ? model.attemptsOf(run.runId, thingIdByCanvasId[selectedNode.id] ?? selectedNode.id) : undefined}
                 outsideEditorLinksOf={(thingId) => outsideEditorLinks(thingId, model, i18n.language)}
                 explanations={selection.explanations}
