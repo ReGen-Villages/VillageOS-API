@@ -2,6 +2,7 @@ import { useRef, useState, type FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { PlacesMapZones, ZoneOnTheGround, ZonesReading } from '@tendril-ui/tendril';
 import type { ZoneChange } from '../../../study/zoneChanges';
+import { formatWithUnit } from './format';
 import type { ZoneDrawing } from './useZoneDrawing';
 
 const BUTTON_CLASSES = 'rounded border border-zinc-300 px-2 py-1 aria-disabled:cursor-not-allowed aria-disabled:opacity-50 dark:border-zinc-600';
@@ -74,16 +75,16 @@ interface ZoneShown {
 }
 
 function ZoneFacts({ zone, zones, uses }: ZoneShown) {
-  const { t, i18n } = useTranslation();
+  const { t } = useTranslation();
   const notAllowed = uses.filter(({ id }) => zone.usesNotAllowed.includes(id)).map(({ label }) => label);
   const notKnown = t('widgets.placesMap.zones.notKnown');
   return (
-    <dl className="ml-4 mt-1 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1">
+    <dl className="ms-4 mt-1 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1">
       <dt>{t('widgets.placesMap.zones.usesNotAllowed')}</dt>
       <dd>{notAllowed.length > 0 ? notAllowed.join(', ') : t('widgets.placesMap.zones.noUseExcluded')}</dd>
       {zones.limits.map(({ codeLimit: limit, label, unit }) => {
         const stated = zone.limits.find((held) => held.limit === limit);
-        const figure = stated && [stated.figure.toLocaleString(i18n.language), unit].filter(Boolean).join(' ');
+        const figure = stated && formatWithUnit(stated.figure, undefined, unit);
         return [
           <dt key={`${limit} name`}>{label}</dt>,
           <dd key={limit}>{figure === undefined ? notKnown : stated?.source ? `${figure} (${stated.source})` : figure}</dd>,
@@ -133,7 +134,7 @@ function ZoneForm({ zone, zones, uses, isSending, onChange, onRemove }: ZoneShow
   };
 
   return (
-    <form onSubmit={save} aria-label={zone.name} className="ml-4 mt-1 space-y-2">
+    <form onSubmit={save} aria-label={zone.name} className="ms-4 mt-1 space-y-2">
       <fieldset>
         <legend>{t('widgets.placesMap.zones.usesAllowed')}</legend>
         <div className="flex flex-wrap gap-x-3 gap-y-1">

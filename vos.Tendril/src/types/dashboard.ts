@@ -944,7 +944,7 @@ export interface GridMapWidget {
  *  A reader switches each of `groups` on and off with everything whose `group` is its `key`. A group that `startsOff`
  *  is drawn once a reader switches it on.
  *
- *  `zones` are the parts of the site with uses and limits of their own, which a person who may change the study draws,
+ *  `zones` are the parts of the ground with uses and limits of their own, which a person who may change the study draws,
  *  changes and removes. */
 export interface PlacesMapWidget {
   type: 'placesMap';
@@ -988,7 +988,7 @@ export interface PlacesMapWidget {
   zones?: PlacesMapZones;
 }
 
-/** A row of `rows` is a zone where its `layerKindKey` column holds `layerKind`, so other layers of the site may be among the rows.
+/** A row of `rows` is a zone where its `layerKindKey` column holds `layerKind`, so layers of other kinds may be among the rows.
  *  Its `usesNotAllowedKey` column holds the identifiers of uses, as a `related` binding with `identifier` answers them.
  *  `uses` lists every use, worded by its `wordingKey` column. `limits` names the limits a person may state, and
  *  `limitsStated` lists those that are stated, each with its zone, limit, figure and source in the columns named. */

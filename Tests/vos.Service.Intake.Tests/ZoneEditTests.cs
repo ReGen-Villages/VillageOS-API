@@ -125,10 +125,13 @@ public class ZoneEditTests : SignedInStudyTests
         answer.GetProperty("zone").GetGuid().Should().Be(Zone(2));
     }
 
-    [Fact]
-    public async Task The_same_zone_drawn_again_writes_nothing()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task The_same_zone_drawn_again_writes_nothing(bool geometryIsHeldAsText)
     {
-        var (response, answer) = await SubmitAsync(() => Model().WithAZone(Zone(1)), new { corners = Triangle() });
+        var (response, answer) = await SubmitAsync(
+            () => Model().WithAZone(Zone(1), geometryIsHeldAsText: geometryIsHeldAsText), new { corners = Triangle() });
 
         response.StatusCode.Should().Be(HttpStatusCode.OK);
         answer.GetProperty("zone").GetGuid().Should().Be(Zone(1));

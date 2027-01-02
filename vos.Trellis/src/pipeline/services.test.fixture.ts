@@ -23,8 +23,8 @@ export function modelWithServices(): PipelineModel {
   thing('runs-on', 'runsOn', playing(ROLE.RunsOn));
   thing('offers', 'offers', playing(ROLE.Choice));
   thing('connection', 'Connection', playing(ROLE.Connection));
-  thing('service', 'Service', playing(ROLE.Service));
-  thing('port', 'Port', playing(ROLE.Port));
+  thing('service', 'Machine', playing(ROLE.Service));
+  thing('port', 'Opening', playing(ROLE.Port));
   const connect = (id: string, service: string) => {
     thing(id, id, { Subdomain: id.toLowerCase() });
     relate(id, 'is', 'connection'); relate(id, 'runs-on', `${service}.service`);
