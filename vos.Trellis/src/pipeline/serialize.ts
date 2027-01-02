@@ -132,7 +132,7 @@ export async function savePipeline(
 ): Promise<SavedPipeline> {
   const roles = rolesForSaving(nodes, model, options);
   const unfinished = options.unfinished ?? new UnfinishedSave();
-  const pipelineId = existingPipelineId ?? unfinished.identifierFor('the pipeline');
+  const pipelineId = existingPipelineId ?? unfinished.identifierFor('pipeline');
 
   // A node keeps the Thing it was loaded or last saved into, so saving the fragment updates that Thing instead of adding a duplicate.
   const nodeThingId = new Map<string, string>();

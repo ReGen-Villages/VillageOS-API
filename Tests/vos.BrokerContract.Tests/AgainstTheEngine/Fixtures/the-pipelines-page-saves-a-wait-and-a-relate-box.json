@@ -150,6 +150,72 @@
                 "value": "true"
               }
             }
+          },
+          {
+            "Id": "{{new:8}}",
+            "Name": "subject to thing",
+            "Properties": {
+              "fromPath": {
+                "typeInfo": "vos.String",
+                "value": ""
+              },
+              "toPath": {
+                "typeInfo": "vos.String",
+                "value": ""
+              },
+              "itemTransform": {
+                "typeInfo": "vos.String",
+                "value": ""
+              },
+              "listTransform": {
+                "typeInfo": "vos.String",
+                "value": ""
+              }
+            }
+          },
+          {
+            "Id": "{{new:9}}",
+            "Name": "thing to thing",
+            "Properties": {
+              "fromPath": {
+                "typeInfo": "vos.String",
+                "value": ""
+              },
+              "toPath": {
+                "typeInfo": "vos.String",
+                "value": ""
+              },
+              "itemTransform": {
+                "typeInfo": "vos.String",
+                "value": ""
+              },
+              "listTransform": {
+                "typeInfo": "vos.String",
+                "value": ""
+              }
+            }
+          },
+          {
+            "Id": "{{new:10}}",
+            "Name": "thing to value",
+            "Properties": {
+              "fromPath": {
+                "typeInfo": "vos.String",
+                "value": ""
+              },
+              "toPath": {
+                "typeInfo": "vos.String",
+                "value": ""
+              },
+              "itemTransform": {
+                "typeInfo": "vos.String",
+                "value": ""
+              },
+              "listTransform": {
+                "typeInfo": "vos.String",
+                "value": ""
+              }
+            }
           }
         ],
         "Relationships": [
@@ -196,6 +262,18 @@
             "Target": "{{new:5}}"
           },
           {
+            "Name": "provenBy",
+            "Subject": "{{new:5}}",
+            "Predicate": "{{model:proven-by}}",
+            "Target": "{{model:recorded}}"
+          },
+          {
+            "Name": "awaitsThrough",
+            "Subject": "{{new:5}}",
+            "Predicate": "{{model:awaits-through}}",
+            "Target": "{{model:wait.thing.in}}"
+          },
+          {
             "Name": "is",
             "Subject": "{{new:6}}",
             "Predicate": "{{model:is}}",
@@ -236,320 +314,116 @@
             "Subject": "{{new:7}}",
             "Predicate": "{{model:contains-port}}",
             "Target": "{{new:2}}"
+          },
+          {
+            "Name": "is",
+            "Subject": "{{new:8}}",
+            "Predicate": "{{model:is}}",
+            "Target": "{{model:arch-wire}}"
+          },
+          {
+            "Name": "containsWire",
+            "Subject": "{{new:4}}",
+            "Predicate": "{{model:contains-wire}}",
+            "Target": "{{new:8}}"
+          },
+          {
+            "Name": "carries",
+            "Subject": "{{new:8}}",
+            "Predicate": "{{model:carries}}",
+            "Target": "{{new:5}}"
+          },
+          {
+            "Name": "inputConnector",
+            "Subject": "{{new:8}}",
+            "Predicate": "{{model:input-connector}}",
+            "Target": "{{new:1}}"
+          },
+          {
+            "Name": "outputConnector",
+            "Subject": "{{new:8}}",
+            "Predicate": "{{model:output-connector}}",
+            "Target": "{{model:wait.thing.in}}"
+          },
+          {
+            "Name": "takenOn",
+            "Subject": "{{new:8}}",
+            "Predicate": "{{model:taken-on}}",
+            "Target": "{{model:success}}"
+          },
+          {
+            "Name": "is",
+            "Subject": "{{new:9}}",
+            "Predicate": "{{model:is}}",
+            "Target": "{{model:arch-wire}}"
+          },
+          {
+            "Name": "containsWire",
+            "Subject": "{{new:5}}",
+            "Predicate": "{{model:contains-wire}}",
+            "Target": "{{new:9}}"
+          },
+          {
+            "Name": "carries",
+            "Subject": "{{new:9}}",
+            "Predicate": "{{model:carries}}",
+            "Target": "{{new:6}}"
+          },
+          {
+            "Name": "inputConnector",
+            "Subject": "{{new:9}}",
+            "Predicate": "{{model:input-connector}}",
+            "Target": "{{model:wait.thing.out}}"
+          },
+          {
+            "Name": "outputConnector",
+            "Subject": "{{new:9}}",
+            "Predicate": "{{model:output-connector}}",
+            "Target": "{{model:relate.thing.in}}"
+          },
+          {
+            "Name": "takenOn",
+            "Subject": "{{new:9}}",
+            "Predicate": "{{model:taken-on}}",
+            "Target": "{{model:success}}"
+          },
+          {
+            "Name": "is",
+            "Subject": "{{new:10}}",
+            "Predicate": "{{model:is}}",
+            "Target": "{{model:arch-wire}}"
+          },
+          {
+            "Name": "containsWire",
+            "Subject": "{{new:6}}",
+            "Predicate": "{{model:contains-wire}}",
+            "Target": "{{new:10}}"
+          },
+          {
+            "Name": "carries",
+            "Subject": "{{new:10}}",
+            "Predicate": "{{model:carries}}",
+            "Target": "{{new:7}}"
+          },
+          {
+            "Name": "inputConnector",
+            "Subject": "{{new:10}}",
+            "Predicate": "{{model:input-connector}}",
+            "Target": "{{model:relate.thing.out}}"
+          },
+          {
+            "Name": "outputConnector",
+            "Subject": "{{new:10}}",
+            "Predicate": "{{model:output-connector}}",
+            "Target": "{{new:2}}"
+          },
+          {
+            "Name": "takenOn",
+            "Subject": "{{new:10}}",
+            "Predicate": "{{model:taken-on}}",
+            "Target": "{{model:success}}"
           }
         ]
-      }
-    },
-    {
-      "method": "POST",
-      "path": "/api/things",
-      "body": {
-        "Name": "subject to thing",
-        "IsArchetype": false
-      }
-    },
-    {
-      "method": "POST",
-      "path": "/api/things/{{created:1}}/properties",
-      "body": {
-        "Name": "fromPath",
-        "Type": "vos.String",
-        "Value": ""
-      }
-    },
-    {
-      "method": "POST",
-      "path": "/api/things/{{created:1}}/properties",
-      "body": {
-        "Name": "toPath",
-        "Type": "vos.String",
-        "Value": ""
-      }
-    },
-    {
-      "method": "POST",
-      "path": "/api/things/{{created:1}}/properties",
-      "body": {
-        "Name": "itemTransform",
-        "Type": "vos.String",
-        "Value": ""
-      }
-    },
-    {
-      "method": "POST",
-      "path": "/api/things/{{created:1}}/properties",
-      "body": {
-        "Name": "listTransform",
-        "Type": "vos.String",
-        "Value": ""
-      }
-    },
-    {
-      "method": "POST",
-      "path": "/api/relationships",
-      "body": {
-        "SubjectId": "{{created:1}}",
-        "PredicateId": "{{model:is}}",
-        "TargetId": "{{model:arch-wire}}"
-      }
-    },
-    {
-      "method": "POST",
-      "path": "/api/relationships",
-      "body": {
-        "SubjectId": "{{new:4}}",
-        "PredicateId": "{{model:contains-wire}}",
-        "TargetId": "{{created:1}}"
-      }
-    },
-    {
-      "method": "POST",
-      "path": "/api/relationships",
-      "body": {
-        "SubjectId": "{{created:1}}",
-        "PredicateId": "{{model:carries}}",
-        "TargetId": "{{new:5}}"
-      }
-    },
-    {
-      "method": "POST",
-      "path": "/api/relationships",
-      "body": {
-        "SubjectId": "{{created:1}}",
-        "PredicateId": "{{model:input-connector}}",
-        "TargetId": "{{new:1}}"
-      }
-    },
-    {
-      "method": "POST",
-      "path": "/api/relationships",
-      "body": {
-        "SubjectId": "{{created:1}}",
-        "PredicateId": "{{model:output-connector}}",
-        "TargetId": "{{model:wait.thing.in}}"
-      }
-    },
-    {
-      "method": "POST",
-      "path": "/api/relationships",
-      "body": {
-        "SubjectId": "{{created:1}}",
-        "PredicateId": "{{model:taken-on}}",
-        "TargetId": "{{model:success}}"
-      }
-    },
-    {
-      "method": "POST",
-      "path": "/api/things",
-      "body": {
-        "Name": "thing to thing",
-        "IsArchetype": false
-      }
-    },
-    {
-      "method": "POST",
-      "path": "/api/things/{{created:2}}/properties",
-      "body": {
-        "Name": "fromPath",
-        "Type": "vos.String",
-        "Value": ""
-      }
-    },
-    {
-      "method": "POST",
-      "path": "/api/things/{{created:2}}/properties",
-      "body": {
-        "Name": "toPath",
-        "Type": "vos.String",
-        "Value": ""
-      }
-    },
-    {
-      "method": "POST",
-      "path": "/api/things/{{created:2}}/properties",
-      "body": {
-        "Name": "itemTransform",
-        "Type": "vos.String",
-        "Value": ""
-      }
-    },
-    {
-      "method": "POST",
-      "path": "/api/things/{{created:2}}/properties",
-      "body": {
-        "Name": "listTransform",
-        "Type": "vos.String",
-        "Value": ""
-      }
-    },
-    {
-      "method": "POST",
-      "path": "/api/relationships",
-      "body": {
-        "SubjectId": "{{created:2}}",
-        "PredicateId": "{{model:is}}",
-        "TargetId": "{{model:arch-wire}}"
-      }
-    },
-    {
-      "method": "POST",
-      "path": "/api/relationships",
-      "body": {
-        "SubjectId": "{{new:5}}",
-        "PredicateId": "{{model:contains-wire}}",
-        "TargetId": "{{created:2}}"
-      }
-    },
-    {
-      "method": "POST",
-      "path": "/api/relationships",
-      "body": {
-        "SubjectId": "{{created:2}}",
-        "PredicateId": "{{model:carries}}",
-        "TargetId": "{{new:6}}"
-      }
-    },
-    {
-      "method": "POST",
-      "path": "/api/relationships",
-      "body": {
-        "SubjectId": "{{created:2}}",
-        "PredicateId": "{{model:input-connector}}",
-        "TargetId": "{{model:wait.thing.out}}"
-      }
-    },
-    {
-      "method": "POST",
-      "path": "/api/relationships",
-      "body": {
-        "SubjectId": "{{created:2}}",
-        "PredicateId": "{{model:output-connector}}",
-        "TargetId": "{{model:relate.thing.in}}"
-      }
-    },
-    {
-      "method": "POST",
-      "path": "/api/relationships",
-      "body": {
-        "SubjectId": "{{created:2}}",
-        "PredicateId": "{{model:taken-on}}",
-        "TargetId": "{{model:success}}"
-      }
-    },
-    {
-      "method": "POST",
-      "path": "/api/things",
-      "body": {
-        "Name": "thing to value",
-        "IsArchetype": false
-      }
-    },
-    {
-      "method": "POST",
-      "path": "/api/things/{{created:3}}/properties",
-      "body": {
-        "Name": "fromPath",
-        "Type": "vos.String",
-        "Value": ""
-      }
-    },
-    {
-      "method": "POST",
-      "path": "/api/things/{{created:3}}/properties",
-      "body": {
-        "Name": "toPath",
-        "Type": "vos.String",
-        "Value": ""
-      }
-    },
-    {
-      "method": "POST",
-      "path": "/api/things/{{created:3}}/properties",
-      "body": {
-        "Name": "itemTransform",
-        "Type": "vos.String",
-        "Value": ""
-      }
-    },
-    {
-      "method": "POST",
-      "path": "/api/things/{{created:3}}/properties",
-      "body": {
-        "Name": "listTransform",
-        "Type": "vos.String",
-        "Value": ""
-      }
-    },
-    {
-      "method": "POST",
-      "path": "/api/relationships",
-      "body": {
-        "SubjectId": "{{created:3}}",
-        "PredicateId": "{{model:is}}",
-        "TargetId": "{{model:arch-wire}}"
-      }
-    },
-    {
-      "method": "POST",
-      "path": "/api/relationships",
-      "body": {
-        "SubjectId": "{{new:6}}",
-        "PredicateId": "{{model:contains-wire}}",
-        "TargetId": "{{created:3}}"
-      }
-    },
-    {
-      "method": "POST",
-      "path": "/api/relationships",
-      "body": {
-        "SubjectId": "{{created:3}}",
-        "PredicateId": "{{model:carries}}",
-        "TargetId": "{{new:7}}"
-      }
-    },
-    {
-      "method": "POST",
-      "path": "/api/relationships",
-      "body": {
-        "SubjectId": "{{created:3}}",
-        "PredicateId": "{{model:input-connector}}",
-        "TargetId": "{{model:relate.thing.out}}"
-      }
-    },
-    {
-      "method": "POST",
-      "path": "/api/relationships",
-      "body": {
-        "SubjectId": "{{created:3}}",
-        "PredicateId": "{{model:output-connector}}",
-        "TargetId": "{{new:2}}"
-      }
-    },
-    {
-      "method": "POST",
-      "path": "/api/relationships",
-      "body": {
-        "SubjectId": "{{created:3}}",
-        "PredicateId": "{{model:taken-on}}",
-        "TargetId": "{{model:success}}"
-      }
-    },
-    {
-      "method": "POST",
-      "path": "/api/relationships",
-      "body": {
-        "SubjectId": "{{new:5}}",
-        "PredicateId": "{{model:proven-by}}",
-        "TargetId": "{{model:recorded}}"
-      }
-    },
-    {
-      "method": "POST",
-      "path": "/api/relationships",
-      "body": {
-        "SubjectId": "{{new:5}}",
-        "PredicateId": "{{model:awaits-through}}",
-        "TargetId": "{{model:wait.thing.in}}"
       }
     },
     {
