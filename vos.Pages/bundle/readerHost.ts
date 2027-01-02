@@ -225,9 +225,14 @@ const actionWidgetOf = (page: DashboardDescriptor, title: string): ActionWidget 
 const pressedWidgetOf = (page: DashboardDescriptor, title: string): PressedWidget =>
   oneTitled(page, title, isPressed, 'action list or form', 'Only an action list or a form is pressed, and this widget is neither');
 
-function rowsMatching(widget: ActionWidget, rows: Row[], asked: string, language: string): Row[] {
+/** A name is compared with a row's words in every language, because a row may be listed in one language and asked for
+ *  while the page is read in another: it then finds the same row, or both where two rows share the words. */
+function rowsMatching(widget: ActionWidget, rows: Row[], asked: string): Row[] {
   const byId = rows.filter((row) => String(row.id ?? '').toLowerCase() === asked.toLowerCase());
-  return byId.length === 1 ? byId : rows.filter((row) => rowNamed(widget, row, language).name === asked);
+  return byId.length === 1 ? byId : rows.filter((row) => {
+    const name = nameOf(widget, row);
+    return name === asked || Object.values(wordingIn(name) ?? {}).includes(asked);
+  });
 }
 
 type StateListBinding = Extract<Binding, { kind: 'stateList' }>;
@@ -240,16 +245,15 @@ async function rowsOf(binding: Binding, context: ResolveContext, thingId: string
 }
 
 async function rowOf(widget: ActionWidget, rows: Row[], asked: string, context: ResolveContext, thingId: string | undefined): Promise<Row> {
-  const language = context.language ?? BASE_LANGUAGE;
-  const matching = rowsMatching(widget, rows, asked, language);
+  const matching = rowsMatching(widget, rows, asked);
   if (matching.length === 1) return matching[0];
   if (matching.length > 1) {
     throw new Error(`More than one row of this widget is named so. Ask by identifier, one of ${matching.map((row) => quoted(String(row.id ?? ''))).join(', ')}: ${quoted(asked)}`);
   }
   if (widget.decided) {
-    const decided = rowsMatching(widget, await rowsOf(widget.decided.rows, context, thingId), asked, language);
+    const decided = rowsMatching(widget, await rowsOf(widget.decided.rows, context, thingId), asked);
     if (decided.length === 1) {
-      throw new Error(`The row ${quoted(rowNamed(widget, decided[0], language).name)} was already decided: ${quoted(String(decided[0][widget.decided.decision] ?? ''))}. It was asked as: ${quoted(asked)}`);
+      throw new Error(`The row ${quoted(rowNamed(widget, decided[0], context.language ?? BASE_LANGUAGE).name)} was already decided: ${quoted(String(decided[0][widget.decided.decision] ?? ''))}. It was asked as: ${quoted(asked)}`);
     }
   }
   throw new Error(`The widget lists no row with this identifier or name: ${quoted(asked)}`);

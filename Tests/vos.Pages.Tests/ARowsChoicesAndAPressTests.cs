@@ -597,14 +597,46 @@ public class ARowsChoicesAndAPressTests
     public async Task A_row_the_model_words_by_language_is_listed_and_asked_for_by_the_words_of_the_language_asked()
     {
         using var reader = new PageReader();
-        var model = new ReadsAnsweredFromMemory(HandBuiltModel.SelectedWhoseWidgetsChangeTheModel());
+        var model = new ReadsAnsweredFromMemory(HandBuiltModel.SelectedWhoseReservoirsAreListedByTheirWords(
+            (HandBuiltModel.AsenReservoirId, "Ridge reservoir", "Bergspeicher")));
 
         var offered = await OfferedOnARowAsync(
-            reader, HandBuiltModel.ReservoirsToDrainPageId, HandBuiltModel.CorrectWidget, "Bergspeicher", "de", model);
+            reader, HandBuiltModel.ReservoirsToDrainPageId, HandBuiltModel.DrainWidget, "Bergspeicher", "de", model);
 
         var row = Assert.Single(offered.GetProperty("rows").EnumerateArray());
         Assert.Equal(HandBuiltModel.AsenReservoirId, row.GetProperty("id").GetString());
         Assert.Equal("Bergspeicher", row.GetProperty("name").GetString());
+    }
+
+    [Fact]
+    public async Task A_press_names_a_row_by_the_words_it_was_listed_under_in_another_language()
+    {
+        var pressed = await PressedOnTheWordedRowAsync("Bergspeicher", (HandBuiltModel.AsenReservoirId, "Ridge reservoir", "Bergspeicher"));
+
+        Assert.Equal(HandBuiltModel.AsenReservoirId, pressed.GetProperty("row").GetProperty("id").GetString());
+        Assert.Equal("Ridge reservoir", pressed.GetProperty("row").GetProperty("name").GetString());
+    }
+
+    [Theory]
+    [InlineData("Ridge reservoir", "Hangspeicher")]
+    [InlineData("Slope reservoir", "Ridge reservoir")]
+    public async Task A_press_on_words_that_two_rows_carry_in_any_language_is_refused_with_both_identifiers(string english, string german)
+    {
+        var refused = await Assert.ThrowsAsync<PageNotReadException>(() => PressedOnTheWordedRowAsync(
+            "Ridge reservoir",
+            (HandBuiltModel.AsenReservoirId, "Ridge reservoir", "Bergspeicher"), (HandBuiltModel.OstraReservoirId, english, german)));
+
+        Assert.Contains("More than one row", refused.Message);
+        Assert.Contains(HandBuiltModel.AsenReservoirId, refused.Message);
+        Assert.Contains(HandBuiltModel.OstraReservoirId, refused.Message);
+    }
+
+    private static async Task<JsonElement> PressedOnTheWordedRowAsync(string row, params (string Reservoir, string English, string German)[] worded)
+    {
+        using var reader = new PageReader();
+        var model = new ReadsAnsweredFromMemory(HandBuiltModel.SelectedWhoseReservoirsAreListedByTheirWords(worded));
+        return JsonDocument.Parse(await reader.ComposePressAsync(
+            HandBuiltModel.ReservoirsToDrainPageId, HandBuiltModel.DrainWidget, null, row, HandBuiltModel.Drained, "{}", English, model, s_none)).RootElement;
     }
 
     private static void AssertChangesTheModelAndIsNotPressable(JsonElement listed)
