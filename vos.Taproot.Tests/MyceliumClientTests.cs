@@ -1129,46 +1129,6 @@ public class MyceliumClientTests
     }
 
     [Fact]
-    public async Task CreateRangeAsync_OmitsOptionalPropertyAndBoundsWhenNull()
-    {
-        var thingId = Guid.NewGuid();
-        JsonElement? capturedBody = null;
-        var (client, _) = NewClient(req =>
-        {
-            if (req.RequestUri!.AbsolutePath == TokenRoute.Path) return TokenResponse(ServiceToken);
-            capturedBody = ReadJsonBody(req);
-            return JsonResponse("{}");
-        });
-
-        await client.CreateRangeAsync(thingId, "warm", "temp > 50");
-
-        var body = capturedBody!.Value;
-        body.GetProperty("Name").GetString().Should().Be("warm");
-        body.GetProperty("Criteria").GetString().Should().Be("temp > 50");
-        body.TryGetProperty("Property", out _).Should().BeFalse();
-        body.TryGetProperty("Bounds", out _).Should().BeFalse();
-    }
-
-    [Fact]
-    public async Task CreateRangeAsync_IncludesOptionalPropertyAndBoundsWhenSupplied()
-    {
-        var thingId = Guid.NewGuid();
-        JsonElement? capturedBody = null;
-        var (client, _) = NewClient(req =>
-        {
-            if (req.RequestUri!.AbsolutePath == TokenRoute.Path) return TokenResponse(ServiceToken);
-            capturedBody = ReadJsonBody(req);
-            return JsonResponse("{}");
-        });
-
-        await client.CreateRangeAsync(thingId, "warm", "temp > 50", property: "temp", bounds: new { Min = 0, Max = 100 });
-
-        var body = capturedBody!.Value;
-        body.GetProperty("Property").GetString().Should().Be("temp");
-        body.GetProperty("Bounds").GetProperty("Min").GetInt32().Should().Be(0);
-    }
-
-    [Fact]
     public async Task SwitchModelAsync_AgainstTheBrokersAnswerToAKeysToken_EntersTheNewModel()
     {
         var modelId = Guid.Parse("4c2e9b71-0d3a-4f6e-8a15-6b7d2e9f0c34");

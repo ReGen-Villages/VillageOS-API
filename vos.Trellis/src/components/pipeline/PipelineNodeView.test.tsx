@@ -18,6 +18,21 @@ describe('PipelineNodeView', () => {
     expect(handles).toEqual([['upper.in.text', 'in'], ['upper.out.text', 'out']]);
   });
 
+  it('keeps a crossed-out handle for a port its service no longer has while a wire hangs on it', () => {
+    const lostPorts = [
+      { portId: 'copy.in.copy', portName: 'copy', direction: 'in' as const, type: 'object', required: true },
+      { portId: 'copy.out.call', portName: 'call', direction: 'out' as const, type: 'object', required: false },
+    ];
+    const props = { id: 'fetch', data: { label: 'Fetch', ports: [], lostPorts } } as unknown as NodeProps;
+
+    const { container } = render(<ReactFlowProvider><PipelineNodeView {...props} /></ReactFlowProvider>);
+
+    expect([...container.querySelectorAll('s')].map((crossedOut) => crossedOut.textContent)).toEqual(['copy', 'call']);
+    const handles = [...container.querySelectorAll('[data-handleid]')];
+    expect(handles.map((handle) => [handle.getAttribute('data-handleid'), handle.classList.contains('connectable')]))
+      .toEqual([['copy.in.copy', false], ['copy.out.call', false]]);
+  });
+
   it.each([
     ['input', 'input'],
     ['output', 'output'],

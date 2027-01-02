@@ -228,3 +228,61 @@ describe('what a map of places shows of outlines, lines and plots', () => {
       .toEqual([['Reservoir', 'ground'], ['Reservoir', 'ground'], ['Sorting yard', undefined]]);
   });
 });
+
+describe('what a map of places says of the zones', () => {
+  const zoned: PlacesMapWidget = {
+    ...widget,
+    zones: {
+      label: 'Planning zone', colour: '#c2557a', rows: rows('Layer'), shapeKey: 'geometry', layerKindKey: 'layerKind', layerKind: 'planning',
+      usesNotAllowedKey: 'notAllowed', sourceKey: 'statedSource', uses: rows('Use'), wordingKey: 'wording',
+      limitsStated: rows('Limit'), zoneKey: 'zone', limitKey: 'limited', figureKey: 'limitFigure', limitSourceKey: 'statedSource',
+      limits: [{ codeLimit: 'height', label: 'Greatest height', unit: 'm' }],
+    },
+  };
+  const ring = [[55, 25], [55.1, 25], [55.1, 25.1], [55, 25]];
+  const shape = JSON.stringify({ type: 'Polygon', coordinates: [ring] });
+  const layer = { id: 'zone-1', name: 'Zone 1', layerKind: 'planning', geometry: shape, notAllowed: 'homes, parks', statedSource: 'Plan 12' };
+  const uses = [{ id: 'homes', name: 'HomesUse', wording: JSON.stringify({ en: 'Homes', nl: 'Woningen' }) }, { id: 'parks', name: 'ParksUse' }];
+  const limit = { id: 'limit-1', name: 'Limit', zone: 'zone-1', limited: 'height', limitFigure: 12, statedSource: 'Page 3' };
+  const zonesFrom = (layers: BindingResult = [layer], limits: BindingResult = [limit], map = zoned) =>
+    readingOf(map, [...(map.arrow ? answered() : answered().slice(0, -1)), layers, uses, limits]).zones;
+
+  it('asks for the zones, every use and the limits stated after the direction', () => {
+    expect(bindingsOf(zoned)).toEqual([...bindingsOf(widget), rows('Layer'), rows('Use'), rows('Limit')]);
+  });
+
+  it('is each zone with its uses, its source and the limits stated for it, and every use in the words of the reader', () => {
+    expect(zonesFrom()).toEqual({
+      drawn: [{
+        id: 'zone-1', name: 'Zone 1', areas: [{ corners: ring }], usesNotAllowed: ['homes', 'parks'], source: 'Plan 12',
+        limits: [{ limit: 'height', figure: 12, source: 'Page 3' }],
+      }],
+      uses: [{ id: 'homes', label: 'Homes' }, { id: 'parks', label: 'ParksUse' }],
+    });
+  });
+
+  it('reads them on a map without an arrow too', () => {
+    expect(zonesFrom([layer], [limit], { ...zoned, arrow: undefined })?.drawn.map(({ id }) => id)).toEqual(['zone-1']);
+  });
+
+  it('is every part of a zone in several parts', () => {
+    const parts = { ...layer, geometry: { type: 'MultiPolygon', coordinates: [[ring], [ring]] } };
+
+    expect(zonesFrom([parts])?.drawn[0].areas).toEqual([{ corners: ring }, { corners: ring }]);
+  });
+
+  it('leaves out other layers and a zone without a readable shape', () => {
+    expect(zonesFrom([{ ...layer, layerKind: 'flood' }, { ...layer, geometry: 'no shape' }])?.drawn).toEqual([]);
+  });
+
+  it('is a zone that states nothing yet, and no limit without a figure or of another zone', () => {
+    const silent = { id: 'zone-1', name: 'Zone 1', layerKind: 'planning', geometry: shape, notAllowed: null };
+
+    expect(zonesFrom([silent], [{ ...limit, limitFigure: null }, { ...limit, zone: 'zone-2' }])?.drawn)
+      .toEqual([{ id: 'zone-1', name: 'Zone 1', areas: [{ corners: ring }], usesNotAllowed: [], source: '', limits: [] }]);
+  });
+
+  it('says nothing of zones where the page names none', () => {
+    expect(readingOf(widget, answered())).not.toHaveProperty('zones');
+  });
+});

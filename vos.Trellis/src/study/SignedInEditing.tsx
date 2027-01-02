@@ -8,6 +8,7 @@ import { EntranceChangesProvider, type EntranceChange } from './entranceChanges'
 import { holdingEdits } from './heldEdits';
 import { StudyEditingProvider } from './studyEditing';
 import { usePlacesAskedFor } from './usePlacesAskedFor';
+import { ZoneChangesProvider, type ZoneChange } from './zoneChanges';
 
 interface Editing {
   siteId: string;
@@ -48,6 +49,11 @@ function EditingOneSite({ siteId, pauseMilliseconds, index, asksForPlaces, onWri
     written();
     return entrance;
   };
+  const changeZone = async (change: ZoneChange) => {
+    const zone = await siteChangesApi.changeZone(siteId, change);
+    written();
+    return zone;
+  };
 
   // The live stream brings a written change into the index, so a new index carries what was written before it.
   useEffect(() => held.readStarted()(), [held, index]);
@@ -56,7 +62,9 @@ function EditingOneSite({ siteId, pauseMilliseconds, index, asksForPlaces, onWri
   return (
     <StudyEditingProvider value={{ edit: held.edit, dropUnsent: held.dropUnsent, unsaved: held.unsaved, refusal: held.refusal }}>
       {asksForPlaces && <PlacesAskedFor siteId={siteId} writes={writes} />}
-      <EntranceChangesProvider value={changeEntrance}>{children}</EntranceChangesProvider>
+      <EntranceChangesProvider value={changeEntrance}>
+        <ZoneChangesProvider value={changeZone}>{children}</ZoneChangesProvider>
+      </EntranceChangesProvider>
     </StudyEditingProvider>
   );
 }

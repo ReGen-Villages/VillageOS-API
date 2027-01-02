@@ -584,11 +584,16 @@ describe('localizeSpecification over a placesMap widget', () => {
       }],
       arrow: { label: 'wind', fromDegrees: { kind: 'const', value: 330 } },
       groups: [{ key: 'water', label: 'water', startsOff: true }],
+      zones: {
+        label: 'catchment', colour: '#c2557a', rows, shapeKey: 'geometry', layerKindKey: 'kind', layerKind: 'kind-1', usesNotAllowedKey: 'excluded',
+        sourceKey: 'source', uses: rows, wordingKey: 'wording', limitsStated: rows, zoneKey: 'zone', limitKey: 'limited', figureKey: 'figure',
+        limitSourceKey: 'source', limits: [{ codeLimit: 'limit-1', label: 'greatest depth', unit: 'metres' }],
+      },
     };
     const words = {
       Places: 'Lugares', 'filled is used': 'lleno en uso', core: 'centro', spring: 'manantial',
       field: 'campo', channel: 'canal', panel: 'módulo', wind: 'viento', 'hub here': 'centro de movilidad aquí',
-      water: 'agua',
+      water: 'agua', catchment: 'cuenca', 'greatest depth': 'profundidad máxima', metres: 'metros',
     };
 
     const localized = localizeSpecification(
@@ -596,8 +601,11 @@ describe('localizeSpecification over a placesMap widget', () => {
 
     const { circles, places, outlines, lines, plots } = localized;
     const named = [circles, places, outlines, lines, plots].map((drawn) => drawn?.[0].label);
-    expect([localized.title, localized.hint, ...named, localized.arrow?.label, places?.[0].mobilityHubLabel, localized.groups?.[0].label])
-      .toEqual(Object.values(words));
+    const limit = localized.zones?.limits[0];
+    expect([
+      localized.title, localized.hint, ...named, localized.arrow?.label, places?.[0].mobilityHubLabel, localized.groups?.[0].label,
+      localized.zones?.label, limit?.label, limit?.unit,
+    ]).toEqual(Object.values(words));
     expect(localized.groups).toEqual([{ key: 'water', label: 'agua', startsOff: true }]);
   });
 });
@@ -842,7 +850,7 @@ describe('localizeSpecification over the writing widgets', () => {
     expect(form.fields[0].label).toBe('Liter');
     expect(form.submit).toBe('Boek');
     expect(form.preview?.label).toBe('Wat dit dekt');
-    expect(form.writes.act).toBe('book');
+    expect(form.writes).toMatchObject({ act: 'book' });
   });
 });
 

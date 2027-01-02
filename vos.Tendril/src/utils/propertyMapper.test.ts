@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import {
-  unwrapProperties, unwrapThing, unwrapRelationship, effectiveProperties, statedProperties, propertyValue, propertiesByReference,
+  unwrapProperties, unwrapThing, unwrapRelationship, effectiveProperties, statedProperties, statedPropertyTypes, propertyValue, propertiesByReference,
   pathsOfName, propertyReference, effectiveDerivedDefinitions, effectivePropertyTypes, sourcedValue, tellOfPropertiesLookedUp,
   type IsChainLookup,
 } from './propertyMapper';
@@ -613,6 +613,13 @@ describe('statedProperties', () => {
 
   it('states nothing for a Thing with no override store', () => {
     expect(statedProperties(thing({ x: 1 }))).toEqual({ x: 1 });
+  });
+
+  it('names the type each stated value arrived with, the own one winning as its value does', () => {
+    const override = { ...set({ depth: 4, colour: 'blue' }), PropertyTypes: { depth: 'vos.Double', colour: 'vos.String' } };
+    const stated = { ...thing({ depth: 5, untyped: 1 }, { a: override }), PropertyTypes: { depth: 'vos.LongInteger' } };
+
+    expect(statedPropertyTypes(stated)).toEqual({ depth: 'vos.LongInteger', colour: 'vos.String' });
   });
 });
 

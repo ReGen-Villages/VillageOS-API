@@ -14,8 +14,9 @@ public sealed class StudyReading
     private readonly IReadOnlyDictionary<Role, Guid> _bound;
     private readonly ILookup<(Guid Subject, Guid Predicate), Guid> _targets;
 
-    private StudyReading(SnapshotDocument snapshot, Guid studyId, IReadOnlyList<Role> roles, string whatIsWorkedOut)
+    private StudyReading(SnapshotDocument snapshot, Guid studyId, IReadOnlyList<Role> alwaysNeeded, string whatIsWorkedOut, IReadOnlyList<Role> neededWithTheFirst)
     {
+        var roles = neededWithTheFirst.Count > 0 && snapshot.Bound(neededWithTheFirst[0]).Count > 0 ? alwaysNeeded.Concat(neededWithTheFirst) : alwaysNeeded;
         _things = snapshot.Things.DistinctBy(thing => thing.Id).ToDictionary(thing => thing.Id);
         Study = _things.GetValueOrDefault(studyId)
             ?? throw new NodeFailedException($"The model holds no study {studyId}, so {whatIsWorkedOut} cannot be worked out.");
@@ -43,8 +44,10 @@ public sealed class StudyReading
 
     public Guid Is { get; }
 
-    public static StudyReading Of(SnapshotDocument snapshot, Guid studyId, IReadOnlyList<Role> roles, string whatIsWorkedOut) =>
-        new(snapshot, studyId, roles, whatIsWorkedOut);
+    // A model that declares the first of neededWithTheFirst has to declare the others too. One without it is read without them.
+    public static StudyReading Of(
+        SnapshotDocument snapshot, Guid studyId, IReadOnlyList<Role> roles, string whatIsWorkedOut, IReadOnlyList<Role>? neededWithTheFirst = null) =>
+        new(snapshot, studyId, roles, whatIsWorkedOut, neededWithTheFirst ?? []);
 
     // The bindings are followed after what the study and its site hold, so that walk does not spread from the kinds the roles bind.
     // A predicate that stands on a kind is followed after the bindings. Tables apply in a place round the site, and the places are
@@ -52,7 +55,7 @@ public sealed class StudyReading
     // found from the held Thing it stands for.
     public static SubscriptionSelector Selector(
         Guid studyId, IReadOnlyList<Role> roles, IReadOnlyList<Role> relationships, IReadOnlyList<Role> standsForAHeldThing,
-        IReadOnlyList<Role> followedFromTheKinds, IReadOnlyList<Role> tablesOfThePlace) => new()
+        IReadOnlyList<Role> followedFromTheKinds, IReadOnlyList<Role> tablesOfThePlace, int holdingDepth = 1) => new()
     {
         Ids = [studyId, .. RoleBindings.Identifiers(RolesOfEveryReading.Concat(roles).Distinct())],
         Names = [RoleBindings.BindsPredicateName, PlatformPredicates.Is],
@@ -60,7 +63,7 @@ public sealed class StudyReading
         Traverse =
         [
             new TraverseRule { PredicateRole = LandIntakeRoles.StudiedSite.Id },
-            new TraverseRule { PredicateRole = PlatformRoles.Holding.Id },
+            new TraverseRule { PredicateRole = PlatformRoles.Holding.Id, Depth = holdingDepth },
             .. standsForAHeldThing.Select(role => new TraverseRule { PredicateRole = role.Id, Direction = "incoming" }),
             .. tablesOfThePlace.Count > 0 ? [new TraverseRule { PredicateRole = LandIntakeRoles.PlaceNesting.Id, Depth = PlacesDeep }] : Array.Empty<TraverseRule>(),
             RoleBindings.FollowBindings,
@@ -74,6 +77,8 @@ public sealed class StudyReading
                 .Select(role => new RelationshipRule { PredicateRole = role.Id }),
         ],
     };
+
+    public bool Declares(Role role) => _bound.ContainsKey(role);
 
     public Guid Bound(Role role) => _bound[role];
 

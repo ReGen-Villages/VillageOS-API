@@ -14,6 +14,10 @@ export function wordsFor(wording: TermWording, term: string, language: string): 
   return wordsInLanguage(wording[term], language) ?? term;
 }
 
+export function shownText(stated: unknown, language: string): string {
+  return wordsInLanguage(wordingIn(stated) ?? undefined, language) ?? String(stated);
+}
+
 /** Words by language read from a term's `wording` property, which holds them as JSON text. Anything
  *  that is not an object of words by language reads as none, and the term is shown by its name. */
 export function wordingIn(stated: unknown): Record<string, string> | null {

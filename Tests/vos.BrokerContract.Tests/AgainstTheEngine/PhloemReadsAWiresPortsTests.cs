@@ -1,3 +1,4 @@
+using System.Net.Http.Json;
 using FluentAssertions;
 using Microsoft.Extensions.Logging.Abstractions;
 using vos.Service.Phloem.Execution;
@@ -216,6 +217,34 @@ public class PhloemReadsAWiresPortsTests : IClassFixture<TheEngine>
         var read = dag.WiresOutOf(studio.Uppercase).Should().ContainSingle().Subject;
         (read.From.Node.NodeId, read.From.Port.Id, read.To.Node.NodeId, read.To.Port.Id)
             .Should().Be((studio.Uppercase, studio.TextOut, studio.Reverse, studio.TextIn));
+    }
+
+    [FactAgainstTheEngine]
+    public async Task A_box_an_editor_gives_another_service_in_one_write_calls_that_one_alone_also_when_the_write_is_sent_again()
+    {
+        var studio = await DrawTextStudioAsync(uppercaseChooses: false);
+        var graph = await LoadAsync(studio.Pipeline);
+        GraphRelationship Called(Guid box) =>
+            graph.RelationshipsAlong(graph.Thing(box)!, PipelineRoles.CallsThrough).Should().ContainSingle().Subject;
+        var (before, after) = (Called(studio.Uppercase), Called(studio.Reverse));
+        var change = new
+        {
+            Name = "Text Studio",
+            Things = Array.Empty<object>(),
+            Relationships = new[] { new { Name = "calls", Subject = studio.Uppercase, Predicate = before.PredicateId, Target = after.TargetId } },
+            Retractions = new[] { new { before.Id } },
+        };
+        using var editor = await _engine.EditorOfAsync((await _engine.TheModelAsync()).Id);
+
+        foreach (var _ in new[] { "first", "again" })
+        {
+            var answered = await editor.PostAsJsonAsync("/api/model/fragment", change);
+            answered.IsSuccessStatusCode.Should().BeTrue(await answered.Content.ReadAsStringAsync());
+        }
+
+        graph = await LoadAsync(studio.Pipeline);
+        Called(studio.Uppercase).TargetId.Should().Be(after.TargetId);
+        PipelineDagBuilder.Build(graph, studio.Pipeline).Node(studio.Uppercase)!.Subdomain.Should().Be("reverse");
     }
 
     [FactAgainstTheEngine]

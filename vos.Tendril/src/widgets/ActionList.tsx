@@ -7,6 +7,7 @@ import { rostersForRow } from '../api/askedOptions';
 import { useAskedOptions } from '../hooks/useAskedOptions';
 import { useChangesSincePromotion } from '../hooks/useChangesSincePromotion';
 import { useElementHeight } from '../hooks/useElementHeight';
+import { shownText } from '../i18n/termWording';
 import { tendrilWord } from '../i18n/words';
 import type { DifferingLine, EndpointAnswer } from '../api/dashboardWrites';
 import { statedForName } from '../wording/statedForName';
@@ -14,6 +15,7 @@ import { AskedFields } from './AskedFields';
 import { ChangesOfARow } from './ChangesOfARow';
 import { changesUnreadable } from './changeSentences';
 import { choicesToSend, withChoices, type ChoiceOfALine, type Picked, type Side } from './differingLines';
+import { correctionOf, sendChange } from './modelChange';
 import { LinesKept, LinesToChoose } from './LinesToChoose';
 import { ACTION_CLASS, MUTED_CLASS, QUIET_CLASS, REFUSAL_CLASS, SCROLL_BAR_CLASS, TEXT_CLASS } from './roleClasses';
 import {
@@ -41,7 +43,8 @@ const identifiersOf = (rows: Row[]) => rows.map((row) => String(row.id ?? ''));
  * this records what somebody decided about it.
  *
  * A press posts the row, the choice and whatever the row was asked for to the route the choice or
- * the specification names, or relates the row to the Thing a choice the model offered stands for.
+ * the specification names, relates the row to the Thing a choice the model offered stands for, or
+ * corrects the row in the model, which is offered only to a person who may change the model.
  * It sends no actor: the session the request travels under is the only answer to who is asking,
  * and a body naming a person could name somebody else. What the write summons is not decided here
  * either: the write lays down a relationship or a Fact and the model decides what that wakes, which
@@ -59,9 +62,10 @@ export function ActionList({ widget, context }: { widget: ActionWidget; context:
   const changesAreAsked = widget.changesSincePromotion !== undefined && !results.loading && !followedResults.loading;
   const changes = useChangesSincePromotion(changesAreAsked ? identifiersOf(rows) : undefined, identifiersOf(asRows(followedResults?.value)), context);
 
+  const mayChange = context.reads.changeModel !== undefined;
   const offered = useMemo(
-    () => offeredChoices(widget, drawn, (row) => choiceLabelOf(row, i18n.language)),
-    [widget, drawn, i18n.language],
+    () => offeredChoices(widget, drawn, (row) => choiceLabelOf(row, i18n.language)).filter(({ choice }) => !choice.changes || mayChange),
+    [widget, drawn, i18n.language, mayChange],
   );
   const states = useMemo(() => statesOfferedIn(widget, drawn, context.index), [widget, drawn, context.index]);
   const members = useBindings(states.map((offeredIn) => offeredIn.members), context).map((resolved) => asRows(resolved.value));
@@ -81,6 +85,19 @@ export function ActionList({ widget, context }: { widget: ActionWidget; context:
   const [measureFirstRow, firstRowHeight] = useElementHeight();
   const firstRow = widget.visibleRows ? rows[0] ?? (showingDecided ? decidedRows[0] : undefined) : undefined;
 
+  async function sent(row: Row, { choice, ...offeredAs }: OfferedChoice, choices: ChoiceOfALine[]): Promise<EndpointAnswer> {
+    const thingId = String(row.id ?? '');
+    const answers = entered[thingId] ?? {};
+    if (choice.changes) {
+      const { index, reads } = context;
+      return sendChange(correctionOf({ changes: choice.changes, asked: asksOf(widget, choice), entered: answers, thingId, language: i18n.language, index }), reads);
+    }
+    const composed = pressOf(widget, row, { choice, ...offeredAs }, answers, (predicate) => relationshipTypeOf(predicate, context.index), (id) => context.index.byId.get(id)?.Name);
+    return 'refusal' in composed
+      ? { error: composed.refusal }
+      : sendPress(withChoices(composed.writes, choices), context.reads, context.wordRefusal);
+  }
+
   async function press(row: Row, choice: OfferedChoice, choices: ChoiceOfALine[] = []) {
     if (writing) return;
     const id = String(row.id ?? '');
@@ -88,10 +105,7 @@ export function ActionList({ widget, context }: { widget: ActionWidget; context:
     setRefusal('');
     setKept([]);
     try {
-      const composed = pressOf(widget, row, choice, entered[id] ?? {}, (predicate) => relationshipTypeOf(predicate, context.index), (id) => context.index.byId.get(id)?.Name);
-      const answer: EndpointAnswer = 'refusal' in composed
-        ? { error: composed.refusal }
-        : await sendPress(withChoices(composed.writes, choices), context.reads, context.wordRefusal);
+      const answer = await sent(row, choice, choices);
       if (answer.toChoose?.length) {
         setAsking(null);
         setChoosing({ rowId: id, offered: choice, lines: answer.toChoose, picked: new Map(), sent: choices });
@@ -103,6 +117,7 @@ export function ActionList({ widget, context }: { widget: ActionWidget; context:
       }
       setDecided((was) => ({ ...was, [id]: answer.said ?? choice.choice.label }));
       setKept(answer.keptInTheProject ?? []);
+      if (choice.choice.changes) setEntered((was) => ({ ...was, [id]: {} }));
       setAsking(null);
       setChoosing(null);
       context.wrote?.();
@@ -124,7 +139,7 @@ export function ActionList({ widget, context }: { widget: ActionWidget; context:
     );
   }
 
-  function fieldsFor(rowId: string, fields: AskedValue[], options: Row[][]) {
+  function fieldsFor(rowId: string, fields: AskedValue[], options: Row[][], byIdentifier = false) {
     return (
       <AskedFields
         fields={fields}
@@ -133,6 +148,7 @@ export function ActionList({ widget, context }: { widget: ActionWidget; context:
         onChange={(next) => setEntered((was) => ({ ...was, [rowId]: next }))}
         disabled={writing !== null}
         inline
+        byIdentifier={byIdentifier}
       />
     );
   }
@@ -159,8 +175,9 @@ export function ActionList({ widget, context }: { widget: ActionWidget; context:
     (widget.shows ?? [])
       .map((key) => statedForName(widget.reads?.[key], row[key]) ?? row[key])
       .filter((value) => value !== null && value !== undefined && value !== '')
-      .map((value) => String(value))
+      .map((value) => shownText(value, i18n.language))
       .join(' · ');
+  const shownName = (row: Row) => shownText(nameOf(widget, row), i18n.language);
 
   return (
     <>
@@ -184,13 +201,13 @@ export function ActionList({ widget, context }: { widget: ActionWidget; context:
           const choosingHere = choosing?.rowId === id ? choosing : null;
           return (
             <div key={id} ref={row === firstRow ? measureFirstRow : undefined} className="flex flex-wrap items-center gap-2" data-decided={Boolean(already)}>
-              <span className={`min-w-40 text-sm ${TEXT_CLASS}`}>{nameOf(widget, row)}</span>
+              <span className={`min-w-40 text-sm ${TEXT_CLASS}`}>{shownName(row)}</span>
               <span className={`flex-1 text-sm ${MUTED_CLASS}`}>{shown(row)}</span>
               {already && <span className={`text-sm ${MUTED_CLASS}`}>{already}</span>}
               {!already && changed && <ChangesOfARow record={changed} language={i18n.language} />}
               {pressable && askingHere && (
                 <>
-                  {fieldsFor(id, asksOf(widget, askingHere.offered.choice), askingHere.rosters)}
+                  {fieldsFor(id, asksOf(widget, askingHere.offered.choice), askingHere.rosters, askingHere.offered.choice.changes !== undefined)}
                   {askingHere.unreadable && <span className={`text-sm ${REFUSAL_CLASS}`}>{tendrilWord('rosterUnreadable')}</span>}
                   {button('confirm', askingHere.offered.choice.label, writing !== null || askingHere.unreadable || !complete(asksOf(widget, askingHere.offered.choice), asked), () => void press(row, askingHere.offered))}
                   {cancelButton(() => setAsking(null))}
@@ -205,11 +222,11 @@ export function ActionList({ widget, context }: { widget: ActionWidget; context:
               )}
               {pressable && !askingHere && !choosingHere && (
                 <>
-                  {widgetAsks.length > 0 && fieldsFor(id, widgetAsks, widgetOptions)}
+                  {widgetAsks.length > 0 && offered.some(({ choice }) => !choice.changes) && fieldsFor(id, widgetAsks, widgetOptions)}
                   {offered.filter((choice) => isOfferedOn(id, choice, states, members)).map((choice) => {
                     const ownAsks = choice.choice.asks;
                     if (ownAsks) return button(choice.key, choice.choice.label, writing !== null, () => open(id, choice));
-                    return button(choice.key, choice.choice.label, writing !== null || !complete(widgetAsks, asked), () => void press(row, choice));
+                    return button(choice.key, choice.choice.label, writing !== null || !complete(asksOf(widget, choice.choice), asked), () => void press(row, choice));
                   })}
                 </>
               )}
@@ -219,7 +236,7 @@ export function ActionList({ widget, context }: { widget: ActionWidget; context:
         {showingDecided &&
           decidedRows.map((row) => (
             <div key={String(row.id ?? '')} ref={row === firstRow ? measureFirstRow : undefined} className="flex flex-wrap items-center gap-2" data-decided>
-              <span className={`min-w-40 text-sm ${TEXT_CLASS}`}>{nameOf(widget, row)}</span>
+              <span className={`min-w-40 text-sm ${TEXT_CLASS}`}>{shownName(row)}</span>
               <span className={`flex-1 text-sm ${MUTED_CLASS}`}>{shown(row)}</span>
               <span className={`text-sm ${MUTED_CLASS}`}>{String(row[widget.decided!.decision] ?? '')}</span>
             </div>

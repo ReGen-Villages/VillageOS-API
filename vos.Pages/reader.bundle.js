@@ -2774,7 +2774,10 @@
       gridOverTheMostAMapDraws: "A Thing of this kind holds a grid of {{named}} cells, more than a grid map draws, so the map shows a note instead of its cells.",
       nameOrTitleHeldByAPage: "The page “{{named}}” already carries this name or title.",
       replacesAPageTheSeedPublished: "The page “{{named}}” is the seed’s and is not replaced; publish under a new name.",
-      overlayNamesAnUnknownDrawing: "Lists the drawing “{{named}}”, which an overlay map does not draw."
+      overlayNamesAnUnknownDrawing: "Lists the drawing “{{named}}”, which an overlay map does not draw.",
+      writesAFieldItDoesNotAsk: "Writes the field “{{named}}”, which it does not ask for.",
+      comparesWithoutALabel: "The page compares Things but gives them no label.",
+      comparesWithoutAKind: "The page compares Things but names no kind to choose from."
     },
     de: {
       namesAnUnknownKind: "Benennt die Art „{{named}}“, die das Modell nicht erklärt.",
@@ -2799,7 +2802,10 @@
       gridOverTheMostAMapDraws: "Ein Ding dieser Art hat ein Raster mit {{named}} Zellen, mehr als eine Rasterkarte zeichnet, daher zeigt die Karte statt der Zellen einen Hinweis.",
       nameOrTitleHeldByAPage: "Die Seite „{{named}}“ trägt diesen Namen oder Titel bereits.",
       replacesAPageTheSeedPublished: "Die Seite „{{named}}“ stammt aus dem Seed und wird nicht ersetzt; unter einem neuen Namen veröffentlichen.",
-      overlayNamesAnUnknownDrawing: "Nennt die Zeichnung „{{named}}“, die eine Überlagerungskarte nicht zeichnet."
+      overlayNamesAnUnknownDrawing: "Nennt die Zeichnung „{{named}}“, die eine Überlagerungskarte nicht zeichnet.",
+      writesAFieldItDoesNotAsk: "Schreibt das Feld „{{named}}“, nach dem es nicht fragt.",
+      comparesWithoutALabel: "Die Seite vergleicht Dinge, gibt ihnen aber keine Bezeichnung.",
+      comparesWithoutAKind: "Die Seite vergleicht Dinge, nennt aber keine Art zur Auswahl."
     },
     es: {
       namesAnUnknownKind: "Nombra el tipo «{{named}}», que el modelo no declara.",
@@ -2824,7 +2830,10 @@
       gridOverTheMostAMapDraws: "Una Cosa de este tipo tiene una cuadrícula de {{named}} celdas, más de las que dibuja un mapa de cuadrícula, así que el mapa muestra una nota en lugar de sus celdas.",
       nameOrTitleHeldByAPage: "La página «{{named}}» ya lleva este nombre o título.",
       replacesAPageTheSeedPublished: "La página «{{named}}» es de la semilla y no se reemplaza; publique con otro nombre.",
-      overlayNamesAnUnknownDrawing: "Nombra el dibujo «{{named}}», que un mapa superpuesto no dibuja."
+      overlayNamesAnUnknownDrawing: "Nombra el dibujo «{{named}}», que un mapa superpuesto no dibuja.",
+      writesAFieldItDoesNotAsk: "Escribe el campo «{{named}}», que no pide.",
+      comparesWithoutALabel: "La página compara cosas, pero no les da ninguna etiqueta.",
+      comparesWithoutAKind: "La página compara cosas, pero no nombra ningún tipo del que elegir."
     },
     fr: {
       namesAnUnknownKind: "Nomme le type « {{named}} », que le modèle ne déclare pas.",
@@ -2849,7 +2858,10 @@
       gridOverTheMostAMapDraws: "Une Chose de ce type tient une grille de {{named}} cellules, plus qu’une carte en grille n’en dessine, donc la carte affiche une note au lieu de ses cellules.",
       nameOrTitleHeldByAPage: "La page « {{named}} » porte déjà ce nom ou ce titre.",
       replacesAPageTheSeedPublished: "La page « {{named}} » vient de la graine et n’est pas remplacée ; publiez sous un nouveau nom.",
-      overlayNamesAnUnknownDrawing: "Nomme le dessin « {{named}} », qu’une carte superposée ne dessine pas."
+      overlayNamesAnUnknownDrawing: "Nomme le dessin « {{named}} », qu’une carte superposée ne dessine pas.",
+      writesAFieldItDoesNotAsk: "Écrit le champ « {{named}} », qu’il ne demande pas.",
+      comparesWithoutALabel: "La page compare des choses, mais ne leur donne aucun libellé.",
+      comparesWithoutAKind: "La page compare des choses, mais ne nomme aucun type parmi lequel choisir."
     },
     it: {
       namesAnUnknownKind: "Nomina il tipo “{{named}}”, che il modello non dichiara.",
@@ -2874,7 +2886,10 @@
       gridOverTheMostAMapDraws: "Una Cosa di questo tipo ha una griglia di {{named}} celle, più di quante ne disegni una mappa a griglia, quindi la mappa mostra una nota al posto delle celle.",
       nameOrTitleHeldByAPage: "La pagina “{{named}}” porta già questo nome o titolo.",
       replacesAPageTheSeedPublished: "La pagina “{{named}}” viene dal seme e non viene sostituita; pubblica con un nuovo nome.",
-      overlayNamesAnUnknownDrawing: "Nomina il disegno “{{named}}”, che una mappa sovrapposta non disegna."
+      overlayNamesAnUnknownDrawing: "Nomina il disegno “{{named}}”, che una mappa sovrapposta non disegna.",
+      writesAFieldItDoesNotAsk: "Scrive il campo “{{named}}”, che non chiede.",
+      comparesWithoutALabel: "La pagina confronta cose, ma non dà loro alcuna etichetta.",
+      comparesWithoutAKind: "La pagina confronta cose, ma non nomina alcun tipo da cui scegliere."
     },
     nl: {
       namesAnUnknownKind: "Noemt de soort “{{named}}”, die het model niet verklaart.",
@@ -2899,7 +2914,10 @@
       gridOverTheMostAMapDraws: "Een Ding van deze soort heeft een raster van {{named}} cellen, meer dan een rasterkaart tekent, dus de kaart toont een opmerking in plaats van de cellen.",
       nameOrTitleHeldByAPage: "De pagina “{{named}}” draagt deze naam of titel al.",
       replacesAPageTheSeedPublished: "De pagina “{{named}}” komt uit de seed en wordt niet vervangen; publiceer onder een nieuwe naam.",
-      overlayNamesAnUnknownDrawing: "Noemt de tekening “{{named}}”, die een overlaykaart niet tekent."
+      overlayNamesAnUnknownDrawing: "Noemt de tekening “{{named}}”, die een overlaykaart niet tekent.",
+      writesAFieldItDoesNotAsk: "Schrijft het veld “{{named}}”, waar het niet om vraagt.",
+      comparesWithoutALabel: "De pagina vergelijkt dingen, maar geeft ze geen label.",
+      comparesWithoutAKind: "De pagina vergelijkt dingen, maar noemt geen soort om uit te kiezen."
     },
     ar: {
       namesAnUnknownKind: "يسمّي النوع «{{named}}» الذي لا يعلنه النموذج.",
@@ -2924,7 +2942,10 @@
       gridOverTheMostAMapDraws: "شيء من هذا النوع يحمل شبكة من {{named}} خلية، أكثر مما ترسمه الخريطة الشبكية، لذلك تعرض الخريطة ملاحظة بدلًا من خلاياها.",
       nameOrTitleHeldByAPage: "الصفحة «{{named}}» تحمل هذا الاسم أو العنوان بالفعل.",
       replacesAPageTheSeedPublished: "الصفحة «{{named}}» من البذرة ولا تُستبدل؛ انشر باسم جديد.",
-      overlayNamesAnUnknownDrawing: "تذكر الرسم «{{named}}» الذي لا ترسمه خريطة التراكب."
+      overlayNamesAnUnknownDrawing: "تذكر الرسم «{{named}}» الذي لا ترسمه خريطة التراكب.",
+      writesAFieldItDoesNotAsk: "يكتب الحقل «{{named}}» الذي لا يسأل عنه.",
+      comparesWithoutALabel: "تقارن الصفحة أشياء لكنها لا تعطيها أي تسمية.",
+      comparesWithoutAKind: "تقارن الصفحة أشياء لكنها لا تسمّي نوعًا يُختار منه."
     }
   };
 
@@ -2961,16 +2982,18 @@
     sameAsDecision: "No input differs from the decision of {{at}}.",
     changedFromTo: "{{subject}}: {{earlier}} → {{now}}",
     earlierNotKnown: "earlier figure not known",
+    nothingToChange: "Nothing new was filled in, so nothing was changed.",
+    changedMeanwhile: "Somebody else changed this in the meantime, so nothing was saved. Check what it says now, then send your correction again.",
     designFinding: DESIGN_FINDING_WORDS.en
   };
   var TENDRIL_WORDS = {
     en,
-    de: { stateCountMissing: "Die Anzahl der Dinge in „{{state}}“ konnte nicht gelesen werden.", showDecided: "Entschiedene zeigen", cancel: "Abbrechen", cannotRelate: "Diese Seite kann eine Zeile nicht über „{{predicate}}“ verknüpfen.", rosterUnreadable: "Die Liste zur Auswahl konnte nicht gelesen werden.", cannotPress: "Diese Seite kann keine Änderungen senden.", choiceNamesNothing: "Diese Seite enthält kein Ding „{{thing}}“, das diese Auswahl nennt.", chooseEachLine: "Projekt und Einreichung unterscheiden sich hier. Wählen Sie für jede Zeile eine Seite und senden Sie dann erneut.", sideProject: "Projekt", sideSubmission: "Einreichung", noValue: "kein Wert", keptInTheProject: "Die eigenen Werte des Projekts wurden beibehalten:", cannotReadChanges: "Diese Seite kann nicht lesen, was sich geändert hat.", changesUnreadable: "Was sich geändert hat, konnte nicht gelesen werden.", changedSincePromotion: "Geändert seit der Übernahme vom {{at}}:", changedSinceDecision: "Geändert seit der Entscheidung vom {{at}}:", sameAsPromotion: "Keine Eingabe weicht von der Übernahme vom {{at}} ab.", sameAsDecision: "Keine Eingabe weicht von der Entscheidung vom {{at}} ab.", changedFromTo: "{{subject}}: {{earlier}} → {{now}}", earlierNotKnown: "früherer Wert nicht bekannt", designFinding: DESIGN_FINDING_WORDS.de },
-    es: { stateCountMissing: "No se ha podido leer el número de cosas en «{{state}}».", showDecided: "Mostrar decididos", cancel: "Cancelar", cannotRelate: "Esta página no puede relacionar una fila mediante «{{predicate}}».", rosterUnreadable: "No se ha podido leer la lista para elegir.", cannotPress: "Esta página no puede enviar cambios.", choiceNamesNothing: "Esta página no contiene ninguna cosa «{{thing}}», que esta opción nombra.", chooseEachLine: "El proyecto y el envío difieren aquí. Elija uno para cada línea y vuelva a enviar.", sideProject: "Proyecto", sideSubmission: "Envío", noValue: "ninguno", keptInTheProject: "Se conservaron los valores propios del proyecto:", cannotReadChanges: "Esta página no puede leer lo que ha cambiado.", changesUnreadable: "No se ha podido leer lo que ha cambiado.", changedSincePromotion: "Cambios desde la promoción del {{at}}:", changedSinceDecision: "Cambios desde la decisión del {{at}}:", sameAsPromotion: "Ningún dato difiere de la promoción del {{at}}.", sameAsDecision: "Ningún dato difiere de la decisión del {{at}}.", changedFromTo: "{{subject}}: {{earlier}} → {{now}}", earlierNotKnown: "valor anterior desconocido", designFinding: DESIGN_FINDING_WORDS.es },
-    fr: { stateCountMissing: "Le nombre de choses dans « {{state}} » n’a pas pu être lu.", showDecided: "Afficher les décidés", cancel: "Annuler", cannotRelate: "Cette page ne peut pas relier une ligne par « {{predicate}} ».", rosterUnreadable: "La liste où choisir n’a pas pu être lue.", cannotPress: "Cette page ne peut pas envoyer de modifications.", choiceNamesNothing: "Cette page ne contient aucune chose « {{thing}} », que ce choix nomme.", chooseEachLine: "Le projet et la soumission diffèrent ici. Choisissez l’un des deux pour chaque ligne, puis envoyez à nouveau.", sideProject: "Projet", sideSubmission: "Soumission", noValue: "aucune valeur", keptInTheProject: "Les valeurs propres au projet ont été conservées :", cannotReadChanges: "Cette page ne peut pas lire ce qui a changé.", changesUnreadable: "Ce qui a changé n’a pas pu être lu.", changedSincePromotion: "Modifié depuis la promotion du {{at}} :", changedSinceDecision: "Modifié depuis la décision du {{at}} :", sameAsPromotion: "Aucune donnée ne diffère de la promotion du {{at}}.", sameAsDecision: "Aucune donnée ne diffère de la décision du {{at}}.", changedFromTo: "{{subject}} : {{earlier}} → {{now}}", earlierNotKnown: "valeur antérieure inconnue", designFinding: DESIGN_FINDING_WORDS.fr },
-    it: { stateCountMissing: "Impossibile leggere il numero di cose in «{{state}}».", showDecided: "Mostra decisi", cancel: "Annulla", cannotRelate: "Questa pagina non può collegare una riga tramite «{{predicate}}».", rosterUnreadable: "Impossibile leggere l’elenco da cui scegliere.", cannotPress: "Questa pagina non può inviare modifiche.", choiceNamesNothing: "Questa pagina non contiene alcuna cosa «{{thing}}», che questa scelta nomina.", chooseEachLine: "Il progetto e la proposta inviata differiscono qui. Scegliere uno dei due per ogni riga, poi inviare di nuovo.", sideProject: "Progetto", sideSubmission: "Proposta inviata", noValue: "nessun valore", keptInTheProject: "I valori propri del progetto sono stati mantenuti:", cannotReadChanges: "Questa pagina non può leggere che cosa è cambiato.", changesUnreadable: "Impossibile leggere che cosa è cambiato.", changedSincePromotion: "Modifiche dopo la promozione del {{at}}:", changedSinceDecision: "Modifiche dopo la decisione del {{at}}:", sameAsPromotion: "Nessun dato differisce dalla promozione del {{at}}.", sameAsDecision: "Nessun dato differisce dalla decisione del {{at}}.", changedFromTo: "{{subject}}: {{earlier}} → {{now}}", earlierNotKnown: "valore precedente non noto", designFinding: DESIGN_FINDING_WORDS.it },
-    nl: { stateCountMissing: "Het aantal dingen in ‘{{state}}’ kon niet worden gelezen.", showDecided: "Besliste tonen", cancel: "Annuleren", cannotRelate: "Deze pagina kan een rij niet verbinden via ‘{{predicate}}’.", rosterUnreadable: "De lijst om uit te kiezen kon niet worden gelezen.", cannotPress: "Deze pagina kan geen wijzigingen verzenden.", choiceNamesNothing: "Deze pagina bevat geen ding ‘{{thing}}’, dat deze keuze noemt.", chooseEachLine: "Het project en de inzending verschillen hier. Kies er één voor elke regel en verzend opnieuw.", sideProject: "Project", sideSubmission: "Inzending", noValue: "geen waarde", keptInTheProject: "De eigen waarden van het project zijn behouden:", cannotReadChanges: "Deze pagina kan niet lezen wat er is gewijzigd.", changesUnreadable: "Wat er is gewijzigd, kon niet worden gelezen.", changedSincePromotion: "Gewijzigd sinds de bevordering van {{at}}:", changedSinceDecision: "Gewijzigd sinds de beslissing van {{at}}:", sameAsPromotion: "Geen enkel gegeven verschilt van de bevordering van {{at}}.", sameAsDecision: "Geen enkel gegeven verschilt van de beslissing van {{at}}.", changedFromTo: "{{subject}}: {{earlier}} → {{now}}", earlierNotKnown: "eerdere waarde niet bekend", designFinding: DESIGN_FINDING_WORDS.nl },
-    ar: { stateCountMissing: "تعذّرت قراءة عدد الأشياء في «{{state}}».", showDecided: "إظهار ما تقرّر", cancel: "إلغاء", cannotRelate: "لا تستطيع هذه الصفحة ربط صف عبر «{{predicate}}».", rosterUnreadable: "تعذّرت قراءة القائمة للاختيار منها.", cannotPress: "لا تستطيع هذه الصفحة إرسال تغييرات.", choiceNamesNothing: "لا تحتوي هذه الصفحة على الشيء «{{thing}}» الذي يسمّيه هذا الخيار.", chooseEachLine: "يختلف المشروع والطلب المقدَّم هنا. اختر أحدهما لكل سطر، ثم أرسل من جديد.", sideProject: "المشروع", sideSubmission: "الطلب المقدَّم", noValue: "لا قيمة", keptInTheProject: "أُبقيت قيم المشروع كما هي:", cannotReadChanges: "لا تستطيع هذه الصفحة قراءة ما تغيّر.", changesUnreadable: "تعذّرت قراءة ما تغيّر.", changedSincePromotion: "ما تغيّر منذ الترقية بتاريخ {{at}}:", changedSinceDecision: "ما تغيّر منذ القرار بتاريخ {{at}}:", sameAsPromotion: "لا يختلف أي مُدخل عن الترقية بتاريخ {{at}}.", sameAsDecision: "لا يختلف أي مُدخل عن القرار بتاريخ {{at}}.", changedFromTo: "{{subject}}: {{earlier}} ← {{now}}", earlierNotKnown: "القيمة السابقة غير معروفة", designFinding: DESIGN_FINDING_WORDS.ar }
+    de: { stateCountMissing: "Die Anzahl der Dinge in „{{state}}“ konnte nicht gelesen werden.", showDecided: "Entschiedene zeigen", cancel: "Abbrechen", cannotRelate: "Diese Seite kann eine Zeile nicht über „{{predicate}}“ verknüpfen.", rosterUnreadable: "Die Liste zur Auswahl konnte nicht gelesen werden.", cannotPress: "Diese Seite kann keine Änderungen senden.", choiceNamesNothing: "Diese Seite enthält kein Ding „{{thing}}“, das diese Auswahl nennt.", chooseEachLine: "Projekt und Einreichung unterscheiden sich hier. Wählen Sie für jede Zeile eine Seite und senden Sie dann erneut.", sideProject: "Projekt", sideSubmission: "Einreichung", noValue: "kein Wert", keptInTheProject: "Die eigenen Werte des Projekts wurden beibehalten:", cannotReadChanges: "Diese Seite kann nicht lesen, was sich geändert hat.", changesUnreadable: "Was sich geändert hat, konnte nicht gelesen werden.", changedSincePromotion: "Geändert seit der Übernahme vom {{at}}:", changedSinceDecision: "Geändert seit der Entscheidung vom {{at}}:", sameAsPromotion: "Keine Eingabe weicht von der Übernahme vom {{at}} ab.", sameAsDecision: "Keine Eingabe weicht von der Entscheidung vom {{at}} ab.", changedFromTo: "{{subject}}: {{earlier}} → {{now}}", earlierNotKnown: "früherer Wert nicht bekannt", nothingToChange: "Es wurde nichts Neues ausgefüllt, daher wurde nichts geändert.", changedMeanwhile: "Jemand anderes hat dies inzwischen geändert, daher wurde nichts gespeichert. Prüfen Sie den jetzigen Stand und senden Sie Ihre Korrektur erneut.", designFinding: DESIGN_FINDING_WORDS.de },
+    es: { stateCountMissing: "No se ha podido leer el número de cosas en «{{state}}».", showDecided: "Mostrar decididos", cancel: "Cancelar", cannotRelate: "Esta página no puede relacionar una fila mediante «{{predicate}}».", rosterUnreadable: "No se ha podido leer la lista para elegir.", cannotPress: "Esta página no puede enviar cambios.", choiceNamesNothing: "Esta página no contiene ninguna cosa «{{thing}}», que esta opción nombra.", chooseEachLine: "El proyecto y el envío difieren aquí. Elija uno para cada línea y vuelva a enviar.", sideProject: "Proyecto", sideSubmission: "Envío", noValue: "ninguno", keptInTheProject: "Se conservaron los valores propios del proyecto:", cannotReadChanges: "Esta página no puede leer lo que ha cambiado.", changesUnreadable: "No se ha podido leer lo que ha cambiado.", changedSincePromotion: "Cambios desde la promoción del {{at}}:", changedSinceDecision: "Cambios desde la decisión del {{at}}:", sameAsPromotion: "Ningún dato difiere de la promoción del {{at}}.", sameAsDecision: "Ningún dato difiere de la decisión del {{at}}.", changedFromTo: "{{subject}}: {{earlier}} → {{now}}", earlierNotKnown: "valor anterior desconocido", nothingToChange: "No se ha rellenado nada nuevo, así que no se ha cambiado nada.", changedMeanwhile: "Otra persona ha cambiado esto entretanto, así que no se ha guardado nada. Compruebe lo que figura ahora y vuelva a enviar su corrección.", designFinding: DESIGN_FINDING_WORDS.es },
+    fr: { stateCountMissing: "Le nombre de choses dans « {{state}} » n’a pas pu être lu.", showDecided: "Afficher les décidés", cancel: "Annuler", cannotRelate: "Cette page ne peut pas relier une ligne par « {{predicate}} ».", rosterUnreadable: "La liste où choisir n’a pas pu être lue.", cannotPress: "Cette page ne peut pas envoyer de modifications.", choiceNamesNothing: "Cette page ne contient aucune chose « {{thing}} », que ce choix nomme.", chooseEachLine: "Le projet et la soumission diffèrent ici. Choisissez l’un des deux pour chaque ligne, puis envoyez à nouveau.", sideProject: "Projet", sideSubmission: "Soumission", noValue: "aucune valeur", keptInTheProject: "Les valeurs propres au projet ont été conservées :", cannotReadChanges: "Cette page ne peut pas lire ce qui a changé.", changesUnreadable: "Ce qui a changé n’a pas pu être lu.", changedSincePromotion: "Modifié depuis la promotion du {{at}} :", changedSinceDecision: "Modifié depuis la décision du {{at}} :", sameAsPromotion: "Aucune donnée ne diffère de la promotion du {{at}}.", sameAsDecision: "Aucune donnée ne diffère de la décision du {{at}}.", changedFromTo: "{{subject}} : {{earlier}} → {{now}}", earlierNotKnown: "valeur antérieure inconnue", nothingToChange: "Rien de nouveau n’a été saisi, donc rien n’a été modifié.", changedMeanwhile: "Quelqu’un d’autre a modifié ceci entre-temps, donc rien n’a été enregistré. Vérifiez ce qui est indiqué maintenant, puis envoyez à nouveau votre correction.", designFinding: DESIGN_FINDING_WORDS.fr },
+    it: { stateCountMissing: "Impossibile leggere il numero di cose in «{{state}}».", showDecided: "Mostra decisi", cancel: "Annulla", cannotRelate: "Questa pagina non può collegare una riga tramite «{{predicate}}».", rosterUnreadable: "Impossibile leggere l’elenco da cui scegliere.", cannotPress: "Questa pagina non può inviare modifiche.", choiceNamesNothing: "Questa pagina non contiene alcuna cosa «{{thing}}», che questa scelta nomina.", chooseEachLine: "Il progetto e la proposta inviata differiscono qui. Scegliere uno dei due per ogni riga, poi inviare di nuovo.", sideProject: "Progetto", sideSubmission: "Proposta inviata", noValue: "nessun valore", keptInTheProject: "I valori propri del progetto sono stati mantenuti:", cannotReadChanges: "Questa pagina non può leggere che cosa è cambiato.", changesUnreadable: "Impossibile leggere che cosa è cambiato.", changedSincePromotion: "Modifiche dopo la promozione del {{at}}:", changedSinceDecision: "Modifiche dopo la decisione del {{at}}:", sameAsPromotion: "Nessun dato differisce dalla promozione del {{at}}.", sameAsDecision: "Nessun dato differisce dalla decisione del {{at}}.", changedFromTo: "{{subject}}: {{earlier}} → {{now}}", earlierNotKnown: "valore precedente non noto", nothingToChange: "Non è stato inserito nulla di nuovo, quindi nulla è stato modificato.", changedMeanwhile: "Nel frattempo qualcun altro ha modificato questi dati, quindi non è stato salvato nulla. Verificare che cosa è indicato ora, poi inviare di nuovo la correzione.", designFinding: DESIGN_FINDING_WORDS.it },
+    nl: { stateCountMissing: "Het aantal dingen in ‘{{state}}’ kon niet worden gelezen.", showDecided: "Besliste tonen", cancel: "Annuleren", cannotRelate: "Deze pagina kan een rij niet verbinden via ‘{{predicate}}’.", rosterUnreadable: "De lijst om uit te kiezen kon niet worden gelezen.", cannotPress: "Deze pagina kan geen wijzigingen verzenden.", choiceNamesNothing: "Deze pagina bevat geen ding ‘{{thing}}’, dat deze keuze noemt.", chooseEachLine: "Het project en de inzending verschillen hier. Kies er één voor elke regel en verzend opnieuw.", sideProject: "Project", sideSubmission: "Inzending", noValue: "geen waarde", keptInTheProject: "De eigen waarden van het project zijn behouden:", cannotReadChanges: "Deze pagina kan niet lezen wat er is gewijzigd.", changesUnreadable: "Wat er is gewijzigd, kon niet worden gelezen.", changedSincePromotion: "Gewijzigd sinds de bevordering van {{at}}:", changedSinceDecision: "Gewijzigd sinds de beslissing van {{at}}:", sameAsPromotion: "Geen enkel gegeven verschilt van de bevordering van {{at}}.", sameAsDecision: "Geen enkel gegeven verschilt van de beslissing van {{at}}.", changedFromTo: "{{subject}}: {{earlier}} → {{now}}", earlierNotKnown: "eerdere waarde niet bekend", nothingToChange: "Er is niets nieuws ingevuld, dus is er niets gewijzigd.", changedMeanwhile: "Iemand anders heeft dit intussen gewijzigd, dus is er niets opgeslagen. Controleer wat er nu staat en verzend uw correctie opnieuw.", designFinding: DESIGN_FINDING_WORDS.nl },
+    ar: { stateCountMissing: "تعذّرت قراءة عدد الأشياء في «{{state}}».", showDecided: "إظهار ما تقرّر", cancel: "إلغاء", cannotRelate: "لا تستطيع هذه الصفحة ربط صف عبر «{{predicate}}».", rosterUnreadable: "تعذّرت قراءة القائمة للاختيار منها.", cannotPress: "لا تستطيع هذه الصفحة إرسال تغييرات.", choiceNamesNothing: "لا تحتوي هذه الصفحة على الشيء «{{thing}}» الذي يسمّيه هذا الخيار.", chooseEachLine: "يختلف المشروع والطلب المقدَّم هنا. اختر أحدهما لكل سطر، ثم أرسل من جديد.", sideProject: "المشروع", sideSubmission: "الطلب المقدَّم", noValue: "لا قيمة", keptInTheProject: "أُبقيت قيم المشروع كما هي:", cannotReadChanges: "لا تستطيع هذه الصفحة قراءة ما تغيّر.", changesUnreadable: "تعذّرت قراءة ما تغيّر.", changedSincePromotion: "ما تغيّر منذ الترقية بتاريخ {{at}}:", changedSinceDecision: "ما تغيّر منذ القرار بتاريخ {{at}}:", sameAsPromotion: "لا يختلف أي مُدخل عن الترقية بتاريخ {{at}}.", sameAsDecision: "لا يختلف أي مُدخل عن القرار بتاريخ {{at}}.", changedFromTo: "{{subject}}: {{earlier}} ← {{now}}", earlierNotKnown: "القيمة السابقة غير معروفة", nothingToChange: "لم يُدخَل أي شيء جديد، لذلك لم يتغيّر شيء.", changedMeanwhile: "غيّر شخص آخر هذا في هذه الأثناء، لذلك لم يُحفَظ شيء. تحقّق مما هو مذكور الآن، ثم أرسل تصحيحك من جديد.", designFinding: DESIGN_FINDING_WORDS.ar }
   };
   var TENDRIL_SENTENCE_OPTIONS = { fallbackLng: BASE_LANGUAGE, interpolation: { escapeValue: false } };
   function tendrilWord(key, values) {
@@ -2980,6 +3003,9 @@
   // vos.Tendril/src/i18n/termWording.ts
   function wordsInLanguage(words, language) {
     return words?.[language] ?? words?.[primarySubtag(language)] ?? words?.[BASE_LANGUAGE];
+  }
+  function shownText(stated, language) {
+    return wordsInLanguage(wordingIn(stated) ?? void 0, language) ?? String(stated);
   }
   function wordingIn(stated) {
     if (typeof stated !== "string") return null;
@@ -3100,7 +3126,7 @@
     return substituted.replace(/\s{2,}/g, " ").trim();
   }
   function namedFigureIn(held2, format, language) {
-    if (typeof held2 === "string") return wordsInLanguage(wordingIn(held2) ?? void 0, language) ?? held2;
+    if (typeof held2 === "string") return shownText(held2, language);
     return formatNumberIn(held2, format, language);
   }
 
@@ -4269,7 +4295,10 @@
           ...(widget.circles ?? []).map((circle) => circle.rows),
           ...(widget.places ?? []).map((place) => place.rows),
           ...[...widget.outlines ?? [], ...widget.lines ?? [], ...widget.plots ?? []].map((drawn) => drawn.rows),
-          widget.arrow?.fromDegrees
+          widget.arrow?.fromDegrees,
+          widget.zones?.rows,
+          widget.zones?.uses,
+          widget.zones?.limitsStated
         ];
       case "profileLine":
         return [widget.profile, widget.span?.from, widget.span?.to];
@@ -4527,13 +4556,15 @@
       ...scopeRules(specification),
       ...walkRules(specificationWalks(specification)),
       ...sourceRules(sources),
+      ...predicatesACorrectionReplacesAlong(specification).map((predicate) => ruleFor(predicate, "out", 1)),
       ...edits ? FOLLOWED_FROM_AN_INPUT.map((predicateRole) => ({ predicateRole, direction: "outgoing", depth: 1 })) : [],
       ...namesInputs ? [ruleFor(NAMES_PROPERTY_OF_PREDICATE, "out", 1)] : [],
       ruleFor(BINDS_PREDICATE_NAME, "out", 1)
     ];
     const predicates = [
       ...traverse.flatMap((rule) => rule.predicate ? [rule.predicate] : []),
-      ...predicatesAPressRelatesAlong(specification)
+      ...predicatesAPressRelatesAlong(specification),
+      ...predicatesAnAdditionRelatesAlong(specification)
     ];
     return {
       ids: [.../* @__PURE__ */ new Set([
@@ -4576,6 +4607,14 @@
   }
   function predicatesAPressRelatesAlong(specification) {
     return choicesDrawnFromTheModel(specification).map(({ predicate }) => predicate);
+  }
+  var predicatesAmong = (fields) => Object.values(fields ?? {}).flatMap((writtenTo) => "predicate" in writtenTo ? [writtenTo.predicate] : []);
+  function predicatesACorrectionReplacesAlong(specification) {
+    const followed = specification.sections.flatMap((section) => section.widgets).filter((widget) => missingPartsOf(widget).length === 0).flatMap((widget) => widget.type === "action" ? widget.writes.choices.flatMap((choice) => predicatesAmong(choice.changes?.fields)) : []);
+    return [...new Set(followed)];
+  }
+  function predicatesAnAdditionRelatesAlong(specification) {
+    return specification.sections.flatMap((section) => section.widgets).flatMap((widget) => widget.type === "form" ? widget.writes?.adds ?? [] : []).flatMap(({ fields, relates = [] }) => [...predicatesAmong(fields), ...relates.map(({ predicate }) => predicate)]);
   }
   function thingsAPressSendsByName(specification) {
     return specification.sections.flatMap((section) => section.widgets).filter((widget) => missingPartsOf(widget).length === 0).flatMap((widget) => widget.type === "action" ? widget.writes.choices.flatMap((choice) => {
@@ -4860,7 +4899,12 @@
     if (!specification.icon) refuse("pageWithoutAnIcon", {});
     else if (context.iconsTaken.has(specification.icon)) refuse("iconAlreadyTaken", {}, specification.icon);
     if (name.includes(WORD_THE_NAVIGATION_DROPS) || specification.title.includes(WORD_THE_NAVIGATION_DROPS)) refuse("nameCarriesDashboard", {}, name);
-    if (specification.compare && !context.isKind(specification.compare.archetype)) refuse("namesAnUnknownKind", {}, specification.compare.archetype);
+    if (specification.compare) {
+      const { label, archetype } = specification.compare;
+      if (!label) refuse("comparesWithoutALabel", {});
+      if (!archetype) refuse("comparesWithoutAKind", {});
+      else if (!context.isKind(archetype)) refuse("namesAnUnknownKind", {}, archetype);
+    }
     const report = { refuse, warn };
     specification.sections.forEach((section, sectionIndex) => {
       if (section.backdrop) checkTheBindingsOf(section.backdrop, context, { section: sectionIndex }, report);
@@ -4877,6 +4921,10 @@
         const drawnChoices = widget.type === "action" ? widget.writes.choicesFrom : void 0;
         for (const predicate of [drawnChoices?.predicate, drawnChoices?.offeredIn]) {
           if (predicate !== void 0 && !context.isPredicate(predicate)) refuse("namesAnUnknownPredicate", where, predicate);
+        }
+        if (widget.type === "form" && widget.writes?.adds) checkTheAddition(widget.writes.adds, widget.fields, context, where, report);
+        if (widget.type === "action") {
+          for (const { changes, asks = [] } of widget.writes.choices) if (changes) checkTheChange(changes, asks, rowKind, context, where, report);
         }
         checkTheBindingsOf(widget, context, where, report, rowKind);
         if (widget.type === "placesMap") checkTheGroupsOf(widget, where, report);
@@ -4902,6 +4950,25 @@
     }
     if ((widget.type === "gridMap" || widget.type === "placesMap" || widget.type === "overlayMap") && widget.outline && widget.outline.kind !== "value")
       report.refuse("mapOutlineIsNotAValue", where);
+  }
+  function checkTheAddition(adds, asked, context, where, report) {
+    if (!context.isKind(adds.archetype)) report.refuse("namesAnUnknownKind", where, adds.archetype);
+    if (!asked.some(({ key }) => key === adds.nameFrom)) report.refuse("writesAFieldItDoesNotAsk", where, adds.nameFrom);
+    checkTheWrittenFields(adds.fields, asked, adds.archetype, context, where, report);
+    for (const { predicate } of adds.relates ?? []) if (!context.isPredicate(predicate)) report.refuse("namesAnUnknownPredicate", where, predicate);
+  }
+  function checkTheChange(changes, asked, rowKind, context, where, report) {
+    checkTheWrittenFields(changes.fields ?? {}, asked, rowKind, context, where, report);
+    if (rowKind) for (const { property } of changes.sets ?? []) checkTheProperty(property, rowKind, context, where, report);
+  }
+  function checkTheWrittenFields(fields, asked, kind, context, where, report) {
+    const askedKeys = new Set(asked.map(({ key }) => key));
+    for (const [key, writtenTo] of Object.entries(fields)) {
+      if (!askedKeys.has(key)) report.refuse("writesAFieldItDoesNotAsk", where, key);
+      if ("predicate" in writtenTo) {
+        if (!context.isPredicate(writtenTo.predicate)) report.refuse("namesAnUnknownPredicate", where, writtenTo.predicate);
+      } else if (kind) checkTheProperty(writtenTo.property, kind, context, where, report);
+    }
   }
   function checkTheGroupsOf(widget, where, { refuse }) {
     const { groups = [], circles = [], places = [], outlines = [], lines = [], plots = [] } = widget;
@@ -5116,7 +5183,7 @@
   function complete(fields, entered) {
     return (fields ?? []).every((field) => field.optional || chosen(entered, field).length > 0);
   }
-  function toSend(field, entered) {
+  function valueToSend(field, entered) {
     const chosenNames = chosen(entered, field);
     if (chosenNames.length === 0) return void 0;
     if (field.kind === "multichoice" || field.kind === "lines") return chosenNames;
@@ -5124,7 +5191,7 @@
   }
   function withValues(body, fields, entered) {
     for (const field of fields ?? []) {
-      const value = toSend(field, entered);
+      const value = valueToSend(field, entered);
       if (value !== void 0) body[field.key] = value;
     }
     return body;
@@ -5138,7 +5205,7 @@
     return withValues(body, asksOf(widget, choice), entered);
   }
   function asksOf(widget, choice) {
-    return choice.asks ?? widget.asks ?? [];
+    return choice.asks ?? (choice.changes ? [] : widget.asks ?? []);
   }
   function offeredChoices(widget, drawn, wordsOf2) {
     const listed = widget.writes.choices;
@@ -6120,9 +6187,7 @@
       }).sort((one, other) => (one.number ?? 0) - (other.number ?? 0))),
       outlines: outlines.flatMap(({ label, colour, group, shapeKey }, at) => asRows(answers[outlinesFrom + at]).flatMap((row) => {
         const shape = geometryHeld(row[shapeKey]);
-        const [corners = [], ...inner] = shape?.type === "Polygon" && Array.isArray(shape.coordinates) ? shape.coordinates.map(positionsIn) : [];
-        const holes = inner.filter((hole) => hole.length > 0);
-        return corners.length === 0 ? [] : [{ label, colour, group, corners, ...holes.length > 0 && { holes } }];
+        return shape?.type === "Polygon" ? areaIn(shape.coordinates).map((area) => ({ label, colour, group, ...area })) : [];
       })),
       lines: lines.flatMap(({ label, colour, group, lineKey, widthKey, widthMetres: statedMetres }, at) => asRows(answers[linesFrom + at]).flatMap((row) => {
         const shape = geometryHeld(row[lineKey]);
@@ -6146,8 +6211,45 @@
           bearingDegrees
         }];
       })),
-      arrow: arrow && fromDegrees !== null ? { label: arrow.label, towardsDegrees: (fromDegrees + 180) % 360 } : null
+      arrow: arrow && fromDegrees !== null ? { label: arrow.label, towardsDegrees: (fromDegrees + 180) % 360 } : null,
+      ...widget.zones && { zones: zonesRead(widget.zones, answers.slice(plotsFrom + plots.length + (arrow ? 1 : 0)), language) }
     };
+  }
+  function zonesRead(zones, [rows, uses, limitsStated], language) {
+    const limits = asRows(limitsStated).flatMap((row) => {
+      const figure = nullableNumber(row[zones.figureKey]);
+      return figure === null ? [] : [{ zone: row[zones.zoneKey], limit: textHeld2(row[zones.limitKey]), figure, source: textHeld2(row[zones.limitSourceKey]) }];
+    });
+    return {
+      drawn: asRows(rows).filter((row) => row[zones.layerKindKey] === zones.layerKind).flatMap((row) => {
+        const areas = areasHeld(row[zones.shapeKey]);
+        return areas.length === 0 || typeof row.id !== "string" ? [] : [{
+          id: row.id,
+          name: textHeld2(row.name),
+          areas,
+          usesNotAllowed: textHeld2(row[zones.usesNotAllowedKey]).split(", ").filter((use2) => use2 !== ""),
+          source: textHeld2(row[zones.sourceKey]),
+          limits: limits.filter(({ zone }) => zone === row.id).map(({ limit, figure, source }) => ({ limit, figure, source }))
+        }];
+      }),
+      uses: asRows(uses).flatMap((row) => typeof row.id !== "string" ? [] : [{
+        id: row.id,
+        label: wordsInLanguage(wordingIn(row[zones.wordingKey]) ?? void 0, language) ?? textHeld2(row.name)
+      }])
+    };
+  }
+  function textHeld2(held2) {
+    return typeof held2 === "string" ? held2 : "";
+  }
+  function areasHeld(held2) {
+    const shape = geometryHeld(held2);
+    if (shape?.type === "Polygon") return areaIn(shape.coordinates);
+    return shape?.type === "MultiPolygon" && Array.isArray(shape.coordinates) ? shape.coordinates.flatMap(areaIn) : [];
+  }
+  function areaIn(rings) {
+    const [corners = [], ...inner] = Array.isArray(rings) ? rings.map(positionsIn) : [];
+    const holes = inner.filter((hole) => hole.length > 0);
+    return corners.length === 0 ? [] : [{ corners, ...holes.length > 0 && { holes } }];
   }
   function geometryHeld(held2) {
     if (typeof held2 !== "string") return held2 !== null && typeof held2 === "object" ? held2 : null;
@@ -6503,7 +6605,10 @@
   var pressedWidgetOf = (page, title) => oneTitled(page, title, isPressed, "action list or form", "Only an action list or a form is pressed, and this widget is neither");
   function rowsMatching(widget, rows, asked) {
     const byId = rows.filter((row) => String(row.id ?? "").toLowerCase() === asked.toLowerCase());
-    return byId.length === 1 ? byId : rows.filter((row) => nameOf(widget, row) === asked);
+    return byId.length === 1 ? byId : rows.filter((row) => {
+      const name = nameOf(widget, row);
+      return name === asked || Object.values(wordingIn(name) ?? {}).includes(asked);
+    });
   }
   var readsOneRow = (binding) => binding.kind === "stateList" && binding.limit === void 0;
   async function rowsOf(binding, context, thingId) {
@@ -6518,13 +6623,17 @@
     if (widget.decided) {
       const decided = rowsMatching(widget, await rowsOf(widget.decided.rows, context, thingId), asked);
       if (decided.length === 1) {
-        throw new Error(`The row ${quoted(nameOf(widget, decided[0]))} was already decided: ${quoted(String(decided[0][widget.decided.decision] ?? ""))}. It was asked as: ${quoted(asked)}`);
+        throw new Error(`The row ${quoted(rowNamed(widget, decided[0], context.language ?? BASE_LANGUAGE).name)} was already decided: ${quoted(String(decided[0][widget.decided.decision] ?? ""))}. It was asked as: ${quoted(asked)}`);
       }
     }
     throw new Error(`The widget lists no row with this identifier or name: ${quoted(asked)}`);
   }
   var SECRET_REFUSED = "It asks a secret, which is not sent through this program. Press it on the page.";
-  var asksASecret = (fields) => fields.some((field) => field.kind === "secret");
+  var CHANGE_REFUSED = "It changes the model itself, which is not done through this program. Press it on the page.";
+  function pressRefusedFor(fields, changesTheModel) {
+    if (changesTheModel) return CHANGE_REFUSED;
+    return fields.some((field) => field.kind === "secret") ? SECRET_REFUSED : void 0;
+  }
   function pageInHand(key, pageId, scopeId, language, host) {
     const index = indexHeldAs(key);
     const page = pageOf(index, pageId);
@@ -6548,7 +6657,7 @@
     const thingId = hasTheShapeOfAnIdentifier(asked) && readsOneRow(widget.rows) ? asked : void 0;
     const inHand = await actionListInHand(widget, context, language, thingId);
     const row = await rowOf(widget, inHand.rows, asked, context, thingId);
-    const { id: rowId } = rowNamed(widget, row);
+    const { id: rowId } = rowNamed(widget, row, language);
     const members = await Promise.all(inHand.states.map((offeredIn) => rowsOf(offeredIn.members, context, rowId)));
     return { ...inHand, row, offered: inHand.offered.filter((offered) => isOfferedOn(rowId, offered, inHand.states, members)) };
   }
@@ -6559,11 +6668,11 @@
     const fields = asksOf(inHand.widget, choice.choice);
     return choice.choice.asks ? rostersForRow(fields, inHand.context, String(inHand.row.id ?? "")) : rostersOfFields(fields, inHand.context);
   }
-  function rowNamed(widget, row) {
-    return { id: String(row.id ?? ""), name: nameOf(widget, row) };
+  function rowNamed(widget, row, language) {
+    return { id: String(row.id ?? ""), name: shownText(nameOf(widget, row), language) };
   }
   async function rowsWithTheirChanges(widget, rows, context) {
-    const named = rows.map((row) => rowNamed(widget, row));
+    const named = rows.map((row) => rowNamed(widget, row, context.language ?? BASE_LANGUAGE));
     if (!widget.changesSincePromotion) return { rows: named };
     try {
       const followed = asRows(await resolveBinding(widget.changesSincePromotion.follows, context)).map((predicate) => String(predicate.id));
@@ -6587,6 +6696,7 @@
     return thing ? { standsFor: thing } : {};
   }
   function writesOfChoice(inHand, offered) {
+    if (offered.choice.changes) return [{ write: "change" }];
     const route = routeFor(inHand.widget, offered);
     const predicate = inHand.widget.writes.choicesFrom?.predicate ?? "";
     const first = route ? { write: "post", via: route } : { write: "relate", predicate: relationshipTypeOf(predicate, inHand.context.index)?.name ?? predicate, to: thingStoodFor(inHand, offered) };
@@ -6606,14 +6716,14 @@
       ...chooses(field) ? rosters ? { from: rosters[position] } : { fromReadForARow: true } : {}
     }));
   }
-  var notPressableWhere = (secret) => ({ pressable: !secret, ...secret ? { notPressable: SECRET_REFUSED } : {} });
+  var pressableUnless = (refused) => ({ pressable: !refused, ...refused ? { notPressable: refused } : {} });
   async function choicesListed(inHand, row) {
     const choices = [];
     let widgetRosters;
     for (const offered of inHand.offered) {
       const fields = asksOf(inHand.widget, offered.choice);
-      const secret = asksASecret(fields);
-      const rosters = secret ? fields.map(() => []) : !offered.choice.asks ? await (widgetRosters ??= rostersOfFields(fields, inHand.context)) : row ? await rostersForRow(fields, inHand.context, String(row.id ?? "")) : void 0;
+      const refused = pressRefusedFor(fields, offered.choice.changes !== void 0);
+      const rosters = refused ? fields.map(() => []) : !offered.choice.asks ? await (widgetRosters ??= rostersOfFields(fields, inHand.context)) : row ? await rostersForRow(fields, inHand.context, String(row.id ?? "")) : void 0;
       choices.push({
         key: offered.key,
         label: offered.choice.label,
@@ -6621,26 +6731,29 @@
         ...offeredOnlyIn(inHand, offered),
         asks: asksListed(fields, rosters),
         writes: writesOfChoice(inHand, offered),
-        ...notPressableWhere(secret)
+        ...pressableUnless(refused)
       });
     }
     return choices;
   }
   async function formListed(widget, context) {
-    const secret = asksASecret(widget.fields);
-    const rosters = secret ? widget.fields.map(() => []) : await rostersOfFields(widget.fields, context);
+    const { writes } = widget;
+    const refused = pressRefusedFor(widget.fields, writes.adds !== void 0);
+    const rosters = refused ? widget.fields.map(() => []) : await rostersOfFields(widget.fields, context);
     return {
       widget: widget.title,
       label: widget.submit,
       asks: asksListed(widget.fields, rosters),
-      writes: [{ write: "post", via: widget.writes.via }],
-      ...widget.preview && !secret ? { check: widget.preview.label } : {},
-      ...notPressableWhere(secret)
+      writes: [writes.adds ? { write: "change" } : { write: "post", via: writes.via }],
+      ...widget.preview && !refused ? { check: widget.preview.label } : {},
+      ...pressableUnless(refused)
     };
   }
   async function formFilled(form, widgetTitle, answersJson, context) {
-    if (asksASecret(form.fields)) throw new Error(`${SECRET_REFUSED} The form: ${quoted(widgetTitle)}`);
-    return enteredFrom(answersJson, form.fields, await rostersOfFields(form.fields, context), "form");
+    const { writes } = form;
+    const refused = pressRefusedFor(form.fields, writes.adds !== void 0);
+    if (refused || writes.adds) throw new Error(`${refused} The form: ${quoted(widgetTitle)}`);
+    return { entered: enteredFrom(answersJson, form.fields, await rostersOfFields(form.fields, context), "form"), post: writes };
   }
   var unreadable = (widget, refused) => ({ widget: widget.title, unreadable: messageOf(refused) });
   function enteredFrom(answersJson, fields, rosters, asking) {
@@ -7429,20 +7542,21 @@
       const pressed = pressedWidgetOf(page, widgetTitle);
       if (pressed.type === "form") {
         if (row !== null || choiceKey !== null) throw new Error("A press on a form names no row and no choice.");
-        const filled = await formFilled(pressed, widgetTitle, answersJson, context);
-        return JSON.stringify({ widget: widgetTitle, writes: [{ write: "post", via: pressed.writes.via, body: formRequest(pressed, filled, pressed.writes.act) }] });
+        const { entered: entered2, post } = await formFilled(pressed, widgetTitle, answersJson, context);
+        return JSON.stringify({ widget: widgetTitle, writes: [{ write: "post", via: post.via, body: formRequest(pressed, entered2, post.act) }] });
       }
       if (row === null || choiceKey === null) throw new Error("A press on an action list names the row and the choice.");
       const inHand = await rowInHand(page, widgetTitle, row, context, language);
       const offered = choiceKeyed(inHand, choiceKey);
       const fields = asksOf(inHand.widget, offered.choice);
-      if (asksASecret(fields)) throw new Error(`${SECRET_REFUSED} The choice: ${quoted(offered.choice.label)}`);
+      const refused = pressRefusedFor(fields, offered.choice.changes !== void 0);
+      if (refused) throw new Error(`${refused} The choice: ${quoted(offered.choice.label)}`);
       const entered = enteredFrom(answersJson, fields, await rostersOf(inHand, offered), "choice");
       const composed = pressOf(inHand.widget, inHand.row, offered, entered, (predicate) => relationshipTypeOf(predicate, inHand.context.index), (id) => inHand.context.index.byId.get(id)?.Name);
       if ("refusal" in composed) throw new Error(composed.refusal);
       return JSON.stringify({
         widget: widgetTitle,
-        row: rowNamed(inHand.widget, inHand.row),
+        row: rowNamed(inHand.widget, inHand.row, language),
         choice: { key: offered.key, label: offered.choice.label, ...standsFor(inHand, offered) },
         writes: composed.writes
       });
@@ -7451,10 +7565,10 @@
       const { page, context } = pageInHand(key, pageId, scopeId, language, host);
       const form = pressedWidgetOf(page, widgetTitle);
       if (form.type !== "form") throw new Error(`Only a form offers a check, so this action list offers no check: ${quoted(widgetTitle)}`);
-      const filled = await formFilled(form, widgetTitle, answersJson, context);
+      const { entered, post } = await formFilled(form, widgetTitle, answersJson, context);
       if (!form.preview) throw new Error(`This form offers no check: ${quoted(widgetTitle)}`);
       const throughTheReads = { ...context.reads, press: async (path, body) => JSON.parse(await host.post(path, JSON.stringify(body))) };
-      const answer = await postToEndpoint(throughTheReads, form.writes.via, formRequest(form, filled, form.preview.act));
+      const answer = await postToEndpoint(throughTheReads, post.via, formRequest(form, entered, form.preview.act));
       return JSON.stringify({
         widget: widgetTitle,
         check: form.preview.label,

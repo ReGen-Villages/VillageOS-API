@@ -7,6 +7,7 @@ vi.mock('../hooks/useSse', () => ({
   useSse: () => ({ connection: 'live', on: () => () => {} }),
   useSubscription: () => {},
 }));
+vi.mock('../hooks/useAuthentication', () => ({ useAuthentication: () => ({ role: 'editor' }) }));
 vi.mock('../api/thingApi', () => ({
   thingApi: { setProperty: vi.fn(), remove: vi.fn() },
 }));
@@ -129,6 +130,21 @@ describe('DesignPage', () => {
     expect(screen.getByRole('button', { name: 'Select section Levels' })).toBeInTheDocument();
   });
 
+  it('draws a form that adds a Thing to the model as an editor will see it', async () => {
+    const adding = {
+      type: 'form', title: 'Another spring', fields: [{ key: 'name', label: 'Name of the spring' }], submit: 'Add a spring',
+      writes: { adds: { archetype: 'spring', nameFrom: 'name', fields: {} } },
+      placement: { column: 0, row: 0, width: 4, height: 4 },
+    };
+    useModelStore.setState((held) => ({
+      things: held.things.map((each) => each.Id === 'page-reservoirs'
+        ? thing(each.Id, each.Name, { [DASHBOARD_SPECIFICATION_PROPERTY]: JSON.stringify({ ...DESIGNED, sections: [{ title: 'Springs', layout: 'grid', widgets: [adding] }] }) })
+        : each),
+    }));
+    await renderAt('/design/reservoirs');
+    expect(screen.getByLabelText('Name of the spring')).toBeInTheDocument();
+  });
+
   it('adds a widget from the palette to the selected section, waiting for its binding', async () => {
     await renderAt('/design/reservoirs');
     fireEvent.click(screen.getByRole('button', { name: 'Add a Table' }));
@@ -241,6 +257,21 @@ describe('DesignPage', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Add a Table' }));
     expect(screen.getByRole('button', { name: /states no row cap/ })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Keep' })).toBeDisabled();
+  });
+
+  it('refuses to keep a page while its chooser has a label and no kind, and keeps both once the kind is chosen', async () => {
+    await renderAt('/design/reservoirs');
+    fireEvent.click(screen.getByRole('button', { name: 'Page settings' }));
+    fireEvent.change(screen.getByLabelText('Compares (label)'), { target: { value: 'Spring' } });
+    fireEvent.blur(screen.getByLabelText('Compares (label)'));
+    expect(screen.getByRole('button', { name: /names no kind to choose from/ })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Keep' })).toBeDisabled();
+
+    fireEvent.change(screen.getByLabelText('Compares (kind)'), { target: { value: 'Spring' } });
+    fireEvent.blur(screen.getByLabelText('Compares (kind)'));
+    fireEvent.click(screen.getByRole('button', { name: 'Keep' }));
+    await waitFor(() => expect(thingApi.setProperty).toHaveBeenCalled());
+    expect(written().compare).toEqual({ label: 'Spring', archetype: 'spring' });
   });
 
   it.each([

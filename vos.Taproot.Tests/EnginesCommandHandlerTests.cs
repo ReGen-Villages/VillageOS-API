@@ -40,7 +40,7 @@ public class EnginesCommandHandlerTests
     {
         _myceliumMock.Setup(m => m.GetEngineMetricsAsync()).ReturnsAsync(Parse(Summary));
 
-        await TestCulture.InAsync(TestCulture.Display, () => ExecuteHandler(""));
+        await TestCulture.InAsync(TestCulture.CommaDecimal, () => ExecuteHandler(""));
 
         var output = _writer.ToString();
         Assert.Contains("TestModel", output);
@@ -66,7 +66,7 @@ public class EnginesCommandHandlerTests
              "DerivedProperties":[]}
             """));
 
-        await TestCulture.InAsync(TestCulture.Display, () => ExecuteHandler("ranges"));
+        await TestCulture.InAsync(TestCulture.CommaDecimal, () => ExecuteHandler("ranges"));
 
         var output = _writer.ToString();
         Assert.Contains("Tank-1", output);
@@ -156,7 +156,7 @@ public class EnginesCommandHandlerTests
              "DerivedProperties":[]}
             """));
 
-        await TestCulture.InAsync(TestCulture.Display, () => ExecuteHandler("ranges"));
+        await TestCulture.InAsync(TestCulture.CommaDecimal, () => ExecuteHandler("ranges"));
 
         var output = _writer.ToString();
         Assert.Contains("(none)", output);

@@ -1443,6 +1443,22 @@ The entrance is a Thing of the kind the `VillageEntrance` role binds, held by th
 the study and leaves the Thing in the model, where the next entrance of that number uses it again. Its `mobilityHubs` is
 1 or 0, and the kind's value counts for an entrance that states none.
 
+**A person draws the zones of the local plan on the site.** `POST /submissions/zones`, under the ticket, takes the
+`submissionId`, the `emailAddress` and one `zone`; `POST /sites/{site}/zones` takes the console sign-in and one `zone`.
+`corners`, each with a `latitude` and a `longitude`, draw a new zone. An `id` names a zone the site has, whether it was
+drawn or came in a layer file, and with `remove` it is removed. What the request leaves out stays as it is:
+
+- `usesNotAllowed` is the whole list of the uses the zone does not allow, each the identifier of a use the model declares.
+- `limits` sets or withdraws limits. Each names the `limit` by its identifier, with a `figure` and a `source`. Without a
+  `figure` the limit is withdrawn.
+- `source` says where the zone comes from. An empty one withdraws it.
+
+The answer is the identifier of the `zone`, or null after a removal, and `returnedToReview`. The same corners sent again
+add no second zone. A zone is refused with `zoneUnreadable` where it has too few corners, with `zoneOutsideTheSite` where
+it covers no ground of the site, with `zonesTooMany` past the most a site takes, and with `noBorder` on a site without a
+border. Each change is stamped on the study as `siteLayersChangedAt`, so the ground is worked out again. Removing a zone
+takes its uses and limits away too, because the next zone drawn may take its identifier.
+
 **The Layout page asks for a study's places with a request of its own.** `POST /submissions/layout-request`, under
 the ticket, takes the `submissionId` and the `emailAddress`. `POST /sites/{site}/layout-request` takes the console
 sign-in and no body. Both write the model's time as `layoutAskedForAt` on the study and answer `204`; the model then

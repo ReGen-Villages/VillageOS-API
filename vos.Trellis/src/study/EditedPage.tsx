@@ -10,6 +10,7 @@ import { holdingEdits, type HeldEdits } from './heldEdits';
 import { readingAfterEachWrite, type Reading } from './readsAfterAWrite';
 import { StudyEditingProvider } from './studyEditing';
 import { usePageFindings, type PageAsked, type PageFindings } from './usePageFindings';
+import { ZoneChangesProvider, type ZoneChange } from './zoneChanges';
 
 export interface EditedStudy {
   findings: Findings;
@@ -60,6 +61,14 @@ async function entranceSent({ session, submissionId, ticket }: PageAsked, change
   return answer.entrance;
 }
 
+async function zoneSent({ session, submissionId, ticket }: PageAsked, change: ZoneChange): Promise<string | null> {
+  const answer = await askedUnderTicket(ticket, (current) =>
+    intakeApi.changeZone(submissionId, session.emailAddress, change, current),
+  );
+  ticket.current = answer.ticket;
+  return answer.zone;
+}
+
 function Edited({
   asked,
   loaded: { drawn, form },
@@ -97,6 +106,11 @@ function Edited({
     written();
     return entrance;
   };
+  const changeZone = async (change: ZoneChange) => {
+    const zone = await zoneSent(asked, change);
+    written();
+    return zone;
+  };
 
   const announce = useRef(onHolding);
   useEffect(() => {
@@ -111,13 +125,15 @@ function Edited({
   return (
     <StudyEditingProvider value={{ edit: held.edit, dropUnsent: held.dropUnsent, unsaved: held.unsaved, refusal: held.refusal }}>
       <EntranceChangesProvider value={changeEntrance}>
-        {children({
-          findings: drawn.findings,
-          form,
-          lines: [discoveryLine && t(discoveryLine), reading === 'settled' ? null : t(READING_LINES[reading])],
-          writes,
-          readAgain,
-        })}
+        <ZoneChangesProvider value={changeZone}>
+          {children({
+            findings: drawn.findings,
+            form,
+            lines: [discoveryLine && t(discoveryLine), reading === 'settled' ? null : t(READING_LINES[reading])],
+            writes,
+            readAgain,
+          })}
+        </ZoneChangesProvider>
       </EntranceChangesProvider>
     </StudyEditingProvider>
   );

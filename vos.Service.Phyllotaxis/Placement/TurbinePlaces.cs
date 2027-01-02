@@ -41,7 +41,8 @@ public static class TurbinePlaces
         double spacingMetres,
         IReadOnlyList<KeepClear> keepClear,
         DrawnGround drawn,
-        TurbineAssumptions assumptions)
+        TurbineAssumptions assumptions,
+        Func<Point, bool>? isAllowedAt = null)
     {
         var picked = new List<TurbinePlace>();
         var highestFirst = Enumerable.Range(0, grid.CellCount)
@@ -55,6 +56,7 @@ public static class TurbinePlaces
             if (keepClear.Any(circle => circle.Centre.DistanceTo(centre) < circle.RadiusMetres)) continue;
             if (picked.All(other => other.Centre.DistanceTo(centre) >= spacingMetres)
                 && border.HoldsCircle(centre, assumptions.ClearOfParcelEdgeMetres)
+                && isAllowedAt?.Invoke(centre) != false
                 && drawn.LeavesRoomAt(centre))
                 picked.Add(new TurbinePlace(cell, centre, grid.HeightMetres[index]));
         }

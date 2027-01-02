@@ -1,4 +1,5 @@
-import { wireEnds, type EndKind, type NodeKind, type PortInformation } from './model';
+import { typesCompatible, wireEnds, type EndKind, type NodeKind, type PortInformation } from './model';
+import { itemsAtOnceIsOutOfRange } from './itemSettings';
 import { retryIsOutOfRange, type RetrySettings } from './retry';
 import i18n from '../i18n';
 
@@ -19,6 +20,7 @@ export interface ValidationNode {
   waitsAtMostMinutes?: number;
   waitsAtMostRealMinutes?: number;
   retry?: RetrySettings;
+  itemsAtOnce?: number | null;
   /** Absent until a relate box stands for something. */
   relates?: { refusal?: string };
 }
@@ -28,19 +30,22 @@ export interface ValidationEdge {
   sourceHandle: string;
   target: string;
   targetHandle: string;
+  /** What the ports are called, also when their box no longer has them. */
+  sourcePortName?: string;
+  targetPortName?: string;
 }
 
 type ValidationIssue =
   | { kind: 'unbound-required-input'; nodeId: string; port: string; message: string }
   | {
       kind: 'wait-without-state' | 'wait-without-thing' | 'wait-limit-not-whole-minutes' | 'wait-limit-on-both-clocks'
-        | 'relate-without-predicate' | 'relate-refused' | 'relate-without-thing' | 'retry-out-of-range';
+        | 'relate-without-predicate' | 'relate-refused' | 'relate-without-thing' | 'retry-out-of-range' | 'items-at-once-out-of-range';
       nodeId: string;
       message: string;
     }
   | EndIssue
   | {
-      kind: 'dangling-wire';
+      kind: 'dangling-wire' | 'wire-types-do-not-fit';
       source: string;
       sourceHandle: string;
       target: string;
@@ -99,20 +104,18 @@ export function validatePipeline(nodes: ValidationNode[], edges: ValidationEdge[
     const source = byId.get(e.source);
     const dst = byId.get(e.target);
     const { outPort, inPort } = wireEnds(source?.ports, e.sourceHandle, dst?.ports, e.targetHandle);
+    const from = `${source?.label ?? e.source}.${outPort?.portName ?? e.sourcePortName ?? e.sourceHandle}`;
+    const to = `${dst?.label ?? e.target}.${inPort?.portName ?? e.targetPortName ?? e.targetHandle}`;
+    const ends = { source: e.source, sourceHandle: e.sourceHandle, target: e.target, targetHandle: e.targetHandle };
     if (!outPort || !inPort) {
-      issues.push({
-        kind: 'dangling-wire',
-        source: e.source,
-        sourceHandle: e.sourceHandle,
-        target: e.target,
-        targetHandle: e.targetHandle,
-        message: i18n.t('pipeline.danglingWire', {
-          from: `${source?.label ?? e.source}.${outPort?.portName ?? e.sourceHandle}`,
-          to: `${dst?.label ?? e.target}.${inPort?.portName ?? e.targetHandle}`,
-        }),
-      });
+      issues.push({ kind: 'dangling-wire', ...ends, message: i18n.t('pipeline.danglingWire', { from, to }) });
       continue;
     }
+    if (!typesCompatible(outPort.type, inPort.type))
+      issues.push({
+        kind: 'wire-types-do-not-fit', ...ends,
+        message: i18n.t('pipeline.wireTypesDoNotFit', { from, to, given: outPort.type, taken: inPort.type }),
+      });
     wiredInputs.add(key(e.target, inPort.portName));
   }
 
@@ -160,9 +163,12 @@ export function validatePipeline(nodes: ValidationNode[], edges: ValidationEdge[
       issues.push({ kind: 'wait-limit-on-both-clocks', nodeId: n.id, message: i18n.t('pipeline.waitLimitOnBothClocks', { node: n.label }) });
   }
 
-  for (const n of nodes)
+  for (const n of nodes) {
     if (retryIsOutOfRange(n.retry))
       issues.push({ kind: 'retry-out-of-range', nodeId: n.id, message: i18n.t('pipeline.retryOutOfRange', { node: n.label }) });
+    if (itemsAtOnceIsOutOfRange(n.itemsAtOnce))
+      issues.push({ kind: 'items-at-once-out-of-range', nodeId: n.id, message: i18n.t('pipeline.itemsAtOnceOutOfRange', { node: n.label }) });
+  }
 
   return issues;
 }

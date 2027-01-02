@@ -15,6 +15,8 @@ copy of its own.**
     its own questions and post to its own route, and decided rows can sit behind a switch.
   - the **form**: records something no row on the page lists yet.
   - the **fields** either widget asks a person to fill before a press.
+  - A form can add its Thing to the model, and a choice can correct its row, with no route. A host offers this
+    by giving `ModelReads` a `changeModel`; without one, neither is drawn.
 - **Builds what a press posts**: the body, and the route the widget's `via` names. `offeredChoices`
   lists the choices a row is offered, `pressOf` composes the writes a press makes and sends nothing,
   and `sendPress` sends them and stops at a refusal. `choiceLabelOf` words a drawn choice or an

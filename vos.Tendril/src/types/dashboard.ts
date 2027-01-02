@@ -942,7 +942,10 @@ export interface GridMapWidget {
  *  entry's `widthMetres` says, for a line whose own width is too small to be seen on a map.
  *
  *  A reader switches each of `groups` on and off with everything whose `group` is its `key`. A group that `startsOff`
- *  is drawn once a reader switches it on. */
+ *  is drawn once a reader switches it on.
+ *
+ *  `zones` are the parts of the ground with uses and limits of their own, which a person who may change the study draws,
+ *  changes and removes. */
 export interface PlacesMapWidget {
   type: 'placesMap';
   title?: string;
@@ -982,6 +985,30 @@ export interface PlacesMapWidget {
     wordingKey?: string;
   }[];
   arrow?: { label: string; fromDegrees: Binding };
+  zones?: PlacesMapZones;
+}
+
+/** A row of `rows` is a zone where its `layerKindKey` column holds `layerKind`, so layers of other kinds may be among the rows.
+ *  Its `usesNotAllowedKey` column holds the identifiers of uses, as a `related` binding with `identifier` answers them.
+ *  `uses` lists every use, worded by its `wordingKey` column. `limits` names the limits a person may state, and
+ *  `limitsStated` lists those that are stated, each with its zone, limit, figure and source in the columns named. */
+export interface PlacesMapZones {
+  label: string;
+  colour: string;
+  rows: Binding;
+  shapeKey: string;
+  layerKindKey: string;
+  layerKind: string;
+  usesNotAllowedKey: string;
+  sourceKey: string;
+  uses: Binding;
+  wordingKey: string;
+  limitsStated: Binding;
+  zoneKey: string;
+  limitKey: string;
+  figureKey: string;
+  limitSourceKey: string;
+  limits: { codeLimit: string; label: string; unit?: string }[];
 }
 
 /** Values along a line, from a one-row (west to east) or one-column (south to north) `vos.Grid` the
@@ -1333,6 +1360,42 @@ export interface AskedValue {
   optional?: boolean;
 }
 
+/** Where the answer to one asked field is written on a Thing: a property, named by the full path of the kind that
+ *  declares it, or a relationship to the one Thing that was chosen. */
+export type ValueWrittenTo =
+  | {
+      property: string;
+      type: string;
+      /** Kept as words by language, under the language the page is read in. */
+      worded?: boolean;
+    }
+  | { predicate: string };
+
+/** A value the page itself states, such as the no of a press that ends something. */
+export interface StatedValue {
+  property: string;
+  type: string;
+  value: string | number | boolean;
+}
+
+/** A Thing a form adds to the model, by the key of each asked field. */
+export interface ThingAddition {
+  archetype: string;
+  /** The key of the field whose answer is the Thing's name. */
+  nameFrom: string;
+  fields: Record<string, ValueWrittenTo>;
+  /** What every Thing the form adds is related to. `$scope` is the entity the page shows. */
+  relates?: { predicate: string; target: string }[];
+}
+
+/** What a press changes on the row's own Thing. A field left empty changes nothing, and a chosen Thing takes the
+ *  place of the one the row was related to along the same predicate. */
+export interface ThingChange {
+  /** By the key of each value the choice itself asks. */
+  fields?: Record<string, ValueWrittenTo>;
+  sets?: StatedValue[];
+}
+
 /** One button on an action widget. A choice names either the Thing the act is about besides the
  *  row — a reason, a verdict, a disposition the model declares — as `target`, by its identifier, sent
  *  as `reason` and linked from what was minted, or the act itself, by the name the endpoint accepts
@@ -1349,6 +1412,9 @@ export interface ActionChoice {
   /** What this choice asks for a row before it is pressed, in place of the widget's questions. A
    *  roster here is read when the choice is opened on a row, with that row as `$scope`. */
   asks?: AskedValue[];
+  /** Corrects the row in the model in place of posting to a route. Offered only to a person who may change the
+   *  model, and it asks only its own `asks`. */
+  changes?: ThingChange;
 }
 
 /** One choice for each Thing `from` returns, labelled by that Thing's wording; a press relates the
@@ -1403,7 +1469,8 @@ export interface ActionWidget {
   hint?: string;
   /** The things a decision can be made about. */
   rows: Binding;
-  /** What each row's name is read from, so a person sees what they are judging. */
+  /** What each row's name is read from, so a person sees what they are judging. Words by language, here and in
+   *  `shows`, are drawn in the language of the page. */
   label?: string;
   /** What is drawn beside each name — a decision made by ringing somebody outside the system needs
    *  the row to say enough to act on, and a name alone is not enough. */
@@ -1440,15 +1507,24 @@ export interface FormWidget {
    *  shows the endpoint's answer, so it is offered before every value the act needs has been given.
    *  Absent, nothing is offered and the form is the press alone. */
   preview?: { act: string; label: string };
-  writes: {
-    /** The endpoint that accepts the act — a route, not an outcome, exactly as on an action widget. */
-    via: string;
-    /** The name the endpoint accepts this act under, sent as `view`. */
-    act: string;
-    /** The archetype the minted Thing `is`. Absent where the route mints no Thing — a platform route
-     *  that records an account rather than a Thing. */
-    archetype?: string;
-  };
+  writes: FormPost | FormAddition;
+}
+
+export interface FormPost {
+  /** The endpoint that accepts the act — a route, not an outcome, exactly as on an action widget. */
+  via: string;
+  /** The name the endpoint accepts this act under, sent as `view`. */
+  act: string;
+  /** The archetype the minted Thing `is`. Absent where the route mints no Thing — a platform route
+   *  that records an account rather than a Thing. */
+  archetype?: string;
+  adds?: undefined;
+}
+
+/** A form that adds its Thing to the model with no route of its own. Drawn only for a person who may change the
+ *  model, and without a preview, which only a route answers. */
+export interface FormAddition {
+  adds: ThingAddition;
 }
 
 /** A field is about one Thing, reached from `thing` along `via` as a `value` binding is. A value's name, limits, step, unit,
@@ -1596,6 +1672,8 @@ export interface CardDetailFigure {
 export interface CompareConfiguration {
   label: string;
   archetype: string;
+  /** A list to choose from, for a kind with many entities. Absent, each entity is a button. */
+  shownAs?: 'list';
 }
 
 /**

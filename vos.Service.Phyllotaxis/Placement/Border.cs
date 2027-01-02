@@ -19,15 +19,15 @@ public sealed class Border(IReadOnlyList<Point> corners)
         return inside;
     }
 
-    public bool HoldsCircle(Point centre, double radiusMetres)
+    public bool HoldsCircle(Point centre, double radiusMetres) => Holds(centre) && DistanceToTheEdge(centre) >= radiusMetres;
+
+    public double DistanceToTheEdge(Point point)
     {
-        if (!Holds(centre)) return false;
-
+        var nearest = double.PositiveInfinity;
         for (int here = 0, previous = Corners.Count - 1; here < Corners.Count; previous = here++)
-            if (DistanceToEdge(centre, Corners[previous], Corners[here]) < radiusMetres)
-                return false;
+            nearest = Math.Min(nearest, DistanceToEdge(point, Corners[previous], Corners[here]));
 
-        return true;
+        return nearest;
     }
 
     private static double DistanceToEdge(Point point, Point start, Point end)

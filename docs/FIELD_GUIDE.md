@@ -1163,7 +1163,20 @@ The **Pipelines** page in the console is the editor.
 - **Wiring** is dragging from an output port to an input port. Wires are checked by type; a
   wire between ports of different types is refused. A new wire carries on success. Clicking a wire shows what it is taken
   on — success, fail, or a choice of the node it leaves — and at least one stays ticked. A fail wire is
-  drawn dashed, and a wire taken on a choice shows the choice's name.
+  drawn dashed, and a wire taken on a choice shows the choice's name. Dragging either end of a wire to
+  another port moves it, and it keeps its field mapping, its transforms and what it is taken on, except a
+  choice of a node it no longer leaves.
+- **Another service.** Clicking a node that calls a service names that service, which opens its details,
+  and offers **Use another service**: every other service, those that keep every wire first. Choosing one
+  says which wires come loose, which settings are removed and which choices have a rule to check, and
+  nothing changes before **Change the service**. A wire stays attached where the new service has a port of
+  the same name and direction whose type fits. Any other wire stays on the canvas, red and marked, on a
+  crossed-out port, until it is dragged to another port or removed. The node keeps its
+  place, retry settings, rules for a kind of failure, choices, settings for lists and earlier runs. It loses
+  a run parameter or a wait on an input the new service does not have, a chosen Thing the new service does
+  not offer, and what belongs to the first service alone: what it works by and its fixed values. Changing to
+  another connection of the same service removes neither of those two. One **Undo** takes the whole change back.
+  The change is made on this node only, never on the connection, which other pipelines may also call.
 - **Choices and the Output rule.** Clicking a service node lists its **choices**, each with a name and
   a rule over its inputs and outputs; a choice can be added, renamed, edited and removed. Under each
   choice the inspector lists the Things its rule reads as `$things`: adding one lists only what the
@@ -1184,8 +1197,8 @@ The **Pipelines** page in the console is the editor.
   that wire. An invalid expression is caught before the run.
 - **What a service step works by.** A step that calls a service may stand for Things it is configured by,
   such as a table of ranges, along the predicate the `StandsFor` role binds. The inspector names each one
-  under *Works by*, for reading only. A draft's step stands for the same Things as the live step it copies,
-  and a save adds a missing relationship but never removes one.
+  under *Works by*, for reading only. A draft's step stands for the same Things as the live step it copies.
+  A save adds a missing relationship, and removes one only when the step is given another service.
 - **A tell or follow-on node** chooses what it stands for, and edits each value it passes on as one in
   and one out port. A **stop node** binds its in ports to run parameters.
 - **A wait node** chooses the state it waits for (every declared state, grouped by the kind it
@@ -1206,17 +1219,26 @@ The **Pipelines** page in the console is the editor.
   (minutes)*, *Pause grows by*, *Random share added to the pause* and *Keeps trying for (minutes)*.
   The last four are greyed out while *Attempts* is empty, because the orchestrator reads none of them
   then, and one sentence beside them says which failures are tried again (chapter 42). No other kind of
-  node has them.
+  node has them. Where the node holds rules for a kind of failure, they are listed below, for reading only.
+- **Running over a list.** A node that calls a service and runs once for each item of a list has *After a
+  failed item*, which stops the node or goes on with the others, and *Items at once*. Left empty, the
+  orchestrator runs as many at once as it allows, and a higher number has no effect.
+- **Fixed values.** A property of the node that the page has no field for is sent with every call. Each is
+  listed under *Sent with every call* with its name and value, and can be removed.
 - **Parameters.** An unwired input can be bound to a run parameter by name; the parameters appear
   in a bar above the canvas where values are typed at run time.
 - **Validation** runs before every run: a required input that no wire, parameter or choice fills, a wire with a
-  loose end, a wait node with no state, a relate node with no predicate or one the orchestrator would
+  loose end or between types that do not fit, a wait node with no state, a relate node with no predicate or one the orchestrator would
   refuse (with the reason), a wait or relate node with nothing wired into its port, a limit that is
-  not a whole number of minutes above zero, and a retry number out of range each disable Run, **Try
+  not a whole number of minutes above zero, a retry number out of range, and a number of items at once
+  that is not a whole number of at least one each disable Run, **Try
   it** and **Publish** and say why. A follow-on node standing for a pipeline not yet published
   withholds Run and Publish but leaves Try it, because a rehearsal starts no other pipeline.
-- **Save and undo.** A new pipeline is saved unpublished. The first save of an edit to a live
-  pipeline saves a draft of it: a pipeline of its own whose nodes each revise the live node they copy.
+- **Save and undo.** A save sends the nodes, the wires and every relationship to take away as one change, so a
+  run that starts meanwhile reads the drawing from before it or after it, never part of each. Things the
+  drawing no longer holds are removed after that. A new pipeline is saved unpublished. The first save of an edit to a live
+  pipeline saves a draft of it: a pipeline of its own whose nodes each revise the live node they copy
+  and state everything it states, so a rehearsal of the draft runs as the live pipeline would.
   Later saves update the draft, and the live pipeline keeps running as it was; the toolbar names it
   *Draft of <name>*. **Publish** puts a draft onto its live pipeline, a node by the live node it
   revises, a port by name and direction and a choice by name, and removes the draft; on a pipeline
@@ -1815,7 +1837,8 @@ date, an identifier, a building shape, a map shape, a grid or a computed set. Th
 from the kind, so no Thing needs a value yet; a property whose kind declares no type is judged by its
 value. A map reading a property declared `vos.ChartShape` is refused, since a shape in a chart's units has
 no place on the ground, as is a map outline read through anything but a `value` binding,
-which would hand the map text and draw no border. A grid map bound to a grid larger than a map draws is warned
+which would hand the map text and draw no border. A page that compares Things is refused while the label
+or the kind is missing. A grid map bound to a grid larger than a map draws is warned
 about where a Thing of the page's kind already holds one.
 
 ### 54. The Accounts, Chat applications and API keys pages
@@ -2070,7 +2093,7 @@ whole of it are taken off.
 | `temporal history <thing> <property> <from> --by=<period> --function=<function>` | One figure for each `hour`, `day`, `month` or `year` up to now: `Average`, `Min`, `Max`, `Sum` or `Count` |
 | `temporal changes <since> --things=a,b [--properties=a,b] [--predicates=a,b] [--limit=N]` | What changed on those Things after an instant, and the relationships made or withdrawn along the predicates named; `--kind=<kind>` in place of `--things` takes every Thing of a kind, `--within=<thing>` only those inside one. Where neither properties nor predicates are named, every property the kinds declare |
 | `temporal mutations [thing \| rel <id>] [from] [to]` | Every property change, model-wide or for one object |
-| `range create <thing> <name> <criterion>` | A range, optionally with `--property`, `--bounds-min`, `--bounds-max`; with `--preview`, which Things would enter or leave the state, tried on a few Things of a kind, and nothing written |
+| `range create <thing> <name> <criterion>` | A range, its limits written in the criterion; with `--preview`, which Things would enter or leave the state, tried on a few Things of a kind, and nothing written |
 | `range list <thing>`, `range get <thing> <name>`, `range delete <thing> <name>` | Own and inherited ranges |
 | `range list relationship <id>`, `state relationship <id>` | The ranges a relationship carries of its own, and its current states |
 | `range validate <criterion>` | Whether a criterion parses, and where it went wrong |
@@ -2216,7 +2239,7 @@ it:
 ### 64. Ranges and states from the shell
 ```text
 > range create Sensor overheating "temp > 100"
-> range create Sensor nominal "temp >= 20 AND temp <= 80" --property temp --bounds-min 20 --bounds-max 80
+> range create Sensor nominal "temp >= 20 AND temp <= 80"
 > range validate "temp >> 100"
 Error: Invalid criteria: Parse error at position 5: Unexpected character '>'
 
@@ -3109,7 +3132,9 @@ an unknown one.
 
 In this example and those that follow, a word in angle brackets such as `<Site>` stands for the
 identifier of the Thing of that name: a page names a Thing, a kind and a relationship type by
-identifier (chapter 90).
+identifier (chapter 90). The compare block draws a button for each Thing of its kind, or with
+`"shownAs": "list"` one list to choose from, which suits a kind with many Things. The console names each by
+its `wording` in the language of the page, or by its name where it has none.
 
 Pages the platform itself declares for the signed-in account — an administrator's Accounts and API
 keys pages — are read on sign-in and listed before the model's own, each at an address of its own,
@@ -3408,7 +3433,7 @@ every value it draws, opened from its **Table** button, so nothing a chart shows
 | `depthProfile` | A `rows` binding drawn one row a layer, top down by `orderKey`, each named by its words in the page language from the `wordingKey` cell where the widget names one, then by `labelKey`; several `parts` stack across a row, and one part draws a bar from the floor |
 | `divergingBar` | Twelve months, `up` rising and `down` falling from one line on one scale — cooling and heating degree days — each side's `threshold` bound to the model's value for the legend |
 | `smallMultiples` | Twelve monthly panels, each `bars` by hour on one scale and a `line` through the hours on another, with a `band` behind the line, left out where the model does not answer a bound it states; each scale shared across the panels |
-| `placesMap` | Places on the page's basemap, inside the border `outline` reads through a `value` binding. Each entry of `circles` and `places` has a `label`, a `colour` and a row binding in `rows`, with the columns of the position under `latitudeKey` and `longitudeKey`; a row without a position is left out. A circle's `radiusKey` column is in metres, so the circle keeps its size on the ground at every zoom. A place is drawn as its `numberKey` number, filled where its `filledKey` column holds something and as an outline where it does not. An entry of `places` with `markedAsEntrances` holds the entrances of the study: on a page that takes edits, a person marks one by a press on the map or, with the keyboard, at the middle of the map, drags one to move it, and removes one with its button, and the intake puts each on the border of the site. Where such an entry has a `mobilityHubLabel`, and its `mobilityHubKey` column holds 1 or 0 for an entrance, a switch with those words says whether that entrance has a mobility hub, and changes it. Over the circles it draws, in this order, `outlines`, each a Polygon under `shapeKey`, its holes left free; `lines`, each a LineString under `lineKey`, as wide on the ground as `widthKey` says in metres, or, for a line too narrow to be seen, as the entry's own `widthMetres` says for all its rows; and `plots`, rectangles around their position, `widthKey` metres along the direction under `bearingKey` and `depthKey` metres across it, filled at full strength, so their colours can be told apart on any ground. The white edge of a plot gets thinner with the plot as the reader zooms out, and a plot of a few pixels has none, because an edge of one width would hide the colour of a small plot. A plot's `colourKey` and `wordingKey` columns, where they hold something, stand for the entry's `colour` and `label`, so a kind in the model gives its plots their colour and words. A plot that several entries list is drawn once, by the last of them, so an entry for a kind can be followed by entries for narrower kinds. The label of a shape shows where the reader points at it or presses it, and an entry of the legend marks its shapes while it has the focus, is pointed at or is pressed, so no reader depends on colour alone. Marked plots keep their colour and get a dark edge, and the ground shows through all other plots. `groups` lists what a reader switches on and off, each with a `key` and a `label`; an entry belongs to the group its `group` names. Each group that has something to draw has a switch in the legend, followed by its kinds while it is on. A group that `startsOff` is drawn once a reader switches it on, and the browser keeps each switch a reader used. Entrances belong to no group and are always drawn. `arrow` stands at the north-west of the site and points away from the direction `fromDegrees` answers, as a wind blows. Without a border the page says so and draws no map. A page drawn outside the console says that the console shows it |
+| `placesMap` | Places on the page's basemap, inside the border `outline` reads through a `value` binding. Each entry of `circles` and `places` has a `label`, a `colour` and a row binding in `rows`, with the columns of the position under `latitudeKey` and `longitudeKey`; a row without a position is left out. A circle's `radiusKey` column is in metres, so the circle keeps its size on the ground at every zoom. A place is drawn as its `numberKey` number, filled where its `filledKey` column holds something and as an outline where it does not. An entry of `places` with `markedAsEntrances` holds the entrances of the study: on a page that takes edits, a person marks one by a press on the map or, with the keyboard, at the middle of the map, drags one to move it, and removes one with its button, and the intake puts each on the border of the site. Where such an entry has a `mobilityHubLabel`, and its `mobilityHubKey` column holds 1 or 0 for an entrance, a switch with those words says whether that entrance has a mobility hub, and changes it. Over the circles it draws, in this order, `outlines`, each a Polygon under `shapeKey`, its holes left free; `lines`, each a LineString under `lineKey`, as wide on the ground as `widthKey` says in metres, or, for a line too narrow to be seen, as the entry's own `widthMetres` says for all its rows; and `plots`, rectangles around their position, `widthKey` metres along the direction under `bearingKey` and `depthKey` metres across it, filled at full strength, so their colours can be told apart on any ground. The white edge of a plot gets thinner with the plot as the reader zooms out, and a plot of a few pixels has none, because an edge of one width would hide the colour of a small plot. A plot's `colourKey` and `wordingKey` columns, where they hold something, stand for the entry's `colour` and `label`, so a kind in the model gives its plots their colour and words. A plot that several entries list is drawn once, by the last of them, so an entry for a kind can be followed by entries for narrower kinds. The label of a shape shows where the reader points at it or presses it, and an entry of the legend marks its shapes while it has the focus, is pointed at or is pressed, so no reader depends on colour alone. Marked plots keep their colour and get a dark edge, and the ground shows through all other plots. `groups` lists what a reader switches on and off, each with a `key` and a `label`; an entry belongs to the group its `group` names. Each group that has something to draw has a switch in the legend, followed by its kinds while it is on. A group that `startsOff` is drawn once a reader switches it on, and the browser keeps each switch a reader used. Entrances belong to no group and are always drawn. `arrow` stands at the north-west of the site and points away from the direction `fromDegrees` answers, as a wind blows. `zones` draws the areas a person states rules for: each row of its `rows` whose `layerKindKey` column holds `layerKind`, with the Polygon or MultiPolygon under `shapeKey`, in `colour` and under the row's own name. `usesNotAllowedKey` names the column with the identifiers of the uses a zone does not allow, and `uses` lists every use, worded by `wordingKey`. `limits` names what a person may limit, each with the Thing in `codeLimit`, a `label` and a `unit`. `limitsStated` lists the limits that are stated, with their zone, what they limit, the figure and its source in the columns under `zoneKey`, `limitKey`, `figureKey` and `limitSourceKey`. On a page that takes edits, a person draws a zone corner by corner, by a press on the map or at its middle with the keyboard, ticks the uses it allows, types its limits and their sources, and removes it. On every other page the same rules stand as text. What nobody stated reads as not known. Without a border the page says so and draws no map. A page drawn outside the console says that the console shows it |
 | `gridMap` | A `vos.Grid` as cells on a Web Mercator map with no imagery, an outline dashed over them. `grid` and `outline` are `value` bindings, and the outline is a shape on the ground, never a `vos.ChartShape`. `over` draws a second grid's cells at or above `atLeast` in one colour over the first grid's, and `point` marks one place by its `latitude` and `longitude`; the `label` of each is in the legend. `classes` colour each cell by the first class holding its value, a class whose stated bound the model does not answer left out, and a map none of whose classes is answered paints no cell; otherwise one hue runs from `floor` to `ceiling`, `linear` or `logarithmic`. An unknown cell is blank. A grid of more than 10,000 cells is not drawn: the widget says how many cells it holds and the most it draws, and its table follows the same rule. A reader with no screen is answered how many cells the grid holds, whether it is drawn and the legend's two ends, in numbers and in words, from the same functions the widget draws with; a map in `classes` has no legend ends, its legend being the classes' labels |
 | `profileLine` | A grid's values along a line, from a one-row (west to east) or one-column (south to north) `vos.Grid` the page's own Thing holds, read through a `value` binding, each point a cell's size further along. The stretch from `span.from` to `span.to` metres is shaded, and its lowest, highest and difference are written under the chart; with no span, the whole line's. A value not known leaves a gap. A grid of more than one row and more than one column is not drawn, and the widget says it reads one row or one column. What the values are is the page's to say, in its title and `unit` |
 | `raisedSurface` | A `vos.Grid` the page's own Thing holds, read through a `value` binding, as a raised surface in 3D, shaded on one hue from the lowest value to the highest. Each point rises by its value above the lowest, times `exaggeration` (one when left out); the box stays between eight hundredths and four tenths of the grid's larger side. A value not known leaves a hole. A grid of one row or one column is not drawn, and the widget says it needs two of each; a grid with no known value is not drawn, and the widget says so. Where the browser gives no WebGL 2 context, or the 3D drawing cannot be loaded, the widget says it could not be shown, and its lowest and highest values and its table stay. The 3D drawing loads only when shown, and its table follows the grid map's limit of cells. A reader with no screen is answered how many cells the grid holds and its lowest and highest known values, in numbers and in words, from the same function the widget shades with |
@@ -3521,7 +3546,7 @@ its rows: the Things a count counted, the members an aggregate reduced with each
 both sides of a ratio, the periods a window covered. Nothing is resolved until a reader opens it.
 
 ### 93. The widgets that write, and translation
-Two widgets write, both to the route the description names under the console's session — a service
+Two widgets write. Unless they change the model itself, as described below, both write to the route the description names under the console's session — a service
 endpoint by its name through the server's forwarding route, or, written as a path beginning with
 `/`, a route on the platform itself: **`action`** decides about a row it lists — a choice names either the
 Thing the act is about (a reason, a verdict, a disposition) by its identifier in `target`, or the act itself,
@@ -3572,6 +3597,22 @@ An `action` widget can say more than its listed choices:
 - **`visibleRows`** caps the list at that many rows and scrolls the rest inside the card; every row
   stays in the page, unlike a table's. The list is never lower than its first row, however many lines
   its fields and buttons take, and shows its scroll bar while more rows follow.
+
+**Changing the model with no route.** A form can add a Thing to the model, and a choice can correct the Thing of its
+row. The page sends one fragment, so all of a press is written or none of it. Only an editor or an administrator sees
+such a form or button; a viewer sees the rows alone, and the platform refuses the write of anyone else.
+
+- **`writes.adds`** on a form, in place of `via` and `act`, names the `archetype` of the new Thing and, in `nameFrom`,
+  the field that names it. `fields` says where each answer is written: `{ property, type }` for a value, or
+  `{ predicate }` for a relationship to the chosen Thing. `relates` lists the relationships every added Thing gets, and
+  a `target` of `$scope` is the Thing chosen on the page, without which nothing is added.
+- **`changes`** on a choice has the same `fields`, for the values the choice itself asks. A field left empty changes
+  nothing, and a chosen Thing takes the place of the one before it. `sets` lists values the press states itself, such as
+  `{ "property": "{<Spring>}.isOpen", "type": "vos.Boolean", "value": false }`.
+- **`worded`** beside a property keeps a text as words by language, under the language of the page. The words stand under
+  English too until the Thing has English words of their own, because every reader falls back to English.
+- **Two people at once.** A correction states which Thing it found chosen. Where somebody else has chosen another since,
+  nothing is written and the page says so. For a value typed by both, the later one stands and the history holds both.
 
 **Setting the inputs of a study.** On a page that takes edits, an `inputs` widget, a table's `editable` column
 (chapter 89), `shareBoxes` and `checkList` (chapter 91) set what the model lets a submitter set, saving each change as it

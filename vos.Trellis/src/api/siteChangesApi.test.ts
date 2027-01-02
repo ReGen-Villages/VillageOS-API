@@ -94,6 +94,17 @@ describe('siteChangesApi', () => {
     await expect(siteChangesApi.changeEntrance(SITE, { latitude: 39.51, longitude: -8.41 })).rejects.toMatchObject({ code: 'noBorder' });
   });
 
+  it('posts one zone under the person\'s own sign-in, answers with its identifier, and throws why one was refused', async () => {
+    answering(200, { returnedToReview: false, zone: 'zone-1' });
+    expect(await siteChangesApi.changeZone(SITE, { id: 'zone-1', source: 'Plan 7' })).toBe('zone-1');
+    expect(calls[0].url).toBe(`/intake/sites/${SITE}/zones`);
+    expect(calls[0].request).toMatchObject({ method: 'POST', headers: { Authorization: 'Bearer token' } });
+    expect(JSON.parse(String(calls[0].request.body))).toEqual({ zone: { id: 'zone-1', source: 'Plan 7' } });
+
+    answering(400, { code: 'zoneOutsideTheSite', error: 'The zone covers no ground of the site.' });
+    await expect(siteChangesApi.changeZone(SITE, { corners: [] })).rejects.toMatchObject({ code: 'zoneOutsideTheSite' });
+  });
+
   it('says which refusal means that no submission proposes the site', async () => {
     answering(404, { code: 'siteNotSubmitted', error: 'No submission proposes this site.' });
     const noSubmission = await siteChangesApi.askForPlaces(SITE).catch((reason: unknown) => reason);

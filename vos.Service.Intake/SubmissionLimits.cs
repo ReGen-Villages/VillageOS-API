@@ -33,6 +33,8 @@ public static class SubmissionLimits
     public const int MostHazards = 50;
     public const int MostLayerFeatures = 50;
     public const int MostEntrances = 20;
+    public const int MostDrawnZones = 20;
+    public const double LargestZoneFigure = 1_000_000;
 
     // Generous against a hand-drawn parcel and against a boundary imported from a survey file,
     // which is where a corner count of any size would come from.
@@ -198,7 +200,7 @@ public static class SubmissionLimits
         return labels.Length >= 2 && labels.All(label => label.Length > 0) && labels[^1].Length >= 2;
     }
 
-    private static void NoLongerThan(string? value, int longest, string field)
+    public static void NoLongerThan(string? value, int longest, string field)
     {
         if (value is null || value.Length <= longest) return;
 

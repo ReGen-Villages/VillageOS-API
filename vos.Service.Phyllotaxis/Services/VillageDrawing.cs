@@ -23,7 +23,7 @@ public sealed record VillageDrawing(DrawnLayout? Layout, IReadOnlyList<Role> Fou
             ground.Grid, ground.Border, core.Centre, builtRadiusMetres, core.SlopePercent, entrances.Count > 0 ? entrances[0] : null, windFromDegrees);
         var streets = StreetLayouts.FrameFor(streetLayout, site, assumptions.Streets);
         var village = VillageLayout.Draw(
-            new VillageGround(streets.Frame, ground.Border, ground.Grid) { Reservoirs = reservoirs }, request.Wanted with { Facilities = facilities.Wanted }, assumptions.Layout);
+            ground.Under(streets.Frame) with { Reservoirs = reservoirs }, request.Wanted with { Facilities = facilities.Wanted }, assumptions.Layout);
         var drawn = village.Facilities!;
 
         List<Role> because = [];
@@ -40,6 +40,8 @@ public sealed record VillageDrawing(DrawnLayout? Layout, IReadOnlyList<Role> Fou
         because.AddRange(drawn.Technical.NotPlaced.Select(missing => ReasonFor(missing.Because)).Distinct());
         if (drawn.FoodBuildings.NotPlaced.Count > 0) because.Add(PhyllotaxisRoles.FoodBuildingDoesNotFit);
         if (drawn.Greenhouses.NotPlaced.Count > 0) because.Add(PhyllotaxisRoles.GreenhousesDoNotFit);
+
+        if (UsesWithoutRoom(village, drawn, because).Any(ground.AZoneLimits)) because.Add(PhyllotaxisRoles.ZoneLeavesNoRoom);
 
         return new VillageDrawing(
             new DrawnLayout(
@@ -59,6 +61,15 @@ public sealed record VillageDrawing(DrawnLayout? Layout, IReadOnlyList<Role> Fou
                 .. drawn.FoodBuildings.NotPlaced.Select(missing => facilities.Plots[missing.Wanted.Building]),
             ]) { ReservoirsAfterTheVillage = drawn.ReservoirsAfterTheVillage };
     }
+
+    private static IEnumerable<LandUse> UsesWithoutRoom(DrawnVillage village, DrawnFacilities drawn, IReadOnlyList<Role> because) =>
+    [
+        .. village.HomesMissing.Count > 0 ? [LandUse.Homes] : Array.Empty<LandUse>(),
+        .. village.ServicesNotPlaced.Select(service => service.Use),
+        .. because.Contains(PhyllotaxisRoles.MobilityHubDoesNotFit) ? [LandUse.Services] : Array.Empty<LandUse>(),
+        .. drawn.Technical.NotPlaced.Any(missing => missing.Because == WhyNoPlot.NoRoom) ? [LandUse.TechnicalFacilities] : Array.Empty<LandUse>(),
+        .. drawn.FoodBuildings.NotPlaced.Count > 0 || drawn.Greenhouses.NotPlaced.Count > 0 ? [LandUse.FoodProduction] : Array.Empty<LandUse>(),
+    ];
 
     private static Role ReasonFor(WhyNoPlot because) => because switch
     {

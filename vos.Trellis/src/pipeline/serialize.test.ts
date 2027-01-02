@@ -1,38 +1,21 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 vi.mock('../api/modelApi', () => ({ modelApi: { applyFragment: vi.fn().mockResolvedValue({}) } }));
-vi.mock('../api/thingApi', () => ({
-  thingApi: {
-    create: vi.fn().mockResolvedValue({ Id: 'new-wire' }),
-    addProperty: vi.fn().mockResolvedValue({}),
-    setProperty: vi.fn().mockResolvedValue({}),
-    remove: vi.fn().mockResolvedValue({}),
-  },
-}));
-vi.mock('../api/relationshipApi', () => ({
-  relationshipApi: {
-    create: vi.fn().mockResolvedValue({ Id: 'new-rel' }),
-    remove: vi.fn().mockResolvedValue({}),
-  },
-}));
+vi.mock('../api/thingApi', () => ({ thingApi: { remove: vi.fn().mockResolvedValue({}) } }));
 
 import type { VosThing, VosRelationship } from '@tendril-ui/tendril';
 import { PipelineModel, ROLE } from './model';
 import { playing, withRoles } from './roles.test.fixture';
 import { savePipeline, loadPipeline, publishPipeline, retractPipeline, type EditorNode } from './serialize';
 import { draftCopy, onToTheLivePipeline } from './drafts';
+import { serviceChange } from './serviceChange';
+import { UnfinishedSave } from './unfinishedSave';
 import { liveAndDraft } from './drafts.test.fixture';
 import { modelApi } from '../api/modelApi';
 import { thingApi } from '../api/thingApi';
-import { relationshipApi } from '../api/relationshipApi';
 
 const applyFragment = vi.mocked(modelApi.applyFragment);
 const thingRemove = vi.mocked(thingApi.remove);
-const thingCreate = vi.mocked(thingApi.create);
-const thingAddProperty = vi.mocked(thingApi.addProperty);
-const thingSetProperty = vi.mocked(thingApi.setProperty);
-const relationshipRemove = vi.mocked(relationshipApi.remove);
-const relationshipCreate = vi.mocked(relationshipApi.create);
 
 // The starting graph every fixture below builds on: `is`, and each archetype and predicate named as some model
 // chose and bound to the role it plays. A fixture that resolves at all therefore proves nothing
@@ -131,6 +114,26 @@ const node = (id: string, label: string, connectionId = 'conn'): EditorNode =>
 
 const wire = (outPortId: string, inPortId: string) =>
   ({ id: `e-${outPortId}`, source: 'N1', sourceHandle: outPortId, target: 'N2', targetHandle: inPortId });
+
+interface Frag {
+  Things: { Id: string; Name: string; Properties: Record<string, { typeInfo: string; value: unknown }> }[];
+  Relationships: { Name: string; Subject: string; Predicate: string; Target: string }[];
+  Retractions?: { Id: string }[];
+}
+
+const lastFragment = (): Frag => JSON.parse(applyFragment.mock.calls.at(-1)![0]);
+const related = () => lastFragment().Relationships.map((r) => [r.Subject, r.Predicate, r.Target]);
+const retracted = () => (lastFragment().Retractions ?? []).map((r) => r.Id);
+const removedThings = () => thingRemove.mock.calls.map((call) => call[0]);
+
+const wireValues = (wireId: string) => Object.fromEntries(
+  Object.entries(lastFragment().Things.find((t) => t.Id === wireId)?.Properties ?? {}).map(([name, stated]) => [name, stated.value]));
+const newWires = () => related().filter(([, predicate, target]) => predicate === 'is' && target === 'arch-wire').map(([id]) => ({
+  id,
+  heldBy: related().filter(([, predicate, target]) => predicate === 'contains-wire' && target === id).map(([holder]) => holder),
+  reaches: Object.fromEntries(related().filter(([subject, predicate]) => subject === id && predicate !== 'is').map(([, predicate, target]) => [predicate, target])),
+  values: wireValues(id),
+}));
 
 beforeEach(() => vi.clearAllMocks());
 
@@ -273,26 +276,33 @@ describe('savePipeline — update in place (existing pipeline id)', () => {
   it('removes a wire that is gone by removing its Thing', async () => {
     const model = buildModel();
     await savePipeline('MyPipeline', [node('N1', 'Node1'), node('N2', 'Node2')], [], model, 'P');
-    expect(thingRemove).toHaveBeenCalledWith('W0');
-    expect(relationshipRemove).not.toHaveBeenCalled();
+    expect(removedThings()).toEqual(['W0']);
+  });
+
+  it('takes a removed box and its wires out of the pipeline in the one write, so a run that starts before they are removed reaches neither', async () => {
+    const model = buildModel();
+    await savePipeline('MyPipeline', [node('N1', 'Node1')], [], model, 'P');
+
+    expect(applyFragment).toHaveBeenCalledOnce();
+    expect(retracted().sort()).toEqual([
+      ...model.relationshipsReaching('N2', ROLE.HoldsBox), ...model.relationshipsReaching('W0', ROLE.HoldsWire),
+    ].sort());
+    expect(retracted()).toHaveLength(2);
+    expect(applyFragment.mock.invocationCallOrder[0]).toBeLessThan(thingRemove.mock.invocationCallOrder[0]);
+    expect(removedThings().sort()).toEqual(['N2', 'W0']);
   });
 
   it('creates a new wire as a Thing related to the out port it takes from and the in port it delivers to', async () => {
     const model = buildModel();
     const edges = [{ id: 'e1', source: 'N2', sourceHandle: 'svc.out', target: 'N1', targetHandle: 'svc.in' }];
     await savePipeline('MyPipeline', [node('N1', 'Node1'), node('N2', 'Node2')], edges, model, 'P');
-    expect(relationshipCreate).toHaveBeenCalledWith('N2', 'contains-wire', 'new-wire');
-    expect(relationshipCreate).toHaveBeenCalledWith('new-wire', 'carries', 'N1');
-    expect(relationshipCreate).toHaveBeenCalledWith('new-wire', 'input-connector', 'svc.out');
-    expect(relationshipCreate).toHaveBeenCalledWith('new-wire', 'output-connector', 'svc.in');
-    expect(thingAddProperty.mock.calls.map((call) => call[1])).not.toContain('fromPort');
+    const [drawn] = newWires();
+    expect(drawn.heldBy).toEqual(['N2']);
+    expect(drawn.reaches).toEqual({ carries: 'N1', 'input-connector': 'svc.out', 'output-connector': 'svc.in', 'taken-on': 'success' });
+    expect(drawn.values).not.toHaveProperty('fromPort');
+    expect(lastFragment().Things.find((t) => t.Id === drawn.id)!.Name).toBe('out to in');
   });
 });
-
-type Frag = {
-  Things: { Id: string; Name: string; Properties: Record<string, unknown> }[];
-  Relationships: { Name: string; Subject: string; Predicate: string; Target: string }[];
-};
 
 describe('savePipeline — boundary nodes', () => {
   it('persists an Input node under the archetype bound as input alone, with its declared output port and no connection', async () => {
@@ -332,7 +342,7 @@ describe('savePipeline — boundary nodes', () => {
     const frag: Frag = JSON.parse(applyFragment.mock.calls[0][0]);
     expect(frag.Things.find((t) => t.Id === 'IN.subject')!.Properties.portName).toEqual({ typeInfo: 'vos.String', value: 'topic' });
     expect(thingRemove).not.toHaveBeenCalled();
-    expect(thingCreate).not.toHaveBeenCalled();
+    expect(newWires()).toEqual([]);
   });
 
   it('retracts a port removed from a boundary node and keeps the one still declared', async () => {
@@ -404,9 +414,9 @@ describe('a box the orchestrator runs itself, opened and saved unchanged', () =>
 
     await savePipeline(loaded.name, loaded.nodes, loaded.edges, model, 'SP');
 
-    expect(thingRemove.mock.calls.map((call) => call[0])).toEqual([]);
-    expect(relationshipRemove).not.toHaveBeenCalled();
-    expect(thingCreate).not.toHaveBeenCalled();
+    expect(removedThings()).toEqual([]);
+    expect(retracted()).toEqual([]);
+    expect(newWires()).toEqual([]);
     const frag: Frag = JSON.parse(applyFragment.mock.calls[0][0]);
     expect(frag.Relationships.filter((r) => r.Subject === 'WAIT' && r.Predicate === 'contains-port')).toEqual([]);
     expect(loaded.nodes.find((n) => n.id === 'WAIT')!.ports.map((p) => p.portId))
@@ -420,11 +430,12 @@ describe('a box the orchestrator runs itself, opened and saved unchanged', () =>
       ports: model.resolvePorts('arch-wait'), waitsFor: 'reviewed', follows: 'decided-by',
     };
 
-    await savePipeline('A review', [placed], [], model);
+    const saved = await savePipeline('A review', [placed], [], model);
 
-    expect(relationshipCreate).toHaveBeenCalledWith(expect.any(String), 'proven-by', 'reviewed');
-    expect(relationshipCreate).toHaveBeenCalledWith(expect.any(String), 'awaits-through', 'wait.thing.in');
-    expect(relationshipCreate).toHaveBeenCalledWith(expect.any(String), 'reached-along', 'decided-by');
+    const wait = saved.nodeIdMap.placed;
+    expect(related()).toEqual(expect.arrayContaining([
+      [wait, 'proven-by', 'reviewed'], [wait, 'awaits-through', 'wait.thing.in'], [wait, 'reached-along', 'decided-by'],
+    ]));
     const frag: Frag = JSON.parse(applyFragment.mock.calls[0][0]);
     expect(frag.Things.map((t) => t.Id)).not.toContain('wait.thing.in');
   });
@@ -537,8 +548,8 @@ describe('a box the orchestrator runs itself, opened and saved unchanged', () =>
     await savePipeline(loaded.name, moved, loaded.edges, model, 'SP');
 
     expect(loaded.nodes.find((n) => n.id === 'WAIT')!.waitsFor).toBe('discovered');
-    expect(relationshipRemove.mock.calls.map((call) => call[0])).toEqual([waitingFor]);
-    expect(relationshipCreate.mock.calls).toEqual([['WAIT', 'proven-by', 'reviewed']]);
+    expect(retracted()).toEqual([waitingFor]);
+    expect(related().filter(([subject, predicate]) => subject === 'WAIT' && predicate !== 'is')).toEqual([['WAIT', 'proven-by', 'reviewed']]);
   });
 
   it('refuses to save a wait box that follows a predicate in a model binding no role to save that with', async () => {
@@ -576,7 +587,7 @@ describe('a box the orchestrator runs itself, opened and saved unchanged', () =>
     await savePipeline(loaded.name, loaded.nodes, loaded.edges, model, 'DP');
 
     expect(thingRemove).not.toHaveBeenCalled();
-    expect(relationshipRemove).not.toHaveBeenCalled();
+    expect(retracted()).toEqual([]);
     const frag: Frag = JSON.parse(applyFragment.mock.calls[0][0]);
     expect(frag.Relationships.filter((r) => r.Subject === 'RELATE' && r.Predicate === 'contains-port')).toEqual([]);
     const relate = loaded.nodes.find((n) => n.id === 'RELATE')!;
@@ -623,18 +634,16 @@ describe('loadPipeline — boundary nodes', () => {
 describe('savePipeline — wire field-paths', () => {
   it('persists a new wire’s fromPath and toPath', async () => {
     const model = buildModel();
-    const edges = [{ id: 'e', source: 'na', sourceHandle: 'out', target: 'nb', targetHandle: 'in', fromPath: 'user.id', toPath: 'a' }];
+    const edges = [{ id: 'e', source: 'na', sourceHandle: 'svc.out', target: 'nb', targetHandle: 'svc.in', fromPath: 'user.id', toPath: 'a' }];
     await savePipeline('FM', [node('na', 'A'), node('nb', 'B')], edges, model);
-    expect(thingAddProperty).toHaveBeenCalledWith('new-wire', 'fromPath', 'vos.String', 'user.id');
-    expect(thingAddProperty).toHaveBeenCalledWith('new-wire', 'toPath', 'vos.String', 'a');
+    expect(newWires()[0].values).toMatchObject({ fromPath: 'user.id', toPath: 'a' });
   });
 
   it('declares an empty field-path rather than leaving it out, so adding one later is an update', async () => {
     const model = buildModel();
-    const edges = [{ id: 'e', source: 'na', sourceHandle: 'out', target: 'nb', targetHandle: 'in' }];
+    const edges = [{ id: 'e', source: 'na', sourceHandle: 'svc.out', target: 'nb', targetHandle: 'svc.in' }];
     await savePipeline('FM', [node('na', 'A'), node('nb', 'B')], edges, model);
-    expect(thingAddProperty).toHaveBeenCalledWith('new-wire', 'fromPath', 'vos.String', '');
-    expect(thingAddProperty).toHaveBeenCalledWith('new-wire', 'toPath', 'vos.String', '');
+    expect(newWires()[0].values).toMatchObject({ fromPath: '', toPath: '' });
   });
 });
 
@@ -658,9 +667,9 @@ describe('loadPipeline — wire field-paths', () => {
 describe('savePipeline / loadPipeline — wire transforms', () => {
   it.each(['itemTransform', 'listTransform'] as const)('persists a new wire’s %s', async (which) => {
     const model = buildModel();
-    const edges = [{ id: 'e', source: 'na', sourceHandle: 'out', target: 'nb', targetHandle: 'in', [which]: '{"name": firstName}' }];
+    const edges = [{ id: 'e', source: 'na', sourceHandle: 'svc.out', target: 'nb', targetHandle: 'svc.in', [which]: '{"name": firstName}' }];
     await savePipeline('T', [node('na', 'A'), node('nb', 'B')], edges, model);
-    expect(thingAddProperty).toHaveBeenCalledWith('new-wire', which, 'vos.String', '{"name": firstName}');
+    expect(newWires()[0].values[which]).toBe('{"name": firstName}');
   });
 
   it.each(['itemTransform', 'listTransform'] as const)('reconstructs a wire’s %s on load', (which) => {
@@ -693,15 +702,10 @@ describe('a wire held as a Thing', () => {
       [wire('svc.out', 'svc.in'), wire('svc.trace', 'svc.context'), wire('svc.out', 'svc.context')],
       buildModelWithHeldWires(), 'P');
 
-    expect(relationshipCreate.mock.calls).toEqual(
-      expect.arrayContaining([
-        ['new-wire', 'is', 'arch-wire'],
-        ['N1', 'contains-wire', 'new-wire'],
-        ['new-wire', 'carries', 'N2'],
-        ['new-wire', 'input-connector', 'svc.out'],
-        ['new-wire', 'output-connector', 'svc.context'],
-      ]),
-    );
+    const drawn = newWires();
+    expect(drawn).toHaveLength(1);
+    expect(drawn[0].heldBy).toEqual(['N1']);
+    expect(drawn[0].reaches).toMatchObject({ carries: 'N2', 'input-connector': 'svc.out', 'output-connector': 'svc.context' });
   });
 
   it('declares every path on a new wire, empty where unset, so a later edit is an update', async () => {
@@ -709,8 +713,7 @@ describe('a wire held as a Thing', () => {
       [wire('svc.out', 'svc.in'), wire('svc.trace', 'svc.context'), wire('svc.out', 'svc.context')],
       buildModelWithHeldWires(), 'P');
 
-    const declared = Object.fromEntries(thingAddProperty.mock.calls.map((c) => [c[1], c[3]]));
-    expect(declared).toEqual({ fromPath: '', toPath: '', itemTransform: '', listTransform: '' });
+    expect(newWires()[0].values).toEqual({ fromPath: '', toPath: '', itemTransform: '', listTransform: '' });
   });
 
   it('skips a wire that points at nothing, or at only one of its ports, because an editor writes one a piece at a time', () => {
@@ -749,17 +752,17 @@ describe('a wire held as a Thing', () => {
     await savePipeline('P', [node('N1', 'Node1'), node('N2', 'Node2')],
       [wire('svc.out', 'svc.in'), wire('svc.trace', 'svc.context')], buildModelWithHeldWires(), 'P');
 
-    expect(thingCreate).not.toHaveBeenCalled();
+    expect(lastFragment().Things.map((t) => t.Id).sort()).toEqual(['N1', 'N2', 'P']);
+    expect(related().filter(([subject]) => ['W1', 'W2'].includes(subject))).toEqual([]);
     expect(thingRemove).not.toHaveBeenCalled();
-    expect(relationshipRemove).not.toHaveBeenCalled();
+    expect(retracted()).toEqual([]);
   });
 
-  it('removes a held wire by removing its Thing, not a relationship', async () => {
+  it('removes a held wire by removing its Thing', async () => {
     await savePipeline('P', [node('N1', 'Node1'), node('N2', 'Node2')], [wire('svc.out', 'svc.in')],
       buildModelWithHeldWires(), 'P');
 
-    expect(thingRemove).toHaveBeenCalledWith('W2');
-    expect(relationshipRemove).not.toHaveBeenCalled();
+    expect(removedThings()).toEqual(['W2']);
   });
 
   it('re-writes a changed field-path on the wire Thing', async () => {
@@ -767,7 +770,8 @@ describe('a wire held as a Thing', () => {
       [{ ...wire('svc.out', 'svc.in'), fromPath: 'body.id' }, wire('svc.trace', 'svc.context')],
       buildModelWithHeldWires(), 'P');
 
-    expect(thingSetProperty.mock.calls).toEqual([['W1', 'fromPath', 'vos.String', 'body.id']]);
+    expect(wireValues('W1')).toEqual({ fromPath: 'body.id' });
+    expect(wireValues('W2')).toEqual({});
   });
 
   it('re-writes a changed to-path and both transforms on the wire Thing', async () => {
@@ -775,11 +779,8 @@ describe('a wire held as a Thing', () => {
       [wire('svc.out', 'svc.in'), { ...wire('svc.trace', 'svc.context'), toPath: 'trace', itemTransform: '$uppercase($)', listTransform: '$count($)' }],
       buildModelWithHeldWires(), 'P');
 
-    expect(thingSetProperty.mock.calls).toEqual([
-      ['W2', 'toPath', 'vos.String', 'trace'],
-      ['W2', 'itemTransform', 'vos.String', '$uppercase($)'],
-      ['W2', 'listTransform', 'vos.String', '$count($)'],
-    ]);
+    expect(wireValues('W2')).toEqual({ toPath: 'trace', itemTransform: '$uppercase($)', listTransform: '$count($)' });
+    expect(lastFragment().Things.find((t) => t.Id === 'W2')!.Name).toBe('svc.trace to svc.context');
   });
 });
 
@@ -802,7 +803,7 @@ describe('savePipeline / loadPipeline — what a boundary node stands for', () =
     const fragment = JSON.parse(vi.mocked(modelApi.applyFragment).mock.calls[0][0]);
     const written = fragment.Relationships.filter((relationship: { Predicate: string }) => relationship.Predicate === id.standsFor);
     expect(written).toEqual([{ Name: 'standsFor', Subject: id.readingsStart, Predicate: id.standsFor, Target: id.intakeConnection }]);
-    expect(vi.mocked(relationshipApi.remove)).toHaveBeenCalledWith(model.standsFor(id.readingsStart)!.relationshipId);
+    expect(retracted()).toEqual([model.standsFor(id.readingsStart)!.relationshipId]);
   });
 
   it('refuses a node standing for something when the model binds no predicate to that role', async () => {
@@ -844,21 +845,21 @@ describe('loadPipeline — a saved pipeline whose ports are stated in the overri
 // along a predicate nothing has used yet.
 describe('savePipeline — the first pipeline in a model with no wire yet', () => {
   function modelWithNoWire(): PipelineModel {
-    const { T, R, things, relationships } = graphWithVocabulary();
+    const { T, R, port, things, relationships } = graphWithVocabulary();
     T('svc', 'svc'); R('svc', 'is', 'arch-service');
+    port('svc.out', 'out', 'out', 'svc'); port('svc.in', 'in', 'in', 'svc');
     T('conn', 'conn', { Subdomain: 'echo' }); R('conn', 'is', 'arch-connection'); R('conn', 'served-by', 'svc');
     return new PipelineModel(...withRoles(things, relationships));
   }
 
   it('writes the pipeline and its wire through the predicate the model declares', async () => {
     const model = modelWithNoWire();
-    thingCreate.mockResolvedValue({ Id: 'W-new', Name: 'out to in', Properties: {} });
 
-    const saved = await savePipeline('First', [node('N1', 'A'), node('N2', 'B')], [wire('out', 'in')], model);
+    const saved = await savePipeline('First', [node('N1', 'A'), node('N2', 'B')], [wire('svc.out', 'svc.in')], model);
 
     expect(applyFragment).toHaveBeenCalledOnce();
     expect(saved.pipelineId).toBeTruthy();
-    expect(relationshipCreate).toHaveBeenCalledWith('W-new', 'carries', expect.any(String));
+    expect(newWires()[0].reaches.carries).toBe(saved.nodeIdMap.N2);
   });
 
   it.each([
@@ -889,23 +890,21 @@ describe('savePipeline — the first pipeline in a model with no wire yet', () =
 
 describe('savePipeline / loadPipeline — what a wire is taken on', () => {
   it('saves a new wire taken on success when nothing else was chosen', async () => {
-    const model = buildModel();
-    thingCreate.mockResolvedValueOnce({ Id: 'W-new' } as VosThing);
+    const model = buildModelWithHeldWires();
 
     await savePipeline('MyPipeline', [node('N1', 'A'), node('N2', 'B')], [wire('svc.out', 'svc.in'), wire('svc.trace', 'svc.in')], model, 'P');
 
-    expect(relationshipCreate).toHaveBeenCalledWith('W-new', 'taken-on', 'success');
+    expect(newWires()[0].reaches['taken-on']).toBe('success');
   });
 
   it('saves a new wire taken on what the person chose', async () => {
-    const model = buildModel();
-    thingCreate.mockResolvedValueOnce({ Id: 'W-new' } as VosThing);
+    const model = buildModelWithHeldWires();
 
     await savePipeline('MyPipeline', [node('N1', 'A'), node('N2', 'B')],
       [wire('svc.out', 'svc.in'), { ...wire('svc.trace', 'svc.in'), takenOn: ['fail'] }], model, 'P');
 
-    expect(relationshipCreate).toHaveBeenCalledWith('W-new', 'taken-on', 'fail');
-    expect(relationshipCreate).not.toHaveBeenCalledWith('W-new', 'taken-on', 'success');
+    const [drawn] = newWires();
+    expect(related().filter(([subject, predicate]) => subject === drawn.id && predicate === 'taken-on')).toEqual([[drawn.id, 'taken-on', 'fail']]);
   });
 
   it('moves an existing wire to the result chosen for it, retracting the one it had', async () => {
@@ -914,8 +913,8 @@ describe('savePipeline / loadPipeline — what a wire is taken on', () => {
 
     await savePipeline('MyPipeline', [node('N1', 'A'), node('N2', 'B')], [{ ...wire('svc.out', 'svc.in'), takenOn: ['fail'] }], model, 'P');
 
-    expect(relationshipCreate).toHaveBeenCalledWith('W0', 'taken-on', 'fail');
-    expect(relationshipRemove).toHaveBeenCalledWith(held.takenOn[0].relationshipId);
+    expect(related()).toContainEqual(['W0', 'taken-on', 'fail']);
+    expect(retracted()).toEqual([held.takenOn[0].relationshipId]);
   });
 
   it('leaves an existing wire alone when what it is taken on did not change', async () => {
@@ -923,8 +922,8 @@ describe('savePipeline / loadPipeline — what a wire is taken on', () => {
 
     await savePipeline('MyPipeline', [node('N1', 'A'), node('N2', 'B')], [{ ...wire('svc.out', 'svc.in'), takenOn: ['success'] }], model, 'P');
 
-    expect(relationshipCreate).not.toHaveBeenCalled();
-    expect(relationshipRemove).not.toHaveBeenCalled();
+    expect(related().filter(([subject]) => subject === 'W0')).toEqual([]);
+    expect(retracted()).toEqual([]);
   });
 
   it('reads back what each wire is taken on', () => {
@@ -1047,8 +1046,7 @@ describe('savePipeline / loadPipeline — what a choice compares with, and what 
   it('relates a choice to a Thing it now compares with, including one no port offers', async () => {
     await savePipeline('MyPipeline', [decide({ choices: [accept(['S1', 'SITE'])] })], [], modelWithOffers(), 'P');
 
-    expect(relationshipCreate).toHaveBeenCalledWith('C1', 'compares-with', 'SITE');
-    expect(relationshipCreate).not.toHaveBeenCalledWith('C1', 'compares-with', 'S1');
+    expect(related().filter(([, predicate]) => predicate === 'compares-with')).toEqual([['C1', 'compares-with', 'SITE']]);
   });
 
   it('retracts the relationship to a Thing a choice no longer compares with', async () => {
@@ -1056,15 +1054,16 @@ describe('savePipeline / loadPipeline — what a choice compares with, and what 
 
     await savePipeline('MyPipeline', [decide({ choices: [accept([])] })], [], model, 'P');
 
-    expect(relationshipRemove).toHaveBeenCalledWith(linkFrom(model, 'C1', ROLE.ComparesWith, 'S1'));
+    expect(retracted()).toEqual([linkFrom(model, 'C1', ROLE.ComparesWith, 'S1')]);
   });
 
-  it('relates a new choice to what it compares with once the choice exists', async () => {
+  it('relates a new choice to what it compares with in the write that makes the choice', async () => {
     await savePipeline('MyPipeline', [decide({ choices: [accept(['S1']), { id: 'C2', name: 'Refuse', when: '', comparesWith: ['S3'] }] })],
       [], modelWithOffers(), 'P');
 
-    expect(relationshipCreate).toHaveBeenCalledWith('C2', 'compares-with', 'S3');
-    expect(applyFragment.mock.invocationCallOrder[0]).toBeLessThan(relationshipCreate.mock.invocationCallOrder[0]);
+    expect(applyFragment).toHaveBeenCalledOnce();
+    expect(related()).toContainEqual(['C2', 'compares-with', 'S3']);
+    expect(lastFragment().Things.map((t) => t.Id)).toContain('C2');
   });
 
   it('moves a node to the offered Thing chosen for it, retracting the one it chose before', async () => {
@@ -1072,8 +1071,8 @@ describe('savePipeline / loadPipeline — what a choice compares with, and what 
 
     await savePipeline('MyPipeline', [decide({ chosen: { 'svc.strategy': 'S3' } })], [], model, 'P');
 
-    expect(relationshipCreate).toHaveBeenCalledWith('N1', 'offers', 'S3');
-    expect(relationshipRemove).toHaveBeenCalledWith(linkFrom(model, 'N1', ROLE.Choice, 'S2'));
+    expect(related()).toContainEqual(['N1', 'offers', 'S3']);
+    expect(retracted()).toEqual([linkFrom(model, 'N1', ROLE.Choice, 'S2')]);
   });
 
   it('retracts what a node chose when the choice is cleared', async () => {
@@ -1081,15 +1080,15 @@ describe('savePipeline / loadPipeline — what a choice compares with, and what 
 
     await savePipeline('MyPipeline', [decide({ chosen: {} })], [], model, 'P');
 
-    expect(relationshipRemove).toHaveBeenCalledWith(linkFrom(model, 'N1', ROLE.Choice, 'S2'));
-    expect(relationshipCreate).not.toHaveBeenCalled();
+    expect(retracted()).toEqual([linkFrom(model, 'N1', ROLE.Choice, 'S2')]);
+    expect(related().filter(([, predicate]) => predicate === 'offers')).toEqual([]);
   });
 
   it('writes nothing more when neither what a choice compares with nor what the node chose changed', async () => {
     await savePipeline('MyPipeline', [decide({})], [], modelWithOffers(), 'P');
 
-    expect(relationshipCreate).not.toHaveBeenCalled();
-    expect(relationshipRemove).not.toHaveBeenCalled();
+    expect(related().filter(([, predicate]) => ['offers', 'compares-with'].includes(predicate))).toEqual([]);
+    expect(retracted()).toEqual([]);
   });
 
   it('names what it did not find when a choice compares with a Thing and the model binds nothing to the compares-with role', async () => {
@@ -1153,7 +1152,7 @@ describe('nodes the orchestrator runs', () => {
       .toEqual(['FOLLOW.in.payload', 'FOLLOW.out.payload', 'TELL.in.payload', 'TELL.out.payload']);
     expect(frag.Things.some((t) => t.Id.startsWith('arch-stop.'))).toBe(false);
     expect(thingRemove).not.toHaveBeenCalled();
-    expect(relationshipRemove).not.toHaveBeenCalled();
+    expect(retracted()).toEqual([]);
   });
 
   it('saves a new tell node standing for the system it tells, with an in and an out port for what it passes on', async () => {
@@ -1239,6 +1238,163 @@ describe('the retry settings of a node that calls a service', () => {
   });
 });
 
+describe('a draft states what its live box states', () => {
+  const LIVE_BOX = { onItemError: 'continue', itemsAtOnce: 1, region: 'north', catchments: 12 };
+  const TYPES = { onItemError: 'vos.String', itemsAtOnce: 'vos.LongInteger', region: 'vos.String', catchments: 'vos.LongInteger' };
+
+  function springReadings(
+    { draftBox, holdsRule = false, holdsChoice = false, waitsForState = false }:
+    { draftBox?: Record<string, unknown>; holdsRule?: boolean; holdsChoice?: boolean; waitsForState?: boolean } = {},
+  ): PipelineModel {
+    const { T, R, port, things, relationships } = graphWithVocabulary();
+    T('revises', 'reworks', playing(ROLE.Revises));
+    T('holds-failure-rule', 'triesAgainBy', playing(ROLE.HoldsFailureRule));
+    T('of-failure-kind', 'answersTo', playing(ROLE.OfFailureKind));
+    T('not-reached', 'Not reached');
+    T('svc', 'svc'); R('svc', 'is', 'arch-service');
+    port('svc.in', 'in', 'in', 'svc');
+    T('conn', 'conn', { Subdomain: 'fetch' }); R('conn', 'is', 'arch-connection'); R('conn', 'served-by', 'svc');
+    const box = (id: string, pipelineId: string, stated: Record<string, unknown>) => {
+      T(id, 'Read each spring', stated); things.at(-1)!.PropertyTypes = TYPES;
+      R(id, 'is', 'arch-node'); R(id, 'dials-through', 'conn'); R(pipelineId, 'contains-box', id);
+      if (!holdsRule) return;
+      T(`${id}.rule`, 'Spring not reached', { attempts: 5, pauseSeconds: 2.5 });
+      things.at(-1)!.PropertyTypes = { attempts: 'vos.LongInteger', pauseSeconds: 'vos.Double' };
+      R(id, 'holds-failure-rule', `${id}.rule`); R(`${id}.rule`, 'of-failure-kind', 'not-reached');
+      R(`${id}.rule`, 'is', 'arch-rule');
+    };
+    T('arch-rule', 'Patience');
+    T('L', 'Spring readings', { published: true }); R('L', 'is', 'arch-pipeline');
+    box('READ', 'L', waitsForState ? { ...LIVE_BOX, waitsAtMostMinutes: 30 } : LIVE_BOX);
+    if (waitsForState) {
+      things.at(-1)!.PropertyTypes = { ...TYPES, waitsAtMostMinutes: 'vos.LongInteger' };
+      T('until', 'until', playing(ROLE.CompletionRange));
+      T('judged-through', 'judgedThrough', playing(ROLE.AwaitsThrough));
+      T('flowing', 'Flowing');
+      R('READ', 'until', 'flowing'); R('READ', 'judged-through', 'svc.in');
+    }
+    if (holdsChoice) {
+      T('READ.dry', 'dry', { when: 'level = 0' }); R('READ.dry', 'is', 'arch-choice'); R('READ', 'contains-path', 'READ.dry');
+    }
+    if (draftBox) {
+      T('D', 'Spring readings', { published: false }); R('D', 'is', 'arch-pipeline'); R('D', 'revises', 'L');
+      box('D.READ', 'D', draftBox); R('D.READ', 'revises', 'READ');
+    }
+    return new PipelineModel(...withRoles(things, relationships));
+  }
+
+  const savedFragment = (): Frag => JSON.parse(applyFragment.mock.calls[0][0]);
+  const saveADraft = async (model: PipelineModel) => {
+    const loaded = loadPipeline('L', model)!;
+    const draft = draftCopy(loaded, (canvasId) => canvasId);
+    const saved = await savePipeline(loaded.name, draft.nodes, draft.edges, model, undefined, { revises: 'L' });
+    return saved.nodeIdMap[draft.nodes[0].id];
+  };
+  const publishTheDraft = async (model: PipelineModel, changed: Partial<EditorNode> = {}) => {
+    const loaded = loadPipeline('D', model)!;
+    const live = onToTheLivePipeline({ ...loaded, nodes: loaded.nodes.map((n) => ({ ...n, ...changed })) }, model);
+    await savePipeline(loaded.name, live.nodes, live.edges, model, 'L');
+    return savedFragment().Things.find((t) => t.Id === 'READ')!.Properties;
+  };
+
+  it('copies what happens after a failed item, the items at once and every value the page does not know, each under its own type', async () => {
+    const draftBoxId = await saveADraft(springReadings());
+
+    expect(savedFragment().Things.find((t) => t.Id === draftBoxId)!.Properties).toMatchObject({
+      onItemError: { typeInfo: 'vos.String', value: 'continue' },
+      itemsAtOnce: { typeInfo: 'vos.Integer', value: 1 },
+      region: { typeInfo: 'vos.String', value: 'north' },
+      catchments: { typeInfo: 'vos.LongInteger', value: 12 },
+    });
+  });
+
+  it('leaves the live box\'s values alone when a draft that never held them is published', async () => {
+    const written = await publishTheDraft(springReadings({ draftBox: {} }));
+
+    expect(Object.keys(written).sort()).toEqual(['x', 'y']);
+  });
+
+  it('writes what the draft changed on to the live box', async () => {
+    const written = await publishTheDraft(springReadings({ draftBox: LIVE_BOX }), { onItemError: 'fail', itemsAtOnce: 3 });
+
+    expect(written.onItemError).toEqual({ typeInfo: 'vos.String', value: 'fail' });
+    expect(written.itemsAtOnce).toEqual({ typeInfo: 'vos.Integer', value: 3 });
+    expect(written).not.toHaveProperty('region');
+  });
+
+  it('writes a cleared number of items at once empty, so the orchestrator falls back to its own', async () => {
+    const written = await publishTheDraft(springReadings({ draftBox: LIVE_BOX }), { itemsAtOnce: null });
+
+    expect(written.itemsAtOnce).toEqual({ typeInfo: 'vos.Integer', value: null });
+  });
+
+  it('writes a value the draft removed empty on the live box, and keeps the others', async () => {
+    const written = await publishTheDraft(springReadings({ draftBox: { ...LIVE_BOX, region: null } }));
+
+    expect(written.region).toEqual({ typeInfo: 'vos.String', value: null });
+    expect(written).not.toHaveProperty('catchments');
+  });
+
+  it('copies each rule for a kind of failure as a Thing of the draft\'s own, naming the same kind', async () => {
+    const draftBoxId = await saveADraft(springReadings({ holdsRule: true }));
+
+    const { Things, Relationships } = savedFragment();
+    const copied = Relationships.find((r) => r.Subject === draftBoxId && r.Predicate === 'holds-failure-rule')!.Target;
+    expect(copied).not.toBe('READ.rule');
+    expect(Things.find((t) => t.Id === copied)).toMatchObject({
+      Name: 'Spring not reached',
+      Properties: { attempts: { typeInfo: 'vos.LongInteger', value: 5 }, pauseSeconds: { typeInfo: 'vos.Double', value: 2.5 } },
+    });
+    expect(Relationships.filter((r) => r.Subject === copied).map((r) => [r.Predicate, r.Target]).sort())
+      .toEqual([['is', 'arch-rule'], ['of-failure-kind', 'not-reached']]);
+  });
+
+  it('copies the state the box waits for, the input it waits through and its limit, and leaves the live box\'s alone', async () => {
+    const waiting = { waitsForState: true };
+    const draftBoxId = await saveADraft(springReadings(waiting));
+
+    const { Things, Relationships } = savedFragment();
+    expect(Relationships.filter((r) => r.Subject === draftBoxId && ['until', 'judged-through'].includes(r.Predicate)).map((r) => [r.Predicate, r.Target]))
+      .toEqual([['until', 'flowing'], ['judged-through', 'svc.in']]);
+    expect(Things.find((t) => t.Id === draftBoxId)!.Properties).toMatchObject({ waitsAtMostMinutes: { typeInfo: 'vos.LongInteger', value: 30 } });
+
+    applyFragment.mockClear();
+    await publishTheDraft(springReadings({ ...waiting, draftBox: {} }));
+    expect(savedFragment().Relationships.filter((r) => ['until', 'judged-through'].includes(r.Predicate))).toEqual([]);
+    expect(retracted()).toEqual([]);
+  });
+
+  it('leaves the live box its own rules when the draft is published, and removes the draft\'s with it', async () => {
+    const model = springReadings({ draftBox: LIVE_BOX, holdsRule: true });
+    await publishTheDraft(model);
+    await retractPipeline('D', model);
+
+    expect(savedFragment().Relationships.filter((r) => r.Predicate === 'holds-failure-rule')).toEqual([]);
+    expect(thingRemove.mock.calls.map((call) => call[0])).toEqual(['D.READ.rule', 'D.READ', 'D']);
+  });
+
+  it('removes the draft\'s rules and none of the live box\'s when the draft is discarded', async () => {
+    await retractPipeline('D', springReadings({ draftBox: LIVE_BOX, holdsRule: true }));
+
+    expect(thingRemove.mock.calls.map((call) => call[0])).toEqual(['D.READ.rule', 'D.READ', 'D']);
+    expect(applyFragment).not.toHaveBeenCalled();
+  });
+
+  it('removes a box\'s rules and choices with the box when it is taken off the canvas', async () => {
+    await savePipeline('Spring readings', [], [], springReadings({ holdsRule: true, holdsChoice: true }), 'L');
+
+    expect(thingRemove.mock.calls.map((call) => call[0])).toEqual(['READ.dry', 'READ.rule', 'READ']);
+  });
+
+  it('reads the draft\'s rules back as the live box\'s, so both try again alike', () => {
+    const model = springReadings({ draftBox: LIVE_BOX, holdsRule: true });
+    const rulesOf = (pipelineId: string) => loadPipeline(pipelineId, model)!.nodes[0].failureRules!.map((rule) => ({ ...rule, id: 'any' }));
+
+    expect(rulesOf('L')).toHaveLength(1);
+    expect(rulesOf('D')).toEqual(rulesOf('L'));
+  });
+});
+
 describe('what a step that calls a service stands for', () => {
   function liveCheck({ copied = false, standingFor = ['RANGES', 'LIMITS'] } = {}): PipelineModel {
     const { T, R, things, relationships } = graphWithVocabulary();
@@ -1289,7 +1445,7 @@ describe('what a step that calls a service stands for', () => {
     await savePipeline(loaded.name, loaded.nodes, loaded.edges, model, 'L');
 
     expect(written()).toEqual([]);
-    expect(vi.mocked(relationshipApi.remove)).not.toHaveBeenCalled();
+    expect(retracted()).toEqual([]);
   });
 
   it('stays on the live step when a draft whose step stands for nothing is published', async () => {
@@ -1301,7 +1457,7 @@ describe('what a step that calls a service stands for', () => {
 
     expect(live.nodes.map((n) => n.id)).toEqual(['CHECK']);
     expect(written()).toEqual([]);
-    expect(vi.mocked(relationshipApi.remove)).not.toHaveBeenCalled();
+    expect(retracted()).toEqual([]);
   });
 
   it('is written once each where the live step holds only a part of it', async () => {
@@ -1362,7 +1518,6 @@ describe('drafts of a live pipeline', () => {
       Relationships: [],
     });
     expect(thingRemove).not.toHaveBeenCalled();
-    expect(relationshipCreate).not.toHaveBeenCalled();
   });
 
   it('retracts a pipeline with its wires, the ports its nodes declare, its nodes, and then the pipeline itself', async () => {
@@ -1377,5 +1532,220 @@ describe('drafts of a live pipeline', () => {
     await retractPipeline('L', model);
 
     expect(thingRemove.mock.calls.map((call) => call[0])).toEqual(['S.seed', 'S', 'N.high', 'N', 'L']);
+  });
+});
+
+// Two pipelines each measure a spring through one connection. A reservoir is measured by another service with an
+// input `subject` too, but no output `level`.
+function springsAndReservoirs({ draft = false } = {}): PipelineModel {
+  const { T, R, port, heldWire, things, relationships } = graphWithVocabulary();
+  T('revises', 'reworks', playing(ROLE.Revises));
+  T('ranges', 'Accepted ranges');
+  for (const service of ['spring', 'reservoir']) {
+    T(service, service); R(service, 'is', 'arch-service');
+    port(`${service}.subject`, 'subject', 'in', service);
+    T(`measure-${service}`, `Measure a ${service}`, { Subdomain: service });
+    R(`measure-${service}`, 'is', 'arch-connection'); R(`measure-${service}`, 'served-by', service);
+  }
+  port('spring.level', 'level', 'out', 'spring');
+  port('reservoir.volume', 'volume', 'out', 'reservoir');
+  const pipeline = (id: string, prefix: string, published: boolean) => {
+    T(id, 'Readings', { published }); R(id, 'is', 'arch-pipeline');
+    T(`${prefix}START`, 'Start'); R(`${prefix}START`, 'is', 'arch-input'); R(id, 'contains-box', `${prefix}START`);
+    port(`${prefix}START.seed`, 'seed', 'out', `${prefix}START`);
+    T(`${prefix}BOX`, 'Measure', { parameterBindings: '{"subject":"spring"}' });
+    R(`${prefix}BOX`, 'is', 'arch-node'); R(`${prefix}BOX`, 'dials-through', 'measure-spring'); R(id, 'contains-box', `${prefix}BOX`);
+    R(`${prefix}BOX`, 'stands-for', 'ranges');
+    T(`${prefix}END`, 'End'); R(`${prefix}END`, 'is', 'arch-output'); R(id, 'contains-box', `${prefix}END`);
+    port(`${prefix}END.value`, 'value', 'in', `${prefix}END`);
+    heldWire(`${prefix}IN`, `${prefix}START`, `${prefix}START.seed`, `${prefix}BOX`, 'spring.subject');
+    heldWire(`${prefix}OUT`, `${prefix}BOX`, 'spring.level', `${prefix}END`, `${prefix}END.value`);
+  };
+  pipeline('L', '', true);
+  pipeline('OTHER', 'OTHER.', true);
+  if (draft) {
+    pipeline('D', 'D.', false); R('D', 'revises', 'L');
+    for (const box of ['START', 'BOX', 'END']) R(`D.${box}`, 'revises', box);
+  }
+  return new PipelineModel(...withRoles(things, relationships));
+}
+
+describe('savePipeline — a box given another service', () => {
+  const measuringAReservoir = (pipelineId: string, model: PipelineModel) => {
+    const { name, nodes, edges } = loadPipeline(pipelineId, model)!;
+    const connections = model.connections();
+    const before = connections.find((each) => each.connectionId === 'measure-spring')!;
+    const after = connections.find((each) => each.connectionId === 'measure-reservoir')!;
+    const box = nodes.find((n) => n.connectionId === 'measure-spring')!;
+    const change = serviceChange(box, { nodes, edges }, before, after, model);
+    return { name, nodes: nodes.map((n) => (n === box ? { ...n, ...change.settings } : n)), edges: change.edges };
+  };
+  const callsOf = (model: PipelineModel, boxId: string) => {
+    const gone = new Set(retracted());
+    return [
+      ...model.relationshipsAndTargetsAlong(boxId, ROLE.CallsThrough).filter((held) => !gone.has(held.relationshipId)).map((held) => held.thingId),
+      ...related().filter(([subject, predicate]) => subject === boxId && predicate === 'dials-through').map(([, , target]) => target),
+    ];
+  };
+
+  it('leaves the live box calling exactly one connection once the draft is published, in the write that moves its wires', async () => {
+    const model = springsAndReservoirs({ draft: true });
+    const changed = measuringAReservoir('D', model);
+    const live = onToTheLivePipeline(changed, model);
+
+    await savePipeline(changed.name, live.nodes, live.edges, model, 'L');
+
+    expect(applyFragment).toHaveBeenCalledOnce();
+    expect(callsOf(model, 'BOX')).toEqual(['measure-reservoir']);
+    expect(newWires().map((drawn) => [drawn.heldBy, drawn.reaches.carries, drawn.reaches['output-connector']])).toEqual([[['START'], 'BOX', 'reservoir.subject']]);
+    expect(retracted()).toEqual(expect.arrayContaining(model.relationshipsReaching('IN', ROLE.HoldsWire)));
+  });
+
+  it('touches no box of another pipeline that calls the first service, and neither connection', async () => {
+    const model = springsAndReservoirs();
+    const changed = measuringAReservoir('L', model);
+
+    await savePipeline(changed.name, changed.nodes, changed.edges, model, 'L');
+
+    const untouched = (id: string) => id.startsWith('OTHER') || id.startsWith('measure-');
+    expect(lastFragment().Things.filter((t) => untouched(t.Id))).toEqual([]);
+    expect(related().filter(([subject]) => untouched(subject))).toEqual([]);
+    expect(callsOf(model, 'OTHER.BOX')).toEqual(['measure-spring']);
+  });
+
+  it('takes what the first service worked by off the box', async () => {
+    const model = springsAndReservoirs();
+    const changed = measuringAReservoir('L', model);
+
+    await savePipeline(changed.name, changed.nodes, changed.edges, model, 'L');
+
+    expect(retracted()).toContain(model.relationshipsAndTargetsAlong('BOX', ROLE.StandsFor)[0].relationshipId);
+    expect(retracted()).not.toContain(model.relationshipsAndTargetsAlong('OTHER.BOX', ROLE.StandsFor)[0].relationshipId);
+  });
+
+  it('keeps a wire that hangs on an output the new service lacks, also in a new draft', async () => {
+    const model = springsAndReservoirs();
+    const changed = measuringAReservoir('L', model);
+    const draft = draftCopy(changed, (canvasId) => canvasId);
+
+    const saved = await savePipeline(changed.name, draft.nodes, draft.edges, model, undefined, { revises: 'L' });
+
+    const box = saved.nodeIdMap[draft.nodes.find((n) => n.revises === 'BOX')!.id];
+    const loose = newWires().find((drawn) => drawn.heldBy[0] === box)!;
+    expect(loose.reaches['input-connector']).toBe('spring.level');
+  });
+
+  it('opens a draft saved with such a wire with the wire still on it', () => {
+    const { T, R, port, heldWire, things, relationships } = graphWithVocabulary();
+    for (const service of ['spring', 'reservoir']) { T(service, service); R(service, 'is', 'arch-service'); port(`${service}.subject`, 'subject', 'in', service); }
+    port('spring.level', 'level', 'out', 'spring');
+    T('measure', 'Measure', { Subdomain: 'reservoir' }); R('measure', 'is', 'arch-connection'); R('measure', 'served-by', 'reservoir');
+    T('D', 'Readings'); R('D', 'is', 'arch-pipeline');
+    T('BOX', 'Measure'); R('BOX', 'is', 'arch-node'); R('BOX', 'dials-through', 'measure'); R('D', 'contains-box', 'BOX');
+    T('END', 'End'); R('END', 'is', 'arch-output'); R('D', 'contains-box', 'END'); port('END.value', 'value', 'in', 'END');
+    heldWire('LOOSE', 'BOX', 'spring.level', 'END', 'END.value');
+
+    const loaded = loadPipeline('D', new PipelineModel(...withRoles(things, relationships)))!;
+
+    expect(loaded.edges.map((edge) => [edge.id, edge.sourceHandle])).toEqual([['LOOSE', 'spring.level']]);
+    expect(loaded.nodes[0].ports.map((p) => p.portId)).toEqual(['reservoir.subject']);
+  });
+});
+
+describe('savePipeline — what a save leaves behind', () => {
+  const choiceHeldBy = (...holders: string[]) => {
+    const { T, R, things, relationships } = graphWithVocabulary();
+    T('P', 'Readings'); R('P', 'is', 'arch-pipeline');
+    for (const box of ['GONE', 'KEPT']) { T(box, box); R(box, 'is', 'arch-node'); R('P', 'contains-box', box); }
+    T('dry', 'dry', { when: 'level = 0' }); R('dry', 'is', 'arch-choice');
+    for (const holder of holders) R(holder, 'contains-path', 'dry');
+    return new PipelineModel(...withRoles(things, relationships));
+  };
+  const withoutTheBox = async (model: PipelineModel) => {
+    const { name, nodes, edges } = loadPipeline('P', model)!;
+    await savePipeline(name, nodes.filter((n) => n.id !== 'GONE'), edges, model, 'P');
+  };
+
+  it('removes the choices of a box taken off the canvas', async () => {
+    await withoutTheBox(choiceHeldBy('GONE'));
+
+    expect(removedThings()).toEqual(['dry', 'GONE']);
+  });
+
+  it('keeps a choice another box also holds, and only lets go of it', async () => {
+    const model = choiceHeldBy('GONE', 'KEPT');
+
+    await withoutTheBox(model);
+
+    expect(removedThings()).toEqual(['GONE']);
+    expect(retracted()).toContain(model.relationshipsAndTargetsAlong('GONE', ROLE.HoldsPath)[0].relationshipId);
+    expect(retracted()).not.toContain(model.relationshipsAndTargetsAlong('KEPT', ROLE.HoldsPath)[0].relationshipId);
+  });
+
+  it('empties the run parameters of a saved box when the last one is taken away, and writes none on a box that never had any', async () => {
+    const model = springsAndReservoirs();
+    const { name, nodes, edges } = loadPipeline('L', model)!;
+
+    await savePipeline(name, nodes.map((n) => ({ ...n, parameterBindings: {} })), edges, model, 'L');
+
+    const stated = (id: string) => lastFragment().Things.find((t) => t.Id === id)!.Properties;
+    expect(stated('BOX').parameterBindings).toEqual({ typeInfo: 'vos.String', value: null });
+    expect(stated('START')).not.toHaveProperty('parameterBindings');
+  });
+
+  it('removes a port taken off a box saved since the pipeline was opened', async () => {
+    const { T, R, port, things, relationships } = graphWithVocabulary();
+    T('P', 'Readings'); R('P', 'is', 'arch-pipeline');
+    T('SAVED', 'Start'); R('SAVED', 'is', 'arch-input'); R('P', 'contains-box', 'SAVED');
+    port('kept', 'seed', 'out', 'SAVED'); port('taken-off', 'extra', 'out', 'SAVED');
+    const model = new PipelineModel(...withRoles(things, relationships));
+    const start: EditorNode = { id: 'n1', label: 'Start', connectionId: '', x: 0, y: 0, kind: 'input', ports: model.ownPortRelationships('SAVED').map((held) => held.port).filter((p) => p.portId === 'kept') };
+
+    await savePipeline('Readings', [start], [], model, 'P', { thingIdByCanvasId: { n1: 'SAVED' } });
+
+    expect(removedThings()).toEqual(['taken-off']);
+  });
+});
+
+describe('savePipeline — sent again because its answer was lost', () => {
+  const boxes = [node('a', 'A'), node('b', 'B')];
+  const between = [{ id: 'e', source: 'a', sourceHandle: 'svc.out', target: 'b', targetHandle: 'svc.in' }];
+
+  it('writes a new pipeline into the same Things', async () => {
+    const unfinished = new UnfinishedSave();
+    applyFragment.mockRejectedValueOnce(new Error('connection lost'));
+    await expect(savePipeline('Fresh', boxes, between, buildModel(), undefined, { unfinished })).rejects.toThrow('connection lost');
+    await savePipeline('Fresh', boxes, between, buildModel(), undefined, { unfinished });
+
+    const [first, second] = applyFragment.mock.calls.map((call) => call[0]);
+    expect(second).toBe(first);
+  });
+
+  it('still removes what the first try took out of the pipeline, though the model no longer shows it there', async () => {
+    const unfinished = new UnfinishedSave();
+    applyFragment.mockRejectedValueOnce(new Error('connection lost'));
+    await expect(savePipeline('MyPipeline', [node('N1', 'Node1')], [], buildModel(), 'P', { unfinished })).rejects.toThrow('connection lost');
+    const { T, R, port, things, relationships } = graphWithVocabulary();
+    T('svc', 'svc'); R('svc', 'is', 'arch-service'); port('svc.out', 'out', 'out', 'svc'); port('svc.in', 'in', 'in', 'svc');
+    T('conn', 'conn', { Subdomain: 'echo' }); R('conn', 'is', 'arch-connection'); R('conn', 'served-by', 'svc');
+    T('P', 'MyPipeline'); R('P', 'is', 'arch-pipeline');
+    T('N1', 'Node1'); R('N1', 'is', 'arch-node'); R('N1', 'dials-through', 'conn'); R('P', 'contains-box', 'N1');
+    T('N2', 'Node2'); R('N2', 'is', 'arch-node'); T('W0', 'out to in'); R('W0', 'is', 'arch-wire');
+    const written = new PipelineModel(...withRoles(things, relationships));
+    expect(thingRemove).not.toHaveBeenCalled();
+
+    await savePipeline('MyPipeline', [node('N1', 'Node1')], [], written, 'P', { unfinished });
+
+    expect(removedThings().sort()).toEqual(['N2', 'W0']);
+  });
+
+  it('removes nothing the person put back before sending it again', async () => {
+    const unfinished = new UnfinishedSave();
+    applyFragment.mockRejectedValueOnce(new Error('refused'));
+    await expect(savePipeline('MyPipeline', [node('N1', 'Node1')], [], buildModel(), 'P', { unfinished })).rejects.toThrow('refused');
+
+    await savePipeline('MyPipeline', [node('N1', 'Node1'), node('N2', 'Node2')], [wire('svc.out', 'svc.in')], buildModel(), 'P', { unfinished });
+
+    expect(thingRemove).not.toHaveBeenCalled();
   });
 });

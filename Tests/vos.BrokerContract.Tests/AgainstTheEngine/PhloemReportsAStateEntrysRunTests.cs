@@ -151,7 +151,9 @@ public sealed class PhloemReportsAStateEntrysRunTests : IClassFixture<TheEngine>
             });
             await engine.StateItsProgramAsync(service, "the orchestrator, already running");
             await engine.RelateAsync(service, isPredicate, serviceKind);
-            var estimateRainfall = await engine.DeclareAsync("Estimate-Rainfall");
+            // A call made again gets a new record and retires the one these cases read.
+            var estimateRainfall = await engine.DeclareAsync("Estimate-Rainfall",
+                properties: new Dictionary<string, object?> { ["callsAgainWhileItsThingStaysIn"] = false });
             await engine.RelateAsync(estimateRainfall, isPredicate, connectionKind);
             await engine.RelateToItsServiceAsync(estimateRainfall, service);
             await engine.RelateAsync(estimateRainfall, triggeredBy, stateTrigger);

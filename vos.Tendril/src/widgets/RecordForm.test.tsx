@@ -1,7 +1,8 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import type { FormWidget } from '../types/dashboard';
-import type { ResolveContext } from '../api/dashboardApi';
+import { buildModelIndex, type ResolveContext } from '../api/dashboardApi';
+import type { VosRelationship, VosThing } from '../types/vos';
 
 const mockOptions = vi.fn();
 vi.mock('../hooks/useBinding', () => ({
@@ -171,5 +172,62 @@ describe('RecordForm', () => {
   it('shows no preview at all where the specification names none', () => {
     render(<RecordForm widget={{ ...BOOK, preview: undefined }} context={context} />);
     expect(screen.queryByRole('button', { name: 'What this covers' })).toBeNull();
+  });
+
+  describe('that adds a Thing to the model', () => {
+    const ADD_SPRING: FormWidget = {
+      type: 'form',
+      fields: [
+        { key: 'name', label: 'Name' },
+        { key: 'reader', label: 'Reader', kind: 'choice', options: { kind: 'thingList', archetype: 'Person' } },
+      ],
+      submit: 'Add',
+      writes: { adds: { archetype: 'spring', nameFrom: 'name', fields: { reader: { predicate: 'readBy' } } } },
+    };
+    const index = buildModelIndex(
+      ['is', 'readBy', 'spring'].map((name) => ({ Id: name, Name: name, IsArchetype: name === 'spring', Properties: {} }) as unknown as VosThing),
+      [
+        { Id: 'r1', SubjectId: 'first', PredicateId: 'is', TargetId: 'spring' },
+        { Id: 'r2', SubjectId: 'first', PredicateId: 'readBy', TargetId: 'p2' },
+      ] as unknown as VosRelationship[],
+    );
+    const mockChange = vi.fn();
+    const mayChange = { ...context, index, scopeId: null, reads: { changeModel: mockChange } } as unknown as ResolveContext;
+
+    beforeEach(() => {
+      mockOptions.mockReturnValue([{ id: 'p1', name: 'Same name' }, { id: 'p2', name: 'Same name' }]);
+      mockChange.mockReset().mockResolvedValue('written');
+    });
+
+    function fillSpring() {
+      fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'Upper spring' } });
+      fireEvent.change(screen.getByLabelText('Reader'), { target: { value: 'p2' } });
+      fireEvent.click(screen.getByRole('button', { name: 'Add' }));
+    }
+
+    it('relates it to the Thing that was chosen, also where another has the same name', async () => {
+      render(<RecordForm widget={ADD_SPRING} context={mayChange} />);
+      fillSpring();
+
+      await waitFor(() => expect(mockChange).toHaveBeenCalledTimes(1));
+      expect(mockChange.mock.calls[0][0].Relationships).toContainEqual(expect.objectContaining({ Predicate: 'readBy', Target: 'p2' }));
+      expect(mockWrote).toHaveBeenCalledTimes(1);
+    });
+
+    it('offers no field and no button to a person who may not change the model', () => {
+      render(<RecordForm widget={ADD_SPRING} context={{ ...mayChange, reads: {} } as unknown as ResolveContext} />);
+      expect(screen.queryByLabelText('Name')).toBeNull();
+      expect(screen.queryByRole('button')).toBeNull();
+    });
+
+    it('keeps what was typed when the model refuses it, and shows why', async () => {
+      mockChange.mockRejectedValueOnce(new Error('The model did not take it'));
+      render(<RecordForm widget={ADD_SPRING} context={mayChange} />);
+      fillSpring();
+
+      expect(await screen.findByText('The model did not take it')).toBeInTheDocument();
+      expect((screen.getByLabelText('Name') as HTMLInputElement).value).toBe('Upper spring');
+      expect(mockWrote).not.toHaveBeenCalled();
+    });
   });
 });

@@ -58,6 +58,7 @@ public static class LandIntakeRoles
     public static readonly Role SubmitterLiteStudyEdition = new("submitterLiteStudyEdition", new("085e15cf-ddcb-594b-a289-b530147a6a96"));
     public static readonly Role RootPlace = new("rootPlace", new("18d228a8-2bed-5b05-8026-2526cf939dfd"));
     public static readonly Role PlaceNesting = new("placeNesting", new("c3c9edde-b271-5a52-8f23-cc6bae9ea1d1"));
+    public static readonly Role RulesBinding = new("rulesBinding", new("2a001af2-68af-55fa-ad18-91d29d3de4d6"));
     public static readonly Role PlaceArchetype = new("placeArchetype", new("8360ea47-ae00-5727-bc79-27a518276327"));
     public static readonly Role ProvidedVariable = new("providedVariable", new("711cabb4-98b0-51ec-8448-5da579a7712d"));
     public static readonly Role YearsComparedBy = new("yearsComparedBy", new("7be0ee8f-50c8-562d-8abb-6f5bd4807125"));
@@ -131,6 +132,13 @@ public static class LandIntakeRoles
     public static readonly Role SystemLand = new("systemLand", new("44eadfc1-0fdb-519b-8f87-01e1c9ed2755"));
     public static readonly Role VillageEntrance = new("villageEntrance", new("5e9633a4-947b-5e98-a60f-8d1205cbe2da"));
 
+    public static readonly Role PlanningZone = new("planningZone", new("d27aebe0-a35e-5588-b239-da3309b7dede"));
+    public static readonly Role DoesNotAllow = new("doesNotAllow", new("92790238-618e-5c12-84ac-e5a13c797325"));
+    public static readonly Role ZoneLimit = new("zoneLimit", new("8f320ba2-a778-5ed1-a029-d36c554a9007"));
+    public static readonly Role Limits = new("limits", new("76ac7245-3cbb-5566-beda-8b945c43cf04"));
+    public static readonly Role ZoneUse = new("zoneUse", new("45bc6ee8-4998-5d59-ab3f-fa797fb0d4af"));
+    public static readonly Role CodeLimit = new("codeLimit", new("af5b8eea-028d-5236-8418-4d7e8a567b7b"));
+
     public static readonly IReadOnlyList<Role> BoundarySourceRoles =
         [BoundaryDrawnByHand, BoundaryImportedFromFile, BoundaryFetchedFromRegister, BoundaryGeneratedFromStatedArea];
 
@@ -140,7 +148,7 @@ public static class LandIntakeRoles
         PersonalDetail, SharedDocument, Shares, BoundarySource, .. BoundarySourceRoles, ObtainedBy, HazardType, Assesses, HazardLevel,
         ReportedLevel, SubmissionDisposition, ResolvedAs, Theme, SubmitterProDataPage, SubmitterLiteDataPage,
         SubmitterLocationPage, SubmitterProVillagePage, SubmitterProLayoutPage, SubmitterProStudyEdition, SubmitterLiteStudyEdition, RootPlace,
-        PlaceNesting,
+        PlaceNesting, RulesBinding,
         PlaceArchetype, ProvidedVariable, YearsComparedBy, SharedWhereEqual, AreaNameLookup, LocalAreaNameLookup, HazardDivisionLookup, ParcelLookup,
         PlaceSearch, SourceCoverage, AwaitingDiscovery, DiscoveredVocabulary, StudiedSite, ServiceOrder, Parcel,
         Project, ProgrammeAllocation, HazardAssessment, SubmittedSource, Submission, Observed, BasemapSource,
@@ -155,6 +163,7 @@ public static class LandIntakeRoles
         SourceStatus, Unsourced, RestsOn, MeasuredIn, NumberWithoutUnit, YesOrNo, AssumptionGroup, GroupedUnder,
         LicenceState, InState, LicenceHeld,
         OverlayCategory, VillageElement, AnimalHerd, Reservoir, ApartmentType, FoodCoverageLevel, SystemLand, VillageEntrance,
+        PlanningZone, DoesNotAllow, ZoneLimit, Limits, ZoneUse, CodeLimit,
     ];
 
     // A request naming any other role is refused before the model is read, so a stranger's browser reaches only

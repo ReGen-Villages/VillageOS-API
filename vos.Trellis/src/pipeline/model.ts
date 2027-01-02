@@ -1,6 +1,9 @@
 import type { VosThing, VosRelationship } from '@tendril-ui/tendril';
-import { NOTIFIED_CONNECTION_ROLE_ID, PREDICATE_ROLE_ID, statedProperties, wordingIn, wordsInLanguage } from '@tendril-ui/tendril';
+import {
+  NOTIFIED_CONNECTION_ROLE_ID, PREDICATE_ROLE_ID, statedProperties, statedPropertyTypes, wordingIn, wordsInLanguage,
+} from '@tendril-ui/tendril';
 import { OUTSIDE_EDITOR_ROLE, type OutsideEditors } from '../api/outsideEditors';
+import { asVosTypeName, type VosTypeName } from '../utils/constants';
 
 // Reads the graph as Phloem does. `is` and `binds` are the platform's own predicates and are matched by name; every
 // other role is a Thing under a fixed identifier that binds what plays it along `binds`, so a model may name its
@@ -79,6 +82,8 @@ export const ROLE = {
   CompletionRange: '8855f3e8-6717-542a-9d49-2d91880d2751',
   AwaitsThrough: '4dd13e97-1305-566e-a922-7333e514aa64',
   ReachedAlong: 'ff5b3754-1bf3-5be9-8515-349c20d8192b',
+  HoldsFailureRule: '322b93eb-6dac-5e3c-802e-feecb38a3bca',
+  OfFailureKind: 'ba359165-cdba-5925-927f-b9d53fd3f8be',
   ToldThrough: 'd94c1844-76e6-56fa-ae38-d10405d52826',
   // When a connection's call counts as finished: the choices, and the predicate a connection or its service names one along.
   CallCompletion: 'cbb25882-3197-56fd-9bab-2ebcc1a000bf',
@@ -297,6 +302,19 @@ export interface ChoiceInformation {
   comparesWith: string[];
 }
 
+export interface TypedValue {
+  typeInfo: VosTypeName;
+  value: unknown;
+}
+
+export interface FailureRuleInformation {
+  id: string;
+  name: string;
+  archetypeIds: string[];
+  kindOfFailureIds: string[];
+  values: Record<string, TypedValue>;
+}
+
 export interface DeclaredState {
   id: string;
   name: string;
@@ -363,6 +381,14 @@ export class PipelineModel implements OutsideEditors {
   relationshipsAndTargetsAlong(subjectId: string, roleId: string): RelationshipAndTarget[] {
     return this.relationshipsAlong(subjectId, roleId)
       .map((relationship) => ({ relationshipId: relationship.Id, thingId: relationship.TargetId }));
+  }
+
+  /** Also counts a holder the page does not hold. */
+  relationshipsReaching(targetId: string, roleId: string): string[] {
+    const predicateId = this.boundTo(roleId);
+    return (this.byTarget.get(targetId) ?? [])
+      .filter((relationship) => relationship.PredicateId === predicateId)
+      .map((relationship) => relationship.Id);
   }
 
   private firstReachedThatIs(subjectId: string, alongRoleId: string, kindRoleId: string): VosThing | undefined {
@@ -591,11 +617,7 @@ export class PipelineModel implements OutsideEditors {
 
   /** Also names Things the page does not hold: it receives the relationships of what a port offers, not the Things they reach. */
   choiceAppliesTo(choiceId: string): string[] {
-    const predicateId = this.boundTo(ROLE.ChoiceAppliesTo);
-    return (this.bySubject.get(choiceId) ?? [])
-      .filter((relationship) => relationship.PredicateId === predicateId)
-      .map((relationship) => relationship.TargetId)
-      .sort();
+    return this.targetsOf(choiceId, this.boundTo(ROLE.ChoiceAppliesTo)).sort();
   }
 
   /** Every cadence, with how many model minutes apart the orchestrator starts its runs. */
@@ -774,6 +796,43 @@ export class PipelineModel implements OutsideEditors {
       this.statedCache.set(thing, values);
     }
     return values;
+  }
+
+  /** Without a value the platform works out, because no write may set one. */
+  typedValues(thingId: string): Record<string, TypedValue> {
+    const thing = this.byId.get(thingId);
+    if (!thing) return {};
+    const types = statedPropertyTypes(thing);
+    const values: Record<string, TypedValue> = {};
+    for (const [name, value] of Object.entries(this.stated(thingId))) {
+      const typeInfo = types[name] ? asVosTypeName(types[name]) : null;
+      if (typeInfo) values[name] = { typeInfo, value };
+    }
+    return values;
+  }
+
+  failureRulesOf(nodeId: string): FailureRuleInformation[] {
+    const isId = this.predicateIdByName('is');
+    return this.reachedAlong(nodeId, ROLE.HoldsFailureRule).map((rule) => ({
+      id: rule.Id,
+      name: rule.Name,
+      archetypeIds: this.targetsOf(rule.Id, isId),
+      kindOfFailureIds: this.targetsOf(rule.Id, this.boundTo(ROLE.OfFailureKind)),
+      values: this.typedValues(rule.Id),
+    }));
+  }
+
+  /** Also names targets the page does not hold. */
+  private targetsOf(subjectId: string, predicateId: string | undefined): string[] {
+    return (this.bySubject.get(subjectId) ?? [])
+      .filter((relationship) => relationship.PredicateId === predicateId)
+      .map((relationship) => relationship.TargetId);
+  }
+
+  /** Whoever holds it: a wire names a port its box lost when the box was given another service. */
+  port(portId: string): PortInformation | undefined {
+    const thing = this.byId.get(portId);
+    return thing && this.isOf(portId, ROLE.Port) ? this.toPort(thing) : undefined;
   }
 
   private toPort(t: VosThing): PortInformation {

@@ -43,7 +43,7 @@ public static class TechnicalPlots
         PlotFound PlotFor(TechnicalWanted facility)
         {
             PlotFound FirstOf(IEnumerable<PlaceBesideABlock> among, bool mayFlood = false, Func<GroundRectangle, bool>? isAllowed = null) =>
-                RoundTheVillage.TakeFirst(free, village, among, facility.SquareMetres, assumptions.LaneMetres, mayFlood, isAllowed);
+                RoundTheVillage.TakeFirst(free, village, among, LandUse.TechnicalFacilities, facility.SquareMetres, assumptions.LaneMetres, mayFlood, isAllowed);
             IEnumerable<PlaceBesideABlock> Within(double metres) => places.Where(place => place.MetresFromTheBlock <= metres);
             double HeightAt(PlaceBesideABlock place) => ground.Grid.HeightAt(place.Middle);
 

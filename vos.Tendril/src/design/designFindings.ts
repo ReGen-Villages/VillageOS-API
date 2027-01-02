@@ -1,7 +1,7 @@
 import i18next from 'i18next';
 import { CHART_SHAPE_TYPE } from '../api/dashboardApi';
 import { TENDRIL_NAMESPACE, TENDRIL_SENTENCE_OPTIONS } from '../i18n/words';
-import type { Binding, DashboardSpecification, Widget } from '../types/dashboard';
+import type { AskedValue, Binding, DashboardSpecification, ThingAddition, ThingChange, ValueWrittenTo, Widget } from '../types/dashboard';
 import { OVERLAY_DRAWINGS } from '../types/dashboard';
 import { MOST_CELLS_A_MAP_DRAWS, cellsIn, gridOf } from '../utils/gridValue';
 import { propertyReference } from '../utils/propertyMapper';
@@ -37,6 +37,9 @@ export const DESIGN_FINDING_CODES = [
   'nameOrTitleHeldByAPage',
   'replacesAPageTheSeedPublished',
   'overlayNamesAnUnknownDrawing',
+  'writesAFieldItDoesNotAsk',
+  'comparesWithoutALabel',
+  'comparesWithoutAKind',
 ] as const;
 
 export type DesignFindingCode = (typeof DESIGN_FINDING_CODES)[number];
@@ -199,7 +202,12 @@ export function checkDesign(specification: DashboardSpecification, name: string,
   if (!specification.icon) refuse('pageWithoutAnIcon', {});
   else if (context.iconsTaken.has(specification.icon)) refuse('iconAlreadyTaken', {}, specification.icon);
   if (name.includes(WORD_THE_NAVIGATION_DROPS) || specification.title.includes(WORD_THE_NAVIGATION_DROPS)) refuse('nameCarriesDashboard', {}, name);
-  if (specification.compare && !context.isKind(specification.compare.archetype)) refuse('namesAnUnknownKind', {}, specification.compare.archetype);
+  if (specification.compare) {
+    const { label, archetype } = specification.compare;
+    if (!label) refuse('comparesWithoutALabel', {});
+    if (!archetype) refuse('comparesWithoutAKind', {});
+    else if (!context.isKind(archetype)) refuse('namesAnUnknownKind', {}, archetype);
+  }
 
   const report: Report = { refuse, warn };
   specification.sections.forEach((section, sectionIndex) => {
@@ -218,6 +226,10 @@ export function checkDesign(specification: DashboardSpecification, name: string,
       const drawnChoices = widget.type === 'action' ? widget.writes.choicesFrom : undefined;
       for (const predicate of [drawnChoices?.predicate, drawnChoices?.offeredIn]) {
         if (predicate !== undefined && !context.isPredicate(predicate)) refuse('namesAnUnknownPredicate', where, predicate);
+      }
+      if (widget.type === 'form' && widget.writes?.adds) checkTheAddition(widget.writes.adds, widget.fields, context, where, report);
+      if (widget.type === 'action') {
+        for (const { changes, asks = [] } of widget.writes.choices) if (changes) checkTheChange(changes, asks, rowKind, context, where, report);
       }
 
       checkTheBindingsOf(widget, context, where, report, rowKind);
@@ -245,6 +257,30 @@ function checkTheBindingsOf(widget: Widget, context: DesignCheckContext, where: 
   }
   if ((widget.type === 'gridMap' || widget.type === 'placesMap' || widget.type === 'overlayMap') && widget.outline && widget.outline.kind !== 'value')
     report.refuse('mapOutlineIsNotAValue', where);
+}
+
+function checkTheAddition(adds: ThingAddition, asked: AskedValue[], context: DesignCheckContext, where: Where, report: Report) {
+  if (!context.isKind(adds.archetype)) report.refuse('namesAnUnknownKind', where, adds.archetype);
+  if (!asked.some(({ key }) => key === adds.nameFrom)) report.refuse('writesAFieldItDoesNotAsk', where, adds.nameFrom);
+  checkTheWrittenFields(adds.fields, asked, adds.archetype, context, where, report);
+  for (const { predicate } of adds.relates ?? []) if (!context.isPredicate(predicate)) report.refuse('namesAnUnknownPredicate', where, predicate);
+}
+
+function checkTheChange(changes: ThingChange, asked: AskedValue[], rowKind: string | undefined, context: DesignCheckContext, where: Where, report: Report) {
+  checkTheWrittenFields(changes.fields ?? {}, asked, rowKind, context, where, report);
+  if (rowKind) for (const { property } of changes.sets ?? []) checkTheProperty(property, rowKind, context, where, report);
+}
+
+function checkTheWrittenFields(
+  fields: Record<string, ValueWrittenTo>, asked: AskedValue[], kind: string | undefined, context: DesignCheckContext, where: Where, report: Report,
+) {
+  const askedKeys = new Set(asked.map(({ key }) => key));
+  for (const [key, writtenTo] of Object.entries(fields)) {
+    if (!askedKeys.has(key)) report.refuse('writesAFieldItDoesNotAsk', where, key);
+    if ('predicate' in writtenTo) {
+      if (!context.isPredicate(writtenTo.predicate)) report.refuse('namesAnUnknownPredicate', where, writtenTo.predicate);
+    } else if (kind) checkTheProperty(writtenTo.property, kind, context, where, report);
+  }
 }
 
 function checkTheGroupsOf(widget: Extract<Widget, { type: 'placesMap' }>, where: Where, { refuse }: Report) {

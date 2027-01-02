@@ -19,14 +19,17 @@ public sealed record FirstPlaces(
     {
         var grid = ground.Grid;
         var candidates = ReservoirPlaces.BestCells(grid, ReservoirPlaces.Scores(grid, inputs.Reservoir), inputs.Reservoir);
+        var zoned = ground.Under(StreetFrame.Straight(grid.Middle, 0));
         var core = CoreSites.Best(
             grid, village.BuiltRadiusMetres, village.CoreRadiusMetres, ground.RadiusMetres,
-            candidates.Count > 0 ? new ReservoirCell(candidates[0].Cell, village.ReservoirRadiusMetres) : null, inputs.Core);
+            candidates.Count > 0 ? new ReservoirCell(candidates[0].Cell, village.ReservoirRadiusMetres) : null, inputs.Core,
+            point => zoned.AZoneForbids(point, LandUse.Homes));
         if (core is null) return None([PhyllotaxisRoles.GroundNotKnown]);
 
         var middleOfTheVillage = grid.CentreOf(core.Cell);
         var reservoirs = ReservoirPlaces.Pick(
-            grid, candidates, ground.Border, grid.Middle, middleOfTheVillage, village.BuiltRadiusMetres, village.ReservoirRadiusMetres, inputs.Reservoir);
+            grid, candidates, ground.Border, grid.Middle, middleOfTheVillage, village.BuiltRadiusMetres, village.ReservoirRadiusMetres, inputs.Reservoir,
+            centre => zoned.ZonesAllowAReservoir(centre, village.ReservoirRadiusMetres));
 
         List<Role> because = [];
         if (!ground.Border.HoldsCircle(middleOfTheVillage, village.BuiltRadiusMetres)) because.Add(PhyllotaxisRoles.BuiltLandDoesNotFit);
@@ -47,8 +50,8 @@ public sealed record FirstPlaces(
             ground.Grid, VillageCore is { } core ? ground.Grid.NearestCell(core.Centre) : null, village.BuiltRadiusMetres, reservoirs, inputs.WindTurbineClearance),
         FoundNoPlaceBecause =
         [
-            .. FoundNoPlaceBecause.Where(reason => reason != PhyllotaxisRoles.TooFewReservoirPlaces),
-            .. reservoirs.Count < reservoirsHeld ? [PhyllotaxisRoles.TooFewReservoirPlaces] : Array.Empty<Role>(),
+            .. FoundNoPlaceBecause.Where(reason => reason != PhyllotaxisRoles.TooFewReservoirPlaces && reason != PhyllotaxisRoles.ZoneLeavesNoRoom),
+            .. reservoirs.Count < reservoirsHeld ? NoRoomFor(LandUse.Reservoirs, PhyllotaxisRoles.TooFewReservoirPlaces, ground) : [],
         ],
     };
 
@@ -59,14 +62,20 @@ public sealed record FirstPlaces(
             layout?.PlotsLivedOn ?? [], inputs.WindTurbineClearance.ClearOfVillageMetres,
             layout?.Workplaces ?? [], inputs.WindTurbineClearance.ClearOfWorkplacesMetres,
             layout?.PlotsAndStreets ?? []);
-        var turbines = TurbinePlaces.Pick(ground.Grid, ground.Border, inputs.WindTurbineSpacingMetres, NoWindTurbineIn, drawn, inputs.WindTurbine);
+        var turbines = TurbinePlaces.Pick(ground.Grid, ground.Border, inputs.WindTurbineSpacingMetres, NoWindTurbineIn, drawn, inputs.WindTurbine,
+            centre => ground.Zones.All(zone => zone.Allows(centre, LandUse.WindTurbines, ground.Border)));
         return this with
         {
             WindTurbines = [.. turbines.Take(inputs.WindTurbinePlacesShown).Select(place => At(ground.Grid, place.Centre))],
             WindTurbinesThatFit = turbines.Count,
-            FoundNoPlaceBecause = turbines.Count > 0 ? FoundNoPlaceBecause : [.. FoundNoPlaceBecause, PhyllotaxisRoles.NoWindTurbinePlace],
+            FoundNoPlaceBecause = turbines.Count > 0
+                ? FoundNoPlaceBecause
+                : [.. FoundNoPlaceBecause, .. NoRoomFor(LandUse.WindTurbines, PhyllotaxisRoles.NoWindTurbinePlace, ground)],
         };
     }
+
+    private static IReadOnlyList<Role> NoRoomFor(LandUse use, Role reason, SiteGround ground) =>
+        ground.AZoneLimits(use) ? [reason, PhyllotaxisRoles.ZoneLeavesNoRoom] : [reason];
 
     private static PlaceOnTheGround At(TerrainGrid grid, Point centre)
     {

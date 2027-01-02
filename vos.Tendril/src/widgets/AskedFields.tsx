@@ -35,6 +35,7 @@ export function AskedFields({
   onChange,
   disabled,
   inline,
+  byIdentifier,
 }: {
   fields: AskedValue[];
   options: Row[][];
@@ -43,9 +44,12 @@ export function AskedFields({
   disabled?: boolean;
   /** Drawn beside the row they belong to rather than as a stacked form. */
   inline?: boolean;
+  /** Holds a chosen Thing by its identifier rather than its name, for a widget that writes the relationship itself. */
+  byIdentifier?: boolean;
 }) {
   const prefix = useId();
   const { i18n } = useTranslation();
+  const chosenAs = (row: Row) => String((byIdentifier ? row.id : row.name) ?? '');
   return (
     <>
       {fields.map((field, i) => {
@@ -71,7 +75,7 @@ export function AskedFields({
                 className={FIELD_CLASS}
               >
                 {rows.map((row) => (
-                  <option key={String(row.id)} value={String(row.name ?? '')}>
+                  <option key={String(row.id)} value={chosenAs(row)}>
                     {labelAndDetail(row, field.shows ?? [], i18n.language)}
                   </option>
                 ))}
@@ -86,7 +90,7 @@ export function AskedFields({
               >
                 <option value="">—</option>
                 {rows.map((row) => (
-                  <option key={String(row.id)} value={String(row.name ?? '')}>
+                  <option key={String(row.id)} value={chosenAs(row)}>
                     {choiceLabelOf(row, i18n.language)}
                   </option>
                 ))}

@@ -3,8 +3,10 @@ import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import type { Polygon } from 'geojson';
 import type { Binding, BindingResult, PlacesMapWidget, ResolveContext } from '@tendril-ui/tendril';
 
+import { refusalIn } from '../../../api/refusals';
 import i18n from '../../../i18n';
 import { EntranceChangesProvider, type ChangeEntrance, type MarkedEntrance } from '../../../study/entranceChanges';
+import { ZoneChangesProvider, type ChangeZone } from '../../../study/zoneChanges';
 import { values } from '../../../testBindingValues';
 import type { BasemapSource } from '../../../types/basemap';
 import type { BoundaryPoint } from '../../../utils/borderGeometry';
@@ -534,6 +536,232 @@ describe('a map of places', () => {
 
         expect(screen.queryByRole('switch')).toBeNull();
       });
+    });
+  });
+
+  describe('whose zones a person draws', () => {
+    const change = vi.fn<ChangeZone>();
+    const ring = [[54.999, 24.999], [55.001, 24.999], [55.001, 25.001], [54.999, 24.999]];
+    const zoned = (drawn: readonly object[] = [{ id: 'zone-1', name: 'Zone 1', geometry: { type: 'Polygon', coordinates: [ring] }, kind: 'planning', excluded: 'homes', stated: '' }]): PlacesMapWidget => ({
+      ...holding(border(0.005), null),
+      circles: [],
+      zones: {
+        label: 'Planning zone', colour: '#c2557a', shapeKey: 'geometry', layerKindKey: 'kind', layerKind: 'planning',
+        rows: bound({ kind: 'thingList', archetype: 'Layer' }, drawn),
+        usesNotAllowedKey: 'excluded', sourceKey: 'stated', wordingKey: 'wording',
+        uses: bound({ kind: 'thingList', archetype: 'Use' }, [
+          { id: 'homes', name: 'Homes', wording: '{"en": "Homes"}' }, { id: 'parks', name: 'Parks', wording: '{"en": "Parks"}' },
+        ]),
+        limitsStated: bound({ kind: 'thingList', archetype: 'Limit' }, [
+          { id: 'limit-1', name: 'Limit', zone: 'zone-1', limited: 'height', figure: 12, limitSource: 'Plan 7' },
+        ]),
+        zoneKey: 'zone', limitKey: 'limited', figureKey: 'figure', limitSourceKey: 'limitSource',
+        limits: [{ codeLimit: 'height', label: 'Greatest height', unit: 'm' }, { codeLimit: 'levels', label: 'Most levels' }],
+      },
+    });
+    const drawEditable = async (widget = zoned()) => {
+      render(
+        <ZoneChangesProvider value={change}>
+          <PlacesMap widget={widget} context={{} as ResolveContext} />
+        </ZoneChangesProvider>,
+      );
+      await screen.findByTestId('map');
+      openTheZones();
+    };
+    const openTheZones = () => document.querySelectorAll('details').forEach((zone) => { zone.open = true; });
+    const latestMap = () => maps[maps.length - 1] as MapDrawn;
+    const press = (name: string) => act(async () => fireEvent.click(screen.getByRole('button', { name })));
+    const placeAt = (latitude: number, longitude: number) => act(async () => latestMap().onPositionPick!({ latitude, longitude }));
+    const inTheColourOfZones = () => latestMap().layerFeatures.filter(({ colour }) => colour === '#c2557a');
+    const cornerMarkers = () => latestMap().markers.filter(({ element }) => /^\d+$/.test(element.getAttribute('aria-label') ?? ''));
+
+    beforeEach(() => {
+      change.mockReset().mockResolvedValue('zone-1');
+    });
+
+    it('draws each part of a zone in its colour under its name, and names the zones in the legend', async () => {
+      const parts = { type: 'MultiPolygon', coordinates: [[ring], [ring.map(([longitude, latitude]) => [longitude + 0.003, latitude])]] };
+      await drawEditable(zoned([{ id: 'zone-1', name: 'Zone 1', geometry: parts, kind: 'planning', excluded: '', stated: '' }]));
+
+      expect(inTheColourOfZones().map(({ name }) => name)).toEqual(['Zone 1', 'Zone 1']);
+      expect(screen.getAllByRole('listitem').map((entry) => entry.textContent)).toContain('Planning zone');
+    });
+
+    it('says what a zone rules out and limits, and offers no change, on a page that takes no edits', async () => {
+      await drawnMap(zoned());
+
+      expect(screen.queryByRole('button', { name: 'Draw a zone' })).toBeNull();
+      expect(screen.queryByRole('form')).toBeNull();
+      expect(screen.getByText('Homes')).toBeInTheDocument();
+      expect(screen.getByText('12 m (Plan 7)')).toBeInTheDocument();
+      expect(screen.getAllByText('not known')).toHaveLength(2);
+    });
+
+    it('stores the corners a person places, one at a time', async () => {
+      await drawEditable();
+      await press('Draw a zone');
+
+      await placeAt(24.999, 54.999);
+      expect(inTheColourOfZones()).toHaveLength(1);
+      await placeAt(24.999, 55.001);
+      expect(inTheColourOfZones()[1].geometry.type).toBe('LineString');
+      await placeAt(25.001, 55.001);
+      expect(inTheColourOfZones()[1].geometry.type).toBe('Polygon');
+      expect(cornerMarkers()).toHaveLength(3);
+
+      await press('Finish the zone');
+
+      expect(change).toHaveBeenCalledExactlyOnceWith({
+        corners: [{ latitude: 24.999, longitude: 54.999 }, { latitude: 24.999, longitude: 55.001 }, { latitude: 25.001, longitude: 55.001 }],
+      });
+      expect(latestMap().onPositionPick).toBeUndefined();
+      expect(cornerMarkers()).toHaveLength(0);
+      expect(screen.getByRole('status')).toHaveTextContent('The zone is stored.');
+      expect(screen.getByRole('button', { name: 'Draw a zone' })).toHaveFocus();
+    });
+
+    it('takes the last corner back, and drops them all when the person stops', async () => {
+      await drawEditable();
+      await press('Draw a zone');
+      await placeAt(24.999, 54.999);
+      await placeAt(24.999, 55.001);
+
+      await press('Undo corner');
+      expect(cornerMarkers()).toHaveLength(1);
+
+      await press('Stop drawing');
+      expect(cornerMarkers()).toHaveLength(0);
+      expect(change).not.toHaveBeenCalled();
+    });
+
+    it('sends no zone that encloses no land, and keeps its corners', async () => {
+      await drawEditable();
+      await press('Draw a zone');
+      await placeAt(24.999, 54.999);
+      await placeAt(24.999, 55.001);
+
+      await press('Finish the zone');
+
+      expect(change).not.toHaveBeenCalled();
+      expect(screen.getByRole('alert')).toBeInTheDocument();
+      expect(cornerMarkers()).toHaveLength(2);
+    });
+
+    it('takes no corner that makes the sides cross', async () => {
+      await drawEditable();
+      await press('Draw a zone');
+      await placeAt(24.999, 54.999);
+      await placeAt(25.001, 55.001);
+      await placeAt(25.001, 54.999);
+      await placeAt(24.999, 55.001);
+
+      expect(cornerMarkers()).toHaveLength(3);
+      expect(screen.getByRole('alert')).toBeInTheDocument();
+    });
+
+    it('keeps the corners of a zone that was refused, and says why', async () => {
+      change.mockRejectedValue(refusalIn({ code: 'zoneOutsideTheSite' }, 400));
+      await drawEditable();
+      await press('Draw a zone');
+      await placeAt(24.999, 54.999);
+      await placeAt(24.999, 55.001);
+      await placeAt(25.001, 55.001);
+
+      await press('Finish the zone');
+
+      expect(cornerMarkers()).toHaveLength(3);
+      expect(screen.getByRole('alert')).toHaveTextContent(i18n.t('refusal.zoneOutsideTheSite'));
+    });
+
+    it('sends only what a person changed about a zone', async () => {
+      await drawEditable();
+      expect(screen.getByRole('checkbox', { name: 'Homes' })).not.toBeChecked();
+      expect(screen.getByRole('checkbox', { name: 'Parks' })).toBeChecked();
+
+      fireEvent.click(screen.getByRole('checkbox', { name: 'Parks' }));
+      fireEvent.change(screen.getByRole('spinbutton', { name: 'Most levels' }), { target: { value: '3' } });
+      await press('Save');
+
+      expect(change).toHaveBeenCalledExactlyOnceWith({
+        id: 'zone-1', usesNotAllowed: ['homes', 'parks'], limits: [{ limit: 'levels', figure: 3, source: '' }],
+      });
+      expect(screen.getByRole('status')).toHaveTextContent('Zone 1 is changed.');
+    });
+
+    it('withdraws a limit whose figure is emptied', async () => {
+      await drawEditable();
+
+      fireEvent.change(screen.getByRole('spinbutton', { name: 'Greatest height' }), { target: { value: '' } });
+      await press('Save');
+
+      expect(change).toHaveBeenCalledExactlyOnceWith({ id: 'zone-1', limits: [{ limit: 'height' }] });
+    });
+
+    it('sends nothing where nothing was changed', async () => {
+      await drawEditable();
+
+      await press('Save');
+
+      expect(change).not.toHaveBeenCalled();
+    });
+
+    it('keeps what a person typed while the model changes', async () => {
+      const drawn = (widget: PlacesMapWidget) => (
+        <ZoneChangesProvider value={change}><PlacesMap widget={widget} context={{} as ResolveContext} /></ZoneChangesProvider>
+      );
+      const { rerender } = render(drawn(zoned()));
+      await screen.findByTestId('map');
+      openTheZones();
+      fireEvent.change(screen.getByRole('spinbutton', { name: 'Most levels' }), { target: { value: '3' } });
+
+      rerender(drawn(zoned([
+        { id: 'zone-1', name: 'Zone 1', geometry: { type: 'Polygon', coordinates: [ring] }, kind: 'planning', excluded: '', stated: 'Plan 9' },
+      ])));
+
+      expect(screen.getByRole('spinbutton', { name: 'Most levels' })).toHaveValue(3);
+      expect(screen.getByRole('checkbox', { name: 'Homes' })).toBeChecked();
+    });
+
+    it('removes the zone its button names', async () => {
+      change.mockResolvedValue(null);
+      await drawEditable();
+
+      await press('Remove Zone 1');
+
+      expect(change).toHaveBeenCalledExactlyOnceWith({ id: 'zone-1', remove: true });
+      expect(screen.getByRole('status')).toHaveTextContent('Zone 1 is removed.');
+    });
+
+    it('sends one change at a time', async () => {
+      change.mockReturnValue(new Promise(() => {}));
+      await drawEditable();
+
+      await press('Remove Zone 1');
+      await press('Remove Zone 1');
+
+      expect(change).toHaveBeenCalledTimes(1);
+      expect(screen.getByRole('status')).toHaveTextContent('The change is being sent.');
+    });
+
+    it('places a corner and marks no entrance while a zone is drawn', async () => {
+      const changeEntrance = vi.fn<ChangeEntrance>();
+      const widget = zoned();
+      widget.places![0] = { ...widget.places![0], markedAsEntrances: true };
+      render(
+        <EntranceChangesProvider value={changeEntrance}>
+          <ZoneChangesProvider value={change}><PlacesMap widget={widget} context={{} as ResolveContext} /></ZoneChangesProvider>
+        </EntranceChangesProvider>,
+      );
+      await screen.findByTestId('map');
+      await press('Mark on the map: Reservoir');
+
+      await press('Draw a zone');
+      await placeAt(24.999, 54.999);
+
+      expect(changeEntrance).not.toHaveBeenCalled();
+      expect(cornerMarkers()).toHaveLength(1);
+      expect(latestMap().markers.some(({ onDragged }) => onDragged)).toBe(false);
+      expect(screen.queryByRole('button', { name: 'Mark on the map: Reservoir' })).toBeNull();
     });
   });
 

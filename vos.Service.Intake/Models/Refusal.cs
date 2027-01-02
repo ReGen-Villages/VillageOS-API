@@ -66,6 +66,9 @@ public static class RefusalCode
     public const string ChangesRaisedTogether = "changesRaisedTogether";
     public const string NoBorder = "noBorder";
     public const string EntrancesTooMany = "entrancesTooMany";
+    public const string ZoneUnreadable = "zoneUnreadable";
+    public const string ZonesTooMany = "zonesTooMany";
+    public const string ZoneOutsideTheSite = "zoneOutsideTheSite";
     public const string SignInRequired = "signInRequired";
     public const string MayNotChange = "mayNotChange";
     public const string SiteNotSubmitted = "siteNotSubmitted";

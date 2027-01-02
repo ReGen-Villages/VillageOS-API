@@ -35,6 +35,47 @@ describe('the page', () => {
     }
     expect(edited()).toMatchObject({ title: 'Springs by flow', subtitle: 'sampled hourly', refreshSeconds: 30 });
   });
+
+  it('offers the compared entities as a list, and keeps that when the label is written', () => {
+    const { edited, redraw } = open({ on: 'page' }, { ...page(), compare: { label: 'Spring', archetype: 'spring-kind' } });
+    fireEvent.click(screen.getByLabelText('Chosen from a list'));
+    expect(edited().compare).toEqual({ label: 'Spring', archetype: 'spring-kind', shownAs: 'list' });
+    redraw();
+
+    fireEvent.change(screen.getByLabelText('Compares (label)'), { target: { value: 'Source' } });
+    fireEvent.blur(screen.getByLabelText('Compares (label)'));
+    expect(edited().compare).toEqual({ label: 'Source', archetype: 'spring-kind', shownAs: 'list' });
+  });
+
+  const LABEL = 'Compares (label)';
+  const KIND = 'Compares (kind)';
+  const write = (label: string, value: string) => {
+    fireEvent.change(screen.getByLabelText(label), { target: { value } });
+    fireEvent.blur(screen.getByLabelText(label));
+  };
+
+  it.each([
+    { first: [LABEL, 'Spring'], second: [KIND, 'spring-kind'], halfWritten: { label: 'Spring', archetype: '' } },
+    { first: [KIND, 'spring-kind'], second: [LABEL, 'Spring'], halfWritten: { label: '', archetype: 'spring-kind' } },
+  ])('keeps the part of a chooser written first, $first, until the other is written', ({ first, second, halfWritten }) => {
+    const { edited, redraw } = open({ on: 'page' });
+    write(first[0], first[1]);
+    expect(edited().compare).toEqual(halfWritten);
+    redraw();
+    expect(screen.getByLabelText(first[0])).not.toHaveValue('');
+
+    write(second[0], second[1]);
+    expect(edited().compare).toEqual({ label: 'Spring', archetype: 'spring-kind' });
+  });
+
+  it('takes the chooser away once both its parts are emptied', () => {
+    const { edited, redraw } = open({ on: 'page' }, { ...page(), compare: { label: 'Spring', archetype: 'spring-kind', shownAs: 'list' } });
+    write(LABEL, '');
+    expect(edited().compare).toEqual({ label: '', archetype: 'spring-kind', shownAs: 'list' });
+    redraw();
+    write(KIND, '');
+    expect(edited().compare).toBeUndefined();
+  });
 });
 
 describe('a section', () => {
