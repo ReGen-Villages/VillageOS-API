@@ -1442,7 +1442,8 @@ export interface ActionWidget {
   hint?: string;
   /** The things a decision can be made about. */
   rows: Binding;
-  /** What each row's name is read from, so a person sees what they are judging. */
+  /** What each row's name is read from, so a person sees what they are judging. Words by language, here and in
+   *  `shows`, are drawn in the language of the page. */
   label?: string;
   /** What is drawn beside each name — a decision made by ringing somebody outside the system needs
    *  the row to say enough to act on, and a name alone is not enough. */

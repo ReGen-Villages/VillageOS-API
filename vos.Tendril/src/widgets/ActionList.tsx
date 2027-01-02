@@ -7,6 +7,7 @@ import { rostersForRow } from '../api/askedOptions';
 import { useAskedOptions } from '../hooks/useAskedOptions';
 import { useChangesSincePromotion } from '../hooks/useChangesSincePromotion';
 import { useElementHeight } from '../hooks/useElementHeight';
+import { shownText } from '../i18n/termWording';
 import { tendrilWord } from '../i18n/words';
 import type { DifferingLine, EndpointAnswer } from '../api/dashboardWrites';
 import { statedForName } from '../wording/statedForName';
@@ -174,8 +175,9 @@ export function ActionList({ widget, context }: { widget: ActionWidget; context:
     (widget.shows ?? [])
       .map((key) => statedForName(widget.reads?.[key], row[key]) ?? row[key])
       .filter((value) => value !== null && value !== undefined && value !== '')
-      .map((value) => String(value))
+      .map((value) => shownText(value, i18n.language))
       .join(' · ');
+  const shownName = (row: Row) => shownText(nameOf(widget, row), i18n.language);
 
   return (
     <>
@@ -199,7 +201,7 @@ export function ActionList({ widget, context }: { widget: ActionWidget; context:
           const choosingHere = choosing?.rowId === id ? choosing : null;
           return (
             <div key={id} ref={row === firstRow ? measureFirstRow : undefined} className="flex flex-wrap items-center gap-2" data-decided={Boolean(already)}>
-              <span className={`min-w-40 text-sm ${TEXT_CLASS}`}>{nameOf(widget, row)}</span>
+              <span className={`min-w-40 text-sm ${TEXT_CLASS}`}>{shownName(row)}</span>
               <span className={`flex-1 text-sm ${MUTED_CLASS}`}>{shown(row)}</span>
               {already && <span className={`text-sm ${MUTED_CLASS}`}>{already}</span>}
               {!already && changed && <ChangesOfARow record={changed} language={i18n.language} />}
@@ -234,7 +236,7 @@ export function ActionList({ widget, context }: { widget: ActionWidget; context:
         {showingDecided &&
           decidedRows.map((row) => (
             <div key={String(row.id ?? '')} ref={row === firstRow ? measureFirstRow : undefined} className="flex flex-wrap items-center gap-2" data-decided>
-              <span className={`min-w-40 text-sm ${TEXT_CLASS}`}>{nameOf(widget, row)}</span>
+              <span className={`min-w-40 text-sm ${TEXT_CLASS}`}>{shownName(row)}</span>
               <span className={`flex-1 text-sm ${MUTED_CLASS}`}>{shown(row)}</span>
               <span className={`text-sm ${MUTED_CLASS}`}>{String(row[widget.decided!.decision] ?? '')}</span>
             </div>

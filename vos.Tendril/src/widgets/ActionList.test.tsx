@@ -760,6 +760,15 @@ describe('ActionList', () => {
       });
     });
 
+    it('shows a row, and what stands beside it, in words where the model holds words by language', () => {
+      const words = (en: string, de: string) => JSON.stringify({ en, de });
+      mockRows.mockReturnValue([{ id: 's1', name: 'SPRING-1', wording: words('Upper spring', 'Obere Quelle'), status: words('Checked', 'Geprüft'), flow: 12 }]);
+      render(<ActionList widget={{ ...CORRECT, label: 'wording', shows: ['status', 'flow'] }} context={mayChange} />);
+
+      expect(screen.getByText('Upper spring')).toBeInTheDocument();
+      expect(screen.getByText('Checked · 12')).toBeInTheDocument();
+    });
+
     it('lists the rows without a button for a person who may not change the model', () => {
       render(<ActionList widget={CORRECT} context={{ ...mayChange, reads: {} } as unknown as ResolveContext} />);
       expect(screen.getByText('SPRING-1')).toBeInTheDocument();

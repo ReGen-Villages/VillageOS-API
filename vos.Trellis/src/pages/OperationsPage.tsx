@@ -9,7 +9,7 @@ import { useSse, useSubscription } from '../hooks/useSse';
 import { useDashboards, useModelIndex, useResolveContext } from '../hooks/useDashboard';
 import { useChangeableContext } from '../hooks/useChangeableContext';
 import { DESKTOP_WIDTH, useIsWide } from '../hooks/useIsWide';
-import { scopeEntities as computeScopeEntities, thingIdBoundBy } from '@tendril-ui/tendril';
+import { choiceLabelOf, compareNamesIn, effectiveProperties, scopeEntities as computeScopeEntities, thingIdBoundBy } from '@tendril-ui/tendril';
 import { brokerModelReads } from '../api/brokerModelReads';
 import { NAVIGATION_AND_SETTINGS, subscriptionForSpecification } from '../api/dashboardSubscription';
 import { localizeSpecification } from '../api/dashboardLocalization';
@@ -52,7 +52,12 @@ export function OperationsPage() {
     [dashboard, i18n.language],
   );
 
-  const entities = useMemo(() => (specification ? computeScopeEntities(specification, index, i18n.language) : []), [specification, index, i18n.language]);
+  const entities = useMemo(() => {
+    const language = i18n.language;
+    return (specification ? computeScopeEntities(specification, index, language) : [])
+      .map(({ id, name }) => ({ id, name: choiceLabelOf({ ...effectiveProperties(index.byId.get(id)!, index), name }, language) }))
+      .sort((a, b) => compareNamesIn(language)(a.name, b.name));
+  }, [specification, index, i18n.language]);
 
   const pageKey = dashboard?.routeKey ?? '';
   const holdsWidgetNeedingOne = useMemo(

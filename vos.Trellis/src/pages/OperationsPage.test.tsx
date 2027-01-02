@@ -379,6 +379,17 @@ describe('a page whose widgets change the model', () => {
       expect(declaredSubscriptions).toContainEqual(subscriptionForSpecification(CHANGING as DashboardSpecification, 'vil2')));
     expect(screen.queryByRole('button', { name: 'V-2' })).toBeNull();
   });
+
+  it('names and orders the entities of the list by their words where the model words them', async () => {
+    const worded: Record<string, string> = { vil1: 'Willow Bend', vil2: 'Ash Hill' };
+    useModelStore.setState((s) => ({
+      things: s.things.map((thing) =>
+        thing.Id in worded ? { ...thing, Properties: { ...thing.Properties, wording: JSON.stringify({ en: worded[thing.Id] }) } } : thing),
+    }));
+    renderAt();
+    const list = await screen.findByRole('combobox', { name: 'Village' });
+    expect([...list.querySelectorAll('option')].map((option) => option.textContent)).toEqual(['All', 'Ash Hill', 'Willow Bend']);
+  });
 });
 
 describe('OperationsPage addressing', () => {

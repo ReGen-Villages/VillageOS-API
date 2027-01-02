@@ -593,6 +593,20 @@ public class ARowsChoicesAndAPressTests
         Assert.Contains("changes the model", refused.Message);
     }
 
+    [Fact]
+    public async Task A_row_the_model_words_by_language_is_listed_and_asked_for_by_the_words_of_the_language_asked()
+    {
+        using var reader = new PageReader();
+        var model = new ReadsAnsweredFromMemory(HandBuiltModel.SelectedWhoseWidgetsChangeTheModel());
+
+        var offered = await OfferedOnARowAsync(
+            reader, HandBuiltModel.ReservoirsToDrainPageId, HandBuiltModel.CorrectWidget, "Bergspeicher", "de", model);
+
+        var row = Assert.Single(offered.GetProperty("rows").EnumerateArray());
+        Assert.Equal(HandBuiltModel.AsenReservoirId, row.GetProperty("id").GetString());
+        Assert.Equal("Bergspeicher", row.GetProperty("name").GetString());
+    }
+
     private static void AssertChangesTheModelAndIsNotPressable(JsonElement listed)
     {
         Assert.False(listed.GetProperty("pressable").GetBoolean());

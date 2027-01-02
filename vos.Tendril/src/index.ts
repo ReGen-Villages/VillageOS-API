@@ -1,5 +1,6 @@
 export * from './api/askedOptions';
 export * from './api/bindingRefresh';
+export * from './api/compareNames';
 export * from './api/dashboardApi';
 export * from './api/dashboardWrites';
 export * from './api/modelReads';

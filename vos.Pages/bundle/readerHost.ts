@@ -64,6 +64,7 @@ import {
   scopeEntities,
   selectionReadOnce,
   sendPress,
+  shownText,
   slotsDrawnInAChat,
   slotsOf,
   stampOf,
@@ -224,9 +225,9 @@ const actionWidgetOf = (page: DashboardDescriptor, title: string): ActionWidget 
 const pressedWidgetOf = (page: DashboardDescriptor, title: string): PressedWidget =>
   oneTitled(page, title, isPressed, 'action list or form', 'Only an action list or a form is pressed, and this widget is neither');
 
-function rowsMatching(widget: ActionWidget, rows: Row[], asked: string): Row[] {
+function rowsMatching(widget: ActionWidget, rows: Row[], asked: string, language: string): Row[] {
   const byId = rows.filter((row) => String(row.id ?? '').toLowerCase() === asked.toLowerCase());
-  return byId.length === 1 ? byId : rows.filter((row) => nameOf(widget, row) === asked);
+  return byId.length === 1 ? byId : rows.filter((row) => rowNamed(widget, row, language).name === asked);
 }
 
 type StateListBinding = Extract<Binding, { kind: 'stateList' }>;
@@ -239,15 +240,16 @@ async function rowsOf(binding: Binding, context: ResolveContext, thingId: string
 }
 
 async function rowOf(widget: ActionWidget, rows: Row[], asked: string, context: ResolveContext, thingId: string | undefined): Promise<Row> {
-  const matching = rowsMatching(widget, rows, asked);
+  const language = context.language ?? BASE_LANGUAGE;
+  const matching = rowsMatching(widget, rows, asked, language);
   if (matching.length === 1) return matching[0];
   if (matching.length > 1) {
     throw new Error(`More than one row of this widget is named so. Ask by identifier, one of ${matching.map((row) => quoted(String(row.id ?? ''))).join(', ')}: ${quoted(asked)}`);
   }
   if (widget.decided) {
-    const decided = rowsMatching(widget, await rowsOf(widget.decided.rows, context, thingId), asked);
+    const decided = rowsMatching(widget, await rowsOf(widget.decided.rows, context, thingId), asked, language);
     if (decided.length === 1) {
-      throw new Error(`The row ${quoted(nameOf(widget, decided[0]))} was already decided: ${quoted(String(decided[0][widget.decided.decision] ?? ''))}. It was asked as: ${quoted(asked)}`);
+      throw new Error(`The row ${quoted(rowNamed(widget, decided[0], language).name)} was already decided: ${quoted(String(decided[0][widget.decided.decision] ?? ''))}. It was asked as: ${quoted(asked)}`);
     }
   }
   throw new Error(`The widget lists no row with this identifier or name: ${quoted(asked)}`);
@@ -297,7 +299,7 @@ async function rowInHand(page: DashboardDescriptor, widgetTitle: string, asked: 
   const thingId = hasTheShapeOfAnIdentifier(asked) && readsOneRow(widget.rows) ? asked : undefined;
   const inHand = await actionListInHand(widget, context, language, thingId);
   const row = await rowOf(widget, inHand.rows, asked, context, thingId);
-  const { id: rowId } = rowNamed(widget, row);
+  const { id: rowId } = rowNamed(widget, row, language);
   const members = await Promise.all(inHand.states.map((offeredIn) => rowsOf(offeredIn.members, context, rowId)));
   return { ...inHand, row, offered: inHand.offered.filter((offered) => isOfferedOn(rowId, offered, inHand.states, members)) };
 }
@@ -313,12 +315,12 @@ async function rostersOf(inHand: RowInHand, choice: OfferedChoice): Promise<Row[
   return choice.choice.asks ? rostersForRow(fields, inHand.context, String(inHand.row.id ?? '')) : rostersOfFields(fields, inHand.context);
 }
 
-function rowNamed(widget: ActionWidget, row: Row) {
-  return { id: String(row.id ?? ''), name: nameOf(widget, row) };
+function rowNamed(widget: ActionWidget, row: Row, language: string) {
+  return { id: String(row.id ?? ''), name: shownText(nameOf(widget, row), language) };
 }
 
 async function rowsWithTheirChanges(widget: ActionWidget, rows: Row[], context: ResolveContext) {
-  const named = rows.map((row) => rowNamed(widget, row));
+  const named = rows.map((row) => rowNamed(widget, row, context.language ?? BASE_LANGUAGE));
   if (!widget.changesSincePromotion) return { rows: named };
   try {
     const followed = asRows(await resolveBinding(widget.changesSincePromotion.follows, context)).map((predicate) => String(predicate.id));
@@ -1353,7 +1355,7 @@ const pageReader = {
     if ('refusal' in composed) throw new Error(composed.refusal);
     return JSON.stringify({
       widget: widgetTitle,
-      row: rowNamed(inHand.widget, inHand.row),
+      row: rowNamed(inHand.widget, inHand.row, language),
       choice: { key: offered.key, label: offered.choice.label, ...standsFor(inHand, offered) },
       writes: composed.writes,
     });

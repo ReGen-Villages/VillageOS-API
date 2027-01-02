@@ -297,6 +297,11 @@ internal static class HandBuiltModel
         var fields = new { capacity = new { property = $"{{{ReservoirKindId}}}.capacity", type = "vos.Double" } };
         var asksTheCapacity = new { key = "capacity", label = "Capacity", kind = "number" };
 
+        things.Single(thing => (string?)thing!["Id"] == AsenReservoirId)!["Properties"]!["wording"] = new JsonObject
+        {
+            ["typeInfo"] = "vos.String",
+            ["value"] = JsonSerializer.Serialize(new { en = "Ridge reservoir", de = "Bergspeicher" }),
+        };
         things.Single(thing => (string?)thing!["Id"] == ReservoirsToDrainPageId)!["Properties"]!["specification"]!["value"] = JsonSerializer.Serialize(new
         {
             title = DrainWidget,
@@ -311,6 +316,7 @@ internal static class HandBuiltModel
                         {
                             type = "action",
                             title = CorrectWidget,
+                            label = "wording",
                             rows = new { kind = "thingList", archetype = ReservoirKindId },
                             writes = new { repeatable = true, choices = new[] { new { label = "Correct", asks = new[] { asksTheCapacity }, changes = new { fields } } } },
                         },

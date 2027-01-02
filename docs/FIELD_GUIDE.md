@@ -3111,7 +3111,8 @@ an unknown one.
 In this example and those that follow, a word in angle brackets such as `<Site>` stands for the
 identifier of the Thing of that name: a page names a Thing, a kind and a relationship type by
 identifier (chapter 90). The compare block draws a button for each Thing of its kind, or with
-`"shownAs": "list"` one list to choose from, which suits a kind with many Things.
+`"shownAs": "list"` one list to choose from, which suits a kind with many Things. The console names each by
+its `wording` in the language of the page, or by its name where it has none.
 
 Pages the platform itself declares for the signed-in account — an administrator's Accounts and API
 keys pages — are read on sign-in and listed before the model's own, each at an address of its own,

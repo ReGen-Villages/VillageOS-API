@@ -1,4 +1,4 @@
-import { wordingIn, wordsInLanguage } from '../i18n/termWording';
+import { shownText } from '../i18n/termWording';
 import type { NumberFormat } from '../types/dashboard';
 import { formatNumberIn, formatWithUnitIn } from './formatNumber';
 
@@ -45,6 +45,6 @@ export function verdictSentence(
 }
 
 function namedFigureIn(held: number | string | null, format: NumberFormat | undefined, language: string): string {
-  if (typeof held === 'string') return wordsInLanguage(wordingIn(held) ?? undefined, language) ?? held;
+  if (typeof held === 'string') return shownText(held, language);
   return formatNumberIn(held, format, language);
 }
