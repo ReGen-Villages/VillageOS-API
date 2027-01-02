@@ -7,6 +7,13 @@ if (typeof globalThis.ResizeObserver === 'undefined') {
   } as unknown as typeof ResizeObserver;
 }
 
+// jsdom has no DOMMatrixReadOnly, which the pipeline canvas reads its zoom from; nothing zooms in a test.
+if (typeof globalThis.DOMMatrixReadOnly === 'undefined') {
+  globalThis.DOMMatrixReadOnly = class {
+    m22 = 1;
+  } as unknown as typeof DOMMatrixReadOnly;
+}
+
 // jsdom under vitest has no working `localStorage`, and a module that reads it on import would fail the whole file.
 if (!globalThis.localStorage || typeof globalThis.localStorage.getItem !== 'function') {
   const store: Record<string, string> = {};

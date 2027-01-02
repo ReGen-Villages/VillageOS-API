@@ -14,6 +14,7 @@ vi.mock('../pipeline/serialize', async (importOriginal) => {
 
 import { catalystFixture } from '../pipeline/catalysts.test.fixture';
 import { liveAndDraft } from '../pipeline/drafts.test.fixture';
+import { modelWithServices } from '../pipeline/services.test.fixture';
 import { loadPipeline, publishPipeline, retractPipeline, savePipeline } from '../pipeline/serialize';
 import { catalystRail, type OutputRow } from '../pipeline/catalysts';
 import type { PipelineNodeData } from '../components/pipeline/PipelineNodeView';
@@ -155,6 +156,48 @@ describe('usePipelineDrawing', () => {
     expect((result.current.nodes[0].data as PipelineNodeData).retry).toBeUndefined();
   });
 
+  it('sets one item setting of a node and keeps the other, as an undo step, and refuses a number of items below one', () => {
+    const { result, id } = drawing();
+    act(() => { result.current.load(id.readingsArrive); });
+    const nodeId = result.current.nodes[0].id;
+    const settings = () => {
+      const { onItemError, itemsAtOnce } = result.current.nodes[0].data as PipelineNodeData;
+      return { onItemError, itemsAtOnce };
+    };
+
+    act(() => result.current.setItemSettings(nodeId, { onItemError: 'continue' }));
+    act(() => result.current.setItemSettings(nodeId, { itemsAtOnce: 0 }));
+    expect(settings()).toEqual({ onItemError: 'continue', itemsAtOnce: 0 });
+    expect(result.current.savedId).toBeNull();
+    expect(result.current.validationIssues.map((issue) => issue.kind)).toContain('items-at-once-out-of-range');
+
+    act(() => result.current.onUndo());
+    expect(settings()).toEqual({ onItemError: 'continue', itemsAtOnce: undefined });
+  });
+
+  it('carries what a loaded node states on to the canvas and into the save, a removed fixed value as empty', async () => {
+    const { result } = drawing();
+    const region = { typeInfo: 'vos.String' as const, value: 'north' };
+    const season = { typeInfo: 'vos.String' as const, value: 'dry' };
+    vi.mocked(loadPipeline).mockReturnValueOnce({
+      name: 'Spring readings', edges: [],
+      nodes: [{
+        id: 'READ', label: 'Read each spring', connectionId: '', x: 0, y: 0, ports: [],
+        onItemError: 'continue', itemsAtOnce: 1, fixedValues: { region, season }, failureRules: [],
+      }],
+    });
+    vi.mocked(savePipeline).mockResolvedValue({ pipelineId: 'saved', nodeIdMap: {} });
+    act(() => { result.current.load('any'); });
+
+    act(() => result.current.removeFixedValue('READ', 'season'));
+    await act(async () => { await result.current.save(); });
+
+    expect(vi.mocked(savePipeline).mock.lastCall![1][0]).toMatchObject({
+      onItemError: 'continue', itemsAtOnce: 1, failureRules: [],
+      fixedValues: { region, season: { typeInfo: 'vos.String', value: null } },
+    });
+  });
+
   it('leaves the canvas as it is when asked to open a pipeline the model does not hold', () => {
     const { result, id } = drawing();
     act(() => { result.current.load(id.readingsArrive); });
@@ -163,6 +206,115 @@ describe('usePipelineDrawing', () => {
     expect(opened).toBe(false);
     expect(result.current.savedId).toBe(id.readingsArrive);
     expect(result.current.nodes).toHaveLength(2);
+  });
+});
+
+describe('usePipelineDrawing — a box given another service', () => {
+  function copyThenFetch() {
+    const model = modelWithServices();
+    const connections = model.connections();
+    const setError = vi.fn();
+    const { result } = renderHook(() => usePipelineDrawing({ model, connections, setError }));
+    const add = (name: string) => act(() => result.current.addNode(connections.find((each) => each.connectionId === name)!));
+    add('CopyReading');
+    add('FetchReading');
+    const [copy, fetch] = result.current.nodes.map((n) => n.id);
+    act(() => result.current.onConnect({ source: copy, sourceHandle: 'CopyReading.out.call', target: fetch, targetHandle: 'FetchReading.in.call' }));
+    const give = (name: string) =>
+      act(() => result.current.giveAnotherService(copy, result.current.servicesFor(copy).find((offer) => offer.connection.connectionId === name)!));
+    const dataOf = (nodeId: string) => result.current.canvasNodes.find((n) => n.id === nodeId)!.data as unknown as PipelineNodeData;
+    return { result, setError, add, give, copy, fetch, dataOf };
+  }
+
+  it('keeps a wire that no longer fits, marked, on the crossed-out port, and holds back a run with its name', () => {
+    const { result, give, copy, dataOf } = copyThenFetch();
+    const wireId = result.current.edges[0].id;
+
+    give('MeasureSpring');
+
+    expect(dataOf(copy).connectionId).toBe('MeasureSpring');
+    expect(dataOf(copy).lostPorts!.map((port) => port.portName)).toEqual(['call']);
+    expect(result.current.canvasEdges.map((e) => [e.id, e.label, e.style?.stroke])).toEqual([[wireId, '⚠', '#dc2626']]);
+    expect(result.current.validationIssues.map((issue) => issue.message))
+      .toEqual(['This wire is not attached at both ends: MeasureSpring.call → FetchReading.call']);
+  });
+
+  it('is undone with its wires and settings in one step', () => {
+    const { result, give, copy, dataOf } = copyThenFetch();
+    act(() => result.current.setBinding(copy, 'copy', 'source'));
+    const before = structuredClone({ data: dataOf(copy), edges: result.current.edges });
+    give('MeasureSpring');
+    expect(dataOf(copy).parameterBindings).toEqual({});
+
+    act(() => result.current.onUndo());
+
+    expect({ data: dataOf(copy), edges: result.current.edges }).toEqual(before);
+    expect(result.current.validationIssues).toEqual([]);
+  });
+
+  it('lets the loose end be dragged to another port, the wire keeping what it maps', () => {
+    const { result, give, copy, fetch, dataOf } = copyThenFetch();
+    const wireId = result.current.edges[0].id;
+    act(() => result.current.setEdgePath(wireId, 'fromPath', 'reading.level'));
+    give('MeasureSpring');
+
+    act(() => result.current.onReconnect(result.current.canvasEdges[0],
+      { source: copy, sourceHandle: 'MeasureSpring.out.subject', target: fetch, targetHandle: 'FetchReading.in.call' }));
+
+    expect(result.current.edges).toHaveLength(1);
+    expect(result.current.edges[0]).toMatchObject({ id: wireId, sourceHandle: 'MeasureSpring.out.subject', data: { fromPath: 'reading.level' } });
+    expect(dataOf(copy).lostPorts).toBeUndefined();
+    expect(result.current.validationIssues).toEqual([]);
+  });
+
+  it('leaves a wire where it was when it is dragged to a port whose type does not fit, or on to another wire', () => {
+    const { result, setError, add, copy, fetch } = copyThenFetch();
+    add('CountReadings');
+    const count = result.current.nodes[2].id;
+    act(() => result.current.onConnect({ source: copy, sourceHandle: 'CopyReading.out.outcome', target: fetch, targetHandle: 'FetchReading.in.call' }));
+    const before = result.current.edges;
+
+    act(() => result.current.onReconnect(before[0], { source: copy, sourceHandle: 'CopyReading.out.call', target: count, targetHandle: 'CountReadings.in.subject' }));
+    expect(setError).toHaveBeenLastCalledWith('Incompatible wire: object → number');
+    act(() => result.current.onReconnect(before[0], { source: copy, sourceHandle: 'CopyReading.out.outcome', target: fetch, targetHandle: 'FetchReading.in.call' }));
+
+    expect(result.current.edges).toBe(before);
+  });
+
+  it('takes a wire moved to another box off the choices of the box it left', () => {
+    const { result, add, copy, fetch } = copyThenFetch();
+    add('MeasureSpring');
+    const measure = result.current.nodes[2].id;
+    act(() => result.current.setChoices(copy, [{ id: 'dry', name: 'dry', when: 'true', comparesWith: [] }]));
+    act(() => result.current.setEdgeTakenOn(result.current.edges[0].id, ['dry', 'fail']));
+
+    act(() => result.current.onReconnect(result.current.edges[0],
+      { source: measure, sourceHandle: 'MeasureSpring.out.subject', target: fetch, targetHandle: 'FetchReading.in.call' }));
+
+    expect(result.current.edges[0].source).toBe(measure);
+    expect(result.current.edges[0].data?.takenOn).toEqual(['fail']);
+  });
+});
+
+describe('usePipelineDrawing — a save sent again', () => {
+  beforeEach(() => vi.clearAllMocks());
+
+  it('copies a live pipeline into the same draft Things until a save succeeds, and into new ones after', async () => {
+    const model = liveAndDraft();
+    const { result } = renderHook(() => usePipelineDrawing({ model, connections: [], setError: vi.fn() }));
+    act(() => { result.current.load('L'); });
+    vi.mocked(savePipeline).mockRejectedValueOnce(new Error('connection lost'));
+    vi.mocked(savePipeline).mockResolvedValue({ pipelineId: 'new-draft', nodeIdMap: {} });
+
+    await act(async () => { await result.current.save(); });
+    await act(async () => { await result.current.save(); });
+    act(() => { result.current.load('L'); });
+    await act(async () => { await result.current.save(); });
+
+    const [first, second, third] = vi.mocked(savePipeline).mock.calls;
+    expect(second[1]).toEqual(first[1]);
+    expect(second[5]?.unfinished).toBe(first[5]?.unfinished);
+    expect(third[1].map((n) => n.id)).not.toEqual(first[1].map((n) => n.id));
   });
 });
 
@@ -189,7 +341,7 @@ describe('usePipelineDrawing — drafts', () => {
     await act(async () => { await result.current.save(); });
 
     const [name, nodes, , passedModel, existing, options] = vi.mocked(savePipeline).mock.calls[0];
-    expect([name, existing, options]).toEqual(['Readings arrive', undefined, { revises: 'L' }]);
+    expect([name, existing, options?.revises]).toEqual(['Readings arrive', undefined, 'L']);
     expect(passedModel).toBe(model);
     expect(nodes.map((n) => n.revises)).toEqual(['S', 'N']);
     expect(nodes.map((n) => n.id)).not.toContain('S');

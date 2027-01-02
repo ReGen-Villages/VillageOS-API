@@ -18,6 +18,7 @@ export const KINDS_READ = [
 
 export const FOLLOWED_ONE_STEP = [
   ROLE.StandsFor, ROLE.Choice, ROLE.ComparesWith, ROLE.Trigger, ROLE.JudgedThing, ROLE.RunSubject, ROLE.ProducedThing,
+  ROLE.HoldsFailureRule, ROLE.OfFailureKind,
 ] as const;
 
 const EVERY_ROLE = Object.values(ROLE);

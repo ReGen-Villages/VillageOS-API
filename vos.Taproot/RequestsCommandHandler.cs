@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Net;
 using System.Text.Json;
 
@@ -146,7 +147,7 @@ public class RequestsCommandHandler
         + $"{entry.GetStringOrDefault("ConnectionName", "")}  {entry.GetStringOrDefault("Id", "")}";
 
     private static string TimeOf(JsonElement entry) =>
-        entry.GetProperty("Time").GetDateTimeOffset().UtcDateTime.ToString(TimeFormat);
+        entry.GetProperty("Time").GetDateTimeOffset().UtcDateTime.ToString(TimeFormat, CultureInfo.InvariantCulture);
 
     private static long DurationOf(JsonElement entry) => entry.GetProperty("DurationMilliseconds").GetInt64();
 

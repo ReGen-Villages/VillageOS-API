@@ -57,6 +57,12 @@ describe('the Pipelines page subscription', () => {
     expect(PIPELINE_PAGE.includeLaterMatches).toBe(true);
   });
 
+  it('follows each node to its rules for a kind of failure and each rule to its kind, which a draft copies', () => {
+    expect(ROLE.HoldsFailureRule).toBe('322b93eb-6dac-5e3c-802e-feecb38a3bca');
+    expect(ROLE.OfFailureKind).toBe('ba359165-cdba-5925-927f-b9d53fd3f8be');
+    expect(FOLLOWED_ONE_STEP).toEqual(expect.arrayContaining([ROLE.HoldsFailureRule, ROLE.OfFailureKind]));
+  });
+
   it('follows each run to the Thing it is about and each node run to the Things it produced, which a trace is opened on', () => {
     expect(FOLLOWED_ONE_STEP).toEqual(expect.arrayContaining([ROLE.RunSubject, ROLE.ProducedThing]));
   });

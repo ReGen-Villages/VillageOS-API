@@ -4,6 +4,7 @@ using System.Text.Json;
 using FluentAssertions;
 using Moq;
 using Xunit;
+using vos.Tests.Shared;
 using static vos.Taproot.Tests.BrokerAnswers;
 
 namespace vos.Taproot.Tests;
@@ -46,7 +47,7 @@ public class RequestsCommandHandlerTests
         _myceliumMock.Setup(c => c.GetLatestRequestsAsync(2, GaugesConnectionId))
             .ReturnsAsync(Parse($"[{Entry(FirstRequestId)},{Entry(SecondRequestId, status: 0, durationMilliseconds: 30000)}]"));
 
-        await Execute($"latest --limit=2 --connection={GaugesConnectionId}");
+        await TestCulture.InAsync(TestCulture.DottedTime, () => Execute($"latest --limit=2 --connection={GaugesConnectionId}"));
 
         _writer.ToString().Should().Be(
             $"2026-10-03 11:15:29Z  200     12 ms  reads the gauges  {FirstRequestId}\n" +

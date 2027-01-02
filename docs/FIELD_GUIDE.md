@@ -1163,7 +1163,20 @@ The **Pipelines** page in the console is the editor.
 - **Wiring** is dragging from an output port to an input port. Wires are checked by type; a
   wire between ports of different types is refused. A new wire carries on success. Clicking a wire shows what it is taken
   on — success, fail, or a choice of the node it leaves — and at least one stays ticked. A fail wire is
-  drawn dashed, and a wire taken on a choice shows the choice's name.
+  drawn dashed, and a wire taken on a choice shows the choice's name. Dragging either end of a wire to
+  another port moves it, and it keeps its field mapping, its transforms and what it is taken on, except a
+  choice of a node it no longer leaves.
+- **Another service.** Clicking a node that calls a service names that service, which opens its details,
+  and offers **Use another service**: every other service, those that keep every wire first. Choosing one
+  says which wires come loose, which settings are removed and which choices have a rule to check, and
+  nothing changes before **Change the service**. A wire stays attached where the new service has a port of
+  the same name and direction whose type fits. Any other wire stays on the canvas, red and marked, on a
+  crossed-out port, until it is dragged to another port or removed. The node keeps its
+  place, retry settings, rules for a kind of failure, choices, settings for lists and earlier runs. It loses
+  a run parameter or a wait on an input the new service does not have, a chosen Thing the new service does
+  not offer, and what belongs to the first service alone: what it works by and its fixed values. Changing to
+  another connection of the same service removes neither of those two. One **Undo** takes the whole change back.
+  The change is made on this node only, never on the connection, which other pipelines may also call.
 - **Choices and the Output rule.** Clicking a service node lists its **choices**, each with a name and
   a rule over its inputs and outputs; a choice can be added, renamed, edited and removed. Under each
   choice the inspector lists the Things its rule reads as `$things`: adding one lists only what the
@@ -1184,8 +1197,8 @@ The **Pipelines** page in the console is the editor.
   that wire. An invalid expression is caught before the run.
 - **What a service step works by.** A step that calls a service may stand for Things it is configured by,
   such as a table of ranges, along the predicate the `StandsFor` role binds. The inspector names each one
-  under *Works by*, for reading only. A draft's step stands for the same Things as the live step it copies,
-  and a save adds a missing relationship but never removes one.
+  under *Works by*, for reading only. A draft's step stands for the same Things as the live step it copies.
+  A save adds a missing relationship, and removes one only when the step is given another service.
 - **A tell or follow-on node** chooses what it stands for, and edits each value it passes on as one in
   and one out port. A **stop node** binds its in ports to run parameters.
 - **A wait node** chooses the state it waits for (every declared state, grouped by the kind it
@@ -1206,17 +1219,26 @@ The **Pipelines** page in the console is the editor.
   (minutes)*, *Pause grows by*, *Random share added to the pause* and *Keeps trying for (minutes)*.
   The last four are greyed out while *Attempts* is empty, because the orchestrator reads none of them
   then, and one sentence beside them says which failures are tried again (chapter 42). No other kind of
-  node has them.
+  node has them. Where the node holds rules for a kind of failure, they are listed below, for reading only.
+- **Running over a list.** A node that calls a service and runs once for each item of a list has *After a
+  failed item*, which stops the node or goes on with the others, and *Items at once*. Left empty, the
+  orchestrator runs as many at once as it allows, and a higher number has no effect.
+- **Fixed values.** A property of the node that the page has no field for is sent with every call. Each is
+  listed under *Sent with every call* with its name and value, and can be removed.
 - **Parameters.** An unwired input can be bound to a run parameter by name; the parameters appear
   in a bar above the canvas where values are typed at run time.
 - **Validation** runs before every run: a required input that no wire, parameter or choice fills, a wire with a
-  loose end, a wait node with no state, a relate node with no predicate or one the orchestrator would
+  loose end or between types that do not fit, a wait node with no state, a relate node with no predicate or one the orchestrator would
   refuse (with the reason), a wait or relate node with nothing wired into its port, a limit that is
-  not a whole number of minutes above zero, and a retry number out of range each disable Run, **Try
+  not a whole number of minutes above zero, a retry number out of range, and a number of items at once
+  that is not a whole number of at least one each disable Run, **Try
   it** and **Publish** and say why. A follow-on node standing for a pipeline not yet published
   withholds Run and Publish but leaves Try it, because a rehearsal starts no other pipeline.
-- **Save and undo.** A new pipeline is saved unpublished. The first save of an edit to a live
-  pipeline saves a draft of it: a pipeline of its own whose nodes each revise the live node they copy.
+- **Save and undo.** A save sends the nodes, the wires and every relationship to take away as one change, so a
+  run that starts meanwhile reads the drawing from before it or after it, never part of each. Things the
+  drawing no longer holds are removed after that. A new pipeline is saved unpublished. The first save of an edit to a live
+  pipeline saves a draft of it: a pipeline of its own whose nodes each revise the live node they copy
+  and state everything it states, so a rehearsal of the draft runs as the live pipeline would.
   Later saves update the draft, and the live pipeline keeps running as it was; the toolbar names it
   *Draft of <name>*. **Publish** puts a draft onto its live pipeline, a node by the live node it
   revises, a port by name and direction and a choice by name, and removes the draft; on a pipeline

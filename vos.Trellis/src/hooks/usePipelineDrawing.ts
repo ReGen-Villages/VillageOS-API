@@ -1,14 +1,17 @@
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { addEdge, useEdgesState, useNodesState, type Connection, type Edge, type Node } from '@xyflow/react';
 import { PipelineModel, ROLE, judgeConnection, type ChoiceInformation, type ConnectionInformation, type PortInformation } from '../pipeline/model';
 import { savePipeline, loadPipeline, publishPipeline, retractPipeline, takenOnOf, type EditorNode, type EditorEdge } from '../pipeline/serialize';
 import { draftCopy, onToTheLivePipeline, type Drawing } from '../pipeline/drafts';
+import { UnfinishedSave } from '../pipeline/unfinishedSave';
+import { servicesOffered, type ServiceChange } from '../pipeline/serviceChange';
 import { wireDrawing, withoutChoices, type WireData } from '../pipeline/wireDrawing';
 import { validatePipeline, validateEnds } from '../pipeline/validate';
 import { relateRefusalReason, relatingLine } from '../pipeline/relate';
 import { type CatalystRow, type OutputRow } from '../pipeline/catalysts';
 import { passedOn } from '../pipeline/passedOn';
+import type { ItemSettings } from '../pipeline/itemSettings';
 import type { RetrySettings } from '../pipeline/retry';
 import { handStateToOrchestrator } from '../pipeline/handOver';
 import type { TFunction } from 'i18next';
@@ -39,6 +42,7 @@ export function usePipelineDrawing({ model, connections, setError }: PipelineDra
   const [editingPipelineId, setEditingPipelineId] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [thingIdByCanvasId, setThingIdByCanvasId] = useState<Record<string, string>>({});
+  const unfinishedSave = useRef(new UnfinishedSave());
   const livePipelineId = editingPipelineId ? model.liveOf(editingPipelineId) : undefined;
   const published = editingPipelineId ? model.isPublished(editingPipelineId) : false;
 
@@ -63,7 +67,7 @@ export function usePipelineDrawing({ model, connections, setError }: PipelineDra
       }
       return {
         id: n.id, label: d.label, ports: d.ports, parameterBindings: d.parameterBindings, chosen: d.chosen, kind: d.kind, waitsFor: d.waitsFor,
-        waitsAtMostMinutes: d.waitsAtMostMinutes, waitsAtMostRealMinutes: d.waitsAtMostRealMinutes, retry: d.retry,
+        waitsAtMostMinutes: d.waitsAtMostMinutes, waitsAtMostRealMinutes: d.waitsAtMostRealMinutes, retry: d.retry, itemsAtOnce: d.itemsAtOnce,
         ...(stood ? { standsFor: { name: stood.name, kind: stood.kind, mayStart: stood.mayStart, mayEnd: stood.mayEnd, published: stood.published } } : {}),
       };
     });
@@ -72,6 +76,8 @@ export function usePipelineDrawing({ model, connections, setError }: PipelineDra
       sourceHandle: e.sourceHandle ?? '',
       target: e.target,
       targetHandle: e.targetHandle ?? '',
+      sourcePortName: model.port(e.sourceHandle ?? '')?.portName,
+      targetPortName: model.port(e.targetHandle ?? '')?.portName,
     }));
     return [...validatePipeline(validationNodes, validationEdges), ...validateEnds(validationNodes, validationEdges)];
   }, [nodes, edges, model, language]);
@@ -82,19 +88,24 @@ export function usePipelineDrawing({ model, connections, setError }: PipelineDra
     const d = n.data as unknown as PipelineNodeData;
     if (d.kind === 'wait') return { ...n, data: { ...n.data, waitsForName: d.waitsFor ? model.thing(d.waitsFor)?.Name : undefined } };
     if (d.kind === 'relate') return { ...n, data: { ...n.data, relating: relatingLine(model, d.standsForId, language) } };
-    if (!d.kind || !d.standsForId) return n;
+    if (!d.kind) {
+      const lostPorts = lostPortsOf(n, edges, model);
+      return lostPorts.length > 0 ? { ...n, data: { ...n.data, lostPorts } } : n;
+    }
+    if (!d.standsForId) return n;
     const standsFor = model.endInformation(d.standsForId);
     const note = d.kind === 'input' ? t('pipeline.note.startNotCalled') : undefined;
     return { ...n, data: { ...n.data, standsFor, note } };
-  }), [nodes, model, t, language]);
+  }), [nodes, edges, model, t, language]);
 
   const canvasEdges = useMemo(() => {
     const fail = model.boundTo(ROLE.Fail);
     const choiceNames = new Map(nodes.flatMap((n) =>
       ((n.data as unknown as PipelineNodeData).choices ?? []).map((choice) => [choice.id, choice.name] as const)));
+    const portsByNode = labelsAndPortsOf(nodes);
     return edges.map((e) => {
       const data = (e.data as WireData | undefined) ?? {};
-      return { ...e, ...wireDrawing(data, takenOnOf(data.takenOn, model), fail, choiceNames) };
+      return { ...e, ...wireDrawing(data, takenOnOf(data.takenOn, model), fail, choiceNames, judgeConnection(portsByNode, e).kind === 'accept') };
     });
   }, [edges, nodes, model]);
 
@@ -186,7 +197,7 @@ export function usePipelineDrawing({ model, connections, setError }: PipelineDra
   }, [setNodes, recordSnapshot]);
 
   const onConnect = useCallback((c: Connection) => {
-    const verdict = judgeConnection(nodes.map((n) => ({ id: n.id, ports: (n.data as PipelineNodeData).ports })), c);
+    const verdict = judgeConnection(labelsAndPortsOf(nodes), c);
     if (verdict.kind === 'ignore') return;
     if (verdict.kind === 'incompatible') {
       setError(t('pipeline.incompatibleWire', { from: verdict.from, to: verdict.to }));
@@ -198,10 +209,44 @@ export function usePipelineDrawing({ model, connections, setError }: PipelineDra
     setSavedId(null);
   }, [nodes, setEdges, recordSnapshot, setError, t]);
 
+  const onReconnect = useCallback((wire: Edge, c: Connection) => {
+    const verdict = judgeConnection(labelsAndPortsOf(nodes), c);
+    if (verdict.kind === 'ignore') return;
+    if (verdict.kind === 'incompatible') {
+      setError(t('pipeline.incompatibleWire', { from: verdict.from, to: verdict.to }));
+      return;
+    }
+    const joinsTheSame = (e: Edge) =>
+      e.source === c.source && e.sourceHandle === c.sourceHandle && e.target === c.target && e.targetHandle === c.targetHandle;
+    if (edges.some(joinsTheSame)) return;
+    setError(null);
+    recordSnapshot();
+    const choicesBefore = (nodes.find((n) => n.id === wire.source)?.data as PipelineNodeData | undefined)?.choices ?? [];
+    const leftChoices = new Set(wire.source === c.source ? [] : choicesBefore.map((choice) => choice.id));
+    const [kept] = withoutChoices([edges.find((e) => e.id === wire.id)!], wire.source, leftChoices);
+    setEdges((es) => es.map((e) => (e.id === wire.id
+      ? { ...kept, source: c.source, sourceHandle: c.sourceHandle, target: c.target, targetHandle: c.targetHandle }
+      : e)));
+    setSavedId(null);
+  }, [nodes, edges, setEdges, recordSnapshot, setError, t]);
+
+  const servicesFor = useCallback((nodeId: string) => {
+    const node = nodes.find((n) => n.id === nodeId);
+    if (!node) return [];
+    return servicesOffered({ ...(node.data as unknown as PipelineNodeData), id: nodeId }, { nodes: labelsAndPortsOf(nodes), edges }, connections, model);
+  }, [nodes, edges, connections, model]);
+
+  const giveAnotherService = useCallback((nodeId: string, change: ServiceChange<Edge>) => {
+    recordSnapshot();
+    setNodes((ns) => ns.map((n) => (n.id === nodeId ? { ...n, data: { ...n.data, ...change.settings } } : n)));
+    setEdges(change.edges);
+    setSavedId(null);
+  }, [setNodes, setEdges, recordSnapshot]);
+
   const toEditorNodes = (): EditorNode[] =>
     nodes.map((n) => {
       const d = n.data as unknown as PipelineNodeData;
-      return { id: n.id, connectionId: d.connectionId ?? '', label: d.label, x: n.position.x, y: n.position.y, ports: d.ports, parameterBindings: d.parameterBindings, kind: d.kind, standsForId: d.standsForId, standsForIds: d.standsForIds, choices: d.choices, chosen: d.chosen, rule: d.rule, waitsFor: d.waitsFor, follows: d.follows, waitsAtMostMinutes: d.waitsAtMostMinutes, waitsAtMostRealMinutes: d.waitsAtMostRealMinutes, retry: d.retry, revises: d.revises };
+      return { id: n.id, connectionId: d.connectionId ?? '', label: d.label, x: n.position.x, y: n.position.y, ports: d.ports, parameterBindings: d.parameterBindings, kind: d.kind, standsForId: d.standsForId, standsForIds: d.standsForIds, choices: d.choices, chosen: d.chosen, rule: d.rule, waitsFor: d.waitsFor, follows: d.follows, waitsAtMostMinutes: d.waitsAtMostMinutes, waitsAtMostRealMinutes: d.waitsAtMostRealMinutes, retry: d.retry, onItemError: d.onItemError, itemsAtOnce: d.itemsAtOnce, failureRules: d.failureRules, fixedValues: d.fixedValues, awaitsThrough: d.awaitsThrough, revises: d.revises };
     });
 
   const toEditorEdges = (): EditorEdge[] =>
@@ -223,7 +268,7 @@ export function usePipelineDrawing({ model, connections, setError }: PipelineDra
       id: n.id,
       type: 'pipelineNode',
       position: { x: n.x, y: n.y },
-      data: { label: n.label, kind: n.kind, connectionId: n.connectionId, subdomain: connections.find((c) => c.connectionId === n.connectionId)?.subdomain ?? '', ports: n.ports, parameterBindings: n.parameterBindings, standsForId: n.standsForId, standsForIds: n.standsForIds, choices: n.choices, chosen: n.chosen, rule: n.rule, waitsFor: n.waitsFor, follows: n.follows, waitsAtMostMinutes: n.waitsAtMostMinutes, waitsAtMostRealMinutes: n.waitsAtMostRealMinutes, retry: n.retry, revises: n.revises } as unknown as Record<string, unknown>,
+      data: { label: n.label, kind: n.kind, connectionId: n.connectionId, subdomain: connections.find((c) => c.connectionId === n.connectionId)?.subdomain ?? '', ports: n.ports, parameterBindings: n.parameterBindings, standsForId: n.standsForId, standsForIds: n.standsForIds, choices: n.choices, chosen: n.chosen, rule: n.rule, waitsFor: n.waitsFor, follows: n.follows, waitsAtMostMinutes: n.waitsAtMostMinutes, waitsAtMostRealMinutes: n.waitsAtMostRealMinutes, retry: n.retry, onItemError: n.onItemError, itemsAtOnce: n.itemsAtOnce, failureRules: n.failureRules, fixedValues: n.fixedValues, awaitsThrough: n.awaitsThrough, revises: n.revises } as unknown as Record<string, unknown>,
     }));
     const canvasEdges: Edge[] = drawnEdges.map((e) => ({ id: e.id, source: e.source, sourceHandle: e.sourceHandle, target: e.target, targetHandle: e.targetHandle, data: { fromPath: e.fromPath, toPath: e.toPath, itemTransform: e.itemTransform, listTransform: e.listTransform, takenOn: e.takenOn } }));
     setNodes(canvasNodes);
@@ -244,10 +289,12 @@ export function usePipelineDrawing({ model, connections, setError }: PipelineDra
       const drawn = { nodes: toEditorNodes(), edges: toEditorEdges() };
       // An edit to a live pipeline is saved as its draft, so the live pipeline keeps running as it was.
       const live = editingPipelineId && model.isPublished(editingPipelineId) ? editingPipelineId : undefined;
-      const draft = live ? draftCopy(drawn, liveNodeOf) : undefined;
+      const unfinished = unfinishedSave.current;
+      const draft = live ? draftCopy(drawn, liveNodeOf, (id) => unfinished.identifierFor(id)) : undefined;
       const saved = draft
-        ? await savePipeline(name, draft.nodes, draft.edges, model, undefined, { revises: live })
-        : await savePipeline(name, drawn.nodes, drawn.edges, model, editingPipelineId ?? undefined, { thingIdByCanvasId });
+        ? await savePipeline(name, draft.nodes, draft.edges, model, undefined, { revises: live, unfinished })
+        : await savePipeline(name, drawn.nodes, drawn.edges, model, editingPipelineId ?? undefined, { thingIdByCanvasId, unfinished });
+      unfinishedSave.current = new UnfinishedSave();
       setEditingPipelineId(saved.pipelineId);
       setSavedId(saved.pipelineId);
       setThingIdByCanvasId(saved.nodeIdMap);
@@ -271,6 +318,7 @@ export function usePipelineDrawing({ model, connections, setError }: PipelineDra
   const load = useCallback((pipelineId: string) => {
     const loadedPipeline = loadPipeline(pipelineId, model);
     if (!loadedPipeline) return false;
+    unfinishedSave.current = new UnfinishedSave();
     setName(loadedPipeline.name);
     setSavedId(pipelineId);
     setEditingPipelineId(pipelineId);
@@ -280,6 +328,7 @@ export function usePipelineDrawing({ model, connections, setError }: PipelineDra
   }, [model, showDrawing]);
 
   const startNew = useCallback((newName?: string) => {
+    unfinishedSave.current = new UnfinishedSave();
     setNodes([]);
     setEdges([]);
     setName(newName ?? t('pipeline.newPipelineName'));
@@ -301,8 +350,10 @@ export function usePipelineDrawing({ model, connections, setError }: PipelineDra
         return editingPipelineId;
       }
       // The live pipeline is written first: if the draft's retraction then fails, what is left is a harmless copy.
-      const onLive = onToTheLivePipeline({ nodes: toEditorNodes(), edges: toEditorEdges() }, model);
-      const saved = await savePipeline(name, onLive.nodes, onLive.edges, model, livePipelineId);
+      const unfinished = unfinishedSave.current;
+      const onLive = onToTheLivePipeline({ nodes: toEditorNodes(), edges: toEditorEdges() }, model, (id) => unfinished.identifierFor(id));
+      const saved = await savePipeline(name, onLive.nodes, onLive.edges, model, livePipelineId, { unfinished });
+      unfinishedSave.current = new UnfinishedSave();
       await retractPipeline(editingPipelineId, model);
       setEditingPipelineId(saved.pipelineId);
       setSavedId(saved.pipelineId);
@@ -390,6 +441,22 @@ export function usePipelineDrawing({ model, connections, setError }: PipelineDra
     setSavedId(null);
   }, [setNodes, recordSnapshot]);
 
+  const setItemSettings = useCallback((nodeId: string, settings: ItemSettings) => {
+    recordSnapshot();
+    setNodes((ns) => ns.map((n) => (n.id === nodeId ? { ...n, data: { ...n.data, ...settings } } : n)));
+    setSavedId(null);
+  }, [setNodes, recordSnapshot]);
+
+  const removeFixedValue = useCallback((nodeId: string, name: string) => {
+    recordSnapshot();
+    setNodes((ns) => ns.map((n) => {
+      const fixedValues = (n.data as unknown as PipelineNodeData).fixedValues;
+      if (n.id !== nodeId || !fixedValues?.[name]) return n;
+      return { ...n, data: { ...n.data, fixedValues: { ...fixedValues, [name]: { ...fixedValues[name], value: null } } } };
+    }));
+    setSavedId(null);
+  }, [setNodes, recordSnapshot]);
+
   // Recorded once when a node drag starts, not on every move, and before a delete, so undo restores the canvas
   // as it was. A delete also marks the canvas changed since the last save.
   const onNodeDragStart = useCallback(() => recordSnapshot(), [recordSnapshot]);
@@ -403,9 +470,24 @@ export function usePipelineDrawing({ model, connections, setError }: PipelineDra
     name, setName, savedId, editingPipelineId, livePipelineId, published, busy, thingIdByCanvasId, currentNodes,
     canUndo: history.canUndo, dirty: history.dirty, onUndo: history.onUndo,
     save, load, startNew, publish, discardDraft, place, addNode, placeStart, placeOutput, placeWait, placeRelate, handOver,
-    setEdgePath, setEdgeTakenOn, setDeclaredPorts, setStandsFor, onConnect, setBinding, setChosen, setChoices, setRule, setWait, setRetry,
+    setEdgePath, setEdgeTakenOn, setDeclaredPorts, setStandsFor, onConnect, onReconnect, servicesFor, giveAnotherService,
+    setBinding, setChosen, setChoices, setRule, setWait, setRetry, setItemSettings, removeFixedValue,
     onNodeDragStart, onNodesDelete, onEdgesDelete,
   };
+}
+
+function labelsAndPortsOf(nodes: Node[]): { id: string; label: string; ports: PortInformation[] }[] {
+  return nodes.map((n) => {
+    const { label, ports } = n.data as unknown as PipelineNodeData;
+    return { id: n.id, label, ports };
+  });
+}
+
+/** The ports of an earlier service that wires still hang on. */
+function lostPortsOf(node: Node, edges: Edge[], model: PipelineModel): PortInformation[] {
+  const held = new Set((node.data as unknown as PipelineNodeData).ports.map((port) => port.portId));
+  const wired = edges.flatMap((e) => [e.source === node.id ? e.sourceHandle : null, e.target === node.id ? e.targetHandle : null]);
+  return [...new Set(wired)].flatMap((portId) => (portId && !held.has(portId) ? model.port(portId) ?? [] : []));
 }
 
 function refusalInThePageLanguage(error: unknown, failed: string, t: TFunction): string {

@@ -237,6 +237,14 @@ export function statedProperties(thing: ResolvableThing): Record<string, unknown
   return stated;
 }
 
+/** Call unwrapThing first, which keeps the types. */
+export function statedPropertyTypes(thing: ResolvableThing & TypedLayer): Record<string, string> {
+  const types: Record<string, string | null> = {};
+  eachOverrideSet(thing.InheritedOverrides, (set) => takeTypesOf(set, types));
+  takeTypesOf(thing, types);
+  return Object.fromEntries(Object.entries(types).filter((entry): entry is [string, string] => entry[1] !== null));
+}
+
 /** A name two kinds each declare is left out, as the platform reads it as ambiguous. Call unwrapThing
  *  first. The result is a shared cache entry, frozen. */
 export function effectiveProperties(

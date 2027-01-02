@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.Json;
 
 namespace vos.Taproot;
@@ -145,7 +146,7 @@ public class EnginesCommandHandler
             value /= 1024;
             unit = next;
         }
-        return $"{value:F1} {unit}";
+        return string.Create(CultureInfo.InvariantCulture, $"{value:F1} {unit}");
     }
 
     private const string Usage = """

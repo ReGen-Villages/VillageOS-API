@@ -42,6 +42,13 @@ describe('draftCopy', () => {
     expect(copy.nodes[1].choices!.map((choice) => [choice.id, choice.name])).toEqual([['new-4', 'high']]);
   });
 
+  it('asks for each new identifier by the one it replaces, so a copy made again can be given the same ones', () => {
+    const askedFor: string[] = [];
+    draftCopy({ nodes: [start, check, stop], edges: wires }, liveNodeOf, (copiedFrom) => { askedFor.push(copiedFrom); return `${copiedFrom}'`; });
+
+    expect(askedFor).toEqual(['S', 'S.seed', 'N', 'N.high', 'placed']);
+  });
+
   it('keeps the ports a service node takes from its connection and a stop node from its kind', () => {
     const copy = draftCopy({ nodes: [start, check, stop], edges: wires }, liveNodeOf, sequence());
 

@@ -1,16 +1,22 @@
-import { Handle, Position, type NodeProps } from '@xyflow/react';
+import { useEffect } from 'react';
+import { Handle, Position, useUpdateNodeInternals, type NodeProps } from '@xyflow/react';
 import clsx from 'clsx';
 import { useTranslation } from 'react-i18next';
-import type { ChoiceInformation, EndInformation, EndKind, NodeKind, NodeRunProgress, PortInformation } from '../../pipeline/model';
+import type {
+  ChoiceInformation, EndInformation, EndKind, FailureRuleInformation, NodeKind, NodeRunProgress, PortInformation, TypedValue,
+} from '../../pipeline/model';
+import type { ItemSettings } from '../../pipeline/itemSettings';
 import type { RetrySettings } from '../../pipeline/retry';
 
-export interface PipelineNodeData {
+export interface PipelineNodeData extends ItemSettings {
   label: string;
   /** Absent for a node calling a service. */
   kind?: NodeKind;
   connectionId?: string;
   subdomain?: string;
   ports: PortInformation[];
+  /** Ports of an earlier service that wires still hang on; the canvas draws no wire to a port that is not there. */
+  lostPorts?: PortInformation[];
   status?: string;
   /** Input-port name → run-parameter key. */
   parameterBindings?: Record<string, string>;
@@ -31,6 +37,9 @@ export interface PipelineNodeData {
   waitsForName?: string;
   relating?: string;
   retry?: RetrySettings;
+  failureRules?: FailureRuleInformation[];
+  fixedValues?: Record<string, TypedValue>;
+  awaitsThrough?: string;
   revises?: string;
   /** The sentence the orchestrator wrote on the node run of the chosen run. */
   error?: string;
@@ -77,13 +86,35 @@ const NODE_KIND_LABEL_KEY = {
   relate: 'pipeline.nodeKind.relate',
 } as const satisfies Record<NodeKind, string>;
 
+function LostPort({ port }: { port: PortInformation }) {
+  const { t } = useTranslation();
+  const takes = port.direction === 'in';
+  return (
+    <div className={clsx('relative text-red-600 dark:text-red-400', takes ? 'pl-3' : 'pr-3')} title={t('pipeline.anotherService.lostPort', { name: port.portName })}>
+      <Handle
+        type={takes ? 'target' : 'source'}
+        position={takes ? Position.Left : Position.Right}
+        id={port.portId}
+        isConnectable={false}
+        className="!w-2.5 !h-2.5 !bg-red-600"
+      />
+      <s>{port.portName}</s>
+    </div>
+  );
+}
+
 /** A node on the pipeline canvas: one handle per port (inputs on the left, outputs on the right). A boundary
  *  node also says what it stands for, and what really happens there today. */
-export function PipelineNodeView({ data }: NodeProps) {
+export function PipelineNodeView({ id, data }: NodeProps) {
   const { t } = useTranslation();
   const d = data as PipelineNodeData;
   const inputs = d.ports.filter((p) => p.direction === 'in');
   const outputs = d.ports.filter((p) => p.direction === 'out');
+  const lostPorts = d.lostPorts ?? [];
+  // The canvas measures a box's handles once, so wires to another service's ports are drawn only after it is told.
+  const measureAgain = useUpdateNodeInternals();
+  const handles = [...d.ports, ...lostPorts].map((p) => p.portId).join(' ');
+  useEffect(() => { measureAgain(id); }, [measureAgain, id, handles]);
 
   return (
     <div
@@ -133,6 +164,7 @@ export function PipelineNodeView({ data }: NodeProps) {
               {p.required && <span className="text-red-400">*</span>}
             </div>
           ))}
+          {lostPorts.filter((p) => p.direction === 'in').map((p) => <LostPort key={p.portId} port={p} />)}
         </div>
         <div className="flex flex-col gap-2 items-end">
           {outputs.map((p) => (
@@ -146,6 +178,7 @@ export function PipelineNodeView({ data }: NodeProps) {
               />
             </div>
           ))}
+          {lostPorts.filter((p) => p.direction === 'out').map((p) => <LostPort key={p.portId} port={p} />)}
         </div>
       </div>
       {d.status === 'trying' && d.attemptsMade !== undefined && d.retry?.attempts !== undefined && (

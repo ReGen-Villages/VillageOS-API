@@ -1,3 +1,5 @@
+using System.Globalization;
+
 namespace vos.Taproot;
 
 // `events watch [--for=SECONDS]`: the model's event stream, one line per event, for a window.
@@ -32,7 +34,7 @@ public class EventsCommandHandler
             await foreach (var one in _mycelium.WatchEventsAsync(window.Token))
             {
                 received++;
-                _writer.WriteLine($"{_clock():HH:mm:ss}  {one.Name}  {one.Data}");
+                _writer.WriteLine(string.Create(CultureInfo.InvariantCulture, $"{_clock():HH:mm:ss}  {one.Name}  {one.Data}"));
             }
         }
         catch (OperationCanceledException) when (window.IsCancellationRequested)

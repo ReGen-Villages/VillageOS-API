@@ -2,6 +2,7 @@ using System.Net;
 using System.Text.Json;
 using Moq;
 using Xunit;
+using vos.Tests.Shared;
 using static vos.Taproot.Tests.BrokerAnswers;
 
 namespace vos.Taproot.Tests;
@@ -373,7 +374,7 @@ public class ListCommandHandlerTests
             + "\"IsRunning\":true,\"ProcessId\":4242,\"IsExternal\":true,\"LastContactTime\":\"2026-09-20T10:16:00Z\",\"ConsecutiveFailures\":3}]");
         _myceliumMock.Setup(b => b.GetAllServicesAsync()).ReturnsAsync(json);
 
-        await ExecuteHandler("services");
+        await TestCulture.InAsync(TestCulture.DottedTime, () => ExecuteHandler("services"));
 
         var output = _writer.ToString();
         Assert.Contains("Requests: 12, average 25 ms, 2 error(s), last 2026-09-20T10:15:30Z", output);

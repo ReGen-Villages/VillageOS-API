@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.Json;
 
 namespace vos.Taproot
@@ -346,7 +347,7 @@ namespace vos.Taproot
                 line += $", average {Math.Round(average)} ms, {stats.GetIntOrDefault("ErrorCount")} error(s)";
             }
             if (stats.GetNullableDateTime("LastRequestUtc") is { } lastRequest)
-                line += $", last {lastRequest:yyyy-MM-ddTHH:mm:ssZ}";
+                line += $", last {InUtc(lastRequest)}";
             _writer.WriteLine(line);
         }
 
@@ -356,9 +357,11 @@ namespace vos.Taproot
             if (service.IsTrue("IsExternal"))
                 parts.Add("external");
             if (service.GetNullableDateTime("LastContactTime") is { } lastContact)
-                parts.Add($"last contact {lastContact:yyyy-MM-ddTHH:mm:ssZ}");
+                parts.Add($"last contact {InUtc(lastContact)}");
             _writer.WriteLine($"    Process: {string.Join(", ", parts)}");
         }
+
+        private static string InUtc(DateTime time) => time.ToString("yyyy-MM-ddTHH:mm:ssZ", CultureInfo.InvariantCulture);
 
         private static string ResolveDisplayName(string serviceName, string handlerId, Dictionary<string, string> nameMap)
         {

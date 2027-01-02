@@ -73,6 +73,22 @@ describe('validatePipeline', () => {
     expect(validatePipeline(nodes, [])).toEqual([]);
   });
 
+  it('names a port its box no longer has, rather than showing an identifier', () => {
+    const nodes = [node('gather', [port('levels', 'out')]), node('measure', [])];
+    const edges: ValidationEdge[] = [{ source: 'gather', sourceHandle: 'levels', target: 'measure', targetHandle: 'port-9', targetPortName: 'copy' }];
+    expect(validatePipeline(nodes, edges).map((issue) => issue.message))
+      .toEqual(['This wire is not attached at both ends: gather.levels → measure.copy']);
+  });
+
+  it('reports a wire between two types that do not fit, and still counts the input as filled', () => {
+    const typed = (portName: string, direction: 'in' | 'out', type: string) => ({ ...port(portName, direction, direction === 'in'), type });
+    const nodes = [node('gather', [typed('level', 'out', 'number')]), node('measure', [typed('subject', 'in', 'object')])];
+    const edges: ValidationEdge[] = [{ source: 'gather', sourceHandle: 'level', target: 'measure', targetHandle: 'subject' }];
+    expect(validatePipeline(nodes, edges).map((issue) => [issue.kind, issue.message])).toEqual([
+      ['wire-types-do-not-fit', 'The types of this wire do not fit: gather.level gives number, measure.subject takes object'],
+    ]);
+  });
+
   it('reports a dangling wire whose target node does not exist', () => {
     const nodes = [node('src', [port('out1', 'out')])];
     const edges: ValidationEdge[] = [{ source: 'src', sourceHandle: 'out1', target: 'ghost', targetHandle: 'in1' }];
@@ -247,5 +263,22 @@ describe('the retry settings a node carries', () => {
 
   it('judges no other number while the count is empty, because the orchestrator then reads none of them', () => {
     expect(retryIssues({ pauseGrowth: 0.5 })).toEqual([]);
+  });
+});
+
+describe('the number of items a node runs at once', () => {
+  const issuesFor = (itemsAtOnce: number | null | undefined) =>
+    validatePipeline([{ id: 'fetch', label: 'Fetch', ports: [], itemsAtOnce }], [])
+      .filter((issue) => issue.kind === 'items-at-once-out-of-range');
+
+  it.each([['none', 0], ['part of an item', 1.5], ['text that is no number', Number.NaN]])(
+    'reports %s, which the orchestrator refuses before anything runs', (_, itemsAtOnce) => {
+      expect(issuesFor(itemsAtOnce)).toEqual([expect.objectContaining({ nodeId: 'fetch', message: expect.stringContaining('Fetch') })]);
+    });
+
+  it('accepts one, a node that states none and one whose number was cleared', () => {
+    expect(issuesFor(1)).toEqual([]);
+    expect(issuesFor(null)).toEqual([]);
+    expect(issuesFor(undefined)).toEqual([]);
   });
 });
