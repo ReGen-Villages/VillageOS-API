@@ -58,6 +58,7 @@ public static class LandIntakeRoles
     public static readonly Role SubmitterLiteStudyEdition = new("submitterLiteStudyEdition", new("085e15cf-ddcb-594b-a289-b530147a6a96"));
     public static readonly Role RootPlace = new("rootPlace", new("18d228a8-2bed-5b05-8026-2526cf939dfd"));
     public static readonly Role PlaceNesting = new("placeNesting", new("c3c9edde-b271-5a52-8f23-cc6bae9ea1d1"));
+    public static readonly Role RulesBinding = new("rulesBinding", new("2a001af2-68af-55fa-ad18-91d29d3de4d6"));
     public static readonly Role PlaceArchetype = new("placeArchetype", new("8360ea47-ae00-5727-bc79-27a518276327"));
     public static readonly Role ProvidedVariable = new("providedVariable", new("711cabb4-98b0-51ec-8448-5da579a7712d"));
     public static readonly Role YearsComparedBy = new("yearsComparedBy", new("7be0ee8f-50c8-562d-8abb-6f5bd4807125"));
@@ -140,7 +141,7 @@ public static class LandIntakeRoles
         PersonalDetail, SharedDocument, Shares, BoundarySource, .. BoundarySourceRoles, ObtainedBy, HazardType, Assesses, HazardLevel,
         ReportedLevel, SubmissionDisposition, ResolvedAs, Theme, SubmitterProDataPage, SubmitterLiteDataPage,
         SubmitterLocationPage, SubmitterProVillagePage, SubmitterProLayoutPage, SubmitterProStudyEdition, SubmitterLiteStudyEdition, RootPlace,
-        PlaceNesting,
+        PlaceNesting, RulesBinding,
         PlaceArchetype, ProvidedVariable, YearsComparedBy, SharedWhereEqual, AreaNameLookup, LocalAreaNameLookup, HazardDivisionLookup, ParcelLookup,
         PlaceSearch, SourceCoverage, AwaitingDiscovery, DiscoveredVocabulary, StudiedSite, ServiceOrder, Parcel,
         Project, ProgrammeAllocation, HazardAssessment, SubmittedSource, Submission, Observed, BasemapSource,

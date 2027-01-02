@@ -69,6 +69,7 @@ try
     builder.Services.AddModelClock<MyceliumRelationshipClient>("Forage");
     builder.Services.AddSingleton<CoverageLedger>();
     builder.Services.AddSingleton<DivisionResolver>();
+    builder.Services.AddSingleton<SitePlacesWriter>();
     builder.Services.AddSingleton<VocabularyEdgeWriter>();
     builder.Services.AddSingleton<EarlierSiteSearch>();
     builder.Services.AddSingleton<CopiedRelationships>();
@@ -81,6 +82,7 @@ try
         sp.GetRequiredService<CoveringSourceService>(),
         sp.GetRequiredService<CoverageLedger>(),
         sp.GetRequiredService<DivisionResolver>(),
+        sp.GetRequiredService<SitePlacesWriter>(),
         sp.GetRequiredService<VocabularyEdgeWriter>(),
         sp.GetRequiredService<EarlierSiteSearch>(),
         sp.GetRequiredService<CopiedRelationships>(),

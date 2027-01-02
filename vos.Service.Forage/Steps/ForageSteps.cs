@@ -66,6 +66,7 @@ public sealed class ForageSteps : DagNodeService
     private readonly CoveringSourceService _coveringSources;
     private readonly CoverageLedger _ledger;
     private readonly DivisionResolver _divisions;
+    private readonly SitePlacesWriter _sitePlaces;
     private readonly VocabularyEdgeWriter _vocabularyEdges;
     private readonly EarlierSiteSearch _earlierSites;
     private readonly CopiedRelationships _copiedRelationships;
@@ -80,6 +81,7 @@ public sealed class ForageSteps : DagNodeService
         CoveringSourceService coveringSources,
         CoverageLedger ledger,
         DivisionResolver divisions,
+        SitePlacesWriter sitePlaces,
         VocabularyEdgeWriter vocabularyEdges,
         EarlierSiteSearch earlierSites,
         CopiedRelationships copiedRelationships,
@@ -89,6 +91,7 @@ public sealed class ForageSteps : DagNodeService
         _coveringSources = coveringSources;
         _ledger = ledger;
         _divisions = divisions;
+        _sitePlaces = sitePlaces;
         _vocabularyEdges = vocabularyEdges;
         _earlierSites = earlierSites;
         _copiedRelationships = copiedRelationships;
@@ -125,6 +128,7 @@ public sealed class ForageSteps : DagNodeService
         var siteId = ThingIdOn(context, "site");
         var coverage = await SiteCoverageAsync(siteId, cancellationToken);
         var region = await _divisions.RegionAsync(siteId, coverage, context.Deadline, cancellationToken);
+        await _sitePlaces.RelateAsync(siteId, cancellationToken);
         var address = coverage.Address.ToDictionary(value => value.Key, value => (object)value.Value, StringComparer.OrdinalIgnoreCase);
         foreach (var (name, value) in region.Values) address[name] = value;
         if (region.Missing is { } missing) address[MissingDivisionField] = missing;
