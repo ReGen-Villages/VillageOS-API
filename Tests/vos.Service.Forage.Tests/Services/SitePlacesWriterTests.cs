@@ -27,7 +27,7 @@ public class SitePlacesWriterTests
 
     private ModelBuilder WithTheRoleBound() => _model.Bound(LandIntakeRoles.RulesBinding, UnderRulesOf);
 
-    private async Task RelateAsync(HttpStatusCode answer = HttpStatusCode.OK)
+    private async Task RelateAsync(HttpStatusCode answer = HttpStatusCode.OK, bool theModelCanBeRead = true)
     {
         var mycelium = new MockHttpMessageHandler(request =>
         {
@@ -35,7 +35,7 @@ public class SitePlacesWriterTests
             return new HttpResponseMessage(answer) { Content = new StringContent("{}") };
         });
         var writer = new SitePlacesWriter(
-            new OneSnapshot(_model.Build()),
+            new OneSnapshot(theModelCanBeRead ? _model.Build() : null),
             new MyceliumRelationshipClient(
                 new PerCallHttpClientFactory(mycelium), NullLogger<MyceliumRelationshipClient>.Instance,
                 "http://localhost:7243", new LaunchToken("test-token")),
@@ -143,12 +143,25 @@ public class SitePlacesWriterTests
         _writes.Should().ContainSingle();
     }
 
-    private sealed class OneSnapshot(SnapshotDocument snapshot) : ISubscriptionClient
+    [Fact]
+    public async Task A_model_that_cannot_be_read_does_not_stop_the_step_and_gets_nothing_written()
+    {
+        WithTheRoleBound().Relate(Site, "isIn", "Poland");
+
+        var relate = () => RelateAsync(theModelCanBeRead: false);
+
+        await relate.Should().NotThrowAsync();
+        _writes.Should().BeEmpty();
+    }
+
+    private sealed class OneSnapshot(SnapshotDocument? snapshot) : ISubscriptionClient
     {
         public event Action? Reconnected { add { } remove { } }
 
         public Task<SnapshotReadResult> ReadSnapshotAsync(SubscriptionSelector selector, CancellationToken ct = default) =>
-            Task.FromResult(new SnapshotReadResult(0, snapshot));
+            snapshot is null
+                ? Task.FromException<SnapshotReadResult>(new HttpRequestException("the broker does not answer"))
+                : Task.FromResult(new SnapshotReadResult(0, snapshot));
 
         public Task<SubscribeResult> SubscribeAsync(SubscriptionSelector selector, CancellationToken ct = default) =>
             throw new NotSupportedException();
