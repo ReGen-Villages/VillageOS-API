@@ -46,11 +46,11 @@ public class SnapshotsCommandHandlerTests
     {
         MyceliumReports(resolutions: 1000, retries: 40, lockedPasses: 5);
 
-        await TestCulture.InAsync(TestCulture.Display, () => ExecuteHandler(""));
+        await TestCulture.InAsync(TestCulture.CommaDecimal, () => ExecuteHandler(""));
 
         var output = _writer.ToString();
-        Assert.Contains("4.0%", output);
-        Assert.Contains("0.5%", output);
+        Assert.Contains("   4.0 % of resolutions", output);
+        Assert.Contains("   0.5 % of resolutions", output);
     }
 
     // The totals include the seed load, so the output has to say what a run's rate needs.

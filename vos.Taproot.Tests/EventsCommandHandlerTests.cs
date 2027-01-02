@@ -1,6 +1,7 @@
 using FluentAssertions;
 using Moq;
 using Xunit;
+using vos.Tests.Shared;
 using static vos.Taproot.Tests.BrokerAnswers;
 
 namespace vos.Taproot.Tests;
@@ -29,10 +30,10 @@ public class EventsCommandHandlerTests
         _myceliumMock.Setup(c => c.WatchEventsAsync(It.IsAny<CancellationToken>()))
             .Returns(Events(new ServerSentEvent("ThingCreated", "{\"Id\":\"a\"}"), new ServerSentEvent("PropertyChanged", "{\"Id\":\"b\"}")));
 
-        await Execute("watch --for=5");
+        await TestCulture.InAsync(TestCulture.DottedTime, () => Execute("watch --for=5"));
 
         _writer.ToString().Should().Be(
-            "12:00:00  ThingCreated  {\"Id\":\"a\"}\n"
+            "12:00:00 ThingCreated  {\"Id\":\"a\"}\n"
             + "12:00:00  PropertyChanged  {\"Id\":\"b\"}\n"
             + "Watched 2 event(s) in 5 s.\n");
     }
