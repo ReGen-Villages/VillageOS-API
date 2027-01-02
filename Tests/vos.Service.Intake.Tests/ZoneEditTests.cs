@@ -3,15 +3,20 @@ using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
 using FluentAssertions;
+using vos.Service.Intake.Helpers;
+using vos.Service.Intake.Services;
+using vos.Service.Shared;
 using vos.Service.Shared.Roles;
 using Xunit;
 using static vos.Service.Intake.Tests.StudyChangeModel;
+using ZoneChange = vos.Service.Intake.Models.ZoneChange;
 
 namespace vos.Service.Intake.Tests;
 
 public class ZoneEditTests : SignedInStudyTests
 {
-    private static readonly string ThisAddress = BrokerSnapshot.AddressOn("Willow Bend");
+    private const string SubmitterRoute = "/submissions/zones";
+    private static readonly string ThisAddress =BrokerSnapshot.AddressOn("Willow Bend");
     private static readonly Guid FromAFile = new("3a0f4c0e-8f0e-4b53-9c1d-5a0c7c2f6b10");
     private static readonly Guid Border = Named("LeastDistanceToTheBorder");
 
@@ -27,9 +32,22 @@ public class ZoneEditTests : SignedInStudyTests
     {
         await using var factory = Holding(model);
         using var client = factory.CreateClient();
-        var response = await PostWithATicketAsync(
-            factory, client, "/submissions/zones", new { submissionId = WillowBend.SubmissionId, emailAddress = ThisAddress, zone }, ThisAddress);
+        var response = await AsSubmitterAsync(factory, client, zone);
         return (response, await response.Content.ReadFromJsonAsync<JsonElement>());
+    }
+
+    private static Task<HttpResponseMessage> AsSubmitterAsync(
+        IntakeWebApplicationFactory factory, HttpClient client, object? zone, string submissionId = WillowBend.SubmissionId, string? ticketFor = null) =>
+        PostWithATicketAsync(factory, client, SubmitterRoute, new { submissionId, emailAddress = ThisAddress, zone }, ticketFor ?? ThisAddress);
+
+    private static async Task<HttpResponseMessage> AsReviewerAsync(HttpClient client, string? token, Guid? site = null)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Post, $"/sites/{site ?? Site}/zones")
+        {
+            Content = JsonContent.Create(new { zone = new { corners = Triangle() } }),
+        };
+        if (token is not null) request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+        return await client.SendAsync(request);
     }
 
     private async Task RefusedAsync(Func<StudyChangeModel> model, object? zone, string code)
@@ -263,13 +281,8 @@ public class ZoneEditTests : SignedInStudyTests
         var person = AcceptedSignIn("ada", "editor");
         await using var factory = Holding(Model);
         using var client = factory.CreateClient();
-        using var request = new HttpRequestMessage(HttpMethod.Post, $"/sites/{Site}/zones")
-        {
-            Content = JsonContent.Create(new { zone = new { corners = Triangle() } }),
-        };
-        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", person);
 
-        var response = await client.SendAsync(request);
+        var response = await AsReviewerAsync(client, person);
 
         response.StatusCode.Should().Be(HttpStatusCode.OK);
         Fragments.Should().ContainSingle().Which.Bearer.Should().Be(person);
@@ -277,14 +290,58 @@ public class ZoneEditTests : SignedInStudyTests
     }
 
     [Fact]
-    public async Task A_zone_is_not_changed_without_a_sign_in()
+    public async Task Another_submitters_site_takes_no_zone()
+    {
+        await using var factory = Holding(Model);
+        using var client = factory.CreateClient();
+        var zone = new { corners = Triangle() };
+
+        var anothersReference = await AsSubmitterAsync(factory, client, zone, BrokerSnapshot.OtherSubmissionId);
+        var anothersTicket = await AsSubmitterAsync(factory, client, zone, ticketFor: "someone@example.test");
+        var noTicket = await client.PostAsJsonAsync(SubmitterRoute, new { submissionId = WillowBend.SubmissionId, emailAddress = ThisAddress, zone });
+
+        anothersReference.StatusCode.Should().Be(HttpStatusCode.NotFound);
+        (await RefusalReading.ReadAsync(anothersReference)).Code.Should().Be("notYourSubmission");
+        anothersTicket.StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        noTicket.StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        Fragments.Should().BeEmpty();
+    }
+
+    [Theory]
+    [InlineData("""{"id":"3a0f4c0e-8f0e-4b53-9c1d-5a0c7c2f6b10","source":"Plan 12"}""", true)]
+    [InlineData("""{"id":"3a0f4c0e-8f0e-4b53-9c1d-5a0c7c2f6b10","remove":true}""", false)]
+    public async Task A_zone_of_another_site_is_neither_changed_nor_removed(string zone, bool isRefused)
+    {
+        var anotherSite = StableIdentity.Derive(BrokerSnapshot.OtherSubmissionId, "site");
+        var (response, _) = await SubmitAsync(() => Model().WithAZone(FromAFile, site: anotherSite), JsonSerializer.Deserialize<JsonElement>(zone));
+
+        response.StatusCode.Should().Be(isRefused ? HttpStatusCode.BadRequest : HttpStatusCode.OK);
+        Fragments.Should().BeEmpty();
+        Withdrawn.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task A_viewer_nobody_signed_in_and_an_unknown_site_change_no_zone()
     {
         await using var factory = Holding(Model);
         using var client = factory.CreateClient();
 
-        var response = await client.PostAsJsonAsync($"/sites/{Site}/zones", new { zone = new { corners = Triangle() } });
+        (await AsReviewerAsync(client, AcceptedSignIn("ada", "viewer"))).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        (await AsReviewerAsync(client, token: null)).StatusCode.Should().Be(HttpStatusCode.Unauthorized);
+        (await AsReviewerAsync(client, AcceptedSignIn("ada", "editor"), Guid.NewGuid())).StatusCode.Should().Be(HttpStatusCode.NotFound);
+        Fragments.Should().BeEmpty();
+    }
 
-        response.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
-        _asked.Should().BeEmpty();
+    [Fact]
+    public void A_zone_is_asked_for_by_identifier_with_its_limits_and_nothing_else_the_site_has()
+    {
+        var model = Model().Build();
+        var selector = new ZoneEdit(new ZoneChange(FromAFile, null, null, null, null), ZoneReader.Read(model), DateTimeOffset.UnixEpoch)
+            .Selector(WillowBend.SubmissionId, StudyChangeReader.ReadInputs(model));
+
+        selector.Ids.Should().Contain(
+            [Site, Study, Submission, FromAFile, LimitOfZone(FromAFile, "MostHomesPerHectare"), Zone(1), Zone(SubmissionLimits.MostDrawnZones), Named("HomesUse")]);
+        selector.Traverse.Should().NotContain(rule => rule.Predicate == SubmissionFragmentComposer.HasPredicateName);
+        selector.Relationships.Should().Contain(rule => rule.Predicate == SubmissionFragmentComposer.HasPredicateName && rule.Direction == "incoming");
     }
 }

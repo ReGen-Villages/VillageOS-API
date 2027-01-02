@@ -189,7 +189,7 @@ internal sealed class StudyChangeModel
             .Bind(LandIntakeRoles.ZoneUse, "ZoneUse").Bind(LandIntakeRoles.CodeLimit, "CodeLimit");
     }
 
-    public StudyChangeModel WithAZone(Guid zone, string layerKind = "PlanningZone", double south = 10.0) =>
+    public StudyChangeModel WithAZone(Guid zone, string layerKind = "PlanningZone", double south = 10.0, Guid? site = null) =>
         Thing(zone, "Willow Bend Site zone", ("geometry", new
             {
                 type = "Polygon",
@@ -197,7 +197,7 @@ internal sealed class StudyChangeModel
             }))
             .Relate(zone, "is", Named("SiteLayerFeature"))
             .Relate(zone, "ofLayerKind", Named(layerKind))
-            .Relate(Site, "has", zone);
+            .Relate(site ?? Site, "has", zone);
 
     public StudyChangeModel LimitingTheZone(Guid zone, string limited, double figure, string source) =>
         Thing(LimitOfZone(zone, limited), $"Willow Bend Site zone {limited}", ("limitFigure", figure), ("statedSource", source))
