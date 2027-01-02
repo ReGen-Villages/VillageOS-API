@@ -1,3 +1,4 @@
+using vos.Service.Phyllotaxis.Placement;
 using vos.Service.Shared.Roles;
 
 namespace vos.Service.Phyllotaxis.Services;
@@ -89,6 +90,11 @@ public static class PhyllotaxisRoles
     public static readonly Role FoodBuildingDoesNotFit = Named("foodBuildingDoesNotFit");
     public static readonly Role GreenhousesDoNotFit = Named("greenhousesDoNotFit");
 
+    public static readonly Role ZoneLeavesNoRoom = Named("zoneLeavesNoRoom");
+
+    public static readonly Role LeastDistanceToTheBorder = Named("leastDistanceToTheBorder");
+    public static readonly Role LeastDistanceToAStreet = Named("leastDistanceToAStreet");
+
     public static readonly Role UnstableGround = Named("unstableGround");
     public static readonly Role SharedShapeNotRead = Named("sharedShapeNotRead");
     public static readonly Role FlowingStormWater = Named("flowingStormWater");
@@ -109,6 +115,17 @@ public static class PhyllotaxisRoles
     ];
 
     public static readonly IReadOnlyList<Role> Zones = [InTheCore, BesideTheCore, OutsideTheCore];
+
+    public static readonly IReadOnlyDictionary<Role, LandUse> UsesOfTheLand = new Dictionary<Role, LandUse>
+    {
+        [Named("homesUse")] = LandUse.Homes,
+        [Named("servicesUse")] = LandUse.Services,
+        [Named("parksUse")] = LandUse.Parks,
+        [Named("technicalFacilitiesUse")] = LandUse.TechnicalFacilities,
+        [Named("foodProductionUse")] = LandUse.FoodProduction,
+        [Named("waterReservoirsUse")] = LandUse.Reservoirs,
+        [Named("windTurbinesUse")] = LandUse.WindTurbines,
+    };
 
     public static readonly IReadOnlyList<Role> BasesInEachNeighbourhood = [PerNeighbourhood, PerNeighbourhoodWithoutTheMainPlaceOfWorship];
 

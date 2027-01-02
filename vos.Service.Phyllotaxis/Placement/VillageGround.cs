@@ -46,6 +46,9 @@ public sealed record VillageGround(StreetFrame Frame, Border Border, TerrainGrid
     public bool ZonesAllow(GroundRectangle plot, LandUse use) =>
         Zones.Count == 0 || SamplesOf(plot).All(point => Zones.All(zone => zone.Allows(point, use, Border)));
 
+    public bool ZonesAllowAReservoir(Point centre, double radiusMetres) =>
+        ZonesAllow(new GroundRectangle(centre, 2 * radiusMetres, 2 * radiusMetres, 0), LandUse.Reservoirs);
+
     public bool AZoneForbids(Point point, LandUse use) => Zones.Any(zone => zone.UsesNotAllowed.Contains(use) && zone.Holds(point));
 
     public double LeastToAStreetMetresAt(GroundRectangle plot) =>
