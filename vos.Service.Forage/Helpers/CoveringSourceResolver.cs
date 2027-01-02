@@ -119,7 +119,7 @@ public static class CoveringSourceResolver
     // shape anyone has needed. Far beyond that, and costing one unused set expansion per level, which
     // is cheaper than a second round trip to learn the true depth. Same reasoning as the endpoint
     // template chain in Tributary.
-    private const int PlaceNestingDepth = 16;
+    public const int PlaceNestingDepth = 16;
 
     // A traversal never brings the predicate Thing it follows, so the platform's own predicates are asked for by name
     // and every other arrives through its role's binding.
@@ -770,7 +770,7 @@ public static class CoveringSourceResolver
     // The site's own Place and every Place containing it, grouped by how many nesting relationships away each
     // stands. The nesting is what makes a source covering the root cover every site under it without
     // naming any of them; the grouping is what lets the nearest Place's value win an address name.
-    private static List<List<Guid>> PlacesByDepth(SnapshotDocument snapshot, Guid siteId, IReadOnlyCollection<Guid> isIn)
+    public static List<List<Guid>> PlacesByDepth(SnapshotDocument snapshot, Guid siteId, IReadOnlyCollection<Guid> isIn)
     {
         var levels = new List<List<Guid>>();
         var seen = new HashSet<Guid> { siteId };

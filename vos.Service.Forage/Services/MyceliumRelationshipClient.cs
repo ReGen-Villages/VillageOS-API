@@ -38,11 +38,16 @@ public sealed class MyceliumRelationshipClient : MyceliumClientBase, ICoverageWr
     public Task<WriteOutcome> WriteRelationshipAsync(
         string name, Guid subjectId, Guid predicateId, Guid targetId, IReadOnlyList<Guid> replacedTargetIds,
         CancellationToken cancellationToken) =>
+        WriteTargetsAsync(name, subjectId, predicateId, [targetId], replacedTargetIds, cancellationToken);
+
+    public Task<WriteOutcome> WriteTargetsAsync(
+        string name, Guid subjectId, Guid predicateId, IReadOnlyList<Guid> addedTargetIds, IReadOnlyList<Guid> removedTargetIds,
+        CancellationToken cancellationToken) =>
         PostFragmentAsync(name, new
         {
             name,
-            relationships = new[] { new { subject = subjectId, predicate = predicateId, target = targetId } },
-            retractions = replacedTargetIds.Select(replaced => new { subject = subjectId, predicate = predicateId, target = replaced }),
+            relationships = addedTargetIds.Select(added => new { subject = subjectId, predicate = predicateId, target = added }),
+            retractions = removedTargetIds.Select(removed => new { subject = subjectId, predicate = predicateId, target = removed }),
         }, cancellationToken);
 
     public Task<WriteOutcome> WriteRelationshipsAsync(

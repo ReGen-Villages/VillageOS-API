@@ -75,6 +75,7 @@ unresolved list either, because nothing knew to look for it.
 | Predicate | Reads | Why |
 |---|---|---|
 | `isIn` | `Site isIn Place`, `Place isIn Place` | Where the site is, and what contains that. Walked upwards from a site, and downwards from the Places a source covers when a source is being offered, through at most `CoveringSourceResolver.PlaceNestingDepth` levels. |
+| `underRulesOf` | `Site underRulesOf Place` | Whose building rules reach the site: the Place it is in and each Place that contains it, except the root. Forage writes it, and takes back a Place that no longer contains the site. A model that binds no `rulesBinding` role gets none. |
 | `covers` | `OpenDataSource covers Place` | Where a source applies. Several `covers` relationships are fine; the source is still selected once. |
 | `resolvedBy` | `OpenDataSource resolvedBy Endpoint` | Which Tributary registration a call goes through. A relation, not a copied name, so renaming the registration cannot strand the source. |
 | `resolvesOnto` | `OpenDataSource resolvesOnto archetype` | What a source's readings are about, where that is not the site itself. A source naming an archetype is called once per Thing the site `has` of it, with that Thing as the call's subject — the hazard portal grades one assessment per call, and the soil source reads one soil horizon per call. |
@@ -142,8 +143,8 @@ and runs no discovery service: its sites still enter the state, and nothing star
 The Site discovery drawing is a box for each step, in this order:
 
 1. **Resolve region** (Forage) works out the site's administrative division where the model supplies
-   none — see [Resolving the hazard division](#resolving-the-hazard-division) — and hands on the
-   address the calls are made with.
+   none — see [Resolving the hazard division](#resolving-the-hazard-division) — relates the site to
+   the Places whose building rules reach it, and hands on the address the calls are made with.
 2. **Plan comparisons** (Forage) plans the sources of the series another source's years are compared by,
    and leaves out one an earlier site at the same position has already been answered by.
 3. **Fetch comparisons** (Tributary's fetch step) makes those calls. Their answers also state the grid
