@@ -109,6 +109,18 @@ public class StudyReadingTests
             .Equal(LandIntakeRoles.StudiedSite.Id, PlatformRoles.Holding.Id, LandIntakeRoles.PlaceNesting.Id, null);
     }
 
+    [Theory]
+    [InlineData(null, 1)]
+    [InlineData(2, 2)]
+    public void What_the_study_and_its_site_hold_is_followed_as_deep_as_the_step_asks(int? asked, int depth)
+    {
+        var selector = asked is { } deep
+            ? StudyReading.Selector(_model.Study, TestRoles, [], [], [], [], deep)
+            : StudyReading.Selector(_model.Study, TestRoles, [], [], [], []);
+
+        selector.Traverse!.Single(rule => rule.PredicateRole == PlatformRoles.Holding.Id).Depth.Should().Be(depth);
+    }
+
     [Fact]
     public void What_the_study_let_go_is_looked_for_from_what_it_holds_and_before_the_kinds_are_read()
     {

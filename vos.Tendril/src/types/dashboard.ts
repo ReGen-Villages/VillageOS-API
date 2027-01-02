@@ -942,7 +942,10 @@ export interface GridMapWidget {
  *  entry's `widthMetres` says, for a line whose own width is too small to be seen on a map.
  *
  *  A reader switches each of `groups` on and off with everything whose `group` is its `key`. A group that `startsOff`
- *  is drawn once a reader switches it on. */
+ *  is drawn once a reader switches it on.
+ *
+ *  `zones` are the parts of the site with uses and limits of their own, which a person who may change the study draws,
+ *  changes and removes. */
 export interface PlacesMapWidget {
   type: 'placesMap';
   title?: string;
@@ -982,6 +985,30 @@ export interface PlacesMapWidget {
     wordingKey?: string;
   }[];
   arrow?: { label: string; fromDegrees: Binding };
+  zones?: PlacesMapZones;
+}
+
+/** A row of `rows` is a zone where its `layerKindKey` column holds `layerKind`, so other layers of the site may be among the rows.
+ *  Its `usesNotAllowedKey` column holds the identifiers of uses, as a `related` binding with `identifier` answers them.
+ *  `uses` lists every use, worded by its `wordingKey` column. `limits` names the limits a person may state, and
+ *  `limitsStated` lists those that are stated, each with its zone, limit, figure and source in the columns named. */
+export interface PlacesMapZones {
+  label: string;
+  colour: string;
+  rows: Binding;
+  shapeKey: string;
+  layerKindKey: string;
+  layerKind: string;
+  usesNotAllowedKey: string;
+  sourceKey: string;
+  uses: Binding;
+  wordingKey: string;
+  limitsStated: Binding;
+  zoneKey: string;
+  limitKey: string;
+  figureKey: string;
+  limitSourceKey: string;
+  limits: { codeLimit: string; label: string; unit?: string }[];
 }
 
 /** Values along a line, from a one-row (west to east) or one-column (south to north) `vos.Grid` the

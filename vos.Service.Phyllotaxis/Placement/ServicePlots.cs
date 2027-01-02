@@ -11,6 +11,7 @@ public enum VillageZone
 public sealed record ServiceWanted(string Service, double SquareMetres, VillageZone Zone, int? Neighbourhood, bool PeopleLiveThere = false)
 {
     public bool IsOpenLand => Service is ParksAndPlaygrounds.Park or ParksAndPlaygrounds.Playground;
+    public LandUse Use => IsOpenLand ? LandUse.Parks : LandUse.Services;
 }
 
 public sealed record ServicePlot(ServiceWanted Wanted, BlockSlot Block, StreetRectangle InTheGrid, GroundRectangle OnTheGround);
@@ -101,7 +102,7 @@ public sealed class ServicePlots
             if (streets.Round.Any(onTheGround.Overlaps)
                 || openArms.Any(arm => !arm.Strip.Overlaps(inTheGrid) && arm.Pieces.Any(onTheGround.Overlaps))
                 || _placed.Any(plot => plot.OnTheGround.Overlaps(onTheGround))
-                || !_ground.Allows(onTheGround)) continue;
+                || !_ground.Allows(onTheGround, service.Use)) continue;
             _placed.Add(new ServicePlot(service, slot, inTheGrid, onTheGround));
             return true;
         }

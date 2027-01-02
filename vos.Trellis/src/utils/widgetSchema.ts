@@ -200,6 +200,12 @@ export const WIDGET_SCHEMAS: Record<Widget['type'], FieldSpecification[]> = {
       text('bearingKey', 'rowKey', true), text('colourKey', 'rowKey', true), text('wordingKey', 'rowKey', true),
     ]),
     group('arrow', [text('label'), binding('fromDegrees', 'number')]),
+    group('zones', [
+      text('label'), text('colour', undefined, true), binding('rows', 'rows'), text('shapeKey', 'rowKey', true), text('layerKindKey', 'rowKey', true),
+      text('layerKind', 'thing', true), text('usesNotAllowedKey', 'rowKey', true), text('sourceKey', 'rowKey', true), binding('uses', 'rows'),
+      text('wordingKey', 'rowKey', true), binding('limitsStated', 'rows'), text('zoneKey', 'rowKey', true), text('limitKey', 'rowKey', true),
+      text('figureKey', 'rowKey', true), text('limitSourceKey', 'rowKey', true), list('limits', [text('codeLimit', 'thing', true), text('label'), unit]),
+    ]),
   ],
   profileLine: [title, hint, binding('profile', 'shape'), group('span', [binding('from', 'number'), binding('to', 'number')]), format, unit],
   raisedSurface: [title, hint, binding('surface', 'shape'), number('exaggeration'), format, unit],

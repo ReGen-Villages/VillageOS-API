@@ -1,3 +1,4 @@
+using vos.Service.Phyllotaxis.Placement;
 using vos.Service.Shared.DagNode;
 using vos.Service.Shared.Geometry;
 using vos.Service.Shared.Roles;
@@ -10,10 +11,25 @@ public sealed record HeldElement(Guid Id, string Name, string KindName);
 
 public sealed record HeldEntrance(Guid Id, long Number, Position At, bool HasAHub);
 
+// A distance that the zone holds no limit for is 0.
+public sealed record HeldZone(SnapshotThing Feature, IReadOnlySet<LandUse> UsesNotAllowed, double LeastToTheBorderMetres, double LeastToAStreetMetres);
+
 public sealed class PlacementReading
 {
     private const string GridCodeProperty = "gridCode";
     private const string HubsProperty = "mobilityHubs";
+    private const string LimitFigureProperty = "limitFigure";
+
+    // The study's site holds its zones, and each zone holds its limits.
+    private const int HoldingDepth = 2;
+
+    private static readonly IReadOnlyList<Role> RelationshipsOfAZone = [LandIntakeRoles.DoesNotAllow, LandIntakeRoles.Limits];
+
+    public static readonly IReadOnlyList<Role> RolesOfZones =
+    [
+        LandIntakeRoles.PlanningZone, LandIntakeRoles.ZoneLimit, .. RelationshipsOfAZone, .. PhyllotaxisRoles.UsesOfTheLand.Keys,
+        PhyllotaxisRoles.LeastDistanceToTheBorder, PhyllotaxisRoles.LeastDistanceToAStreet, PhyllotaxisRoles.ZoneLeavesNoRoom,
+    ];
 
     private static readonly IReadOnlyList<Role> RolesNeeded =
     [
@@ -35,6 +51,9 @@ public sealed class PlacementReading
         IEnumerable<Guid> UnknownUntilShared(IEnumerable<Guid> kinds) => kinds.SelectMany(kind => model.TargetsOf(kind, PhyllotaxisRoles.LeavesUnknownUntilShared));
         GroundNotShared = [.. UnknownUntilShared(keptOff).Except(UnknownUntilShared(kindsShared))];
         LayerFeaturesKeptOff = [.. layerFeatures.Where(feature => model.TargetsOf(feature.Id, LandIntakeRoles.OfLayerKind).Any(keptOff.Contains))];
+        Zones = model.Declares(LandIntakeRoles.PlanningZone)
+            ? [.. layerFeatures.Where(feature => model.TargetsOf(feature.Id, LandIntakeRoles.OfLayerKind).Contains(model.Bound(LandIntakeRoles.PlanningZone))).Select(ZoneOf)]
+            : [];
 
         Reservoirs = [.. model.HeldBy(model.Study, LandIntakeRoles.Reservoir).OrderBy(thing => thing.Name, StringComparer.Ordinal).ThenBy(thing => thing.Id)];
         var hubsUnlessStated = model.Things([model.Bound(LandIntakeRoles.VillageEntrance)]).FirstOrDefault()?.StatedNumber(HubsProperty);
@@ -58,6 +77,7 @@ public sealed class PlacementReading
     public IReadOnlySet<double> RunoffCodesKeptOff { get; }
     public IReadOnlyList<Guid> GroundNotShared { get; }
     public IReadOnlyList<SnapshotThing> LayerFeaturesKeptOff { get; }
+    public IReadOnlyList<HeldZone> Zones { get; }
     public IReadOnlyList<SnapshotThing> Reservoirs { get; }
     public IReadOnlyList<HeldEntrance> Entrances { get; }
     public IReadOnlyList<HeldElement> HomeElements { get; }
@@ -67,7 +87,7 @@ public sealed class PlacementReading
     public IReadOnlyList<HeldElement> GreenhouseElements { get; }
     public IEnumerable<HeldElement> Elements => [.. HomeElements, .. ServiceElements, .. TechnicalElements, .. FoodBuildingElements, .. GreenhouseElements];
 
-    public static PlacementReading Of(SnapshotDocument snapshot, Guid studyId) => new(StudyReading.Of(snapshot, studyId, RolesNeeded, "the places"));
+    public static PlacementReading Of(SnapshotDocument snapshot, Guid studyId) => new(StudyReading.Of(snapshot, studyId, RolesNeeded, "the places", RolesOfZones));
 
     // What the Thing itself states comes before what its kinds state.
     public Role? NearestAmong(Guid thing, Role predicate, IReadOnlyList<Role> among) =>
@@ -75,8 +95,22 @@ public sealed class PlacementReading
             .Select(target => among.FirstOrDefault(role => Model.Bound(role) == target)).FirstOrDefault(role => role is not null);
 
     public static SubscriptionSelector Selector(Guid studyId) => StudyReading.Selector(
-        studyId, RolesNeeded, relationships: [LandIntakeRoles.OfLayerKind, .. PhyllotaxisRoles.Relationships],
-        standsForAHeldThing: [PhyllotaxisRoles.PlotFor], followedFromTheKinds: [PhyllotaxisRoles.KeepsOffGroundOf], tablesOfThePlace: []);
+        studyId, [.. RolesNeeded, .. RolesOfZones], relationships: [LandIntakeRoles.OfLayerKind, .. RelationshipsOfAZone, .. PhyllotaxisRoles.Relationships],
+        standsForAHeldThing: [PhyllotaxisRoles.PlotFor], followedFromTheKinds: [PhyllotaxisRoles.KeepsOffGroundOf], tablesOfThePlace: [],
+        holdingDepth: HoldingDepth);
+
+    private HeldZone ZoneOf(SnapshotThing feature)
+    {
+        var notAllowed = Model.TargetsOf(feature.Id, LandIntakeRoles.DoesNotAllow).ToHashSet();
+        var limits = Model.HeldBy(feature, LandIntakeRoles.ZoneLimit).ToList();
+        double Least(Role distance) =>
+            limits.Where(limit => Model.TargetsOf(limit.Id, LandIntakeRoles.Limits).Contains(Model.Bound(distance)))
+                .Select(limit => limit.StatedNumber(LimitFigureProperty)).OfType<double>().DefaultIfEmpty(0).Max();
+
+        return new HeldZone(
+            feature, PhyllotaxisRoles.UsesOfTheLand.Where(use => notAllowed.Contains(Model.Bound(use.Key))).Select(use => use.Value).ToHashSet(),
+            Least(PhyllotaxisRoles.LeastDistanceToTheBorder), Least(PhyllotaxisRoles.LeastDistanceToAStreet));
+    }
 
     private IReadOnlyList<HeldElement> ElementsUnder(Role kind) =>
     [

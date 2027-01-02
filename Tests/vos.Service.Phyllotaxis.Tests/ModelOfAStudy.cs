@@ -1,6 +1,7 @@
 using System.Net;
 using System.Text;
 using System.Text.Json;
+using vos.Service.Phyllotaxis.Placement;
 using vos.Service.Phyllotaxis.Services;
 using vos.Service.Shared.Geometry;
 using vos.Service.Shared.Roles;
@@ -36,7 +37,7 @@ public sealed class ModelOfAStudy
                  {
                      LandIntakeRoles.SiteStudy, LandIntakeRoles.StudiedSite, LandIntakeRoles.Parcel, LandIntakeRoles.SiteLayerFeature,
                      LandIntakeRoles.OfLayerKind, LandIntakeRoles.Reservoir, LandIntakeRoles.VillageEntrance, PlatformRoles.Holding,
-                 }.Concat(PhyllotaxisRoles.Places).Concat(PhyllotaxisRoles.Relationships).Concat(PhyllotaxisRoles.Reasons)
+                 }.Concat(PlacementReading.RolesOfZones).Concat(PhyllotaxisRoles.Places).Concat(PhyllotaxisRoles.Relationships).Concat(PhyllotaxisRoles.Reasons)
                  .Concat(PhyllotaxisRoles.GroundNotLookedAt).Concat(PhyllotaxisRoles.Drawn).Concat(PhyllotaxisRoles.Elements)
                  .Concat(PhyllotaxisRoles.Zones).Concat(PhyllotaxisRoles.BasesInEachNeighbourhood).Concat(PhyllotaxisRoles.StreetLayouts)
                  .Concat(PhyllotaxisRoles.PlacingOrders).Concat(PhyllotaxisRoles.PlacingOrdersBesideTheVillage))
@@ -202,10 +203,13 @@ public sealed class ModelOfAStudy
 
     public int CountOf(Role kind) => _relationships.Count(edge => edge.Predicate == Is && edge.Target == Bound(kind));
 
-    public Guid AddHomes(string kind, double? homes, double plots, double plotSquareMetres)
+    public Guid AddHomes(string kind, double? homes, double plots, double plotSquareMetres, double footprintSquareMetresPerHome = 20)
     {
         var element = AddElement(kind, PhyllotaxisRoles.HomeElement);
-        Figures[element] = new() { ["homes"] = homes, ["plots"] = plots, ["plotSquareMetres"] = plotSquareMetres };
+        Figures[element] = new()
+        {
+            ["homes"] = homes, ["plots"] = plots, ["plotSquareMetres"] = plotSquareMetres, ["footprintSquareMetresPerHome"] = footprintSquareMetresPerHome,
+        };
         return element;
     }
 
@@ -280,11 +284,24 @@ public sealed class ModelOfAStudy
 
     public void Undeclare(Role role) => _relationships.RemoveWhere(edge => edge.Subject == role.Id);
 
-    public void ShareALayer(Guid kind, object geometry)
+    public Guid ShareALayer(Guid kind, object geometry)
     {
         var feature = Hold(Site, LandIntakeRoles.SiteLayerFeature, Put(Guid.NewGuid(), "a shared shape", ("geometry", geometry)));
         Relate(feature, Bound(LandIntakeRoles.OfLayerKind), kind);
+        return feature;
     }
+
+    public Guid AddAZone(object geometry, params LandUse[] notAllowed)
+    {
+        var zone = ShareALayer(Bound(LandIntakeRoles.PlanningZone), geometry);
+        foreach (var use in PhyllotaxisRoles.UsesOfTheLand.Where(use => notAllowed.Contains(use.Value)))
+            Relate(zone, Bound(LandIntakeRoles.DoesNotAllow), Bound(use.Key));
+        return zone;
+    }
+
+    public void LimitTheZone(Guid zone, Role limit, double figure) => Relate(
+        Hold(zone, LandIntakeRoles.ZoneLimit, Put(Guid.NewGuid(), $"zone {limit.Word}", ("limitFigure", figure))),
+        Bound(LandIntakeRoles.Limits), Bound(limit));
 
     public static object Polygon(double west, double south, double east, double north) => new
     {
@@ -346,7 +363,7 @@ public sealed class ModelOfAStudy
     private static RelationshipEnds EndsOf(JsonElement edge) =>
         new(edge.GetProperty("Subject").GetGuid(), edge.GetProperty("Predicate").GetGuid(), edge.GetProperty("Target").GetGuid());
 
-    private SnapshotDocument Snapshot() => new(
+    public SnapshotDocument Snapshot() => new(
         1, [.. _things.Values],
         [.. _relationships.Select(edge => new SnapshotRelationship(Guid.NewGuid(), null, edge.Subject, edge.Predicate, edge.Target, [], null, []))]);
 

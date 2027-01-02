@@ -20,7 +20,7 @@ public static class MobilityHubs
         List<long> withoutRoom = [];
         foreach (var entrance in entrances)
         {
-            if (PlotsFor(entrance, squareMetresEach, assumptions).FirstOrDefault(plot => ground.IsFree(plot)) is not { } plot)
+            if (PlotsFor(entrance, squareMetresEach, assumptions).FirstOrDefault(plot => ground.IsFree(plot, LandUse.Services)) is not { } plot)
             {
                 withoutRoom.Add(entrance.Entrance);
                 continue;

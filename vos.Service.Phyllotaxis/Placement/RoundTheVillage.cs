@@ -48,13 +48,13 @@ internal static class RoundTheVillage
 
     // Takes the ground of the plot and of its lane.
     public static PlotFound TakeFirst(
-        FreeGround ground, VillageDrawnSoFar village, IEnumerable<PlaceBesideABlock> places, double squareMetres, double laneMetres, bool mayFlood = false,
+        FreeGround ground, VillageDrawnSoFar village, IEnumerable<PlaceBesideABlock> places, LandUse use, double squareMetres, double laneMetres, bool mayFlood = false,
         Func<GroundRectangle, bool>? isAllowed = null)
     {
         var because = WhyNoPlot.NoRoom;
         foreach (var plot in places.SelectMany(place => PlotsAt(place, squareMetres)))
         {
-            if (!ground.IsFree(plot, mayFlood) || isAllowed?.Invoke(plot) == false) continue;
+            if (!ground.IsFree(plot, use, mayFlood) || isAllowed?.Invoke(plot) == false) continue;
             because = WhyNoPlot.NoWay;
             if (AccessLanes.To(plot, ground, village.Streets, laneMetres, mayFlood) is not { } access) continue;
 

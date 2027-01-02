@@ -8,9 +8,10 @@ import type { FindingsAnswer } from '../publicPages/answeredFindings';
 import { refusalIn } from '../api/refusals';
 import { useEntranceChanges } from './entranceChanges';
 import { useStudyEditing } from './studyEditing';
+import { useZoneChanges } from './zoneChanges';
 
 vi.mock('../api/intakeApi', () => ({
-  intakeApi: { formOptions: vi.fn(), changeStudy: vi.fn(), changeEntrance: vi.fn(), askForPlaces: vi.fn(), studySources: vi.fn() },
+  intakeApi: { formOptions: vi.fn(), changeStudy: vi.fn(), changeEntrance: vi.fn(), changeZone: vi.fn(), askForPlaces: vi.fn(), studySources: vi.fn() },
 }));
 vi.mock('../api/findingsApi', () => ({ findingsApi: { readWithTicket: vi.fn(), reduceWithTicket: vi.fn() } }));
 vi.mock('../components/dashboard/DashboardSections', () => ({ DashboardSections: TurbinePlaces }));
@@ -25,16 +26,19 @@ const SESSION = { emailAddress: 'ana.ferreira@example.pt', projectName: 'Willow 
 const WORKING_OUT = 'The places are being worked out. They appear here as they arrive.';
 const NOT_WORKED_OUT = 'The places could not be worked out again, so they may be out of date.';
 const ENTRANCE = { latitude: 39.51, longitude: -8.41 };
+const ZONE = { id: 'zone-1', remove: true };
 const EARLIER = '2027-05-01T10:00:00Z';
 const LATER = '2027-05-01T10:00:05Z';
 
 function TurbinePlaces({ sections }: { sections: DashboardSection[]; context: ResolveContext }) {
   const editing = useStudyEditing();
   const changeEntrance = useEntranceChanges();
+  const changeZone = useZoneChanges();
   return (
     <section aria-label={sections[0].title}>
       <button onClick={() => editing?.edit({ thingId: STUDY, inputId: 'turbine-places', value: 5 })}>5</button>
       <button onClick={() => void changeEntrance?.(ENTRANCE).catch(() => {})}>Entrance</button>
+      <button onClick={() => void changeZone?.(ZONE).catch(() => {})}>Zone</button>
     </section>
   );
 }
@@ -148,6 +152,19 @@ describe('the Layout page of a study', () => {
     await after(0);
 
     expect(intakeApi.changeEntrance).toHaveBeenCalledExactlyOnceWith('submission-1', SESSION.emailAddress, ENTRANCE, 'ticket-5');
+    expect(read.mock.calls[readsBefore][3]).toBe('ticket-8');
+    expect(ask).toHaveBeenCalledTimes(2);
+  });
+
+  it('sends a zone under the ticket held, and asks for the places again', async () => {
+    vi.mocked(intakeApi.changeZone).mockReset().mockResolvedValue({ zone: null, ticket: 'ticket-8' });
+    await draw();
+    const readsBefore = read.mock.calls.length;
+
+    fireEvent.click(screen.getByRole('button', { name: 'Zone' }));
+    await after(0);
+
+    expect(intakeApi.changeZone).toHaveBeenCalledExactlyOnceWith('submission-1', SESSION.emailAddress, ZONE, 'ticket-5');
     expect(read.mock.calls[readsBefore][3]).toBe('ticket-8');
     expect(ask).toHaveBeenCalledTimes(2);
   });

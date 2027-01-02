@@ -10,7 +10,7 @@ public sealed record VillageRequest(VillageWanted Wanted, IReadOnlyDictionary<st
 {
     private const double SquareMetresPerHectare = 10_000;
 
-    private sealed record Homes(string Key, double Wanted, double Plots, double PlotSquareMetres)
+    private sealed record Homes(string Key, double Wanted, double Plots, double PlotSquareMetres, double FootprintSquareMetresPerHome)
     {
         public int OnAPlot => Math.Max(1, (int)Math.Ceiling(Wanted / Plots));
         public double LandForEach => PlotSquareMetres / OnAPlot;
@@ -33,9 +33,10 @@ public sealed record VillageRequest(VillageWanted Wanted, IReadOnlyDictionary<st
             if (figures[element.Id].NumberIfKnown("homes") is not { } wanted) return null;
             if (wanted <= 0) continue;
             if (figures[element.Id].NumberIfKnown("plots") is not { } plots || plots <= 0
-                || figures[element.Id].NumberIfKnown("plotSquareMetres") is not { } plotSquareMetres)
+                || figures[element.Id].NumberIfKnown("plotSquareMetres") is not { } plotSquareMetres
+                || figures[element.Id].NumberIfKnown("footprintSquareMetresPerHome") is not { } footprintSquareMetresPerHome)
                 return null;
-            homes.Add(new(KeyOf(element), wanted, plots, plotSquareMetres));
+            homes.Add(new(KeyOf(element), wanted, plots, plotSquareMetres, footprintSquareMetresPerHome));
         }
 
         List<Service> services = [];
@@ -73,7 +74,10 @@ public sealed record VillageRequest(VillageWanted Wanted, IReadOnlyDictionary<st
         var wholeHomes = InWholeHomes(homes);
         var asked = new VillageWanted(
             [.. homes.Select((kind, index) => (Kind: kind, Homes: wholeHomes[index])).Where(kind => kind.Homes > 0).OrderBy(kind => kind.Kind.LandForEach)
-                .Select(kind => new HomesWanted(kind.Kind.Key, kind.Homes, kind.Kind.PlotSquareMetres, kind.Kind.OnAPlot))],
+                .Select(kind => new HomesWanted(kind.Kind.Key, kind.Homes, kind.Kind.PlotSquareMetres, kind.Kind.OnAPlot)
+                {
+                    BuildingFootprintOnAPlotSquareMetres = kind.Kind.FootprintSquareMetresPerHome * kind.Kind.OnAPlot,
+                })],
             [.. inside.Where(service => service.SquareMetres > 0)], [.. beside.Where(land => land.Wanted.SquareMetres > 0)], neighbourhoods, entrances);
         // The square alone is no village.
         if (homes.Count == 0 && services.Count == 0) asked = asked with { Services = [] };

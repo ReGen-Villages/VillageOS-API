@@ -32,16 +32,27 @@ public sealed record VillageGround(StreetFrame Frame, Border Border, TerrainGrid
     // Each with the distance the built land keeps from it.
     public IReadOnlyList<KeepClear> Reservoirs { get; init; } = [];
 
+    public IReadOnlyList<ZoneOnTheGround> Zones { get; init; } = [];
+
     public GroundRectangle OnTheGround(StreetRectangle rectangle) =>
         new(Frame.ToGround(rectangle.Middle), rectangle.LengthAlong, rectangle.LengthAcross, Frame.BearingAt(rectangle.Middle));
 
-    public bool Allows(GroundRectangle rectangle, bool mayFlood = false)
-    {
-        if (ReachesAReservoir(rectangle)) return false;
-        var alongWidth = Shares(rectangle.WidthMetres);
-        var alongDepth = Shares(rectangle.DepthMetres);
-        return alongWidth.All(width => alongDepth.All(depth => Allows(rectangle.At(width, depth), mayFlood)));
-    }
+    public bool Allows(GroundRectangle plot, LandUse use, bool mayFlood = false) => Allows(plot, mayFlood) && ZonesAllow(plot, use);
+
+    // Without a use, because a street may cross every zone.
+    public bool Allows(GroundRectangle rectangle, bool mayFlood = false) =>
+        !ReachesAReservoir(rectangle) && SamplesOf(rectangle).All(point => Allows(point, mayFlood));
+
+    public bool ZonesAllow(GroundRectangle plot, LandUse use) =>
+        Zones.Count == 0 || SamplesOf(plot).All(point => Zones.All(zone => zone.Allows(point, use, Border)));
+
+    public bool ZonesAllowAReservoir(Point centre, double radiusMetres) =>
+        ZonesAllow(new GroundRectangle(centre, 2 * radiusMetres, 2 * radiusMetres, 0), LandUse.Reservoirs);
+
+    public bool AZoneForbids(Point point, LandUse use) => Zones.Any(zone => zone.UsesNotAllowed.Contains(use) && zone.Holds(point));
+
+    public double LeastToAStreetMetresAt(GroundRectangle plot) =>
+        Zones.Where(zone => zone.LeastToAStreetMetres > 0 && SamplesOf(plot).Any(zone.Holds)).Select(zone => zone.LeastToAStreetMetres).DefaultIfEmpty(0).Max();
 
     public bool Allows(Point point, bool mayFlood = false) =>
         Border.Holds(point) && !IsAtAReservoir(point) && (!Grid.IsKeptClear(point) || mayFlood && Grid.GroundAt(point) == Ground.Floods);
@@ -51,6 +62,12 @@ public sealed record VillageGround(StreetFrame Frame, Border Border, TerrainGrid
     public bool ReachesAReservoir(GroundRectangle rectangle) => Reservoirs.Any(reservoir => rectangle.DistanceTo(reservoir.Centre) < reservoir.RadiusMetres);
 
     private bool IsAtAReservoir(Point point) => Reservoirs.Any(reservoir => reservoir.Centre.DistanceTo(point) < reservoir.RadiusMetres);
+
+    private IEnumerable<Point> SamplesOf(GroundRectangle rectangle)
+    {
+        var alongDepth = Shares(rectangle.DepthMetres);
+        return Shares(rectangle.WidthMetres).SelectMany(width => alongDepth.Select(depth => rectangle.At(width, depth)));
+    }
 
     private IReadOnlyList<double> Shares(double lengthMetres)
     {

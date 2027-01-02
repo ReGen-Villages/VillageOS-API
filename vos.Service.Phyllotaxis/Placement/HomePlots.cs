@@ -1,6 +1,9 @@
 namespace vos.Service.Phyllotaxis.Placement;
 
-public sealed record HomesWanted(string Kind, int Homes, double PlotSquareMetres, int HomesOnAPlot);
+public sealed record HomesWanted(string Kind, int Homes, double PlotSquareMetres, int HomesOnAPlot)
+{
+    public double BuildingFootprintOnAPlotSquareMetres { get; init; }
+}
 
 public sealed record HomePlot(HomesWanted Wanted, BlockSlot Block, StreetRectangle InTheGrid, GroundRectangle OnTheGround, int Homes);
 
@@ -170,7 +173,9 @@ public sealed class HomePlots
 
             if (_homesHere.Any(home => home.InTheGrid.Overlaps(inTheGrid))) continue;
             var onTheGround = front.OnTheGround(_ground.Frame, inTheGrid);
-            if (_homesHere.Any(home => home.OnTheGround.Overlaps(onTheGround)) || _nearby.Any(onTheGround.Overlaps) || !_ground.Allows(onTheGround)) continue;
+            if (_homesHere.Any(home => home.OnTheGround.Overlaps(onTheGround)) || _nearby.Any(onTheGround.Overlaps)
+                || !_ground.Allows(onTheGround, LandUse.Homes)) continue;
+            if ((depth - _ground.LeastToAStreetMetresAt(onTheGround)) * width < wanted.BuildingFootprintOnAPlotSquareMetres) continue;
 
             var homes = Math.Min(wanted.HomesOnAPlot, _left[kind]);
             _left[kind] -= homes;

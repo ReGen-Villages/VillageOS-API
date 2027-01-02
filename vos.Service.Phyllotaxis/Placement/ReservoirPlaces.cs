@@ -57,12 +57,14 @@ public static class ReservoirPlaces
         Point? village,
         double builtRadiusMetres,
         double reservoirRadiusMetres,
-        ReservoirAssumptions assumptions)
+        ReservoirAssumptions assumptions,
+        Func<Point, bool>? isAllowedAt = null)
     {
         bool ClearOfVillage(Point centre) =>
             village is not { } villageCentre || villageCentre.DistanceTo(centre) > builtRadiusMetres + reservoirRadiusMetres + assumptions.ClearOfVillageMetres;
 
-        return ChooseByRulesInTurn(grid, bestCells, border, siteCentre, [ClearOfVillage], reservoirRadiusMetres, assumptions);
+        return ChooseByRulesInTurn(
+            grid, bestCells, border, siteCentre, [centre => ClearOfVillage(centre) && isAllowedAt?.Invoke(centre) != false], reservoirRadiusMetres, assumptions);
     }
 
     // A later rule is tried only for the places that the earlier ones leave open.

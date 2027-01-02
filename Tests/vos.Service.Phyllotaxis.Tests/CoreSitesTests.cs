@@ -129,6 +129,26 @@ public class CoreSitesTests
     }
 
     [Fact]
+    public void Ground_where_a_zone_forbids_homes_moves_the_core_off_it()
+    {
+        var best = CoreSites.Best(
+            Site(), BuiltRadius, CoreRadius, SiteRadius, null, DemoAssumptions.Core, point => point.DistanceTo(new Point(120, 150)) < 1)!;
+
+        best.Cell.Should().Be(new Cell(4, 3));
+        best.IsClear.Should().BeTrue();
+    }
+
+    [Fact]
+    public void Where_a_zone_forbids_homes_everywhere_the_core_is_not_said_to_lie_on_ground_kept_clear()
+    {
+        var best = CoreSites.Best(Site(), BuiltRadius, CoreRadius, SiteRadius, null, DemoAssumptions.Core, _ => true)!;
+
+        best.WhereAZoneForbidsHomes.Should().BeTrue();
+        best.InKeptClearGround.Should().BeFalse();
+        best.IsClear.Should().BeFalse();
+    }
+
+    [Fact]
     public void Ground_too_steep_on_average_for_walking_is_not_accessible()
     {
         var best = Best(Site(slope: (_, _) => 5.5));
