@@ -1,4 +1,5 @@
 using vos.Service.Forage.Helpers;
+using vos.Service.Shared.DagNode;
 using vos.Service.Shared.Roles;
 using vos.Service.Shared.Subscriptions;
 
@@ -31,10 +32,9 @@ public sealed class SitePlacesWriter
         {
             snapshot = (await _subscriptions.ReadSnapshotAsync(SelectorFor(siteId), cancellationToken)).Snapshot;
         }
-        catch (Exception exception) when (exception is not OperationCanceledException)
+        catch (Exception exception) when (exception is HttpRequestException || exception is TaskCanceledException && !cancellationToken.IsCancellationRequested)
         {
-            _logger.LogError(exception, "Could not read the places site {SiteId} is in; the next discovery run relates them", siteId);
-            return;
+            throw new FailureCanBeTriedAgainException($"Could not read which places site {siteId} is in: {exception.Message}");
         }
 
         if (snapshot.Bound(LandIntakeRoles.RulesBinding).FirstOrDefault() is not { } rulesBinding) return;
@@ -53,9 +53,12 @@ public sealed class SitePlacesWriter
 
         var outcome = await _mycelium.WriteTargetsAsync(
             $"The places whose rules reach site {siteId}", siteId, rulesBinding.Id, added, removed, cancellationToken);
+        if (outcome.Answer == WriteAnswer.Unanswered)
+            throw new FailureCanBeTriedAgainException($"Could not relate site {siteId} to the places whose rules reach it: {outcome.Reason}");
+        // No further try passes a refusal, and the rest of the discovery does not need these relationships.
         if (outcome.Answer != WriteAnswer.Written)
             _logger.LogError(
-                "Site {SiteId} could not be related to the places whose rules reach it; the next discovery run tries again: {Reason}",
+                "The platform refused to relate site {SiteId} to the places whose rules reach it, so its studies may lack national and local rules: {Reason}",
                 siteId, outcome.Reason);
     }
 

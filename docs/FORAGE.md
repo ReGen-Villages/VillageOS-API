@@ -125,6 +125,7 @@ that the run ended.
 | A run does not start again | Record results records each call's answer on that call's own coverage and Mark discovered stamps `coverageMatchedAt` on the site; once no coverage is outstanding the site leaves the state on its own |
 | A run in which a source failed | Leaves that source's coverage outstanding, so the site stays in the state; the connection calls again within its call-again limits, and the next run plans only that source's calls |
 | A run whose model read failed | Fails the step, which its box may try again; a step that still fails writes nothing, and Mark discovered does not stamp the site |
+| A run that cannot relate the site to its Places (`underRulesOf`) | Where the platform does not answer, Resolve region fails and its box may try again, as for a failed read. Where the platform refuses the write, the refusal is logged and the run goes on without these relationships |
 | A source added to the catalogue later | Starts a run of the **Source offer** drawing, from its own state, which offers it to every site under the Places it covers: a coverage minted per call those sites would make, nothing fetched. One outstanding coverage puts each site back in the state, and that site's next run plans only this source — see [A source added to the catalogue](#a-source-added-to-the-catalogue) |
 | A surveyed site | Enters the same state and is discovered the same way; nothing here is particular to a submission |
 
