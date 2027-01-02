@@ -560,6 +560,47 @@ public class ARowsChoicesAndAPressTests
     }
 
     [Fact]
+    public async Task A_form_that_adds_to_the_model_is_listed_as_not_pressable_and_a_press_on_it_is_refused()
+    {
+        using var reader = new PageReader();
+        var model = new ReadsAnsweredFromMemory(HandBuiltModel.SelectedWhoseWidgetsChangeTheModel());
+
+        var listed = JsonDocument.Parse(await reader.ListActionsAsync(
+            HandBuiltModel.ReservoirsToDrainPageId, HandBuiltModel.AddAReservoirForm, null, null, MostRows, English, model, s_none)).RootElement;
+        var refused = await Assert.ThrowsAsync<PageNotReadException>(() => reader.ComposePressAsync(
+            HandBuiltModel.ReservoirsToDrainPageId, HandBuiltModel.AddAReservoirForm, null, null, null,
+            """{"name": "Reservoir 9", "capacity": 40}""", English, model, s_none));
+
+        var form = Assert.Single(listed.GetProperty("forms").EnumerateArray());
+        AssertChangesTheModelAndIsNotPressable(form);
+        Assert.Contains("changes the model", refused.Message);
+    }
+
+    [Fact]
+    public async Task A_choice_that_changes_its_row_in_the_model_is_offered_as_not_pressable_and_a_press_on_it_is_refused()
+    {
+        using var reader = new PageReader();
+        var model = new ReadsAnsweredFromMemory(HandBuiltModel.SelectedWhoseWidgetsChangeTheModel());
+
+        var offered = await OfferedOnARowAsync(
+            reader, HandBuiltModel.ReservoirsToDrainPageId, HandBuiltModel.CorrectWidget, HandBuiltModel.AsenReservoirId, English, model);
+        var refused = await Assert.ThrowsAsync<PageNotReadException>(() => reader.ComposePressAsync(
+            HandBuiltModel.ReservoirsToDrainPageId, HandBuiltModel.CorrectWidget, null, HandBuiltModel.AsenReservoirId, "listed:0",
+            """{"capacity": 40}""", English, model, s_none));
+
+        var choice = Assert.Single(offered.GetProperty("choices").EnumerateArray());
+        AssertChangesTheModelAndIsNotPressable(choice);
+        Assert.Contains("changes the model", refused.Message);
+    }
+
+    private static void AssertChangesTheModelAndIsNotPressable(JsonElement listed)
+    {
+        Assert.False(listed.GetProperty("pressable").GetBoolean());
+        Assert.Contains("changes the model", listed.GetProperty("notPressable").GetString());
+        Assert.Equal("change", Assert.Single(listed.GetProperty("writes").EnumerateArray()).GetProperty("write").GetString());
+    }
+
+    [Fact]
     public async Task A_choice_that_reaches_a_state_is_offered_and_pressed_only_on_a_row_in_that_state()
     {
         using var reader = new PageReader();

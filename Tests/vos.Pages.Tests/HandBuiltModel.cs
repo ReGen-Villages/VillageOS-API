@@ -287,6 +287,49 @@ internal static class HandBuiltModel
         return new SelectedThings(things.ToJsonString(), relationships.ToJsonString());
     }
 
+    public const string AddAReservoirForm = "Add a reservoir";
+    public const string CorrectWidget = "Correct a reservoir";
+
+    public static SelectedThings SelectedWhoseWidgetsChangeTheModel()
+    {
+        var selected = Selected();
+        var things = JsonNode.Parse(selected.ThingsJson)!.AsArray();
+        var fields = new { capacity = new { property = $"{{{ReservoirKindId}}}.capacity", type = "vos.Double" } };
+        var asksTheCapacity = new { key = "capacity", label = "Capacity", kind = "number" };
+
+        things.Single(thing => (string?)thing!["Id"] == ReservoirsToDrainPageId)!["Properties"]!["specification"]!["value"] = JsonSerializer.Serialize(new
+        {
+            title = DrainWidget,
+            sections = new[]
+            {
+                new
+                {
+                    title = "Reservoirs",
+                    widgets = new object[]
+                    {
+                        new
+                        {
+                            type = "action",
+                            title = CorrectWidget,
+                            rows = new { kind = "thingList", archetype = ReservoirKindId },
+                            writes = new { repeatable = true, choices = new[] { new { label = "Correct", asks = new[] { asksTheCapacity }, changes = new { fields } } } },
+                        },
+                        new
+                        {
+                            type = "form",
+                            title = AddAReservoirForm,
+                            submit = "Add",
+                            fields = new object[] { new { key = "name", label = "Name" }, asksTheCapacity },
+                            writes = new { adds = new { archetype = ReservoirKindId, nameFrom = "name", fields } },
+                        },
+                    },
+                },
+            },
+        });
+
+        return new SelectedThings(things.ToJsonString(), selected.RelationshipsJson);
+    }
+
     public const string Feeds = "00000000-0000-4000-8000-000000000006";
 
     public static SelectedThings SelectedShowingChangesSincePromotion()
