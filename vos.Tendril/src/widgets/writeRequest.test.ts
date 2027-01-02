@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import type { ActionChoice, ActionWidget, FormWidget } from '../types/dashboard';
+import type { ActionChoice, ActionWidget, FormPost, FormWidget } from '../types/dashboard';
 import type { ModelReads } from '../api/modelReads';
 import aFormsPress from './aFormsPress.case.json';
 import { choiceLabelOf, complete, formRequest, nameOf, offeredChoices, pressOf, sendPress, type Entered, type OfferedChoice, type PressWrite } from './writeRequest';
@@ -24,7 +24,9 @@ const DECIDE: ActionWidget = {
   },
 };
 
-const BOOK: FormWidget = {
+type PostingForm = FormWidget & { writes: FormPost };
+
+const BOOK: PostingForm = {
   type: 'form',
   title: 'Book a reading',
   fields: [
@@ -136,7 +138,7 @@ describe('what a form sends', () => {
   });
 
   it('sends the body of the case the page reader’s tests share, for the same answers', () => {
-    const widget = aFormsPress.widget as FormWidget;
+    const widget = aFormsPress.widget as PostingForm;
 
     expect(formRequest(widget, aFormsPress.answers, widget.writes.act)).toEqual(aFormsPress.posted);
     expect(formRequest(widget, aFormsPress.answers, widget.preview!.act)).toEqual(aFormsPress.postedToCheck);

@@ -842,7 +842,7 @@ describe('localizeSpecification over the writing widgets', () => {
     expect(form.fields[0].label).toBe('Liter');
     expect(form.submit).toBe('Boek');
     expect(form.preview?.label).toBe('Wat dit dekt');
-    expect(form.writes.act).toBe('book');
+    expect(form.writes).toMatchObject({ act: 'book' });
   });
 });
 

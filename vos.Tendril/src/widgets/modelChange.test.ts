@@ -69,8 +69,9 @@ describe('adding a Thing from a form', () => {
   });
 
   it('keeps words under the language without its region, and under English, which every reader falls back to', () => {
-    const { fragment } = adding({ title: 'Brunnen 2' }, 'valley', 'de-AT') as { fragment: { Things: { Properties: { wording: { value: string } } }[] } };
-    expect(fragment.Things[0].Properties.wording.value).toBe('{"de":"Brunnen 2","en":"Brunnen 2"}');
+    expect(adding({ title: 'Brunnen 2' }, 'valley', 'de-AT')).toMatchObject({
+      fragment: { Things: [{ Properties: { wording: { value: '{"de":"Brunnen 2","en":"Brunnen 2"}' } } }] },
+    });
   });
 
   it('is refused while the Thing it has to be related to is not chosen', () => {
