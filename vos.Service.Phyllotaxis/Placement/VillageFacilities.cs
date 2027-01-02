@@ -65,7 +65,8 @@ internal sealed class VillageFacilities(FreeGround free, VillageGround ground, V
     private IReadOnlyList<ReservoirPlace> PlaceReservoirs(ReservoirsWanted reservoirs)
     {
         var clearance = reservoirs.RadiusMetres + reservoirs.Assumptions.ClearOfVillageMetres;
-        bool OnFreeGround(Point centre) => free.HasRoomRound(centre, clearance);
+        bool OnFreeGround(Point centre) => free.HasRoomRound(centre, clearance)
+            && ground.ZonesAllow(new GroundRectangle(centre, 2 * reservoirs.RadiusMetres, 2 * reservoirs.RadiusMetres, 0), LandUse.Reservoirs);
         bool OutsideTheBuiltCircle(Point centre) => reservoirs.VillageMiddle.DistanceTo(centre) > reservoirs.BuiltRadiusMetres + clearance;
 
         var bestCells = ReservoirPlaces.BestCells(ground.Grid, ReservoirPlaces.Scores(ground.Grid, reservoirs.Assumptions), reservoirs.Assumptions);

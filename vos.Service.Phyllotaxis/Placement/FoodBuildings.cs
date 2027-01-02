@@ -20,7 +20,7 @@ public static class FoodBuildings
         foreach (var building in wanted.OrderByDescending(building => building.SquareMetres))
         {
             IEnumerable<PlaceBesideABlock> nearestFirst = placed.Count > 0 ? places.OrderBy(place => place.Middle.DistanceTo(placed[0].OnTheGround.Middle)) : places;
-            var found = RoundTheVillage.TakeFirst(free, village, nearestFirst, building.SquareMetres, laneMetres);
+            var found = RoundTheVillage.TakeFirst(free, village, nearestFirst, LandUse.FoodProduction, building.SquareMetres, laneMetres);
             if (found.OnTheGround is { } plot) placed.Add(new(building, plot, found.Lane));
             else notPlaced.Add(new(building, found.Because!.Value));
         }

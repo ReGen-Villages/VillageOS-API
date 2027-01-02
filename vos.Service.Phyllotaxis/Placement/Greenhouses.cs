@@ -25,7 +25,7 @@ public static class Greenhouses
     public static GreenhousePlacement Place(
         FreeGround ground, TerrainGrid grid, VillageDrawnSoFar village, double bearingDegrees, IReadOnlyList<GreenhousesWanted> wanted, GreenhouseAssumptions assumptions)
     {
-        var plots = PlotsNearestFirst(grid, village, bearingDegrees, assumptions).Where(plot => ground.IsFree(plot)).Take(wanted.Sum(kind => kind.Bays)).ToList();
+        var plots = PlotsNearestFirst(grid, village, bearingDegrees, assumptions).Where(plot => ground.IsFree(plot, LandUse.FoodProduction)).Take(wanted.Sum(kind => kind.Bays)).ToList();
         foreach (var plot in plots) ground.Take(plot);
 
         List<GreenhouseBay> placed = [];

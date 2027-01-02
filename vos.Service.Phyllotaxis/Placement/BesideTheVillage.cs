@@ -20,7 +20,7 @@ public static class BesideTheVillage
                 var part = service with { SquareMetres = squareMetres };
                 var plot = free.OrderBy(near.StepsSquaredTo).SelectMany(slot => PlotsIn(slot, part, village, ground, blocks))
                     .FirstOrDefault(candidate => !standing.Concat(placed.Select(other => other.OnTheGround)).Any(candidate.OnTheGround.Overlaps)
-                        && ground.Allows(candidate.OnTheGround));
+                        && ground.Allows(candidate.OnTheGround, service.Use));
                 if (plot is null)
                 {
                     missing += squareMetres;

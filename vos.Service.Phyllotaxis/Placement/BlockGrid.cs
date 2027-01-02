@@ -147,7 +147,9 @@ public sealed class BlockGrid
         (from along in sampledShares
          from across in sampledShares
          select new StreetPoint(slot.Along * _pitchMetres + along * SideMetres, slot.Across * _pitchMetres + across * SideMetres))
-        .Average(point => _ground.Grid.IsKeptClear(_ground.Frame.ToGround(point)) ? 1.0 : 0);
+        .Average(point => IsNotForHomes(_ground.Frame.ToGround(point)) ? 1.0 : 0);
+
+    private bool IsNotForHomes(Point point) => _ground.Grid.IsKeptClear(point) || _ground.AZoneForbids(point, LandUse.Homes);
 
     private IReadOnlyList<StreetPoint> PartInside(BlockSlot slot)
     {

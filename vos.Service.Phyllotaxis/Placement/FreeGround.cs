@@ -23,6 +23,8 @@ public sealed class FreeGround
 
     public void KeepClearOf(IEnumerable<KeepClear> reservoirs) => _ground = _ground with { Reservoirs = [.. _ground.Reservoirs, .. reservoirs] };
 
+    public bool IsFree(GroundRectangle plot, LandUse use, bool mayFlood = false) => IsFree(plot, mayFlood) && _ground.ZonesAllow(plot, use);
+
     public bool IsFree(GroundRectangle plot, bool mayFlood = false) => !AnyStandingUnder(plot, plot.Overlaps) && _ground.Allows(plot, mayFlood);
 
     public bool HasRoomRound(Point centre, double radiusMetres) =>
