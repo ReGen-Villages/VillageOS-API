@@ -529,6 +529,32 @@ describe('run animation source', () => {
     expect(model.nodeRunProgress(run.Id)).toEqual({ [record.Id]: { done: 2, reached: 2, spreadOver: 3 } });
   });
 
+  it('counts an item about to run again as not done, and an item the node did not take again not at all', () => {
+    const things: VosThing[] = [];
+    const relationships: VosRelationship[] = [];
+    const T = (name: string, props: Record<string, unknown> = {}): VosThing => {
+      const t = { Id: name, Name: name, Properties: props };
+      things.push(t);
+      return t;
+    };
+    const logsStep = T('logsStep', playing(ROLE.HoldsNodeRun));
+    const run = T('PipelineRun', { status: 'running' });
+    const runsBox = T('runsBox', playing(ROLE.NodeRunOf)), draw = T('Draw');
+    const items = [
+      T('NodeRun Draw #0', { status: 'succeeded', index: '0', total: '2' }),
+      T('NodeRun Draw #1', { status: 'trying', index: '1', total: '2' }),
+      T('NodeRun Draw #2', { status: 'notTaken', index: '2', total: '3' }),
+    ];
+    for (const item of items) {
+      relationships.push({ Id: `held ${item.Id}`, Name: '', SubjectId: run.Id, PredicateId: logsStep.Id, TargetId: item.Id, Properties: {} });
+      relationships.push({ Id: `of ${item.Id}`, Name: '', SubjectId: item.Id, PredicateId: runsBox.Id, TargetId: draw.Id, Properties: {} });
+    }
+
+    const model = new PipelineModel(...withRoles(things, relationships));
+
+    expect(model.nodeRunProgress(run.Id)).toEqual({ [draw.Id]: { done: 1, reached: 2, spreadOver: 2 } });
+  });
+
   it('lists a pipeline\'s runs newest-first, scoped to that pipeline', () => {
     const things: VosThing[] = [];
     const relationships: VosRelationship[] = [];

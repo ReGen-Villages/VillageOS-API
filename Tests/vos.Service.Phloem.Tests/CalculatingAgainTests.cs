@@ -334,12 +334,12 @@ public class CalculatingAgainTests
             .Select(drawn => drawn.GetString()).Should().Equal("drew north", "drew south");
     }
 
-    private static (TestGraphs.SaveFixture Drawing, FakeGateway Gateway) ArrangeTwoRounds(object firstRound, object secondRound)
+    private static (TestGraphs.SaveFixture Drawing, FakeGateway Gateway) ArrangeTwoRounds(object firstRound, object secondRound, int pauseSeconds = 0)
     {
         var drawing = TestGraphs.SavePipeline(secondProposes: false, secondMayBeCalledAgain: true);
         drawing.Fixture.State(drawing.Second, ModelNames.ItemsAtOnce, 1);
         if (firstRound is string[]) drawing.Fixture.State(drawing.Fixture.PortOf(drawing.Second, "in", "in"), ModelNames.Collection, true);
-        drawing.Fixture.TriesAgain(drawing.Save, PipelineRoles.SomethingChanged, (ModelNames.Attempts, 5));
+        drawing.Fixture.TriesAgain(drawing.Save, PipelineRoles.SomethingChanged, (ModelNames.Attempts, 5), (ModelNames.PauseSeconds, pauseSeconds));
         var (levels, saves) = (0, 0);
         var gateway = new FakeGateway(drawing.Fixture.Build())
         {
@@ -447,8 +447,8 @@ public class CalculatingAgainTests
         called.Should().Equal(OneRound);
     }
 
-    [Fact]
-    public async Task Two_saves_that_find_something_changed_have_the_step_before_them_called_once_at_a_time()
+    // The second save finds something changed while the step before both is calculating again for the first.
+    private static (TestGraphs.SaveFixture Drawing, FakeGateway Gateway, Func<int> MostLevelsOpen) ArrangeTwoSaves(Action<FakeGateway> whileTheSecondSaveIsKeptAside)
     {
         var drawing = TestGraphs.SavePipeline(secondProposes: false, secondMayBeCalledAgain: true, withASecondSave: true);
         foreach (var save in new[] { drawing.Save, drawing.Fixture.Get("Archive") })
@@ -456,6 +456,7 @@ public class CalculatingAgainTests
         var (levels, levelsOpen, mostLevelsOpen, saves, archives) = (0, 0, 0, 0, 0);
         var levelCalledAgain = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var archiveAnswered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        FakeGateway? gateway = null;
         async Task<NodeCallResult> LevelAsync()
         {
             var call = Interlocked.Increment(ref levels);
@@ -466,6 +467,7 @@ public class CalculatingAgainTests
                 levelCalledAgain.SetResult();
                 await Settle.ForAsync(archiveAnswered.Task, "the second save answers that something changed");
                 await Settle.BeforeAssertingAbsenceAsync(TimeSpan.FromMilliseconds(500));
+                whileTheSecondSaveIsKeptAside(gateway!);
             }
             Interlocked.Decrement(ref levelsOpen);
             return Answering($"level {call}");
@@ -477,7 +479,7 @@ public class CalculatingAgainTests
             archiveAnswered.SetResult();
             return FailureOfKind(FailureKinds.SomethingChanged);
         }
-        var gateway = new FakeGateway(drawing.Fixture.Build())
+        gateway = new FakeGateway(drawing.Fixture.Build())
         {
             OnCallAsync = (subdomain, _) => subdomain switch
             {
@@ -487,11 +489,160 @@ public class CalculatingAgainTests
                 _ => Task.FromResult(Answering("drawn")),
             },
         };
+        return (drawing, gateway, () => mostLevelsOpen);
+    }
+
+    [Fact]
+    public async Task Two_saves_that_find_something_changed_have_the_step_before_them_called_once_at_a_time()
+    {
+        var (drawing, gateway, mostLevelsOpen) = ArrangeTwoSaves(whileTheSecondSaveIsKeptAside: _ => { });
 
         var run = await Running(gateway).RunAsync(drawing.PipelineId, Seed(), CancellationToken.None);
 
-        mostLevelsOpen.Should().Be(1, "a step is not called while a call to it is open");
+        mostLevelsOpen().Should().Be(1, "a step is not called while a call to it is open");
         run.Success.Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task A_restart_while_a_second_save_is_kept_aside_takes_it_as_caught_in_its_call_and_saves_nothing()
+    {
+        FakeGateway? restarted = null;
+        var (drawing, gateway, _) = ArrangeTwoSaves(whileTheSecondSaveIsKeptAside: found => restarted = found.AsARestartFindsIt());
+        drawing.Fixture.State(drawing.Fixture.Get("LevelSvc"), ModelNames.MayBeCalledAgain, true);
+        gateway.Graph = drawing.Fixture.Build();
+        var run = await Running(gateway).RunAsync(drawing.PipelineId, Seed(), CancellationToken.None);
+
+        await CarriedOnToItsEndAsync(restarted!, Running(restarted!), run.RunId);
+
+        restarted!.RunStatusOf(run.RunId).Should().Be(RunStatus.Failed);
+        restarted.RunError.Should().Contain("'Archive' was calling its service when the orchestrator stopped");
+        restarted.CalledSoFar().Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task A_stop_while_a_second_save_is_kept_aside_ends_the_run_and_starts_no_step()
+    {
+        var runId = Guid.NewGuid();
+        PipelineExecutor? executor = null;
+        Task? stopping = null;
+        var (drawing, gateway, _) = ArrangeTwoSaves(whileTheSecondSaveIsKeptAside: _ =>
+            stopping = executor!.StopAsync(Guid.NewGuid(), runId, Guid.NewGuid(), CancellationToken.None));
+        executor = Running(gateway);
+
+        await executor.RunAsync(drawing.PipelineId, Seed(), CancellationToken.None, runId: runId);
+        await stopping!;
+
+        gateway.RunStatusOf(runId).Should().Be(RunStatus.Cancelled);
+        gateway.CalledSoFar().Order().Should().Equal("archive", "draw", "level", "level", "save");
+        gateway.Records.Values.Should().OnlyContain(record => RunStatus.IsFinished(record.Status));
+        gateway.AttemptsRecorded.Should().ContainSingle(recorded => recorded.NodeId == drawing.Fixture.Get("Archive").Id);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task A_stop_before_the_steps_calculate_again_ends_the_run_and_starts_none_of_them(bool whileItIsRecorded)
+    {
+        var (drawing, gateway) = ArrangeTwoRounds(new[] { "north 1", "south 1" }, new[] { "north 2", "south 2" }, pauseSeconds: 3600);
+        var executor = Running(gateway);
+        var runId = Guid.NewGuid();
+        Task? stopping = null;
+        void Stop() => stopping ??= executor.StopAsync(Guid.NewGuid(), runId, Guid.NewGuid(), CancellationToken.None);
+        gateway.OnCalculatingAgain = () =>
+        {
+            if (whileItIsRecorded) Stop();
+            return Task.CompletedTask;
+        };
+        gateway.OnNodeRunWritten = (nodeId, status) =>
+        {
+            if (!whileItIsRecorded && nodeId == drawing.Save.Id && status == RunStatus.Trying) Stop();
+        };
+
+        await Settle.ForAsync(executor.RunAsync(drawing.PipelineId, Seed(), CancellationToken.None, runId: runId), "the stop ends the pause at once");
+        await stopping!;
+
+        gateway.RunStatusOf(runId).Should().Be(RunStatus.Cancelled);
+        gateway.CalledSoFar().Should().Equal("level", "draw", "draw", "save");
+        (await gateway.ListHeldRunsAsync(CancellationToken.None)).Unfinished.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task The_pause_before_the_steps_calculate_again_keeps_no_other_step_from_being_called()
+    {
+        var drawing = TestGraphs.SavePipeline(secondProposes: false, secondMayBeCalledAgain: true, withASecondSave: true);
+        drawing.Fixture.TriesAgain(drawing.Save, PipelineRoles.SomethingChanged, (ModelNames.Attempts, 5), (ModelNames.PauseSeconds, 3600));
+        var gateway = new FakeGateway(drawing.Fixture.Build())
+        {
+            OnCall = (subdomain, _) => subdomain == "save" ? FailureOfKind(FailureKinds.SomethingChanged) : Answering(subdomain),
+        };
+        var executor = new PipelineExecutor(gateway, NullLogger<PipelineExecutor>.Instance, new ModelClock(), maxConcurrency: 1);
+        var runId = Guid.NewGuid();
+        var archive = drawing.Fixture.Get("Archive").Id;
+
+        var running = executor.RunAsync(drawing.PipelineId, Seed(), CancellationToken.None, runId: runId);
+        await Settle.UntilAsync(() => gateway.AttemptsRecorded.Count == 1 && gateway.CalledSoFar().Contains("archive"),
+            "the other save is called while the first one's steps wait to calculate again");
+        await executor.StopAsync(Guid.NewGuid(), runId, Guid.NewGuid(), CancellationToken.None);
+        await running;
+
+        gateway.Records[(runId, archive)].Status.Should().Be(RunStatus.Succeeded);
+    }
+
+    [Fact]
+    public async Task An_item_the_second_round_does_not_hand_out_again_ends_as_not_taken_before_its_step_ends()
+    {
+        var (drawing, gateway) = ArrangeTwoRounds(new[] { "north 1", "centre 1", "south 1" }, new[] { "north 2", "south 2" });
+
+        await Running(gateway).RunAsync(drawing.PipelineId, Seed(), CancellationToken.None);
+
+        var drawn = gateway.NodeRunsPersisted.Where(written => written.Name == "Draw" && RunStatus.IsFinished(written.Status))
+            .Select(written => (written.Index, written.Status)).ToList();
+        drawn[^2..].Should().Equal((2, RunStatus.NotTaken), (null, RunStatus.Succeeded));
+        (await gateway.ListHeldRunsAsync(CancellationToken.None)).Unfinished.Should().BeEmpty();
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task An_item_left_out_of_one_round_goes_on_numbering_its_attempts_in_the_next(bool restartAfterTheSecondRound)
+    {
+        var (drawing, gateway) = ArrangeTwoRounds(new[] { "north 1", "centre 1", "south 1" }, new[] { "north 2", "south 2" });
+        foreach (var (name, number) in new[] { (ModelNames.Attempts, 3), (ModelNames.PauseMinutes, 0) }) drawing.Fixture.State(drawing.Second, name, number);
+        gateway.Graph = drawing.Fixture.Build();
+        var answer = gateway.OnCall;
+        Func<string, JsonElement, NodeCallResult> WithAThirdRound(int levelsBefore, int savesThatFail)
+        {
+            var (levels, saves) = (levelsBefore, 0);
+            return (subdomain, envelope) => subdomain switch
+            {
+                "level" when ++levels != 2 => new(200, JsonSerializer.Serialize(
+                    new { result = "success", outputs = new { @out = new[] { $"north {levels}", $"centre {levels}", $"south {levels}" } } })),
+                "level" => new(200, """{"result":"success","outputs":{"out":["north 2","south 2"]}}"""),
+                "save" => ++saves <= savesThatFail ? FailureOfKind(FailureKinds.SomethingChanged) : Answering("saved"),
+                _ => answer(subdomain, envelope),
+            };
+        }
+        gateway.OnCall = WithAThirdRound(levelsBefore: 0, savesThatFail: 2);
+        FakeGateway? restarted = null;
+        var timesDrawn = 0;
+        gateway.OnNodeRunWritten = (nodeId, status) =>
+        {
+            if (nodeId == drawing.Second.Id && status == RunStatus.Succeeded && ++timesDrawn == 2) restarted = gateway.AsARestartFindsIt();
+        };
+        var run = await Running(gateway).RunAsync(drawing.PipelineId, Seed(), CancellationToken.None);
+        var ended = gateway;
+        if (restartAfterTheSecondRound)
+        {
+            ended = restarted!;
+            ended.OnCall = WithAThirdRound(levelsBefore: 2, savesThatFail: 1);
+            await CarriedOnToItsEndAsync(ended, Running(ended), run.RunId);
+        }
+
+        ended.RunStatusOf(run.RunId).Should().Be(RunStatus.Succeeded);
+        ended.Envelopes.Last(sent => sent.Subdomain == "save").Envelope.GetProperty("inputs").GetProperty("in").EnumerateArray()
+            .Select(drawn => drawn.GetString()).Should().Equal("drew north 3", "drew centre 3", "drew south 3");
+        ended.AttemptsRecorded.Where(recorded => recorded.NodeId == drawing.Second.Id).TakeLast(3).Select(recorded => (recorded.Index, recorded.Attempt.Number))
+            .Should().Equal((0, 3), (1, 3), (2, 2));
     }
 
     [Fact]

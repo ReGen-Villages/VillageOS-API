@@ -6,6 +6,8 @@ namespace vos.Service.Phloem.Execution;
 // of failure whose rule on the node the attempt counts against, and null for every other attempt.
 public sealed record AttemptRecord(int Number, DateTimeOffset StartedUtc, DateTimeOffset FinishedUtc, string Status, string? Error, string? Kind = null);
 
+public sealed record StepTakenBack(Guid NodeId, string Name, IReadOnlyList<int> NumbersOfItsItems);
+
 // What the model holds of one node in one run: its node run's status, the outputs it answered, the attempts it made,
 // the error it failed with, the decision it named, and each item's own record, with its number, when it ran once per item.
 // TimesAsked counts every call the node made, and is null for a node whose calls are not counted.

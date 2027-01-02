@@ -1721,6 +1721,12 @@ it.
   calculates again has all its attempts again.
 - A step that proposes writes and has no policy keeps the number of times it was asked in its node run's
   `attempts`, so the record shows how often a run calculated.
+- The save's failed attempt and every step and item that calculates again are written in one write, as
+  `trying`, before anything is called. A restart therefore never hands the save an answer from before the
+  change. Where that write fails, nothing calculates again and the save fails, saying so.
+- An item the step is not handed again is recorded `notTaken`, and the save is not handed it either.
+- Two saves can depend on one step. When the second finds that something changed while that step calculates
+  again for the first, it waits for the step to answer before it has it calculate again.
 
 **After a restart.** The orchestrator holds each run along the predicate the `holdsRun` role binds, from the Thing the
 `Orchestrator` role binds, from its first write until it finishes, so on start, and when the broker hands it a

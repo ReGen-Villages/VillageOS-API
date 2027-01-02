@@ -223,6 +223,60 @@ public class MyceliumGatewayTests
     }
 
     [Fact]
+    public async Task RecordCalculatingAgainAsync_WritesTheSavesAttemptAndEveryStepAndItemTakenBackInOneFragment()
+    {
+        var (runId, save, level, draw) = (Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid());
+        var noon = new DateTimeOffset(2027, 1, 2, 12, 0, 0, TimeSpan.Zero);
+        var (gateway, handler) = NewGateway();
+        await gateway.CreateRunAsync(runId, Guid.NewGuid(), CancellationToken.None);
+        await gateway.SetNodeRunStatusAsync(runId, level, "Level", RunStatus.Succeeded, null, CancellationToken.None);
+        await gateway.SetNodeRunStatusAsync(runId, draw, "Draw", RunStatus.Succeeded, null, CancellationToken.None);
+        foreach (var index in new[] { 0, 1 }) await gateway.SetNodeRunStatusAsync(runId, draw, "Draw", RunStatus.Succeeded, null, CancellationToken.None, index, 2);
+        await gateway.SetNodeRunStatusAsync(runId, save, "Save", RunStatus.Running, null, CancellationToken.None);
+        var nodeRuns = (await CreatedThings(handler)).Skip(1).Select(thing => thing.GetProperty("id").GetGuid()).ToList();
+        var writesBefore = WritesTo(handler).Count;
+
+        await gateway.RecordCalculatingAgainAsync(runId, save, new AttemptRecord(1, noon, noon.AddSeconds(1), RunStatus.Failed, "a level changed", FailureKinds.RefusedByARule),
+            [new StepTakenBack(level, "Level", []), new StepTakenBack(draw, "Draw", [0, 1])], CancellationToken.None);
+
+        var fragment = await ReadJson(WritesTo(handler).Skip(writesBefore).Should().ContainSingle().Subject);
+        var things = fragment.GetProperty("things").EnumerateArray().ToDictionary(thing => thing.GetProperty("id").GetGuid(), thing => thing.GetProperty("properties"));
+        var attemptId = things.Keys.Should().ContainSingle(id => !nodeRuns.Contains(id)).Subject;
+        things[attemptId].GetProperty(ModelNames.Error).GetProperty("value").GetString().Should().Be("a level changed");
+        nodeRuns.Should().HaveCount(5).And.OnlyContain(id => things[id].GetProperty(ModelNames.Status).GetProperty("value").GetString() == RunStatus.Trying);
+        things[nodeRuns[^1]].GetProperty(ModelNames.Attempts).GetProperty("value").GetString().Should().Be("1");
+        Ends(fragment, "relationships").Should().Contain((nodeRuns[^1], HoldsAttemptPredicateId, attemptId)).And.HaveCount(3);
+    }
+
+    [Fact]
+    public async Task RecordCalculatingAgainAsync_ThrowsWhenTheModelRefusesTheWrite()
+    {
+        var (gateway, _) = NewGateway(message => message.RequestUri!.AbsolutePath == "/api/model/fragment"
+            ? Json(HttpStatusCode.BadRequest, """{"error":"no such kind"}""")
+            : RespondLikeAModelThatBindsItsRoles(message));
+        var noon = new DateTimeOffset(2027, 1, 2, 12, 0, 0, TimeSpan.Zero);
+
+        var recording = () => gateway.RecordCalculatingAgainAsync(Guid.NewGuid(), Guid.NewGuid(), new AttemptRecord(1, noon, noon.AddSeconds(1), RunStatus.Failed, null),
+            [new StepTakenBack(Guid.NewGuid(), "Level", [])], CancellationToken.None);
+
+        await recording.Should().ThrowAsync<RefusedByTheModelException>();
+    }
+
+    [Fact]
+    public async Task An_item_that_runs_again_is_recorded_with_the_number_of_items_it_is_one_of_then()
+    {
+        var (runId, nodeId) = (Guid.NewGuid(), Guid.NewGuid());
+        var (gateway, handler) = NewGateway();
+        await gateway.CreateRunAsync(runId, Guid.NewGuid(), CancellationToken.None);
+        await gateway.SetNodeRunStatusAsync(runId, nodeId, "Draw", RunStatus.Running, null, CancellationToken.None, index: 0, total: 3);
+
+        await gateway.SetNodeRunStatusAsync(runId, nodeId, "Draw", RunStatus.Running, null, CancellationToken.None, index: 0, total: 2);
+
+        var itemRun = (await CreatedThings(handler))[1].GetProperty("id").GetGuid();
+        (await PropertiesWrittenSinceCreation(handler, itemRun)).Should().Contain((ModelNames.Total, "2"));
+    }
+
+    [Fact]
     public async Task RecordAttemptAsync_RelatesAnAttemptThatFailedAsAKind_ToTheThingPlayingThatKind()
     {
         var (runId, nodeId) = (Guid.NewGuid(), Guid.NewGuid());

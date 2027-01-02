@@ -284,6 +284,8 @@ public sealed class MyceliumGateway : MyceliumClientBase, IMyceliumGateway, IAsy
         var changed = ChangedOnANodeRun(status, error, outputs, decision);
         foreach (var (name, instant) in DeadlinesOf(status, watch)) changed[name] = instant;
         if (ranOverNoItems) changed[ModelNames.Total] = NoItems;
+        // An item that runs again may be one of another number of items than before.
+        if (index is not null && status == RunStatus.Running) changed[ModelNames.Total] = total.ToString(CultureInfo.InvariantCulture);
         if (timesAsked is { } asked) changed[ModelNames.Attempts] = asked.ToString(CultureInfo.InvariantCulture);
         await WriteFragmentAsync(NodeRunName(nodeName, index), [(nodeRunId, NodeRunName(nodeName, index), changed)],
             watched, retracted, cancellationToken);
@@ -518,7 +520,25 @@ public sealed class MyceliumGateway : MyceliumClientBase, IMyceliumGateway, IAsy
 
     public async Task RecordAttemptAsync(Guid runId, Guid nodeId, int? index, AttemptRecord attempt, CancellationToken cancellationToken)
     {
-        var nodeRunId = NodeRunIdOf(runId, nodeId, index);
+        var made = await AttemptToWriteAsync(runId, NodeRunIdOf(runId, nodeId, index), attempt, cancellationToken);
+        await WriteFragmentAsync(made.Name, [made.Attempt, made.NodeRun], made.Relationships, [], cancellationToken);
+    }
+
+    public async Task RecordCalculatingAgainAsync(Guid runId, Guid saveId, AttemptRecord attempt, IReadOnlyList<StepTakenBack> steps, CancellationToken cancellationToken)
+    {
+        var made = await AttemptToWriteAsync(runId, NodeRunIdOf(runId, saveId, null), attempt, cancellationToken);
+        made.NodeRun.Properties[ModelNames.Status] = RunStatus.Trying;
+        var takenBack = steps.SelectMany(step => step.NumbersOfItsItems.Select(number => (int?)number).Prepend(null).Select(index =>
+            (NodeRunIdOf(runId, step.NodeId, index), NodeRunName(step.Name, index), new Dictionary<string, string?> { [ModelNames.Status] = RunStatus.Trying })));
+        await WriteFragmentAsync(made.Name, [made.Attempt, made.NodeRun, .. takenBack], made.Relationships, [], cancellationToken);
+    }
+
+    private sealed record AttemptToWrite(
+        string Name, (Guid Id, string Name, Dictionary<string, string?> Properties) Attempt, (Guid Id, string Name, Dictionary<string, string?> Properties) NodeRun,
+        IReadOnlyList<(Guid Subject, Guid Predicate, Guid Target)> Relationships);
+
+    private async Task<AttemptToWrite> AttemptToWriteAsync(Guid runId, Guid nodeRunId, AttemptRecord attempt, CancellationToken cancellationToken)
+    {
         var attemptId = DeterministicGuid(nodeRunId, AttemptsOfANodeRun, attempt.Number);
         var properties = new Dictionary<string, string?>
         {
@@ -535,16 +555,14 @@ public sealed class MyceliumGateway : MyceliumClientBase, IMyceliumGateway, IAsy
         List<(Guid, Guid, Guid)> failedAs = PipelineRoles.KindsOfFailure.FirstOrDefault(role => role.Word == attempt.Kind) is { } failure
             ? [(attemptId, await BoundAsync(PipelineRoles.OfFailureKind, cancellationToken), await BoundAsync(failure, cancellationToken))]
             : [];
-        await WriteFragmentAsync(name,
-        [
+        return new AttemptToWrite(name,
             (attemptId, name, properties),
             (nodeRunId, nodeRunName, new Dictionary<string, string?> { [ModelNames.Attempts] = attempt.Number.ToString(CultureInfo.InvariantCulture) }),
-        ],
-        [
-            (attemptId, await ResolveByNameAsync(PlatformPredicates.Is, cancellationToken), attemptKind),
-            (nodeRunId, await BoundAsync(PipelineRoles.HoldsAttempt, cancellationToken), attemptId),
-            .. failedAs,
-        ], [], cancellationToken);
+            [
+                (attemptId, await ResolveByNameAsync(PlatformPredicates.Is, cancellationToken), attemptKind),
+                (nodeRunId, await BoundAsync(PipelineRoles.HoldsAttempt, cancellationToken), attemptId),
+                .. failedAs,
+            ]);
     }
 
     // Attempts are numbered under their node run, so their identifiers are derived in a space of their own.

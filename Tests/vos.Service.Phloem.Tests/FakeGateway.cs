@@ -235,8 +235,9 @@ internal sealed class FakeGateway : IMyceliumGateway
             {
                 if (!_itemRecords.TryGetValue((runId, nodeId), out var items))
                     _itemRecords[(runId, nodeId)] = items = new SortedList<int, NodeRecord>();
-                items[item] = new NodeRecord(status, outputs ?? new Dictionary<string, JsonElement>(), Error: error, Decision: decision,
-                    Number: new ItemNumber(item, total));
+                var before = items.GetValueOrDefault(item);
+                items[item] = new NodeRecord(status, outputs ?? new Dictionary<string, JsonElement>(), before?.Attempts, Error: error, Decision: decision,
+                    Number: before is null || status == RunStatus.Running ? new ItemNumber(item, total) : before.Number);
             }
             else
             {
@@ -278,6 +279,28 @@ internal sealed class FakeGateway : IMyceliumGateway
                 items[item] = itemRecord with { Attempts = [.. itemRecord.AttemptsMade, attempt] };
         }
         return Task.CompletedTask;
+    }
+
+    public Func<Task> OnCalculatingAgain { get; set; } = () => Task.CompletedTask;
+
+    public async Task RecordCalculatingAgainAsync(Guid runId, Guid saveId, AttemptRecord attempt, IReadOnlyList<StepTakenBack> steps, CancellationToken ct)
+    {
+        RecordToken(runId);
+        await OnCalculatingAgain();
+        if (steps.Any(step => RefuseNodeRunWrite(step.NodeId, RunStatus.Trying))) throw new HttpRequestException("the model refused the write");
+        lock (_model)
+        {
+            AttemptsRecorded.Add((runId, saveId, null, attempt));
+            var save = Records[(runId, saveId)];
+            Records[(runId, saveId)] = save with { Status = RunStatus.Trying, Attempts = [.. save.AttemptsMade, attempt], TimesAsked = attempt.Number };
+            foreach (var step in steps)
+            {
+                Records[(runId, step.NodeId)] = Records[(runId, step.NodeId)] with { Status = RunStatus.Trying };
+                foreach (var number in step.NumbersOfItsItems)
+                    _itemRecords[(runId, step.NodeId)][number] = _itemRecords[(runId, step.NodeId)][number] with { Status = RunStatus.Trying };
+            }
+        }
+        foreach (var nodeId in steps.Select(step => step.NodeId).Append(saveId)) OnNodeRunWritten(nodeId, RunStatus.Trying);
     }
 
     public void RecordItem(Guid runId, Guid nodeId, NodeRecord item)

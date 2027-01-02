@@ -54,9 +54,10 @@ public sealed record NodeRunResult(
     [JsonIgnore]
     public IReadOnlyList<AttemptRecord> AttemptsMade { get; init; } = [];
 
-    // A save that found something changed: the steps before it calculate again before it is called again.
+    // Set on a save that found something changed: the instant the steps before it may calculate again. Its last attempt is
+    // not recorded yet, because the record must say in the same write which steps calculate again.
     [JsonIgnore]
-    public bool CalculateAgain { get; init; }
+    public DateTimeOffset? CalculateAgainFrom { get; init; }
 }
 
 public sealed record ItemNumber(int Index, int Total);
