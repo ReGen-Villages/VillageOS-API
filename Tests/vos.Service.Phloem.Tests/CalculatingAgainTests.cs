@@ -538,6 +538,35 @@ public class CalculatingAgainTests
         gateway.AttemptsRecorded.Should().ContainSingle(recorded => recorded.NodeId == drawing.Fixture.Get("Archive").Id);
     }
 
+    [Fact]
+    public async Task A_stop_while_the_save_is_called_ends_the_run_and_records_no_step_as_calculating_again()
+    {
+        var (drawing, gateway) = ArrangeTwoRounds("level 1", "level 2");
+        var executor = Running(gateway);
+        var runId = Guid.NewGuid();
+        Task? stopping = null;
+        var answer = gateway.OnCall;
+        gateway.OnCall = (subdomain, envelope) =>
+        {
+            if (subdomain == "save") stopping ??= executor.StopAsync(Guid.NewGuid(), runId, Guid.NewGuid(), CancellationToken.None);
+            return answer(subdomain, envelope);
+        };
+        var timesRecorded = 0;
+        gateway.OnCalculatingAgain = () =>
+        {
+            timesRecorded++;
+            return Task.CompletedTask;
+        };
+
+        await executor.RunAsync(drawing.PipelineId, Seed(), CancellationToken.None, runId: runId);
+        await stopping!;
+
+        gateway.RunStatusOf(runId).Should().Be(RunStatus.Cancelled);
+        gateway.CalledSoFar().Should().Equal(OneRound);
+        timesRecorded.Should().Be(0);
+        gateway.AttemptsRecorded.Should().ContainSingle(recorded => recorded.NodeId == drawing.Save.Id);
+    }
+
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
