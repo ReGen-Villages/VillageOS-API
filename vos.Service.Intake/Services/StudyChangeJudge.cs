@@ -10,6 +10,8 @@ public sealed record StudyChangeVerdict(
     ModelFragment? Fragment, IReadOnlyList<RefusedChange> Refused, bool ReturnedToReview, IReadOnlyList<StatedValue> Withdrawals)
 {
     public MarkedEntrance? Entrance { get; init; }
+
+    public Guid? Zone { get; init; }
 }
 
 public enum ChangingSide { Submitter, Reviewing }

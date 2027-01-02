@@ -135,6 +135,8 @@ public static class LandIntakeRoles
     public static readonly Role DoesNotAllow = new("doesNotAllow", new("92790238-618e-5c12-84ac-e5a13c797325"));
     public static readonly Role ZoneLimit = new("zoneLimit", new("8f320ba2-a778-5ed1-a029-d36c554a9007"));
     public static readonly Role Limits = new("limits", new("76ac7245-3cbb-5566-beda-8b945c43cf04"));
+    public static readonly Role ZoneUse = new("zoneUse", new("45bc6ee8-4998-5d59-ab3f-fa797fb0d4af"));
+    public static readonly Role CodeLimit = new("codeLimit", new("af5b8eea-028d-5236-8418-4d7e8a567b7b"));
 
     public static readonly IReadOnlyList<Role> BoundarySourceRoles =
         [BoundaryDrawnByHand, BoundaryImportedFromFile, BoundaryFetchedFromRegister, BoundaryGeneratedFromStatedArea];
@@ -160,7 +162,7 @@ public static class LandIntakeRoles
         SourceStatus, Unsourced, RestsOn, MeasuredIn, NumberWithoutUnit, YesOrNo, AssumptionGroup, GroupedUnder,
         LicenceState, InState, LicenceHeld,
         OverlayCategory, VillageElement, AnimalHerd, Reservoir, ApartmentType, FoodCoverageLevel, SystemLand, VillageEntrance,
-        PlanningZone, DoesNotAllow, ZoneLimit, Limits,
+        PlanningZone, DoesNotAllow, ZoneLimit, Limits, ZoneUse, CodeLimit,
     ];
 
     // A request naming any other role is refused before the model is read, so a stranger's browser reaches only

@@ -44,6 +44,7 @@ internal static class IntakeEndpoints
         MapFindingsReduction(app);
         MapStudyChanges(app);
         MapEntrances(app);
+        MapZones(app);
         MapLayoutRequests(app);
         MapBasemapTiles(app);
         MapDocumentUpload(app);
@@ -864,6 +865,69 @@ internal static class IntakeEndpoints
             await change(new EntranceEdit(asked)) is { } verdict
                 ? Results.Ok(new { returnedToReview = verdict.ReturnedToReview, entrance = verdict.Entrance })
                 : whereNoStudyIsFound());
+    }
+
+    private static void MapZones(WebApplication app)
+    {
+        app.MapPost("/submissions/zones", async (
+            HttpContext context,
+            StudyChangeService studies,
+            SubmissionTicket tickets,
+            ILogger<StudyChangeService> logger) =>
+        {
+            if (TicketRefusal(context, tickets, out var presented) is { } refused)
+                return refused;
+
+            var asked = context.Request.ContentLength > SubmissionLimits.MaximumChangesBytes ? null : await ReadJsonAsync<ZoneAsked>(context);
+            var (submissionId, emailAddress) = (asked?.SubmissionId, asked?.EmailAddress);
+            if (IsRefusedAsNotTheirs(context, tickets, presented, submissionId, emailAddress, out var notTheirs))
+                return notTheirs;
+
+            return await AnswerZoneAsync(context, logger, asked?.Zone, async edit =>
+            {
+                var verdict = await studies.ChangeAsync(submissionId, emailAddress, edit, context.RequestAborted);
+                if (verdict is not null) context.Response.Headers[SubmissionTicket.HeaderName] = tickets.Issue(emailAddress);
+                return verdict;
+            }, () => NamesNoSubmission(context));
+        }).RequireRateLimiting(SubmissionRate.PolicyName)
+            .WithMetadata(new RequestSizeLimitAttribute(SubmissionLimits.MaximumChangesBytes));
+
+        app.MapPost("/sites/{site:guid}/zones", async (
+            Guid site,
+            HttpContext context,
+            StudyChangeService studies,
+            SignedInEditors editors,
+            ILogger<StudyChangeService> logger) =>
+        {
+            var token = MyceliumModelTokenExtensions.Bearer(context.Request.Headers.Authorization.ToString());
+            if (await SignInRefusalAsync(context, editors, token) is { } refused)
+                return refused;
+
+            var asked = context.Request.ContentLength > SubmissionLimits.MaximumChangesBytes ? null : await ReadJsonAsync<SiteZoneAsked>(context);
+            return await AnswerZoneAsync(context, logger, asked?.Zone,
+                edit => studies.ChangeInReviewAsync(site, token!, edit, context.RequestAborted),
+                () => NoSubmissionProposesTheSite(context));
+        }).RequireRateLimiting(SubmissionRate.SignedInPolicyName)
+            .WithMetadata(new RequestSizeLimitAttribute(SubmissionLimits.MaximumChangesBytes));
+    }
+
+    private static async Task<IResult> AnswerZoneAsync(
+        HttpContext context, ILogger<StudyChangeService> logger, ZoneChange? asked,
+        Func<ZoneEdit, Task<StudyChangeVerdict?>> change, Func<IResult> whereNoStudyIsFound)
+    {
+        if (asked is null)
+            return Refused(context, "the request named no zone",
+                Results.BadRequest(new Refusal(RefusalCode.FieldMissing, "'zone' is missing.", Refusal.With(("field", "zone")))));
+
+        var services = context.RequestServices;
+        return await AnswerAWriteAsync(context, logger, async () =>
+        {
+            var declared = await services.GetRequiredService<HeldDeclarations>()
+                .ReadAsync(ZoneReader.Selector(), ZoneReader.Read, context.RequestAborted);
+            return await change(new ZoneEdit(asked, declared, services.GetRequiredService<ModelClock>().GetUtcNow())) is { } verdict
+                ? Results.Ok(new { returnedToReview = verdict.ReturnedToReview, zone = verdict.Zone })
+                : whereNoStudyIsFound();
+        });
     }
 
     private static void MapLayoutRequests(WebApplication app)

@@ -167,6 +167,44 @@ internal sealed class StudyChangeModel
             .Relate(Entrance(number), "is", Named("VillageEntrance"))
             .Relate(Study, "has", Entrance(number));
 
+    public static Guid Zone(int number) => Of($"zone:{number}");
+
+    public static Guid LimitOfZone(Guid zone, string limited) => Of($"zone:{zone}:limit:{Named(limited)}");
+
+    public StudyChangeModel WithWhatZonesSay()
+    {
+        foreach (var predicate in (string[])["ofLayerKind", "doesNotAllow", "limits"]) Thing(Named(predicate), predicate);
+        foreach (var kind in (string[])["SiteLayerFeature", "LayerKind", "ZoneLimit", "ZoneUse", "CodeLimit"]) Kind(kind);
+        void Member(string name, string kind) => Thing(Named(name), name).Relate(Named(name), "is", Named(kind));
+        Member("PlanningZone", "LayerKind");
+        Member("FloodZone", "LayerKind");
+        Member("HomesUse", "ZoneUse");
+        Member("ParksUse", "ZoneUse");
+        Member("LeastDistanceToTheBorder", "CodeLimit");
+        Member("MostHomesPerHectare", "CodeLimit");
+
+        return Bind(PlatformRoles.Holding, "has").Bind(LandIntakeRoles.SiteLayerFeature, "SiteLayerFeature")
+            .Bind(LandIntakeRoles.OfLayerKind, "ofLayerKind").Bind(LandIntakeRoles.PlanningZone, "PlanningZone")
+            .Bind(LandIntakeRoles.DoesNotAllow, "doesNotAllow").Bind(LandIntakeRoles.ZoneLimit, "ZoneLimit").Bind(LandIntakeRoles.Limits, "limits")
+            .Bind(LandIntakeRoles.ZoneUse, "ZoneUse").Bind(LandIntakeRoles.CodeLimit, "CodeLimit");
+    }
+
+    public StudyChangeModel WithAZone(Guid zone, string layerKind = "PlanningZone", double south = 10.0) =>
+        Thing(zone, "Willow Bend Site zone", ("geometry", new
+            {
+                type = "Polygon",
+                coordinates = new double[][][] { [[20.0, south], [20.005, south], [20.005, south + 0.005], [20.0, south]] },
+            }))
+            .Relate(zone, "is", Named("SiteLayerFeature"))
+            .Relate(zone, "ofLayerKind", Named(layerKind))
+            .Relate(Site, "has", zone);
+
+    public StudyChangeModel LimitingTheZone(Guid zone, string limited, double figure, string source) =>
+        Thing(LimitOfZone(zone, limited), $"Willow Bend Site zone {limited}", ("limitFigure", figure), ("statedSource", source))
+            .Relate(LimitOfZone(zone, limited), "is", Named("ZoneLimit"))
+            .Relate(LimitOfZone(zone, limited), "limits", Named(limited))
+            .Relate(zone, "has", LimitOfZone(zone, limited));
+
     public SnapshotDocument Build() => new(0, _things, _relationships);
 
     public string Answer() => JsonSerializer.Serialize(

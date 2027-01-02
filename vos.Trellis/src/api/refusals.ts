@@ -13,7 +13,8 @@ export const REFUSAL_CODES = [
   'hazardsDisagree', 'sourceDescribedTwice', 'boundaryTooFewCorners', 'modelRefused',
   'referenceAndAddressNeeded', 'pageNotOffered', 'editionNotOffered', 'notYourSubmission', 'reductionMalformed',
   'changesRefused', 'changeUnreadable', 'changeNotYours', 'changeNotAdjustable', 'changeOutOfRange',
-  'changeOffStep', 'changeNotOffered', 'changesRaisedTogether', 'noBorder', 'entrancesTooMany', 'signInRequired', 'mayNotChange', 'siteNotSubmitted',
+  'changeOffStep', 'changeNotOffered', 'changesRaisedTogether', 'noBorder', 'entrancesTooMany',
+  'zoneUnreadable', 'zonesTooMany', 'zoneOutsideTheSite', 'signInRequired', 'mayNotChange', 'siteNotSubmitted',
   'fileNotAForm', 'noFile', 'fileTooLarge', 'descriptionTooLong', 'filesNotTaken',
   'layerFileUnreadable', 'featuresUnreadable', 'featureNotInFile', 'documentNotShared',
 ] as const;
