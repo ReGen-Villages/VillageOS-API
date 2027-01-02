@@ -48,7 +48,7 @@ describe('adding a Thing from a form', () => {
           Id: 'new-well',
           Name: 'Brunnen 2',
           Properties: {
-            wording: { typeInfo: 'vos.String', value: '{"de":"Brunnen 2"}' },
+            wording: { typeInfo: 'vos.String', value: '{"de":"Brunnen 2","en":"Brunnen 2"}' },
             depthMetres: { typeInfo: 'vos.Double', value: 12.5 },
           },
         }],
@@ -63,12 +63,12 @@ describe('adding a Thing from a form', () => {
 
   it('leaves out what was left empty, so the value stays unknown and is not nought', () => {
     const { fragment } = adding({ title: 'Brunnen 2', depth: ' ' }) as { fragment: { Things: { Properties: object }[] } };
-    expect(fragment.Things[0].Properties).toEqual({ wording: { typeInfo: 'vos.String', value: '{"de":"Brunnen 2"}' } });
+    expect(Object.keys(fragment.Things[0].Properties)).toEqual(['wording']);
   });
 
-  it('keeps words under the language without its region', () => {
+  it('keeps words under the language without its region, and under English, which every reader falls back to', () => {
     const { fragment } = adding({ title: 'Brunnen 2' }, 'valley', 'de-AT') as { fragment: { Things: { Properties: { wording: { value: string } } }[] } };
-    expect(fragment.Things[0].Properties.wording.value).toBe('{"de":"Brunnen 2"}');
+    expect(fragment.Things[0].Properties.wording.value).toBe('{"de":"Brunnen 2","en":"Brunnen 2"}');
   });
 
   it('is refused while the Thing it has to be related to is not chosen', () => {
@@ -112,13 +112,17 @@ describe('correcting a Thing from a row', () => {
     });
   });
 
-  it('keeps the words of the other languages', () => {
+  it.each([
+    ['keeps the words of the other languages', 'en', 'First well', { de: 'Brunnen 1', en: 'Well 1' }, { de: 'Brunnen 1', en: 'First well' }],
+    ['keeps English words of their own', 'de', 'Erster Brunnen', { de: 'Brunnen 1', en: 'Well 1' }, { de: 'Erster Brunnen', en: 'Well 1' }],
+    ['corrects the English words that only repeat the corrected ones', 'de', 'Erster Brunnen', { de: 'Brunnen 1', en: 'Brunnen 1' }, { de: 'Erster Brunnen', en: 'Erster Brunnen' }],
+  ])('%s', (_, language, title, held, expected) => {
     const worded = buildModelIndex(
-      [{ ...thing('well-1', 'Well 1'), Properties: { wording: '{"de":"Brunnen 1","en":"Well 1"}' } } as unknown as VosThing], [],
+      [{ ...thing('well-1', 'Well 1'), Properties: { wording: JSON.stringify(held) } } as unknown as VosThing], [],
     );
-    const corrected = correctionOf({ changes: CHANGES, asked: ASKED, entered: { title: 'First well' }, thingId: 'well-1', language: 'en', index: worded });
+    const corrected = correctionOf({ changes: CHANGES, asked: ASKED, entered: { title }, thingId: 'well-1', language, index: worded });
     expect(corrected).toMatchObject({
-      fragment: { Things: [{ Properties: { wording: { value: '{"de":"Brunnen 1","en":"First well"}' } } }] },
+      fragment: { Things: [{ Properties: { wording: { value: JSON.stringify(expected) } } }] },
     });
   });
 

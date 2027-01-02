@@ -1,7 +1,8 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { act, render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import type { ActionWidget, Binding } from '../types/dashboard';
-import type { ResolveContext } from '../api/dashboardApi';
+import { buildModelIndex, type ResolveContext } from '../api/dashboardApi';
+import type { VosThing } from '../types/vos';
 
 const mockRows = vi.fn();
 const mockOptions = vi.fn();
@@ -681,6 +682,58 @@ describe('ActionList', () => {
 
       expect(await screen.findByText('What changed could not be read. Forbidden')).toBeInTheDocument();
       expect(screen.getAllByRole('button', { name: 'Potable' })).toHaveLength(2);
+    });
+  });
+
+  describe('whose press corrects the row itself in the model', () => {
+    const CORRECT: ActionWidget = {
+      type: 'action',
+      rows: { kind: 'stateList', state: 'sampled', archetype: 'Spring' },
+      shows: ['flow'],
+      writes: {
+        repeatable: true,
+        choices: [
+          {
+            label: 'Correct',
+            asks: [{ key: 'flow', label: 'Flow', kind: 'number', optional: true }],
+            changes: { fields: { flow: { property: '{spring}.flow', type: 'vos.Double' } } },
+          },
+          { label: 'Close', changes: { sets: [{ property: '{spring}.isOpen', type: 'vos.Boolean', value: false }] } },
+        ],
+      },
+    };
+    const index = buildModelIndex([{ Id: 's1', Name: 'SPRING-1', Properties: {} } as unknown as VosThing], []);
+    const mockChange = vi.fn();
+    const mayChange = { ...context, index, reads: { changeModel: mockChange } } as unknown as ResolveContext;
+
+    beforeEach(() => {
+      mockRows.mockReturnValue([{ id: 's1', name: 'SPRING-1', flow: 12 }]);
+      mockChange.mockReset().mockResolvedValue(undefined);
+    });
+
+    it('sends the value typed for the row, in one change', async () => {
+      render(<ActionList widget={CORRECT} context={mayChange} />);
+      fireEvent.click(screen.getByRole('button', { name: 'Correct' }));
+      fireEvent.change(await screen.findByLabelText('Flow'), { target: { value: '14' } });
+      fireEvent.click(screen.getByRole('button', { name: 'Correct' }));
+
+      await waitFor(() => expect(mockChange).toHaveBeenCalledTimes(1));
+      expect(mockChange.mock.calls[0][0].Things[0]).toMatchObject({ Id: 's1', Properties: { flow: { value: 14 } } });
+    });
+
+    it('sends the value the press itself states', async () => {
+      render(<ActionList widget={CORRECT} context={mayChange} />);
+      fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+
+      await waitFor(() => expect(mockChange).toHaveBeenCalledTimes(1));
+      expect(mockChange.mock.calls[0][0].Things[0]).toMatchObject({ Id: 's1', Properties: { isOpen: { value: false } } });
+    });
+
+    it('lists the rows without a button for a person who may not change the model', () => {
+      render(<ActionList widget={CORRECT} context={{ ...mayChange, reads: {} } as unknown as ResolveContext} />);
+      expect(screen.getByText('SPRING-1')).toBeInTheDocument();
+      expect(screen.getByText('12')).toBeInTheDocument();
+      expect(screen.queryByRole('button')).toBeNull();
     });
   });
 });
