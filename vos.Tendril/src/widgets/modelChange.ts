@@ -64,7 +64,7 @@ export function correctionOf({ changes, thingId, ...typed }: Typed & { changes: 
     ...Object.fromEntries((changes.sets ?? []).map((stated) => [ownName(stated.property), written(stated)])),
   };
   if (Object.keys(properties).length === 0 && relationships.length === 0 && retractions.length === 0)
-    return { refusal: tendrilWord('nothingFilledIn') };
+    return { refusal: tendrilWord('nothingToChange') };
 
   return {
     fragment: {

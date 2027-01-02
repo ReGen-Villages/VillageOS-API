@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { act, render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import type { ActionWidget, Binding } from '../types/dashboard';
 import { buildModelIndex, type ResolveContext } from '../api/dashboardApi';
-import type { VosThing } from '../types/vos';
+import type { VosRelationship, VosThing } from '../types/vos';
 
 const mockRows = vi.fn();
 const mockOptions = vi.fn();
@@ -727,6 +727,37 @@ describe('ActionList', () => {
 
       await waitFor(() => expect(mockChange).toHaveBeenCalledTimes(1));
       expect(mockChange.mock.calls[0][0].Things[0]).toMatchObject({ Id: 's1', Properties: { isOpen: { value: false } } });
+    });
+
+    it('withdraws the relationship somebody else made while the choice stood open, not the one it opened on', async () => {
+      const reader: ActionWidget = {
+        ...CORRECT,
+        writes: {
+          repeatable: true,
+          choices: [{
+            label: 'Correct',
+            asks: [{ key: 'reader', label: 'Reader' }],
+            changes: { fields: { reader: { predicate: 'readBy' } } },
+          }],
+        },
+      };
+      const readBy = (Id: string, TargetId: string) =>
+        buildModelIndex(
+          [{ Id: 's1', Name: 'SPRING-1', Properties: {} } as unknown as VosThing],
+          [{ Id, SubjectId: 's1', PredicateId: 'readBy', TargetId, Properties: {} } as unknown as VosRelationship],
+        );
+      const { rerender } = render(<ActionList widget={reader} context={{ ...mayChange, index: readBy('r1', 'ada') }} />);
+      fireEvent.click(screen.getByRole('button', { name: 'Correct' }));
+      fireEvent.change(await screen.findByLabelText('Reader'), { target: { value: 'cleo' } });
+
+      rerender(<ActionList widget={reader} context={{ ...mayChange, index: readBy('r2', 'ben') }} />);
+      fireEvent.click(screen.getByRole('button', { name: 'Correct' }));
+
+      await waitFor(() => expect(mockChange).toHaveBeenCalledTimes(1));
+      expect(mockChange.mock.calls[0][0]).toMatchObject({
+        Relationships: [{ Subject: 's1', Predicate: 'readBy', Target: 'cleo' }],
+        Retractions: [{ Id: 'r2' }],
+      });
     });
 
     it('lists the rows without a button for a person who may not change the model', () => {

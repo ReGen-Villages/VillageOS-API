@@ -126,7 +126,10 @@ describe('correcting a Thing from a row', () => {
     });
   });
 
-  it('is refused where nothing was filled in, so no empty change is recorded', () => {
-    expect(correcting({})).toHaveProperty('refusal');
+  it.each([
+    ['nothing was filled in', {}],
+    ['the Thing held already was chosen again', { sampler: 'ada' }],
+  ])('is refused where %s, so no empty change is recorded', (_, entered) => {
+    expect(correcting(entered)).toHaveProperty('refusal');
   });
 });
