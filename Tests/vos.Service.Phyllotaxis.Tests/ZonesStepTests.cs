@@ -112,12 +112,14 @@ public class ZonesStepTests
     {
         var model = AVillage(homes: 4000);
         model.LimitTheZone(model.AddAZone(ModelOfAStudy.Polygon(-25, -25, 500, 1025)), PhyllotaxisRoles.LeastDistanceToTheBorder, 400);
-        model.AddAZone(ModelOfAStudy.Polygon(500, -25, 1025, 1025), LandUse.WindTurbines);
+        model.LimitTheZone(model.AddAZone(ModelOfAStudy.Polygon(500, -25, 1025, 1025)), PhyllotaxisRoles.LeastDistanceToTheBorder, 200);
 
         await VillageStepTests.RunAsync(model);
 
-        CornersOfTheHomes(model).Should().Contain(corner => corner.East > 700).And.OnlyContain(corner => corner.East > 374.9);
-        model.Places(PhyllotaxisRoles.WindTurbinePlace).Should().OnlyContain(place => place.EastMetres < 500);
+        var (west, east) = (CornersOfTheHomes(model).Where(corner => corner.East < 499.9), CornersOfTheHomes(model).Where(corner => corner.East > 500.1));
+        west.Should().NotBeEmpty().And.OnlyContain(corner => corner.East > 374.9 && corner.North > 374.9 && corner.North < 625.1);
+        east.Should().Contain(corner => corner.East > 700)
+            .And.OnlyContain(corner => corner.East < 825.1 && corner.North > 174.9 && corner.North < 825.1);
     }
 
     [Fact]
