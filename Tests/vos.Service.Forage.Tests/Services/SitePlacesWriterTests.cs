@@ -5,6 +5,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 using vos.Service.Forage.Services;
 using vos.Service.Forage.Tests.Helpers;
 using vos.Service.Shared;
+using vos.Service.Shared.DagNode;
 using vos.Service.Shared.Roles;
 using vos.Service.Shared.Subscriptions;
 using vos.Tests.Shared;
@@ -27,7 +28,9 @@ public class SitePlacesWriterTests
 
     private ModelBuilder WithTheRoleBound() => _model.Bound(LandIntakeRoles.RulesBinding, UnderRulesOf);
 
-    private async Task RelateAsync(HttpStatusCode answer = HttpStatusCode.OK, bool theModelCanBeRead = true)
+    private readonly CapturingLogger<SitePlacesWriter> _log = new();
+
+    private async Task RelateAsync(HttpStatusCode answer = HttpStatusCode.OK, Exception? theReadFailsWith = null)
     {
         var mycelium = new MockHttpMessageHandler(request =>
         {
@@ -35,11 +38,11 @@ public class SitePlacesWriterTests
             return new HttpResponseMessage(answer) { Content = new StringContent("{}") };
         });
         var writer = new SitePlacesWriter(
-            new OneSnapshot(theModelCanBeRead ? _model.Build() : null),
+            new OneSnapshot(_model.Build(), theReadFailsWith),
             new MyceliumRelationshipClient(
                 new PerCallHttpClientFactory(mycelium), NullLogger<MyceliumRelationshipClient>.Instance,
                 "http://localhost:7243", new LaunchToken("test-token")),
-            NullLogger<SitePlacesWriter>.Instance);
+            _log);
 
         await writer.RelateAsync(_model.Id(Site), default);
     }
@@ -132,36 +135,65 @@ public class SitePlacesWriterTests
         _writes.Should().BeEmpty();
     }
 
-    [Fact]
-    public async Task A_refused_write_does_not_stop_the_step()
+    [Theory]
+    [InlineData(HttpStatusCode.Forbidden)]
+    [InlineData(HttpStatusCode.BadRequest)]
+    public async Task A_write_the_platform_refuses_for_good_is_logged_once_and_does_not_stop_the_step(HttpStatusCode answer)
     {
         WithTheRoleBound().Relate(Site, "isIn", "Poland");
 
-        var relate = () => RelateAsync(HttpStatusCode.Forbidden);
+        var relate = () => RelateAsync(answer);
 
         await relate.Should().NotThrowAsync();
         _writes.Should().ContainSingle();
+        _log.ErrorLines.Should().ContainSingle();
     }
 
     [Fact]
-    public async Task A_model_that_cannot_be_read_does_not_stop_the_step_and_gets_nothing_written()
+    public async Task A_write_that_is_not_answered_fails_the_step_so_that_it_may_be_tried_again()
     {
         WithTheRoleBound().Relate(Site, "isIn", "Poland");
 
-        var relate = () => RelateAsync(theModelCanBeRead: false);
+        var relate = () => RelateAsync(HttpStatusCode.ServiceUnavailable);
 
-        await relate.Should().NotThrowAsync();
+        await relate.Should().ThrowAsync<FailureCanBeTriedAgainException>();
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_model_that_cannot_be_read_fails_the_step_so_that_it_may_be_tried_again(bool theReadTimesOut)
+    {
+        WithTheRoleBound().Relate(Site, "isIn", "Poland");
+
+        var relate = () => RelateAsync(theReadFailsWith: theReadTimesOut ? new TaskCanceledException() : new HttpRequestException());
+
+        await relate.Should().ThrowAsync<FailureCanBeTriedAgainException>();
         _writes.Should().BeEmpty();
     }
 
-    private sealed class OneSnapshot(SnapshotDocument? snapshot) : ISubscriptionClient
+    [Fact]
+    public async Task A_second_try_writes_only_what_is_still_missing()
+    {
+        WithTheRoleBound().Relate(Site, "isIn", "Mazovia").Relate("Mazovia", "isIn", "Poland");
+        var firstTry = () => RelateAsync(HttpStatusCode.ServiceUnavailable);
+        await firstTry.Should().ThrowAsync<FailureCanBeTriedAgainException>();
+        _model.Relate(Site, UnderRulesOf, "Poland");
+
+        await RelateAsync();
+
+        _writes.Should().HaveCount(2);
+        _writes[1].Added.Should().Equal("Mazovia");
+    }
+
+    private sealed class OneSnapshot(SnapshotDocument snapshot, Exception? theReadFailsWith) : ISubscriptionClient
     {
         public event Action? Reconnected { add { } remove { } }
 
         public Task<SnapshotReadResult> ReadSnapshotAsync(SubscriptionSelector selector, CancellationToken ct = default) =>
-            snapshot is null
-                ? Task.FromException<SnapshotReadResult>(new HttpRequestException("the broker does not answer"))
-                : Task.FromResult(new SnapshotReadResult(0, snapshot));
+            theReadFailsWith is null
+                ? Task.FromResult(new SnapshotReadResult(0, snapshot))
+                : Task.FromException<SnapshotReadResult>(theReadFailsWith);
 
         public Task<SubscribeResult> SubscribeAsync(SubscriptionSelector selector, CancellationToken ct = default) =>
             throw new NotSupportedException();

@@ -168,4 +168,21 @@ public class StepWordAndRegionTests
         address.GetProperty("hazardPortalDivision").GetString().Should().Be("24889");
         address.GetProperty("latitude").GetString().Should().Be("39.5012");
     }
+
+    [Fact]
+    public async Task Resolve_region_that_cannot_relate_the_site_to_its_places_answers_a_failure_that_may_be_tried_again()
+    {
+        var ids = new[] { "WillowBend", "Poland", "isIn", "underRulesOf" }.ToDictionary(name => name, _ => Guid.NewGuid(), StringComparer.Ordinal);
+        Binding[] bindings = [new Binding(LandIntakeRoles.PlaceNesting, "isIn"), new Binding(LandIntakeRoles.RulesBinding, "underRulesOf")];
+
+        var answer = await StepAsync(request =>
+            RelationshipWrite.In(request) is not null
+                ? new HttpResponseMessage(HttpStatusCode.ServiceUnavailable) { Content = new StringContent("{}", Encoding.UTF8, "application/json") }
+                : RouteSnapshotRead(request, ids, [new Edge("WillowBend", "isIn", "Poland")], bindings: bindings) ?? new HttpResponseMessage(HttpStatusCode.NotFound),
+            "resolveRegion", new { site = ids["WillowBend"].ToString() });
+
+        answer.GetProperty("result").GetString().Should().Be("fail");
+        answer.TryGetProperty("retry", out _).Should().BeTrue();
+        answer.GetProperty("error").GetString().Should().Contain("places whose rules reach it");
+    }
 }
