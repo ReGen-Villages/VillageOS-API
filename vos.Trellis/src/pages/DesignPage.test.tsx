@@ -259,6 +259,21 @@ describe('DesignPage', () => {
     expect(screen.getByRole('button', { name: 'Keep' })).toBeDisabled();
   });
 
+  it('refuses to keep a page while its chooser has a label and no kind, and keeps both once the kind is chosen', async () => {
+    await renderAt('/design/reservoirs');
+    fireEvent.click(screen.getByRole('button', { name: 'Page settings' }));
+    fireEvent.change(screen.getByLabelText('Compares (label)'), { target: { value: 'Spring' } });
+    fireEvent.blur(screen.getByLabelText('Compares (label)'));
+    expect(screen.getByRole('button', { name: /names no kind to choose from/ })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Keep' })).toBeDisabled();
+
+    fireEvent.change(screen.getByLabelText('Compares (kind)'), { target: { value: 'Spring' } });
+    fireEvent.blur(screen.getByLabelText('Compares (kind)'));
+    fireEvent.click(screen.getByRole('button', { name: 'Keep' }));
+    await waitFor(() => expect(thingApi.setProperty).toHaveBeenCalled());
+    expect(written().compare).toEqual({ label: 'Spring', archetype: 'spring' });
+  });
+
   it.each([
     { property: 'depth', kept: false },
     { property: 'flow', kept: true },

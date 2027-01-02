@@ -37,6 +37,12 @@ describe('the page', () => {
     expect(codes(page(), 'Springs Dashboard')).toEqual(['refusal:nameCarriesDashboard:Springs Dashboard']);
     expect(codes({ ...page(), compare: { label: 'Dam', archetype: 'Dam' } })).toEqual(['refusal:namesAnUnknownKind:Dam']);
   });
+
+  it('is refused with a chooser that lacks its label or its kind, and only for the part that is missing', () => {
+    expect(codes({ ...page(), compare: { label: 'Spring', archetype: 'Spring' } })).toEqual([]);
+    expect(codes({ ...page(), compare: { label: '', archetype: 'Spring' } })).toEqual(['refusal:comparesWithoutALabel']);
+    expect(codes({ ...page(), compare: { label: 'Spring', archetype: '' } })).toEqual(['refusal:comparesWithoutAKind']);
+  });
 });
 
 describe('a widget', () => {

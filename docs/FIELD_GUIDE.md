@@ -1815,7 +1815,8 @@ date, an identifier, a building shape, a map shape, a grid or a computed set. Th
 from the kind, so no Thing needs a value yet; a property whose kind declares no type is judged by its
 value. A map reading a property declared `vos.ChartShape` is refused, since a shape in a chart's units has
 no place on the ground, as is a map outline read through anything but a `value` binding,
-which would hand the map text and draw no border. A grid map bound to a grid larger than a map draws is warned
+which would hand the map text and draw no border. A page that compares Things is refused while the label
+or the kind is missing. A grid map bound to a grid larger than a map draws is warned
 about where a Thing of the page's kind already holds one.
 
 ### 54. The Accounts, Chat applications and API keys pages

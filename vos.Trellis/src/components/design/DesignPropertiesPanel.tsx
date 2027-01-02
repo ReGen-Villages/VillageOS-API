@@ -64,7 +64,7 @@ function PageFields({ specification, context, onEdit }: { specification: Dashboa
   const compare = (patch: Partial<CompareConfiguration>) =>
     onEdit((held) => {
       const compared = { label: '', archetype: '', ...held.compare, ...patch };
-      return { ...held, compare: compared.label && compared.archetype ? compared : undefined };
+      return { ...held, compare: compared.label || compared.archetype ? compared : undefined };
     });
   return (
     <>

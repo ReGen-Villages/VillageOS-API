@@ -38,6 +38,8 @@ export const DESIGN_FINDING_CODES = [
   'replacesAPageTheSeedPublished',
   'overlayNamesAnUnknownDrawing',
   'writesAFieldItDoesNotAsk',
+  'comparesWithoutALabel',
+  'comparesWithoutAKind',
 ] as const;
 
 export type DesignFindingCode = (typeof DESIGN_FINDING_CODES)[number];
@@ -200,7 +202,12 @@ export function checkDesign(specification: DashboardSpecification, name: string,
   if (!specification.icon) refuse('pageWithoutAnIcon', {});
   else if (context.iconsTaken.has(specification.icon)) refuse('iconAlreadyTaken', {}, specification.icon);
   if (name.includes(WORD_THE_NAVIGATION_DROPS) || specification.title.includes(WORD_THE_NAVIGATION_DROPS)) refuse('nameCarriesDashboard', {}, name);
-  if (specification.compare && !context.isKind(specification.compare.archetype)) refuse('namesAnUnknownKind', {}, specification.compare.archetype);
+  if (specification.compare) {
+    const { label, archetype } = specification.compare;
+    if (!label) refuse('comparesWithoutALabel', {});
+    if (!archetype) refuse('comparesWithoutAKind', {});
+    else if (!context.isKind(archetype)) refuse('namesAnUnknownKind', {}, archetype);
+  }
 
   const report: Report = { refuse, warn };
   specification.sections.forEach((section, sectionIndex) => {

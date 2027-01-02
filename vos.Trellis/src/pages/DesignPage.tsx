@@ -91,13 +91,13 @@ function DesignWorkbench({ opened, started, pages }: { opened?: DesignablePage; 
   const { design, selection, select, edit, kept } = useDesign({ opened, started });
   const { specification, source, dirty } = design;
   const { role } = useAuthentication();
+  const compareKind = specification.compare?.archetype || undefined;
   const context = useChangeableContext(
-    useResolveContext(modelIndex, null, specification.compare?.archetype, brokerModelReads),
+    useResolveContext(modelIndex, null, compareKind, brokerModelReads),
     mayChangeData(role),
   );
   const statesOf = useStatesByKind(modelIndex);
   const endpoints = useEndpoints();
-  const compareKind = specification.compare?.archetype;
   const offers = useMemo(() => offersFor(modelIndex, compareKind), [modelIndex, compareKind]);
   const bindingContext = useMemo<BindingContext>(
     () => ({ offers, statesOf: (kind) => statesOf(kind) ?? [], endpoints }),
