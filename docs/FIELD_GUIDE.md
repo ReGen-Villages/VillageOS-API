@@ -2070,7 +2070,7 @@ whole of it are taken off.
 | `temporal history <thing> <property> <from> --by=<period> --function=<function>` | One figure for each `hour`, `day`, `month` or `year` up to now: `Average`, `Min`, `Max`, `Sum` or `Count` |
 | `temporal changes <since> --things=a,b [--properties=a,b] [--predicates=a,b] [--limit=N]` | What changed on those Things after an instant, and the relationships made or withdrawn along the predicates named; `--kind=<kind>` in place of `--things` takes every Thing of a kind, `--within=<thing>` only those inside one. Where neither properties nor predicates are named, every property the kinds declare |
 | `temporal mutations [thing \| rel <id>] [from] [to]` | Every property change, model-wide or for one object |
-| `range create <thing> <name> <criterion>` | A range, optionally with `--property`, `--bounds-min`, `--bounds-max`; with `--preview`, which Things would enter or leave the state, tried on a few Things of a kind, and nothing written |
+| `range create <thing> <name> <criterion>` | A range, its limits written in the criterion; with `--preview`, which Things would enter or leave the state, tried on a few Things of a kind, and nothing written |
 | `range list <thing>`, `range get <thing> <name>`, `range delete <thing> <name>` | Own and inherited ranges |
 | `range list relationship <id>`, `state relationship <id>` | The ranges a relationship carries of its own, and its current states |
 | `range validate <criterion>` | Whether a criterion parses, and where it went wrong |
@@ -2216,7 +2216,7 @@ it:
 ### 64. Ranges and states from the shell
 ```text
 > range create Sensor overheating "temp > 100"
-> range create Sensor nominal "temp >= 20 AND temp <= 80" --property temp --bounds-min 20 --bounds-max 80
+> range create Sensor nominal "temp >= 20 AND temp <= 80"
 > range validate "temp >> 100"
 Error: Invalid criteria: Parse error at position 5: Unexpected character '>'
 

@@ -881,19 +881,9 @@ public partial class MyceliumClient
         Guid relationshipId, DateTime? startTime = null, DateTime? endTime = null) =>
         await ReadAsync($"{_myceliumUrl}/api/relationships/{relationshipId}/mutations{BuildTimeRangeQuery(startTime, endTime)}");
 
-    public virtual async Task<JsonElement> CreateRangeAsync(
-        Guid thingId,
-        string name,
-        string criteria,
-        string? property = null,
-        object? bounds = null)
-    {
-        var payload = new Dictionary<string, object?> { ["Name"] = name, ["Criteria"] = criteria };
-        if (property != null) payload["Property"] = property;
-        if (bounds != null) payload["Bounds"] = bounds;
-
-        return await AnsweredAsync(await _httpClient.PostAsync($"{_myceliumUrl}/api/things/{thingId}/ranges", JsonBody(payload)));
-    }
+    public virtual async Task<JsonElement> CreateRangeAsync(Guid thingId, string name, string criteria) =>
+        await AnsweredAsync(await _httpClient.PostAsync(
+            $"{_myceliumUrl}/api/things/{thingId}/ranges", JsonBody(new { Name = name, Criteria = criteria })));
 
     public virtual async Task<JsonElement> GetRangesAsync(Guid thingId) =>
         await ReadAsync($"{_myceliumUrl}/api/things/{thingId}/ranges");
