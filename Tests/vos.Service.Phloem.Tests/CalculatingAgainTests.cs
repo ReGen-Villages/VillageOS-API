@@ -333,4 +333,177 @@ public class CalculatingAgainTests
         gateway.Envelopes.Last(sent => sent.Subdomain == "save").Envelope.GetProperty("inputs").GetProperty("in").EnumerateArray()
             .Select(drawn => drawn.GetString()).Should().Equal("drew north", "drew south");
     }
+
+    private static (TestGraphs.SaveFixture Drawing, FakeGateway Gateway) ArrangeTwoRounds(object firstRound, object secondRound)
+    {
+        var drawing = TestGraphs.SavePipeline(secondProposes: false, secondMayBeCalledAgain: true);
+        drawing.Fixture.State(drawing.Second, ModelNames.ItemsAtOnce, 1);
+        if (firstRound is string[]) drawing.Fixture.State(drawing.Fixture.PortOf(drawing.Second, "in", "in"), ModelNames.Collection, true);
+        drawing.Fixture.TriesAgain(drawing.Save, PipelineRoles.SomethingChanged, (ModelNames.Attempts, 5));
+        var (levels, saves) = (0, 0);
+        var gateway = new FakeGateway(drawing.Fixture.Build())
+        {
+            OnCall = (subdomain, envelope) => subdomain switch
+            {
+                "level" => new(200, JsonSerializer.Serialize(new { result = "success", outputs = new { @out = ++levels == 1 ? firstRound : secondRound } })),
+                "draw" => Answering($"drew {envelope.GetProperty("inputs").GetProperty("in")}"),
+                _ => ++saves == 1 ? FailureOfKind(FailureKinds.SomethingChanged) : Answering("saved"),
+            },
+        };
+        return (drawing, gateway);
+    }
+
+    private static async Task<JsonElement> HandedToTheSaveAfterTheRestartAsync(FakeGateway? restarted, Guid runId)
+    {
+        restarted.Should().NotBeNull("the run reached the moment the orchestrator stops at");
+        await CarriedOnToItsEndAsync(restarted!, Running(restarted!), runId);
+        restarted!.RunStatusOf(runId).Should().Be(RunStatus.Succeeded);
+        return restarted.Envelopes.Should().ContainSingle(sent => sent.Subdomain == "save").Subject.Envelope.GetProperty("inputs").GetProperty("in");
+    }
+
+    [Fact]
+    public async Task A_restart_part_way_through_the_items_of_the_second_round_hands_on_no_item_of_the_first()
+    {
+        var (drawing, gateway) = ArrangeTwoRounds(new[] { "north 1", "centre 1", "south 1" }, new[] { "north 2", "centre 2", "south 2" });
+        FakeGateway? restarted = null;
+        var answer = gateway.OnCall;
+        gateway.OnCall = (subdomain, envelope) =>
+        {
+            if (subdomain == "draw" && envelope.GetProperty("inputs").GetProperty("in").GetString() == "north 2") restarted ??= gateway.AsARestartFindsIt();
+            return answer(subdomain, envelope);
+        };
+        var run = await Running(gateway).RunAsync(drawing.PipelineId, Seed(), CancellationToken.None);
+
+        var saved = await HandedToTheSaveAfterTheRestartAsync(restarted, run.RunId);
+
+        saved.EnumerateArray().Select(drawn => drawn.GetString()).Should().Equal("drew north 2", "drew centre 2", "drew south 2");
+    }
+
+    [Theory]
+    [InlineData("north 2", "south 2")]
+    [InlineData]
+    public async Task A_restart_after_a_second_round_with_fewer_items_hands_on_only_those(params string[] secondRound)
+    {
+        var (drawing, gateway) = ArrangeTwoRounds(new[] { "north 1", "centre 1", "south 1" }, secondRound);
+        FakeGateway? restarted = null;
+        var timesDrawn = 0;
+        gateway.OnNodeRunWritten = (nodeId, status) =>
+        {
+            if (nodeId == drawing.Second.Id && status == RunStatus.Succeeded && ++timesDrawn == 2) restarted = gateway.AsARestartFindsIt();
+        };
+        var run = await Running(gateway).RunAsync(drawing.PipelineId, Seed(), CancellationToken.None);
+
+        var saved = await HandedToTheSaveAfterTheRestartAsync(restarted, run.RunId);
+
+        saved.EnumerateArray().Select(drawn => drawn.GetString()).Should().Equal(secondRound.Select(item => $"drew {item}"));
+    }
+
+    [Fact]
+    public async Task A_restart_before_a_step_begins_its_second_round_has_it_calculate_again()
+    {
+        var (drawing, gateway) = ArrangeTwoRounds("level 1", "level 2");
+        FakeGateway? restarted = null;
+        var timesLevelled = 0;
+        gateway.OnNodeRunWritten = (nodeId, status) =>
+        {
+            if (nodeId == drawing.First.Id && status == RunStatus.Succeeded && ++timesLevelled == 2) restarted = gateway.AsARestartFindsIt();
+        };
+        var run = await Running(gateway).RunAsync(drawing.PipelineId, Seed(), CancellationToken.None);
+
+        var saved = await HandedToTheSaveAfterTheRestartAsync(restarted, run.RunId);
+
+        saved.GetString().Should().Be("drew level 2");
+    }
+
+    private static async Task<(JsonElement Saved, List<string> Called)> RestartedDuringThePauseAsync(object firstRound)
+    {
+        var (drawing, gateway) = ArrangeTwoRounds(firstRound, "level 2");
+        FakeGateway? restarted = null;
+        gateway.OnNodeRunWritten = (nodeId, status) =>
+        {
+            if (nodeId == drawing.Save.Id && status == RunStatus.Trying) restarted ??= gateway.AsARestartFindsIt();
+        };
+        var run = await Running(gateway).RunAsync(drawing.PipelineId, Seed(), CancellationToken.None);
+
+        var saved = await HandedToTheSaveAfterTheRestartAsync(restarted, run.RunId);
+        return (saved, restarted!.CalledSoFar());
+    }
+
+    [Fact]
+    public async Task A_restart_during_the_pause_after_something_changed_calculates_again_when_a_proposal_was_lost()
+    {
+        var (saved, called) = await RestartedDuringThePauseAsync(firstRound: ALostPart()["out"]);
+
+        saved.GetString().Should().Be("drew level 2");
+        called.Should().Equal(OneRound);
+    }
+
+    [Fact]
+    public async Task A_restart_during_the_pause_after_something_changed_calculates_again_when_nothing_was_proposed()
+    {
+        var (saved, called) = await RestartedDuringThePauseAsync(firstRound: "level 1");
+
+        saved.GetString().Should().Be("drew level 2");
+        called.Should().Equal(OneRound);
+    }
+
+    [Fact]
+    public async Task Two_saves_that_find_something_changed_have_the_step_before_them_called_once_at_a_time()
+    {
+        var drawing = TestGraphs.SavePipeline(secondProposes: false, secondMayBeCalledAgain: true, withASecondSave: true);
+        foreach (var save in new[] { drawing.Save, drawing.Fixture.Get("Archive") })
+            drawing.Fixture.TriesAgain(save, PipelineRoles.SomethingChanged, (ModelNames.Attempts, 5));
+        var (levels, levelsOpen, mostLevelsOpen, saves, archives) = (0, 0, 0, 0, 0);
+        var levelCalledAgain = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var archiveAnswered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        async Task<NodeCallResult> LevelAsync()
+        {
+            var call = Interlocked.Increment(ref levels);
+            var open = Interlocked.Increment(ref levelsOpen);
+            if (open > mostLevelsOpen) mostLevelsOpen = open;
+            if (call == 2)
+            {
+                levelCalledAgain.SetResult();
+                await Settle.ForAsync(archiveAnswered.Task, "the second save answers that something changed");
+                await Settle.BeforeAssertingAbsenceAsync(TimeSpan.FromMilliseconds(500));
+            }
+            Interlocked.Decrement(ref levelsOpen);
+            return Answering($"level {call}");
+        }
+        async Task<NodeCallResult> ArchiveAsync()
+        {
+            if (Interlocked.Increment(ref archives) > 1) return Answering("archived");
+            await Settle.ForAsync(levelCalledAgain.Task, "the first save has the step before it calculate again");
+            archiveAnswered.SetResult();
+            return FailureOfKind(FailureKinds.SomethingChanged);
+        }
+        var gateway = new FakeGateway(drawing.Fixture.Build())
+        {
+            OnCallAsync = (subdomain, _) => subdomain switch
+            {
+                "level" => LevelAsync(),
+                "archive" => ArchiveAsync(),
+                "save" => Task.FromResult(Interlocked.Increment(ref saves) == 1 ? FailureOfKind(FailureKinds.SomethingChanged) : Answering("saved")),
+                _ => Task.FromResult(Answering("drawn")),
+            },
+        };
+
+        var run = await Running(gateway).RunAsync(drawing.PipelineId, Seed(), CancellationToken.None);
+
+        mostLevelsOpen.Should().Be(1, "a step is not called while a call to it is open");
+        run.Success.Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task Nothing_calculates_again_when_the_record_cannot_say_that_it_does()
+    {
+        var (drawing, gateway) = ArrangeTwoRounds("level 1", "level 2");
+        gateway.RefuseNodeRunWrite = (nodeId, status) => nodeId == drawing.First.Id && status == RunStatus.Trying;
+
+        var run = await Running(gateway).RunAsync(drawing.PipelineId, Seed(), CancellationToken.None);
+
+        run.Success.Should().BeFalse();
+        gateway.CalledSoFar().Should().Equal(OneRound);
+        gateway.RunError.Should().Contain("cannot calculate again");
+    }
 }

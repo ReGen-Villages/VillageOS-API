@@ -245,7 +245,24 @@ internal sealed class FakeGateway : IMyceliumGateway
                     error ?? before?.Error, Items: ranOverNoItems ? [] : null, Decision: decision ?? before?.Decision, TimesAsked: timesAsked ?? before?.TimesAsked);
             }
         }
+        if (index is null) OnNodeRunWritten(nodeId, status);
         return Task.CompletedTask;
+    }
+
+    public Action<Guid, string> OnNodeRunWritten { get; set; } = (_, _) => { };
+
+    // What an orchestrator that starts again finds in the model when the one before it stopped at this moment.
+    public FakeGateway AsARestartFindsIt()
+    {
+        var found = new FakeGateway(Graph) { OnCall = OnCall };
+        lock (_model)
+        {
+            foreach (var (runId, run) in Runs) found.Runs[runId] = run;
+            foreach (var (runId, status) in RunStatuses) found.RunStatuses[runId] = status;
+            foreach (var (nodeRun, record) in Records) found.Records[nodeRun] = record;
+            foreach (var (nodeRun, items) in _itemRecords) found._itemRecords[nodeRun] = new SortedList<int, NodeRecord>(items);
+        }
+        return found;
     }
 
     public List<(Guid RunId, Guid NodeId, int? Index, AttemptRecord Attempt)> AttemptsRecorded { get; } = new();

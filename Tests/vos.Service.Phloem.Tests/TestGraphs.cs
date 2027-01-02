@@ -635,15 +635,16 @@ public static class TestGraphs
 
     public sealed record SaveFixture(GraphFixture Fixture, Guid PipelineId, GraphThing In, GraphThing First, GraphThing Second, GraphThing Save, GraphThing Out);
 
-    // In → Level → Draw → Save → Out. Level proposes what it calculates, Draw may, and Save saves it.
-    public static SaveFixture SavePipeline(bool secondProposes, bool secondMayBeCalledAgain, params (string Name, object Value)[] policyOfTheFirst)
+    // In → Level → Draw → Save → Out, and with a second save also Draw → Archive → Out. Level proposes what it calculates, Draw may, and Save saves it.
+    public static SaveFixture SavePipeline(
+        bool secondProposes, bool secondMayBeCalledAgain, (string Name, object Value)[]? policyOfTheFirst = null, bool withASecondSave = false)
     {
         var fx = new GraphFixture();
         var vocabulary = fx.DeclareVocabulary();
         fx.Thing("carries");
         GraphThing Step(string name, string subdomain, params (string Name, object Value)[] properties) =>
             ServiceNode(fx, vocabulary, InputOutputPrototype(fx, vocabulary, $"{name}Proto"), name, subdomain, properties);
-        var (first, second, save) = (Step("Level", "level", policyOfTheFirst), Step("Draw", "draw"), Step("Save", "save"));
+        var (first, second, save) = (Step("Level", "level", policyOfTheFirst ?? []), Step("Draw", "draw"), Step("Save", "save"));
         fx.State(fx.Get("LevelSvc"), ModelNames.ProposesWrites, true);
         fx.State(fx.Get("DrawSvc"), ModelNames.ProposesWrites, secondProposes);
         fx.State(fx.Get("DrawSvc"), ModelNames.MayBeCalledAgain, secondMayBeCalledAgain);
@@ -668,6 +669,14 @@ public static class TestGraphs
         fx.Wire(first, "out", second, "in");
         fx.Wire(second, "out", save, "in");
         fx.Wire(save, "out", output, "result");
+        if (withASecondSave)
+        {
+            var archive = Step("Archive", "archive");
+            fx.State(fx.Get("ArchiveSvc"), ModelNames.SavesProposals, true);
+            fx.Rel(pipe, vocabulary.HoldsBox, archive);
+            fx.Wire(second, "out", archive, "in");
+            fx.Wire(archive, "out", output, "result");
+        }
         return new SaveFixture(fx, pipe.Id, input, first, second, save, output);
     }
 
