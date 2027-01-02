@@ -249,3 +249,20 @@ describe('the retry settings a node carries', () => {
     expect(retryIssues({ pauseGrowth: 0.5 })).toEqual([]);
   });
 });
+
+describe('the number of items a node runs at once', () => {
+  const issuesFor = (itemsAtOnce: number | null | undefined) =>
+    validatePipeline([{ id: 'fetch', label: 'Fetch', ports: [], itemsAtOnce }], [])
+      .filter((issue) => issue.kind === 'items-at-once-out-of-range');
+
+  it.each([['none', 0], ['part of an item', 1.5], ['text that is no number', Number.NaN]])(
+    'reports %s, which the orchestrator refuses before anything runs', (_, itemsAtOnce) => {
+      expect(issuesFor(itemsAtOnce)).toEqual([expect.objectContaining({ nodeId: 'fetch', message: expect.stringContaining('Fetch') })]);
+    });
+
+  it('accepts one, a node that states none and one whose number was cleared', () => {
+    expect(issuesFor(1)).toEqual([]);
+    expect(issuesFor(null)).toEqual([]);
+    expect(issuesFor(undefined)).toEqual([]);
+  });
+});

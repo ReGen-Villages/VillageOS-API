@@ -1239,6 +1239,164 @@ describe('the retry settings of a node that calls a service', () => {
   });
 });
 
+describe('a draft states what its live box states', () => {
+  const LIVE_BOX = { onItemError: 'continue', itemsAtOnce: 1, region: 'north', catchments: 12 };
+  const TYPES = { onItemError: 'vos.String', itemsAtOnce: 'vos.LongInteger', region: 'vos.String', catchments: 'vos.LongInteger' };
+
+  function springReadings(
+    { draftBox, holdsRule = false, holdsChoice = false, waitsForState = false }:
+    { draftBox?: Record<string, unknown>; holdsRule?: boolean; holdsChoice?: boolean; waitsForState?: boolean } = {},
+  ): PipelineModel {
+    const { T, R, port, things, relationships } = graphWithVocabulary();
+    T('revises', 'reworks', playing(ROLE.Revises));
+    T('holds-failure-rule', 'triesAgainBy', playing(ROLE.HoldsFailureRule));
+    T('of-failure-kind', 'answersTo', playing(ROLE.OfFailureKind));
+    T('not-reached', 'Not reached');
+    T('svc', 'svc'); R('svc', 'is', 'arch-service');
+    port('svc.in', 'in', 'in', 'svc');
+    T('conn', 'conn', { Subdomain: 'fetch' }); R('conn', 'is', 'arch-connection'); R('conn', 'served-by', 'svc');
+    const box = (id: string, pipelineId: string, stated: Record<string, unknown>) => {
+      T(id, 'Read each spring', stated); things.at(-1)!.PropertyTypes = TYPES;
+      R(id, 'is', 'arch-node'); R(id, 'dials-through', 'conn'); R(pipelineId, 'contains-box', id);
+      if (!holdsRule) return;
+      T(`${id}.rule`, 'Spring not reached', { attempts: 5, pauseSeconds: 2.5 });
+      things.at(-1)!.PropertyTypes = { attempts: 'vos.LongInteger', pauseSeconds: 'vos.Double' };
+      R(id, 'holds-failure-rule', `${id}.rule`); R(`${id}.rule`, 'of-failure-kind', 'not-reached');
+      R(`${id}.rule`, 'is', 'arch-rule');
+    };
+    T('arch-rule', 'Patience');
+    T('L', 'Spring readings', { published: true }); R('L', 'is', 'arch-pipeline');
+    box('READ', 'L', waitsForState ? { ...LIVE_BOX, waitsAtMostMinutes: 30 } : LIVE_BOX);
+    if (waitsForState) {
+      things.at(-1)!.PropertyTypes = { ...TYPES, waitsAtMostMinutes: 'vos.LongInteger' };
+      T('until', 'until', playing(ROLE.CompletionRange));
+      T('judged-through', 'judgedThrough', playing(ROLE.AwaitsThrough));
+      T('flowing', 'Flowing');
+      R('READ', 'until', 'flowing'); R('READ', 'judged-through', 'svc.in');
+    }
+    if (holdsChoice) {
+      T('READ.dry', 'dry', { when: 'level = 0' }); R('READ.dry', 'is', 'arch-choice'); R('READ', 'contains-path', 'READ.dry');
+    }
+    if (draftBox) {
+      T('D', 'Spring readings', { published: false }); R('D', 'is', 'arch-pipeline'); R('D', 'revises', 'L');
+      box('D.READ', 'D', draftBox); R('D.READ', 'revises', 'READ');
+    }
+    return new PipelineModel(...withRoles(things, relationships));
+  }
+
+  const savedFragment = (): Frag => JSON.parse(applyFragment.mock.calls[0][0]);
+  const saveADraft = async (model: PipelineModel) => {
+    const loaded = loadPipeline('L', model)!;
+    const draft = draftCopy(loaded, (canvasId) => canvasId);
+    const saved = await savePipeline(loaded.name, draft.nodes, draft.edges, model, undefined, { revises: 'L' });
+    return saved.nodeIdMap[draft.nodes[0].id];
+  };
+  const publishTheDraft = async (model: PipelineModel, changed: Partial<EditorNode> = {}) => {
+    const loaded = loadPipeline('D', model)!;
+    const live = onToTheLivePipeline({ ...loaded, nodes: loaded.nodes.map((n) => ({ ...n, ...changed })) }, model);
+    await savePipeline(loaded.name, live.nodes, live.edges, model, 'L');
+    return savedFragment().Things.find((t) => t.Id === 'READ')!.Properties;
+  };
+
+  it('copies what happens after a failed item, the items at once and every value the page does not know, each under its own type', async () => {
+    const draftBoxId = await saveADraft(springReadings());
+
+    expect(savedFragment().Things.find((t) => t.Id === draftBoxId)!.Properties).toMatchObject({
+      onItemError: { typeInfo: 'vos.String', value: 'continue' },
+      itemsAtOnce: { typeInfo: 'vos.Integer', value: 1 },
+      region: { typeInfo: 'vos.String', value: 'north' },
+      catchments: { typeInfo: 'vos.LongInteger', value: 12 },
+    });
+  });
+
+  it('leaves the live box\'s values alone when a draft that never held them is published', async () => {
+    const written = await publishTheDraft(springReadings({ draftBox: {} }));
+
+    expect(Object.keys(written).sort()).toEqual(['x', 'y']);
+  });
+
+  it('writes what the draft changed on to the live box', async () => {
+    const written = await publishTheDraft(springReadings({ draftBox: LIVE_BOX }), { onItemError: 'fail', itemsAtOnce: 3 });
+
+    expect(written.onItemError).toEqual({ typeInfo: 'vos.String', value: 'fail' });
+    expect(written.itemsAtOnce).toEqual({ typeInfo: 'vos.Integer', value: 3 });
+    expect(written).not.toHaveProperty('region');
+  });
+
+  it('writes a cleared number of items at once empty, so the orchestrator falls back to its own', async () => {
+    const written = await publishTheDraft(springReadings({ draftBox: LIVE_BOX }), { itemsAtOnce: null });
+
+    expect(written.itemsAtOnce).toEqual({ typeInfo: 'vos.Integer', value: null });
+  });
+
+  it('writes a value the draft removed empty on the live box, and keeps the others', async () => {
+    const written = await publishTheDraft(springReadings({ draftBox: { ...LIVE_BOX, region: null } }));
+
+    expect(written.region).toEqual({ typeInfo: 'vos.String', value: null });
+    expect(written).not.toHaveProperty('catchments');
+  });
+
+  it('copies each rule for a kind of failure as a Thing of the draft\'s own, naming the same kind', async () => {
+    const draftBoxId = await saveADraft(springReadings({ holdsRule: true }));
+
+    const { Things, Relationships } = savedFragment();
+    const copied = Relationships.find((r) => r.Subject === draftBoxId && r.Predicate === 'holds-failure-rule')!.Target;
+    expect(copied).not.toBe('READ.rule');
+    expect(Things.find((t) => t.Id === copied)).toMatchObject({
+      Name: 'Spring not reached',
+      Properties: { attempts: { typeInfo: 'vos.LongInteger', value: 5 }, pauseSeconds: { typeInfo: 'vos.Double', value: 2.5 } },
+    });
+    expect(Relationships.filter((r) => r.Subject === copied).map((r) => [r.Predicate, r.Target]).sort())
+      .toEqual([['is', 'arch-rule'], ['of-failure-kind', 'not-reached']]);
+  });
+
+  it('copies the state the box waits for, the input it waits through and its limit, and leaves the live box\'s alone', async () => {
+    const waiting = { waitsForState: true };
+    const draftBoxId = await saveADraft(springReadings(waiting));
+
+    const { Things, Relationships } = savedFragment();
+    expect(Relationships.filter((r) => r.Subject === draftBoxId && ['until', 'judged-through'].includes(r.Predicate)).map((r) => [r.Predicate, r.Target]))
+      .toEqual([['until', 'flowing'], ['judged-through', 'svc.in']]);
+    expect(Things.find((t) => t.Id === draftBoxId)!.Properties).toMatchObject({ waitsAtMostMinutes: { typeInfo: 'vos.LongInteger', value: 30 } });
+
+    applyFragment.mockClear();
+    await publishTheDraft(springReadings({ ...waiting, draftBox: {} }));
+    expect(savedFragment().Relationships.filter((r) => ['until', 'judged-through'].includes(r.Predicate))).toEqual([]);
+    expect(relationshipRemove).not.toHaveBeenCalled();
+  });
+
+  it('leaves the live box its own rules when the draft is published, and removes the draft\'s with it', async () => {
+    const model = springReadings({ draftBox: LIVE_BOX, holdsRule: true });
+    await publishTheDraft(model);
+    await retractPipeline('D', model);
+
+    expect(savedFragment().Relationships.filter((r) => r.Predicate === 'holds-failure-rule')).toEqual([]);
+    expect(thingRemove.mock.calls.map((call) => call[0])).toEqual(['D.READ.rule', 'D.READ', 'D']);
+  });
+
+  it('removes the draft\'s rules and none of the live box\'s when the draft is discarded', async () => {
+    await retractPipeline('D', springReadings({ draftBox: LIVE_BOX, holdsRule: true }));
+
+    expect(thingRemove.mock.calls.map((call) => call[0])).toEqual(['D.READ.rule', 'D.READ', 'D']);
+    expect(relationshipRemove).not.toHaveBeenCalled();
+    expect(applyFragment).not.toHaveBeenCalled();
+  });
+
+  it('removes a box\'s rules and choices with the box when it is taken off the canvas', async () => {
+    await savePipeline('Spring readings', [], [], springReadings({ holdsRule: true, holdsChoice: true }), 'L');
+
+    expect(thingRemove.mock.calls.map((call) => call[0])).toEqual(['READ.dry', 'READ.rule', 'READ']);
+  });
+
+  it('reads the draft\'s rules back as the live box\'s, so both try again alike', () => {
+    const model = springReadings({ draftBox: LIVE_BOX, holdsRule: true });
+    const rulesOf = (pipelineId: string) => loadPipeline(pipelineId, model)!.nodes[0].failureRules!.map((rule) => ({ ...rule, id: 'any' }));
+
+    expect(rulesOf('L')).toHaveLength(1);
+    expect(rulesOf('D')).toEqual(rulesOf('L'));
+  });
+});
+
 describe('what a step that calls a service stands for', () => {
   function liveCheck({ copied = false, standingFor = ['RANGES', 'LIMITS'] } = {}): PipelineModel {
     const { T, R, things, relationships } = graphWithVocabulary();

@@ -532,3 +532,85 @@ describe('the retry settings of a node that calls a service', () => {
     expect(rows[1]).toHaveTextContent('succeeded');
   });
 });
+
+describe('how a node that calls a service runs over a list', () => {
+  it('shows what happens after a failed item and how many items run at once, and changes each', () => {
+    const onSetItemSettings = vi.fn();
+    inspect('decide', decide({ onItemError: 'continue', itemsAtOnce: 1 }), { onSetItemSettings });
+
+    expect(screen.getByLabelText('After a failed item')).toHaveValue('continue');
+    expect(screen.getByLabelText('Items at once')).toHaveValue(1);
+    fireEvent.change(screen.getByLabelText('After a failed item'), { target: { value: 'fail' } });
+    expect(onSetItemSettings).toHaveBeenLastCalledWith('decide', { onItemError: 'fail' });
+    fireEvent.change(screen.getByLabelText('Items at once'), { target: { value: '4' } });
+    expect(onSetItemSettings).toHaveBeenLastCalledWith('decide', { itemsAtOnce: 4 });
+    fireEvent.change(screen.getByLabelText('Items at once'), { target: { value: '' } });
+    expect(onSetItemSettings).toHaveBeenLastCalledWith('decide', { itemsAtOnce: null });
+  });
+
+  it('shows a node that states neither as the orchestrator runs it: it stops, with no number of its own', () => {
+    inspect('decide', decide());
+
+    expect(screen.getByLabelText('After a failed item')).toHaveValue('fail');
+    expect(screen.getByLabelText('Items at once')).toHaveValue(null);
+  });
+
+  it('offers neither on a node the orchestrator runs itself', () => {
+    inspect('wait', { label: 'Wait', kind: 'wait', ports: [] });
+
+    expect(screen.queryByLabelText('After a failed item')).toBeNull();
+    expect(screen.queryByLabelText('Items at once')).toBeNull();
+  });
+});
+
+describe('the fixed values a node sends with every call', () => {
+  const fixedValues = {
+    region: { typeInfo: 'vos.String' as const, value: 'north' },
+    catchments: { typeInfo: 'vos.LongInteger' as const, value: 12 },
+    season: { typeInfo: 'vos.String' as const, value: null },
+    wording: { typeInfo: 'vos.String' as const, value: '{"en":"Read each spring"}' },
+  };
+
+  it('lists each by name and value, leaving out one already removed and the words the node is shown by', () => {
+    inspect('decide', decide({ fixedValues }));
+
+    const rows = within(screen.getByRole('list', { name: 'Sent with every call' })).getAllByRole('listitem');
+    expect(rows.map((row) => row.textContent)).toEqual([expect.stringContaining('region'), expect.stringContaining('catchments')]);
+    expect(rows[0]).toHaveTextContent('north');
+    expect(rows[1]).toHaveTextContent('12');
+  });
+
+  it('removes one by name', () => {
+    const onRemoveFixedValue = vi.fn();
+    inspect('decide', decide({ fixedValues }), { onRemoveFixedValue });
+
+    fireEvent.click(screen.getByLabelText('Remove region'));
+
+    expect(onRemoveFixedValue).toHaveBeenCalledWith('decide', 'region');
+  });
+
+  it('says nothing of them where the node sends none', () => {
+    inspect('decide', decide({ fixedValues: { wording: fixedValues.wording } }));
+
+    expect(screen.queryByRole('list', { name: 'Sent with every call' })).toBeNull();
+  });
+});
+
+describe('the rules of a node for each kind of failure', () => {
+  it('lists each kind with its attempts and its pause in seconds, and offers no field to change them', () => {
+    const failureRules = [{
+      id: 'rule', name: 'Site not reached', kindOfFailureIds: ['site'], archetypeIds: [],
+      values: {
+        attempts: { typeInfo: 'vos.LongInteger' as const, value: 5 }, pauseSeconds: { typeInfo: 'vos.Double' as const, value: 2.5 },
+      },
+    }];
+    inspect('decide', decide({ failureRules }));
+
+    const list = screen.getByRole('list', { name: 'Tries again by kind of failure' });
+    expect(list).toHaveTextContent('North field');
+    expect(list).toHaveTextContent('5');
+    expect(list).toHaveTextContent('2.5');
+    expect(within(list).queryAllByRole('spinbutton')).toEqual([]);
+    expect(within(list).queryAllByRole('button')).toEqual([]);
+  });
+});

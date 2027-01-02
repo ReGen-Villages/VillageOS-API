@@ -155,6 +155,48 @@ describe('usePipelineDrawing', () => {
     expect((result.current.nodes[0].data as PipelineNodeData).retry).toBeUndefined();
   });
 
+  it('sets one item setting of a node and keeps the other, as an undo step, and refuses a number of items below one', () => {
+    const { result, id } = drawing();
+    act(() => { result.current.load(id.readingsArrive); });
+    const nodeId = result.current.nodes[0].id;
+    const settings = () => {
+      const { onItemError, itemsAtOnce } = result.current.nodes[0].data as PipelineNodeData;
+      return { onItemError, itemsAtOnce };
+    };
+
+    act(() => result.current.setItemSettings(nodeId, { onItemError: 'continue' }));
+    act(() => result.current.setItemSettings(nodeId, { itemsAtOnce: 0 }));
+    expect(settings()).toEqual({ onItemError: 'continue', itemsAtOnce: 0 });
+    expect(result.current.savedId).toBeNull();
+    expect(result.current.validationIssues.map((issue) => issue.kind)).toContain('items-at-once-out-of-range');
+
+    act(() => result.current.onUndo());
+    expect(settings()).toEqual({ onItemError: 'continue', itemsAtOnce: undefined });
+  });
+
+  it('carries what a loaded node states on to the canvas and into the save, a removed fixed value as empty', async () => {
+    const { result } = drawing();
+    const region = { typeInfo: 'vos.String' as const, value: 'north' };
+    const season = { typeInfo: 'vos.String' as const, value: 'dry' };
+    vi.mocked(loadPipeline).mockReturnValueOnce({
+      name: 'Spring readings', edges: [],
+      nodes: [{
+        id: 'READ', label: 'Read each spring', connectionId: '', x: 0, y: 0, ports: [],
+        onItemError: 'continue', itemsAtOnce: 1, fixedValues: { region, season }, failureRules: [],
+      }],
+    });
+    vi.mocked(savePipeline).mockResolvedValue({ pipelineId: 'saved', nodeIdMap: {} });
+    act(() => { result.current.load('any'); });
+
+    act(() => result.current.removeFixedValue('READ', 'season'));
+    await act(async () => { await result.current.save(); });
+
+    expect(vi.mocked(savePipeline).mock.lastCall![1][0]).toMatchObject({
+      onItemError: 'continue', itemsAtOnce: 1, failureRules: [],
+      fixedValues: { region, season: { typeInfo: 'vos.String', value: null } },
+    });
+  });
+
   it('leaves the canvas as it is when asked to open a pipeline the model does not hold', () => {
     const { result, id } = drawing();
     act(() => { result.current.load(id.readingsArrive); });
