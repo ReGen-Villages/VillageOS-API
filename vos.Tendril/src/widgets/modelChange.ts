@@ -16,7 +16,6 @@ interface Typed {
   index: ModelIndex;
 }
 
-/** The Thing a form adds, with its kind and its relationships, as one write. */
 export function additionOf(
   { adds, asked, entered, scopeId, language, index, newId }:
   Typed & { adds: ThingAddition; scopeId: string | null; newId: string },
@@ -44,7 +43,7 @@ export function additionOf(
   };
 }
 
-/** What a press on a row changes on that row's Thing, as one write. A field left empty changes nothing. */
+/** A field left empty changes nothing. */
 export function correctionOf({ changes, thingId, ...typed }: Typed & { changes: ThingChange; thingId: string }): Composed {
   const { index } = typed;
   const held = index.byId.get(thingId);
