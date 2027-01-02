@@ -655,6 +655,6 @@ public class CalculatingAgainTests
 
         run.Success.Should().BeFalse();
         gateway.CalledSoFar().Should().Equal(OneRound);
-        gateway.RunError.Should().Contain("cannot calculate again");
+        run.Nodes.Single(node => node.NodeId == drawing.Save.Id).Error.Should().Contain("The steps before it cannot calculate again: the run's record could not say so");
     }
 }
