@@ -123,15 +123,20 @@ public class AChangeIsConfirmedBeforeItIsWrittenTests
     }
 
     [Fact]
-    public async Task Where_the_person_cannot_be_asked_a_change_that_destroys_nothing_is_written_at_once()
+    public async Task Where_the_person_cannot_be_asked_a_change_that_destroys_nothing_is_shown_first_too()
     {
         await using var server = await StartAsync(
             MyceliumFor(() => "editor", AModelHoldingTheThing), toolTypes: typeof(SampleTools));
+        var setting = new Dictionary<string, object?> { ["thing"] = Thing, ["value"] = "high" };
 
-        var answer = await server.Client.CallToolAsync(
-            "sample_set", new Dictionary<string, object?> { ["thing"] = Thing, ["value"] = "high" });
+        var shown = await server.Client.CallToolAsync("sample_set", setting);
 
-        TextOf(answer).Should().Be("set");
+        var digest = Confirmation.DigestOf("Set level to high.");
+        TextOf(shown).Should().Contain("Set level to high.").And.Contain(digest);
+        server.Mycelium.Requests.Should().NotContain(request => request.Method == HttpMethod.Put);
+
+        setting[Confirmation.DigestParameter] = digest;
+        TextOf(await server.Client.CallToolAsync("sample_set", setting)).Should().Be("set");
     }
 
     [Fact]

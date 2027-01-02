@@ -69,7 +69,7 @@ public sealed class MyceliumGateway : MyceliumClientBase, IMyceliumGateway, IAsy
         [.. PipelineRoles.DagRoles, PipelineRoles.ExternalSystem, PipelineRoles.StandsFor, PipelineRoles.ToldThrough, PipelineRoles.Choice,
          PipelineRoles.CompletionRange, PipelineRoles.AwaitsThrough, PipelineRoles.PipelineTell, PipelineRoles.PipelineFollowOn,
          PipelineRoles.PipelineStop, PipelineRoles.RequestedBy, PipelineRoles.PipelineWait, PipelineRoles.ReachedAlong, PipelineRoles.PipelineRelate,
-         PipelineRoles.NotifiedConnection];
+         PipelineRoles.NotifiedConnection, PipelineRoles.HoldsFailureRule, PipelineRoles.OfFailureKind, .. PipelineRoles.KindsOfFailure];
 
     private static readonly IReadOnlyList<Role> StartRoles =
     [
@@ -100,6 +100,7 @@ public sealed class MyceliumGateway : MyceliumClientBase, IMyceliumGateway, IAsy
                 new { predicateRole = PipelineRoles.RunsOn.Id, direction = "outgoing", depth = 1 },
                 new { predicateRole = PipelineRoles.HoldsWire.Id, direction = "outgoing", depth = 1 },
                 new { predicateRole = PipelineRoles.HoldsPath.Id, direction = "outgoing", depth = 1 },
+                new { predicateRole = PipelineRoles.HoldsFailureRule.Id, direction = "outgoing", depth = 1 },
                 new { predicate = PlatformPredicates.Is, direction = "outgoing", depth = 1 },
                 new { predicateRole = PipelineRoles.HoldsPort.Id, direction = "outgoing", depth = 1 },
                 FollowBindingsAsSent,
@@ -202,7 +203,7 @@ public sealed class MyceliumGateway : MyceliumClientBase, IMyceliumGateway, IAsy
             [ModelNames.Status] = refusal is not null ? RunStatus.Refused : queueNumber is null ? RunStatus.Running : RunStatus.Queued,
             [ModelNames.StartedUtc] = now,
             [ModelNames.FinishedUtc] = refusal is null ? null : now,
-            [ModelNames.Parameters] = parameters is { ValueKind: not JsonValueKind.Undefined } given ? given.GetRawText() : null,
+            [ModelNames.Parameters] = parameters is { ValueKind: not JsonValueKind.Undefined } given ? SignedParts.LeftOutOf(given).GetRawText() : null,
             [ModelNames.Result] = null,
             [ModelNames.Error] = refusal,
             [ModelNames.Rehearsal] = rehearsal ? "true" : "false",
@@ -239,7 +240,7 @@ public sealed class MyceliumGateway : MyceliumClientBase, IMyceliumGateway, IAsy
     }
 
     public async Task SetNodeRunStatusAsync(Guid runId, Guid nodeId, string nodeName, string status, string? error, CancellationToken cancellationToken, int? index = null, int total = 0,
-        IReadOnlyDictionary<string, JsonElement>? outputs = null, Guid? decision = null, Watch? watch = null, bool ranOverNoItems = false)
+        IReadOnlyDictionary<string, JsonElement>? outputs = null, Guid? decision = null, Watch? watch = null, bool ranOverNoItems = false, int? timesAsked = null)
     {
         var nodeRunId = NodeRunIdOf(runId, nodeId, index);
         var (watched, retracted) = await WatchEdgesAsync(nodeRunId, status, watch, cancellationToken);
@@ -260,7 +261,7 @@ public sealed class MyceliumGateway : MyceliumClientBase, IMyceliumGateway, IAsy
                 [ModelNames.Decision] = decision?.ToString(),
             };
             // After a failed first write an attempt may already have written the count.
-            if (firstTried) properties[ModelNames.Attempts] = null;
+            if (firstTried || timesAsked is not null) properties[ModelNames.Attempts] = timesAsked?.ToString(CultureInfo.InvariantCulture);
             foreach (var (name, instant) in DeadlinesOf(status, watch)) properties[name] = instant;
             if (index is int idx)
             {
@@ -283,6 +284,9 @@ public sealed class MyceliumGateway : MyceliumClientBase, IMyceliumGateway, IAsy
         var changed = ChangedOnANodeRun(status, error, outputs, decision);
         foreach (var (name, instant) in DeadlinesOf(status, watch)) changed[name] = instant;
         if (ranOverNoItems) changed[ModelNames.Total] = NoItems;
+        // An item that runs again may be one of another number of items than before.
+        if (index is not null && status == RunStatus.Running) changed[ModelNames.Total] = total.ToString(CultureInfo.InvariantCulture);
+        if (timesAsked is { } asked) changed[ModelNames.Attempts] = asked.ToString(CultureInfo.InvariantCulture);
         await WriteFragmentAsync(NodeRunName(nodeName, index), [(nodeRunId, NodeRunName(nodeName, index), changed)],
             watched, retracted, cancellationToken);
     }
@@ -377,7 +381,7 @@ public sealed class MyceliumGateway : MyceliumClientBase, IMyceliumGateway, IAsy
     private static string RunName(Guid runId) => $"PipelineRun {runId:N}";
 
     private static string OutputsText(IReadOnlyDictionary<string, JsonElement> outputs) =>
-        JsonSerializer.Serialize(outputs);
+        JsonSerializer.Serialize(outputs.ToDictionary(output => output.Key, output => SignedParts.LeftOutOf(output.Value)));
 
     // The broker takes an edge it already holds as nothing new, so the status fragment of a run not released always holds it.
     public async Task SetRunStatusAsync(Guid runId, string status, CancellationToken cancellationToken, string? error = null, bool heldUntilReported = false)
@@ -421,11 +425,12 @@ public sealed class MyceliumGateway : MyceliumClientBase, IMyceliumGateway, IAsy
     {
         var selector = new
         {
-            ids = new[]
-            {
+            ids = (Guid[])
+            [
                 runId, PipelineRoles.RepeatedRun.Id, PipelineRoles.AwaitedThing.Id, PipelineRoles.StateWatch.Id,
                 PipelineRoles.HoldsNodeRun.Id, PipelineRoles.HoldsAttempt.Id, PipelineRoles.RunOf.Id, PipelineRoles.NodeRunOf.Id,
-            },
+                PipelineRoles.OfFailureKind.Id, .. PipelineRoles.KindsOfFailure.Select(role => role.Id),
+            ],
             names = new[] { ModelNames.Binds },
             traverse = new object[]
             {
@@ -440,6 +445,7 @@ public sealed class MyceliumGateway : MyceliumClientBase, IMyceliumGateway, IAsy
             {
                 new { predicateRole = PipelineRoles.HoldsNodeRun.Id, direction = "outgoing" },
                 new { predicateRole = PipelineRoles.HoldsAttempt.Id, direction = "outgoing" },
+                new { predicateRole = PipelineRoles.OfFailureKind.Id, direction = "outgoing" },
                 new { predicateRole = PipelineRoles.RunOf.Id, direction = "outgoing" },
                 new { predicateRole = PipelineRoles.NodeRunOf.Id, direction = "outgoing" },
                 CarryBindingsAsSent,
@@ -463,7 +469,8 @@ public sealed class MyceliumGateway : MyceliumClientBase, IMyceliumGateway, IAsy
             var record = new NodeRecord(nodeStatus, OutputsOf(held), AttemptsOf(graph, held),
                 held.PropertyString(ModelNames.Error),
                 Decision: Guid.TryParse(held.PropertyString(ModelNames.Decision), out var decision) ? decision : null,
-                Watching: WatchOf(graph, held) is { AwaitedId: null, RangeId: null } ? null : WatchOf(graph, held));
+                Watching: WatchOf(graph, held) is { AwaitedId: null, RangeId: null } ? null : WatchOf(graph, held),
+                TimesAsked: int.TryParse(held.PropertyString(ModelNames.Attempts), out var asked) ? asked : null);
             if (UndeletedTarget(graph, held, PipelineRoles.NodeRunOf) is not { } nodeId)
             {
                 ofDeletedNodes.Add(new DeletedNodesRun(held.Id, record));
@@ -505,14 +512,33 @@ public sealed class MyceliumGateway : MyceliumClientBase, IMyceliumGateway, IAsy
                 || !DateTimeOffset.TryParse(held.PropertyString(ModelNames.StartedUtc), CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var started)
                 || !DateTimeOffset.TryParse(held.PropertyString(ModelNames.FinishedUtc), CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var finished))
                 continue;
-            attempts.Add(new AttemptRecord(number, started, finished, held.PropertyString(ModelNames.Status) ?? string.Empty, held.PropertyString(ModelNames.Error)));
+            attempts.Add(new AttemptRecord(number, started, finished, held.PropertyString(ModelNames.Status) ?? string.Empty, held.PropertyString(ModelNames.Error),
+                graph.KindOfFailure(held)));
         }
         return attempts.OrderBy(attempt => attempt.Number).ToList();
     }
 
     public async Task RecordAttemptAsync(Guid runId, Guid nodeId, int? index, AttemptRecord attempt, CancellationToken cancellationToken)
     {
-        var nodeRunId = NodeRunIdOf(runId, nodeId, index);
+        var made = await AttemptToWriteAsync(runId, NodeRunIdOf(runId, nodeId, index), attempt, cancellationToken);
+        await WriteFragmentAsync(made.Name, [made.Attempt, made.NodeRun], made.Relationships, [], cancellationToken);
+    }
+
+    public async Task RecordCalculatingAgainAsync(Guid runId, Guid saveId, AttemptRecord attempt, IReadOnlyList<StepTakenBack> steps, CancellationToken cancellationToken)
+    {
+        var made = await AttemptToWriteAsync(runId, NodeRunIdOf(runId, saveId, null), attempt, cancellationToken);
+        made.NodeRun.Properties[ModelNames.Status] = RunStatus.Trying;
+        var takenBack = steps.SelectMany(step => step.NumbersOfItsItems.Select(number => (int?)number).Prepend(null).Select(index =>
+            (NodeRunIdOf(runId, step.NodeId, index), NodeRunName(step.Name, index), new Dictionary<string, string?> { [ModelNames.Status] = RunStatus.Trying })));
+        await WriteFragmentAsync(made.Name, [made.Attempt, made.NodeRun, .. takenBack], made.Relationships, [], cancellationToken);
+    }
+
+    private sealed record AttemptToWrite(
+        string Name, (Guid Id, string Name, Dictionary<string, string?> Properties) Attempt, (Guid Id, string Name, Dictionary<string, string?> Properties) NodeRun,
+        IReadOnlyList<(Guid Subject, Guid Predicate, Guid Target)> Relationships);
+
+    private async Task<AttemptToWrite> AttemptToWriteAsync(Guid runId, Guid nodeRunId, AttemptRecord attempt, CancellationToken cancellationToken)
+    {
         var attemptId = DeterministicGuid(nodeRunId, AttemptsOfANodeRun, attempt.Number);
         var properties = new Dictionary<string, string?>
         {
@@ -526,15 +552,17 @@ public sealed class MyceliumGateway : MyceliumClientBase, IMyceliumGateway, IAsy
         // The broker names a Thing when it creates it and keeps that name, so a node run not written yet is given its own here.
         var nodeRunName = _nodeRunsOfRunsGoingOn.GetValueOrDefault(runId)?.GetValueOrDefault(nodeRunId)?.Name ?? $"NodeRun {nodeRunId:N}";
         var attemptKind = await BoundAsync(PipelineRoles.Attempt, cancellationToken);
-        await WriteFragmentAsync(name,
-        [
+        List<(Guid, Guid, Guid)> failedAs = PipelineRoles.KindsOfFailure.FirstOrDefault(role => role.Word == attempt.Kind) is { } failure
+            ? [(attemptId, await BoundAsync(PipelineRoles.OfFailureKind, cancellationToken), await BoundAsync(failure, cancellationToken))]
+            : [];
+        return new AttemptToWrite(name,
             (attemptId, name, properties),
             (nodeRunId, nodeRunName, new Dictionary<string, string?> { [ModelNames.Attempts] = attempt.Number.ToString(CultureInfo.InvariantCulture) }),
-        ],
-        [
-            (attemptId, await ResolveByNameAsync(PlatformPredicates.Is, cancellationToken), attemptKind),
-            (nodeRunId, await BoundAsync(PipelineRoles.HoldsAttempt, cancellationToken), attemptId),
-        ], [], cancellationToken);
+            [
+                (attemptId, await ResolveByNameAsync(PlatformPredicates.Is, cancellationToken), attemptKind),
+                (nodeRunId, await BoundAsync(PipelineRoles.HoldsAttempt, cancellationToken), attemptId),
+                .. failedAs,
+            ]);
     }
 
     // Attempts are numbered under their node run, so their identifiers are derived in a space of their own.
@@ -698,7 +726,7 @@ public sealed class MyceliumGateway : MyceliumClientBase, IMyceliumGateway, IAsy
     }
 
     public Task SetRunResultAsync(Guid runId, JsonElement result, CancellationToken cancellationToken) =>
-        SetPropertyAsync(runId, ModelNames.Result, result.GetRawText(), cancellationToken);
+        SetPropertyAsync(runId, ModelNames.Result, SignedParts.LeftOutOf(result).GetRawText(), cancellationToken);
 
     public async Task<StopDelivery> ReadStopDeliveryAsync(Guid relationshipId, CancellationToken cancellationToken)
     {
@@ -817,7 +845,7 @@ public sealed class MyceliumGateway : MyceliumClientBase, IMyceliumGateway, IAsy
         var messageId = Guid.NewGuid();
         var messageKind = await BoundAsync(PipelineRoles.SentMessage, cancellationToken);
         await WriteThingInOneFragmentAsync(messageId, $"Message to {telling.SystemName} {runId:N}",
-            new Dictionary<string, string?> { [ModelNames.Payload] = payload.GetRawText() },
+            new Dictionary<string, string?> { [ModelNames.Payload] = SignedParts.LeftOutOf(payload).GetRawText() },
         [
             (messageId, await ResolveByNameAsync(PlatformPredicates.Is, cancellationToken), messageKind),
             (runId, await BoundAsync(PipelineRoles.HoldsMessage, cancellationToken), messageId),
@@ -1053,7 +1081,7 @@ public sealed class MyceliumGateway : MyceliumClientBase, IMyceliumGateway, IAsy
     private static Dictionary<string, object> Envelopes(IReadOnlyDictionary<string, string?> properties) =>
         properties.ToDictionary(
             property => property.Key,
-            property => (object)new { typeInfo = PropertyType, value = property.Value });
+            property => (object)new { typeInfo = PropertyType, value = SignedParts.LeftOutOf(property.Value) });
 
     private Task SetPropertyAsync(Guid thingId, string name, string value, CancellationToken cancellationToken, string type = PropertyType) =>
         PutPropertyAsync($"things/{thingId}", name, value, cancellationToken, type);
@@ -1062,7 +1090,7 @@ public sealed class MyceliumGateway : MyceliumClientBase, IMyceliumGateway, IAsy
     {
         var client = await CreateAuthenticatedClientAsync(TimeSpan.FromSeconds(15));
         var response = await client.PutAsync($"{MyceliumUrl}/api/{holder}/properties",
-            JsonContent.Create(new { name, type, value }), cancellationToken);
+            JsonContent.Create(new { name, type, value = SignedParts.LeftOutOf(value) }), cancellationToken);
         await EnsureAcceptedAsync(response, $"the write of {name}", cancellationToken);
     }
 

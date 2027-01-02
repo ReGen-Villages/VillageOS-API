@@ -195,7 +195,7 @@ internal sealed class FakeGateway : IMyceliumGateway
     }
 
     public Task SetNodeRunStatusAsync(Guid runId, Guid nodeId, string nodeName, string status, string? error, CancellationToken ct, int? index = null, int total = 0,
-        IReadOnlyDictionary<string, JsonElement>? outputs = null, Guid? decision = null, Watch? watch = null, bool ranOverNoItems = false)
+        IReadOnlyDictionary<string, JsonElement>? outputs = null, Guid? decision = null, Watch? watch = null, bool ranOverNoItems = false, int? timesAsked = null)
     {
         if (HonoursCancellation) ct.ThrowIfCancellationRequested();
         RecordToken(runId);
@@ -235,17 +235,35 @@ internal sealed class FakeGateway : IMyceliumGateway
             {
                 if (!_itemRecords.TryGetValue((runId, nodeId), out var items))
                     _itemRecords[(runId, nodeId)] = items = new SortedList<int, NodeRecord>();
-                items[item] = new NodeRecord(status, outputs ?? new Dictionary<string, JsonElement>(), Error: error, Decision: decision,
-                    Number: new ItemNumber(item, total));
+                var before = items.GetValueOrDefault(item);
+                items[item] = new NodeRecord(status, outputs ?? new Dictionary<string, JsonElement>(), before?.Attempts, Error: error, Decision: decision,
+                    Number: before is null || status == RunStatus.Running ? new ItemNumber(item, total) : before.Number);
             }
             else
             {
                 var before = Records.TryGetValue((runId, nodeId), out var kept) ? kept : null;
                 Records[(runId, nodeId)] = new NodeRecord(status, outputs ?? before?.Outputs ?? new Dictionary<string, JsonElement>(), before?.Attempts,
-                    error ?? before?.Error, Items: ranOverNoItems ? [] : null, Decision: decision ?? before?.Decision);
+                    error ?? before?.Error, Items: ranOverNoItems ? [] : null, Decision: decision ?? before?.Decision, TimesAsked: timesAsked ?? before?.TimesAsked);
             }
         }
+        if (index is null) OnNodeRunWritten(nodeId, status);
         return Task.CompletedTask;
+    }
+
+    public Action<Guid, string> OnNodeRunWritten { get; set; } = (_, _) => { };
+
+    // What an orchestrator that starts again finds in the model when the one before it stopped at this moment.
+    public FakeGateway AsARestartFindsIt()
+    {
+        var found = new FakeGateway(Graph) { OnCall = OnCall };
+        lock (_model)
+        {
+            foreach (var (runId, run) in Runs) found.Runs[runId] = run;
+            foreach (var (runId, status) in RunStatuses) found.RunStatuses[runId] = status;
+            foreach (var (nodeRun, record) in Records) found.Records[nodeRun] = record;
+            foreach (var (nodeRun, items) in _itemRecords) found._itemRecords[nodeRun] = new SortedList<int, NodeRecord>(items);
+        }
+        return found;
     }
 
     public List<(Guid RunId, Guid NodeId, int? Index, AttemptRecord Attempt)> AttemptsRecorded { get; } = new();
@@ -256,11 +274,33 @@ internal sealed class FakeGateway : IMyceliumGateway
         {
             AttemptsRecorded.Add((runId, nodeId, index, attempt));
             if (index is null && Records.TryGetValue((runId, nodeId), out var record))
-                Records[(runId, nodeId)] = record with { Attempts = [.. record.AttemptsMade, attempt] };
+                Records[(runId, nodeId)] = record with { Attempts = [.. record.AttemptsMade, attempt], TimesAsked = attempt.Number };
             if (index is int item && _itemRecords.TryGetValue((runId, nodeId), out var items) && items.TryGetValue(item, out var itemRecord))
                 items[item] = itemRecord with { Attempts = [.. itemRecord.AttemptsMade, attempt] };
         }
         return Task.CompletedTask;
+    }
+
+    public Func<Task> OnCalculatingAgain { get; set; } = () => Task.CompletedTask;
+
+    public async Task RecordCalculatingAgainAsync(Guid runId, Guid saveId, AttemptRecord attempt, IReadOnlyList<StepTakenBack> steps, CancellationToken ct)
+    {
+        RecordToken(runId);
+        await OnCalculatingAgain();
+        if (steps.Any(step => RefuseNodeRunWrite(step.NodeId, RunStatus.Trying))) throw new HttpRequestException("the model refused the write");
+        lock (_model)
+        {
+            AttemptsRecorded.Add((runId, saveId, null, attempt));
+            var save = Records[(runId, saveId)];
+            Records[(runId, saveId)] = save with { Status = RunStatus.Trying, Attempts = [.. save.AttemptsMade, attempt], TimesAsked = attempt.Number };
+            foreach (var step in steps)
+            {
+                Records[(runId, step.NodeId)] = Records[(runId, step.NodeId)] with { Status = RunStatus.Trying };
+                foreach (var number in step.NumbersOfItsItems)
+                    _itemRecords[(runId, step.NodeId)][number] = _itemRecords[(runId, step.NodeId)][number] with { Status = RunStatus.Trying };
+            }
+        }
+        foreach (var nodeId in steps.Select(step => step.NodeId).Append(saveId)) OnNodeRunWritten(nodeId, RunStatus.Trying);
     }
 
     public void RecordItem(Guid runId, Guid nodeId, NodeRecord item)

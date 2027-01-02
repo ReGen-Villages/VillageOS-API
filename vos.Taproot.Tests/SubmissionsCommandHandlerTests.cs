@@ -664,6 +664,20 @@ public class SubmissionsCommandHandlerTests
         Assert.Contains("Willow Bend Submission", _writer.ToString());
     }
 
+    [Fact]
+    public async Task Disposal_with_the_preview_option_names_what_would_go_and_removes_nothing()
+    {
+        AModelWithOneSubmission(disposition: RejectedId, resolvedAt: DateTime.UtcNow.AddDays(-31));
+        _mycelium.Setup(client => client.ShowGroupAsync(SubmissionId, It.IsAny<IReadOnlyList<string>>()))
+            .ReturnsAsync(Parse("""[{"id":"11111111-0000-0000-0000-000000000007","name":"Willow Bend Submission"}]"""));
+
+        await Run("dispose has,studies --preview");
+
+        VerifyNothingWasPruned();
+        Assert.Contains("  Willow Bend Submission", _writer.ToString());
+        Assert.Contains("Would take 1 submission(s) out of this model. Nothing was removed.", _writer.ToString());
+    }
+
     // The pass adds the marked predicate to what the caller names, so a model marking none leaves it with
     // no way to reach what a submission minted. Pruning the record alone would leave the site behind.
     [Fact]

@@ -53,6 +53,24 @@ public class PhloemRecordsAttemptsTests : IClassFixture<TheEngine>
     }
 
     [FactAgainstTheEngine]
+    public async Task The_steps_that_calculate_again_are_read_back_as_trying_beside_the_saves_attempt()
+    {
+        var (gateway, runId, save) = await ANodeRunThatTriedAsync();
+        var draw = await _engine.DeclareANodeAsync();
+        await gateway.SetNodeRunStatusAsync(runId, draw, "Draw", RunStatus.Succeeded, null, CancellationToken.None);
+        foreach (var index in new[] { 0, 1 }) await gateway.SetNodeRunStatusAsync(runId, draw, "Draw", RunStatus.Succeeded, null, CancellationToken.None, index, total: 2);
+
+        await gateway.RecordCalculatingAgainAsync(runId, save, new AttemptRecord(3, Noon.AddMinutes(2), Noon.AddMinutes(2).AddSeconds(1), RunStatus.Failed, "a level changed"),
+            [new StepTakenBack(draw, "Draw", [0, 1])], CancellationToken.None);
+
+        var nodes = (await gateway.ReadRunRecordAsync(runId, CancellationToken.None))!.Nodes;
+        nodes[save].Status.Should().Be(RunStatus.Trying);
+        nodes[save].AttemptsMade.Select(attempt => attempt.Number).Should().Equal(1, 2, 3);
+        nodes[draw].Status.Should().Be(RunStatus.Trying);
+        nodes[draw].Items!.Select(item => item.Status).Should().Equal(RunStatus.Trying, RunStatus.Trying);
+    }
+
+    [FactAgainstTheEngine]
     public async Task A_node_run_standing_between_attempts_is_found_on_start()
     {
         var (gateway, runId, nodeId) = await ANodeRunThatTriedAsync();

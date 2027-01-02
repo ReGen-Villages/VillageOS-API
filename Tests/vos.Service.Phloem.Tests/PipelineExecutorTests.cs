@@ -39,6 +39,40 @@ public class PipelineExecutorTests
     }
 
     [Fact]
+    public async Task What_a_service_proposes_is_an_output_of_its_node_as_it_came()
+    {
+        var (fx, pipelineId) = TestGraphs.DemoPipeline();
+        var part = SignedPartsTests.APart();
+        var gateway = new FakeGateway(fx.Build())
+        {
+            OnCall = (subdomain, _) => subdomain == "gen"
+                ? new NodeCallResult(200, JsonSerializer.Serialize(new { result = "success", outputs = new { echo = "hi" }, proposal = part }))
+                : NodeOk(("echo", "x")),
+        };
+        var executor = new PipelineExecutor(gateway, NullLogger<PipelineExecutor>.Instance, new ModelClock());
+
+        var result = await executor.RunAsync(pipelineId, default, CancellationToken.None);
+
+        var outputs = result.Nodes.Single(n => n.Name == "Generate").Outputs;
+        outputs["proposal"].GetString().Should().Be(part);
+        outputs["echo"].GetString().Should().Be("hi");
+    }
+
+    [Theory]
+    [InlineData("""{"error":"the gauge has no identifier"}""", "Node 'Generate' returned HTTP 422: the gauge has no identifier")]
+    [InlineData("<html>a page</html>", "Node 'Generate' returned HTTP 422.")]
+    public async Task A_refused_call_says_why_where_the_answer_does(string body, string error)
+    {
+        var (fx, pipelineId) = TestGraphs.DemoPipeline();
+        var gateway = new FakeGateway(fx.Build()) { OnCall = (_, _) => new NodeCallResult(422, body) };
+        var executor = new PipelineExecutor(gateway, NullLogger<PipelineExecutor>.Instance, new ModelClock());
+
+        var result = await executor.RunAsync(pipelineId, default, CancellationToken.None);
+
+        result.Nodes.Single(n => n.Name == "Generate").Error.Should().Be(error);
+    }
+
+    [Fact]
     public async Task RunAsync_NodeFailure_HaltsDependentsAndFailsRun()
     {
         var (fx, pipelineId) = TestGraphs.DemoPipeline();

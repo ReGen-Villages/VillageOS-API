@@ -22,5 +22,7 @@ public static class MyceliumRoutes
 
     public static string HistoryCopy(Guid thingId) => $"/api/things/{thingId}/history/copy";
 
+    public const string SignedParts = "/api/model/parts";
+
     public static string CallReport(Guid callRecordId) => $"/api/relationships/{callRecordId}/report";
 }

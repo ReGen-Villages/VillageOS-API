@@ -56,7 +56,14 @@ public class AModelIsDescribedAndThingsAreFoundTests
         Func<HttpRequestMessage, HttpResponseMessage?> answering) =>
         MyceliumFor(() => "viewer", request => ServerUnderTest.AsksWhatTheModelMarksAsPersonal(request)
             ? new HttpResponseMessage(HttpStatusCode.NotFound)
-            : answering(request) ?? new HttpResponseMessage(HttpStatusCode.NotFound));
+            : answering(request) ?? WhatItKeeps(request) ?? new HttpResponseMessage(HttpStatusCode.NotFound));
+
+    private static HttpResponseMessage? WhatItKeeps(HttpRequestMessage request) => request.RequestUri!.AbsolutePath switch
+    {
+        "/api/config/property-mode" => Json("""{"Mode":"RingBuffer","RingBufferSize":100,"SampleRate":10,"SampleSeconds":60}"""),
+        "/api/config/value-writers" => Json("""{"Records":true}"""),
+        _ => null,
+    };
 
     private static JsonElement Structured(CallToolResult answer) =>
         JsonSerializer.SerializeToElement(answer.StructuredContent);
@@ -88,6 +95,9 @@ public class AModelIsDescribedAndThingsAreFoundTests
         described.GetProperty("propertyNames")[0].GetProperty("Name").GetString().Should().Be("capacity");
         described.GetProperty("propertyTypes").EnumerateArray().Select(type => type.GetString())
             .Should().Equal("vos.String", "vos.Integer");
+        described.GetProperty("historyKeptByDefault").GetProperty("mode").GetString().Should().Be("RingBuffer");
+        described.GetProperty("historyKeptByDefault").GetProperty("number").GetInt32().Should().Be(100);
+        described.GetProperty("recordsWhoWroteAValue").GetBoolean().Should().BeTrue();
     }
 
     [Theory]

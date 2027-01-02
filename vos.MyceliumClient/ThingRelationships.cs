@@ -48,6 +48,10 @@ public static class ThingRelationships
         return new RelationshipsOfAThing(shown, held.Count, await NamesOfAsync(mycelium, named));
     }
 
+    public static async Task<ILookup<Guid, Guid>> KindsOfAsync(MyceliumClient mycelium, IReadOnlyCollection<Guid> things) =>
+        (await AlongAsync(mycelium, things, "is", RelationshipDirection.Outgoing, kind: null))
+        .ToLookup(each => each.SubjectId, each => each.TargetId);
+
     public static async Task<Walked> WalkAsync(
         MyceliumClient mycelium, Guid from, IReadOnlyList<WalkStep> steps, int mostReachedAtAStep, int atMost)
     {

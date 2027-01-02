@@ -9,8 +9,8 @@ public sealed class FailureCanBeTriedAgainException : NodeFailedException
     public bool NothingSent { get; }
 
     public FailureCanBeTriedAgainException(
-        string message, TimeSpan? wait = null, IReadOnlyDictionary<string, object?>? outputs = null, bool nothingSent = false)
-        : base(message, outputs)
+        string message, TimeSpan? wait = null, IReadOnlyDictionary<string, object?>? outputs = null, bool nothingSent = false, string? kind = null)
+        : base(message, outputs, kind)
     {
         Wait = wait;
         NothingSent = nothingSent;

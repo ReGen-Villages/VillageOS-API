@@ -63,6 +63,12 @@ public class WhatEachCallOfTheClientSendsTests
         [$"GET /api/things/{Id}/properties/{Named}/mode"] = client => client.GetPropertyModeAsync(AnyId, AnyName),
         [$$"""PUT /api/things/{{Id}}/properties/{{Named}}/mode {"Mode":"Sampled","SampleRate":2,"SampleSeconds":3}"""] =
             client => client.SetPropertyModeAsync(AnyId, AnyName, "Sampled", sampleRate: 2, sampleSeconds: 3),
+        [$"GET /api/relationships/{Id}/properties/{Named}/mode"] = client => client.GetRelationshipPropertyModeAsync(AnyId, AnyName),
+        [$$"""PUT /api/relationships/{{Id}}/properties/{{Named}}/mode {"Mode":"Ring","RingBufferSize":4}"""] =
+            client => client.SetRelationshipPropertyModeAsync(AnyId, AnyName, "Ring", ringBufferSize: 4),
+        ["GET /api/config/value-writers"] = client => client.GetValueWritersAsync(),
+        [$$"""POST /api/model/prune {"RootThingId":"{{Id}}","FollowedPredicateNames":["has"],"Expected":["{{Id}}"]}"""] =
+            client => client.PruneExactlyAsync(AnyId, ["has"], [AnyId]),
         [$"GET /api/model?timestamp={FromSent}"] = client => client.GetModelAtTimeAsync(From),
         [$"GET /api/things/{Id}/properties/{Named}/versions?startTime={FromSent}&endTime={ToSent}"] =
             client => client.GetPropertyVersionsAsync(AnyId, AnyName, From, To),

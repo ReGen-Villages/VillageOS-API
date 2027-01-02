@@ -190,6 +190,8 @@ public class AThingAndOnePropertyAreReadTests
             var path when path == $"{ThingPath}/properties/by-path/Water%20source.drawnFrom" => Json($$"""
                 {"Path":"Water source.drawnFrom","Value":"ground","Type":"vos.String","IsInherited":true,"InheritedFrom":"{{WaterSource}}"}
                 """),
+            $"/api/things/{WaterSource}/properties/drawnFrom/mode" => Json(
+                """{"PropertyName":"drawnFrom","Mode":"SampledByTime","RingBufferCapacity":0,"RingBufferCount":0,"SampleRate":10,"SampleSeconds":60}"""),
             _ => AnUpperSpring(request),
         }));
 
@@ -200,7 +202,11 @@ public class AThingAndOnePropertyAreReadTests
         property.GetProperty("type").GetString().Should().Be("vos.String");
         property.GetProperty("isInherited").GetBoolean().Should().BeTrue();
         property.GetProperty("inheritedFrom").GetGuid().Should().Be(Guid.Parse(WaterSource));
-        AskedOf(server).Should().Equal("/api/things?name=Upper%20spring", $"{ThingPath}/properties/by-path/Water%20source.drawnFrom");
+        property.GetProperty("historyKept").GetProperty("mode").GetString().Should().Be("SampledByTime");
+        property.GetProperty("historyKept").GetProperty("number").GetInt32().Should().Be(60);
+        AskedOf(server).Should().Equal(
+            "/api/things?name=Upper%20spring", $"{ThingPath}/properties/by-path/Water%20source.drawnFrom",
+            $"/api/things/{WaterSource}/properties/drawnFrom/mode");
     }
 
     [Fact]
@@ -226,7 +232,8 @@ public class AThingAndOnePropertyAreReadTests
         var property = Structured(await ReadPropertyAsync(server, "since", thing: null, relationship: Feeds));
 
         property.GetProperty("value").GetString().Should().Be("2026");
-        AskedOf(server).Should().Equal(asked);
+        property.GetProperty("historyKept").ValueKind.Should().Be(JsonValueKind.Null, "the platform does not say how much is kept");
+        AskedOf(server).Should().Equal(asked, $"/api/relationships/{Feeds}/properties/since/mode");
     }
 
     [Fact]

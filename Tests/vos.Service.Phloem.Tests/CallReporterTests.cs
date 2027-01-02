@@ -149,6 +149,13 @@ public class CallReporterTests
     }
 
     [Fact]
+    public void A_report_quotes_no_signed_part()
+    {
+        CallReporter.ReportFor(RunStatus.Failed, $"The rule answered {SignedPartsTests.APart()}").Reason
+            .Should().Be("The rule answered (a signed part)");
+    }
+
+    [Fact]
     public async Task A_restarted_orchestrator_sends_every_report_its_held_runs_still_owe()
     {
         var (gateway, reporter, _) = Arrange();

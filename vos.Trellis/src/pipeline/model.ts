@@ -867,18 +867,20 @@ export class PipelineModel implements OutsideEditors {
   }
 
   /** From the records per item, which carry an `index`. Items can go on to different nodes, so a node's count is
-   *  the records it has, not the first count. Empty for a node that does not spread items out. */
+   *  the records it has, not the first count. Empty for a node that does not spread items out. An item the node did
+   *  not take when it calculated again keeps its record and counts no longer. */
   nodeRunProgress(runId: string): Record<string, NodeRunProgress> {
     const out: Record<string, NodeRunProgress> = {};
     for (const nodeRun of this.reachedAlong(runId, ROLE.HoldsNodeRun)) {
       const stated = this.stated(nodeRun.Id);
       if (stated.index === undefined) continue; // the node's whole record
       const node = this.nodeOf(nodeRun.Id);
-      if (!node) continue;
+      const status = String(stated.status ?? '');
+      if (!node || status === 'notTaken') continue;
       const entry = out[node.Id] ?? { done: 0, reached: 0, spreadOver: 0 };
       entry.reached += 1;
       entry.spreadOver = Math.max(entry.spreadOver, Number(stated.total ?? 0));
-      if (String(stated.status ?? '') !== 'running') entry.done += 1;
+      if (!GOING_STATUSES.includes(status)) entry.done += 1;
       out[node.Id] = entry;
     }
     return out;

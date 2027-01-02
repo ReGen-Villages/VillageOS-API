@@ -5,6 +5,12 @@ public class NodeFailedException : Exception
 {
     public IReadOnlyDictionary<string, object?> Outputs { get; }
 
-    public NodeFailedException(string message, IReadOnlyDictionary<string, object?>? outputs = null)
-        : base(message) => Outputs = outputs ?? NodeResult.Empty.Outputs;
+    public string? Kind { get; }
+
+    public NodeFailedException(string message, IReadOnlyDictionary<string, object?>? outputs = null, string? kind = null)
+        : base(message)
+    {
+        Outputs = outputs ?? NodeResult.Empty.Outputs;
+        Kind = kind;
+    }
 }

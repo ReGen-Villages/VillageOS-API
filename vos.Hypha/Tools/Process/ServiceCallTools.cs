@@ -92,7 +92,7 @@ public sealed class ServiceCallTools(ModelClients clients, TimeProvider? clock =
         };
     }
 
-    private static async Task<JsonElement> SelectAsync(MyceliumClient mycelium, Guid thing)
+    internal static async Task<JsonElement> SelectAsync(MyceliumClient mycelium, Guid thing)
     {
         var selection = (await mycelium.ReadSelectionAsync(ServiceCalls.FirstSelector(thing))).GetProperty("snapshot");
         for (var reads = 1; reads < SelectionReadsAtMost; reads++)
@@ -101,7 +101,8 @@ public sealed class ServiceCallTools(ModelClients clients, TimeProvider? clock =
             if (missing.Count == 0) break;
             if (reads > 1
                 && ServiceCalls.CarriesEveryConnectionCalled(thing, selection)
-                && ServiceCalls.On(thing, selection, NothingStamped).Calls.All(call => call.Service is not null)) break;
+                && ServiceCalls.On(thing, selection, NothingStamped).Calls
+                    .All(call => call.Service is { } service && !missing.Contains(service.Id))) break;
             selection = ServiceCalls.Together(
                 selection, (await mycelium.ReadSelectionAsync(ServiceCalls.SelectorOf(missing))).GetProperty("snapshot"));
         }

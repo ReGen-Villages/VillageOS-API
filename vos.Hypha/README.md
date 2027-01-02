@@ -188,10 +188,10 @@ publishes, or connections to services. The model marks those Things with a role
 | Tool | What it does | Who may use it | Offered only where the model has | Changes the model |
 | --- | --- | --- | --- | --- |
 | `list_models` | Lists the models the caller may reach, each with its identifier and name | Every account | — | No |
-| `describe_model` | Says what a model declares: its kinds, its predicates (the kinds of relationship, such as `contains`), its property names, and the property types the platform accepts. On request, which kinds of reader ask for each name | Every account | — | No |
+| `describe_model` | Says what a model declares: its kinds, its predicates (the kinds of relationship, such as `contains`), its property names, and the property types the platform accepts. It also says how much history a new property keeps where nothing else is stated, and whether the model records who wrote a value. On request, which kinds of reader ask for each name | Every account | — | No |
 | `find_things` | Finds Things by part of a name, by kind, by what contains them, by a state they are in now, or by a property holding an exact text; each with its identifier and name, and the properties asked for | Every account | — | No |
 | `get_thing` | Reads one Thing: its identifier, its name, what it inherits from, every property with its value, its type and where it comes from, and the states it is in now. What it inherits from can include a source the Thing no longer is but whose values it still holds | Every account | — | No |
-| `read_property` | Reads one property of a Thing or of a relationship, found by its path. Where a name is inherited from more than one source, it answers the paths to choose from | Every account | — | No |
+| `read_property` | Reads one property of a Thing or of a relationship, found by its path, and says how much of its history the platform keeps. Where a name is inherited from more than one source, it answers the paths to choose from | Every account | — | No |
 | `read_at` | Reads one Thing as it was at a past instant: its name, its values with those it took from its kinds, and its relationships. It names the properties the platform works out, which keep no past value. A Thing deleted since is found only when that is asked for, and is withheld where any kind it ever had was marked as a personal detail, or where that cannot be told | Every account | — | No |
 | `what_changed` | Lists what changed after an instant on the Things named or on every Thing of one kind: each value before and after, and each relationship made or withdrawn. The platform limits how many Things one request may name, and the tool refuses a kind with more | Every account | — | No |
 | `read_history` | Reads the values one property of a Thing or of a relationship held over time: when each began, whether it was stated, measured or removed, and the program it was written through. It answers the newest values up to the limit and says whether more exist. For a Thing it also works out one figure for each hour, day, month or year up to now | Every account | — | No |
@@ -209,11 +209,24 @@ publishes, or connections to services. The model marks those Things with a role
 | `set_input` | Sets one input on one Thing | An editor or an administrator | — | Yes, once the person agrees |
 | `set_shared_input` | Sets one input on a kind, for every Thing of that kind that has no value of its own | An editor or an administrator | — | Yes, once the person agrees |
 | `reset_input` | Removes the value a Thing or a kind sets for one input, so the inherited value applies again | An editor or an administrator | — | Yes, once the person agrees |
+| `create_thing` | Adds a Thing of a kind, with its values and relationships, in one write, so a refused write adds nothing. It names the Things of the kind that already have the name, and each service a relationship calls | An editor or an administrator | — | Yes, once the person agrees |
+| `rename_thing` | Gives a Thing another name; it keeps its identifier and its relationships. For a kind, a predicate or a property it says who asks for the old name | An editor or an administrator | — | Yes, once the person agrees |
+| `add_property` | Adds a property a Thing neither has nor inherits, with a value | An editor or an administrator | — | Yes, once the person agrees |
+| `delete_thing` | Removes one Thing with its relationships, which it shows first. It cannot be undone. The Things it contains stay | An editor or an administrator | — | Yes, once the person agrees |
+| `relate` | Relates one Thing to another along a predicate, and names the service the predicate calls, where it calls one | An editor or an administrator | — | Yes, once the person agrees |
+| `delete_relationship` | Removes one relationship and answers the values it held. The platform's own records of calls and states are refused, as they are by `relate` and `create_thing` | An editor or an administrator | — | Yes, once the person agrees |
+| `set_relationship_value` | States a value for one property of a relationship, and answers the earlier value | An editor or an administrator | — | Yes, once the person agrees |
+| `delete_relationship_value` | Removes the value a relationship itself has for one property, and answers it | An editor or an administrator | — | Yes, once the person agrees |
+| `set_range` | States the condition of a range on a Thing, a kind or a relationship, and answers the earlier one. The condition is tried first: it names the Things whose state would change, says how many of how many were tried, and names each connection that watches the state with the service it calls. On a relationship only the wording is checked. A range that a Thing of its own declares is refused, and that Thing is named | An editor or an administrator | — | Yes, once the person agrees |
+| `delete_range` | Removes the condition a Thing, a kind or a relationship itself has for a range, answers it, and says which inherited condition applies again | An editor or an administrator | — | Yes, once the person agrees |
+| `delete_group` | Removes a Thing with every Thing reached from it along the predicates named. It shows each kind with its count first, counts personal details without naming them, and removes exactly the group shown, or nothing. It cannot be undone | An editor or an administrator | — | Yes, once the person agrees |
+| `set_history_kept` | States how much of its history one property of a Thing, a kind or a relationship keeps, and says what is lost while less is kept | An editor or an administrator | — | Yes, once the person agrees |
 | `list_actions` | Lists what can be pressed on a page: each list of rows waiting for a decision with the choices on a row, and each form, with the fields asked, what pressing it writes, and whether it can be pressed through Hypha | Every account | Pages it publishes | No |
 | `press` | Presses one choice on a row, or sends a form, making the same changes the console makes. A row already decided is refused, with what was decided | An editor or an administrator | Pages it publishes | Yes, once the person agrees |
 | `check_form` | Runs the check a form offers before it is sent: posts the answers to the service the form names and answers what the service said. It writes nothing to the model itself, but cannot know what the service does with the post, so a viewer is not offered it | An editor or an administrator | Pages it publishes | No |
 | `publish_page` | Publishes a new page, or a new description for a page an assistant or the console's designer published. The description is checked first; if it is refused, each reason is answered and nothing is written. A page the model was loaded with is never replaced, and no tool removes a page | An editor or an administrator | Pages it publishes | Yes, once the person agrees |
 | `show_calls` | Lists every service the platform called on one Thing: the connection, its service, the call's state, the attempts, the error recorded, and the Things waiting for this one | Every account | Connections to services | No |
+| `retry_call` | Sends a Failed or Blocked service call to its service again. It shows the service, the Thing, the last error and the attempts first. The call cannot be taken back | An editor or an administrator | Connections to services | Yes, once the person agrees |
 
 Five more tools send land to the intake service and read what was found about it. They change no model
 themselves: the intake service writes the submission. They are offered only where Hypha is given the
@@ -471,23 +484,25 @@ with `[RequiresBoundRole]`, which makes that check before the tool runs.
 
 ### Asking the person before a change
 
-`Confirmation.AskAsync` takes the text describing what will change and answers whether to write.
+No tool writes a change the person has not seen, also one that only adds. `Agreement.AskAsync` takes the text
+describing what will change, and the answer to give while nothing is written. Where that answer comes back as
+`NotWritten`, the tool returns it and writes nothing. With `preview` true it always does. A tool that changes
+Things or relationships does this through `AgreedChange`, which also makes the write and reports it.
 
 | The chat application | What happens |
 | --- | --- |
 | Speaks the protocol's newest revision | The call is answered with the text, and the chat application calls again with the person's answer |
 | Speaks an older revision and can ask the person | The server sends the text as a request of its own and waits for the answer |
-| Cannot ask the person, and the change destroys nothing | The change is written at once |
-| Cannot ask the person, and the change destroys | The call is answered with the text and a digest of it. A second call carrying that digest in `confirm_digest` writes the change if the text would still be the same; otherwise it is answered with the new text and the new digest |
+| Cannot ask the person | The call is answered with the text and a digest of it. A second call carrying that digest in `confirm_digest` writes the change if the text would still be the same; otherwise it is answered with the new text and the new digest |
 
-A tool that destroys takes an optional `confirm_digest` parameter and passes it to `AskAsync`. When the
-answer's `MayWrite` is false, return its `Refusal`.
+Every tool that changes the model takes `preview`, true where it is left out, and an optional `confirm_digest`.
+`send_submission` has no `preview` and calls `Confirmation.AskAsync` itself.
 
 ### Reporting a change
 
-After a tool has written, `ActivityReport.ReportAsync` tells the Mycelium what was done, so the people a
-model names are told that a change came through this program. A report the Mycelium does not take is logged
-and never fails the tool.
+`ActivityReport.WriteAsync` makes the write and tells the Mycelium what was done, with the person's reason, so
+the people a model names are told that a change came through this program. A write the platform refuses is
+reported as failed. A report the Mycelium does not take is logged and never fails the tool.
 
 ### Prompts
 

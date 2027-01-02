@@ -347,6 +347,35 @@ public class RangeCommandHandlerTests
     }
 
     [Fact]
+    public async Task Create_WithThePreviewOption_ShowsWhichThingsWouldChangeState_AndWritesNothing()
+    {
+        var (kind, entering, leaving) = (Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid());
+        const string inherited = """
+            {"OwnRanges":[],"InheritedRanges":[{"SourceName":"Sensor","Ranges":[{"Name":"hot","Criteria":"temp>50","Bindings":[]}],"Inherited":[]}]}
+            """;
+        static JsonElement Json(string text) => JsonDocument.Parse(text).RootElement;
+        _myceliumMock.Setup(b => b.ValidateCriteriaAsync("temp>40")).ReturnsAsync(Json("""{"isValid":true,"error":null}"""));
+        _myceliumMock.Setup(b => b.GetThingAsync(kind)).ReturnsAsync(Json("""{"Name":"Sensor","IsArchetype":true}"""));
+        _myceliumMock.Setup(b => b.GetRangesAsync(kind))
+            .ReturnsAsync(Json("""{"OwnRanges":[{"Name":"hot","Criteria":"temp>50","Bindings":[]}],"InheritedRanges":[]}"""));
+        _myceliumMock.Setup(b => b.GetRangesAsync(It.IsIn(entering, leaving))).ReturnsAsync(Json(inherited));
+        _myceliumMock.Setup(b => b.GetThingsWithCountAsync(It.Is<ThingListNarrowing>(asked => asked.Type == "Sensor")))
+            .ReturnsAsync(new ListedThings(
+                Json($$"""[{"Id":"{{entering}}","Name":"Sensor 1"},{"Id":"{{leaving}}","Name":"Sensor 2"}]"""), 34));
+        _myceliumMock.Setup(b => b.JudgeCriteriaAsync(entering, It.IsAny<IReadOnlyList<string>>()))
+            .ReturnsAsync(Json("""{"verdicts":["doesNotHold","holds"]}"""));
+        _myceliumMock.Setup(b => b.JudgeCriteriaAsync(leaving, It.IsAny<IReadOnlyList<string>>()))
+            .ReturnsAsync(Json("""{"verdicts":["holds","doesNotHold"]}"""));
+
+        await ExecuteHandler($"create {kind} hot temp>40 --preview");
+
+        _writer.ToString().Should().Contain("Now: temp>50").And.Contain("Tried on 2 of 34 Things.")
+            .And.Contain("Would enter 'hot': Sensor 1").And.Contain("Would leave 'hot': Sensor 2").And.Contain("Nothing was written.");
+        _myceliumMock.Verify(
+            b => b.CreateRangeAsync(It.IsAny<Guid>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string?>(), It.IsAny<object?>()), Times.Never);
+    }
+
+    [Fact]
     public async Task ParseCreateOption_OptionAtEndWithoutValue_IsIgnored()
     {
         var thingId = Guid.NewGuid();

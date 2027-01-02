@@ -1306,6 +1306,16 @@ takes the service's answer. Any other answer from the service is final, a refusa
 the node run holds, and the node run stands at *trying* between attempts. A node that gives up fails
 like any other.
 
+A node may also hold a **rule for each kind of failure**: something changed, not reached, refused by a rule,
+or no right. Each rule has its own number of attempts and its own pause, in real seconds because a person
+may be waiting. A kind without a rule follows the node's retry policy.
+
+Some steps only calculate. They answer with what they **propose** to write, and one later step saves all
+proposals together (chapter 44). When the save finds that something a proposal relied on has changed, and the
+save has a rule for that kind, the steps before it calculate again and the save is tried with their new
+proposals. The same happens after a restart, because a run's record never holds a proposal, only how many
+Things and relationships it would write.
+
 When a call fails and the Thing the run is about has been deleted, the run ends: nothing further is called,
 and the run is recorded *cancelled*, saying the Thing was deleted. A Thing that Phloem may no longer read is not
 taken for deleted, and its run goes on.
@@ -1413,7 +1423,9 @@ Phloem assembles a node's inputs from wires and run parameters only. **ModelBrid
 that reaches the model: in *read* mode it outputs a named property of a named Thing — an inherited
 value or a derived total resolves like any other — and in *write* mode it writes its input onto a
 named Thing's property as a Fact, so every range that reads it is judged. Read, compute, write is
-three nodes in a row.
+three nodes in a row. In *save* mode it saves what several steps before it calculated, all of it or none.
+Each part is judged by the rights of the service that calculated it, and saving the same parts a second
+time writes nothing twice.
 
 ### 45. The playground
 A generator produces a small seed of example services and pipelines that exercise every feature
@@ -2058,7 +2070,7 @@ whole of it are taken off.
 | `temporal history <thing> <property> <from> --by=<period> --function=<function>` | One figure for each `hour`, `day`, `month` or `year` up to now: `Average`, `Min`, `Max`, `Sum` or `Count` |
 | `temporal changes <since> --things=a,b [--properties=a,b] [--predicates=a,b] [--limit=N]` | What changed on those Things after an instant, and the relationships made or withdrawn along the predicates named; `--kind=<kind>` in place of `--things` takes every Thing of a kind, `--within=<thing>` only those inside one. Where neither properties nor predicates are named, every property the kinds declare |
 | `temporal mutations [thing \| rel <id>] [from] [to]` | Every property change, model-wide or for one object |
-| `range create <thing> <name> <criterion>` | A range, optionally with `--property`, `--bounds-min`, `--bounds-max` |
+| `range create <thing> <name> <criterion>` | A range, optionally with `--property`, `--bounds-min`, `--bounds-max`; with `--preview`, which Things would enter or leave the state, tried on a few Things of a kind, and nothing written |
 | `range list <thing>`, `range get <thing> <name>`, `range delete <thing> <name>` | Own and inherited ranges |
 | `range list relationship <id>`, `state relationship <id>` | The ranges a relationship carries of its own, and its current states |
 | `range validate <criterion>` | Whether a criterion parses, and where it went wrong |
@@ -2084,7 +2096,7 @@ whole of it are taken off.
 | `model list`, `model switch <id or name>` | The models the server holds; move the session to another |
 | `config mode [Mode]`, `config mode get <thing> <property>`, `config mode set <thing> <property> <Mode>` | Retention: the default, and one property's. With the default, `--versionsinmemory=N` and `--secondsinmemory=N` set for the whole model how many versions a full-history property keeps in memory and for how long; one property's mode refuses them |
 | `mycelium status`, `mycelium endpoints` | Startup progress, then each connection whose service is unhealthy, unreachable or failing; the request connections the model registers |
-| `submissions list`, `submissions decide <disposition> <id>`, `submissions reject <id>`, `submissions promote <id> <template> <predicates> <name>`, `submissions dispose <predicates>` | Review — `decide` records any disposition the model holds — and the retention pass |
+| `submissions list`, `submissions decide <disposition> <id>`, `submissions reject <id>`, `submissions promote <id> <template> <predicates> <name>`, `submissions dispose <predicates> [--preview]` | Review — `decide` records any disposition the model holds — and the retention pass, which with `--preview` shows what would go and removes nothing |
 | `user list` | Every account, its role, the models it may enter, whether its password must change, and when it was created |
 | `user active` | How many accounts are active now, then each one with when it was last seen and whether it is still connected. Active means a request open now, or one in the last five minutes, made with the account's own credentials; services and API keys are not counted |
 | `user create <username> <role> [<model name>]` | Add an account, prompting for its first password, which the person must change at first sign-in |

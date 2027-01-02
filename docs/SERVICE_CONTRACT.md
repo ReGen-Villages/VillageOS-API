@@ -614,7 +614,7 @@ relationships (including the `is` type relationship), and their initial values �
 
 | Route | Body | Success |
 |---|---|---|
-| `POST /api/model/fragment` | `{ "Name", "Things": [ {Id, Name, Properties} ], "Relationships": [ {Name, Subject, Predicate, Target} ] }`, and where needed `Retractions` and `Adjustments` | `200 { thingsCreated, thingsUpdated, relationshipsCreated, things, thingsNotRendered, thingsRetired }`; `400` naming a key no field reads and where it sits |
+| `POST /api/model/fragment` | `{ "Name", "Things": [ {Id, Name, Properties} ], "Relationships": [ {Name, Subject, Predicate, Target} ] }`, and where needed `Retractions`, `Adjustments` and `ReliedOn` | `200 { thingsCreated, thingsUpdated, relationshipsCreated, things, thingsNotRendered, thingsRetired }`; `400` naming a key no field reads and where it sits |
 
 The reply counts what the batch changed and lists the Things it leaves the caller holding.
 `thingsNotRendered` names, by id with the reason, any Thing the batch wrote but could not send back.
@@ -646,6 +646,19 @@ never told it created a Thing the model no longer holds live.
     the record must still hold, and the fragment writes another value to that property. A record that
     already holds the new value is answered `alreadyApplied`; one that holds neither is answered `409`
     with its value as `held`.
+- **It may say what it relied on.** `ReliedOn` lists what the sender read before it worked the fragment out,
+  and the fragment is written only while all of it still holds.
+  - `Values` holds `{ "ThingId", "PropertyName", "Value" }`, with `null` for a property that held none. A
+    derived value may be listed.
+  - `Relationships` holds `{ "Subject", "Predicate", "Found" }` or `{ "Target", "Predicate", "Found" }`. `Found`
+    names every Thing at the other end, and is an empty list where there was none.
+  - Where something differs, nothing is written. The answer is `409` with the type
+    `/problems/fragment/relied-on-has-changed` and lists what differs as `changed`. Read again, work the
+    fragment out again, and send the new one.
+  - A fragment sent a second time is answered `200` with `alreadyApplied` true when the model holds all of it,
+    with at least one Thing that it made. So choose a new identifier for that Thing each time you work the
+    fragment out, and keep it when you send the same fragment again. A fragment that makes no Thing is not
+    known as a repeat, and is compared with its list.
 - **Every key is one the platform reads.** A key no field reads — on the fragment, a Thing, a
   relationship or an override level — refuses the whole fragment with `400`, naming the key and where
   it sits; a key beginning with `_` is a note and is accepted. Every client in this repository sends
@@ -701,6 +714,44 @@ never told it created a Thing the model no longer holds live.
 
 Contrast `POST /api/model`, which **replaces** the whole model (administrators only, bulk load); the fragment
 endpoint adds to the running model.
+
+### Calculating what another service saves
+
+Several services can each work out a part of one change, and one service saves all parts in one commit.
+
+1. **Propose.** A service whose kind carries `proposesWrites` answers its call with a fragment in the field
+   `proposal`, beside `result` and `outputs`. The fragment gives every Thing it makes an identifier and
+   carries `ReliedOn` or `Adjustments`. The connection of the service names an only caller. The platform
+   replaces the field by a signed text, the **part**. Where it cannot sign, the caller is answered `422` with
+   the reason, and calling again does not help.
+2. **Make a Thing of your own,** or find your earlier result as point 3 says. The platform knows a saved part
+   by the Things it made, whatever their values are since, and answers it `alreadyApplied`. At least one of
+   them must belong to this step of this run alone: make its identifier from the run and the node the call
+   names. A Thing that other parts may make too does not count.
+3. **Look for your own earlier work first.** Calculating again happens after a change and after a restart. A
+   service that finds its result in the model already, by that identifier or by the state it finishes,
+   proposes nothing.
+4. **List something your own fragment changes,** such as the state it finishes. A part that makes no Thing is
+   known as saved only while everything it writes stands and the parts sent with it were saved too. Otherwise
+   it is compared with its list, and that entry keeps it from being written twice.
+5. **Save.** A service whose kind carries `savesProposals` sends the parts as it received them.
+
+| Route | Body | Success |
+|---|---|---|
+| `POST /api/model/parts` | `{ "Parts": [ "<part>" ] }` | `200` with counts, the identifiers in `things`, and `alreadyApplied` |
+
+- All parts are written in one commit, or none. No two parts state the same Thing. Parts sent together carry
+  no `Adjustments`; a part sent alone may.
+- Each part is judged by the rights of the service that calculated it, and that service is recorded as its
+  writer.
+- A part holds for fifteen minutes. An older one is answered `409` with the type
+  `/problems/fragment/part-too-old`: calculate again.
+- A part the platform did not sign for this model is answered `403` with the type
+  `/problems/fragment/part-not-genuine`.
+- A refusal that concerns one part names the service that calculated it in `calculatedBy`. Decide by
+  `type`, never by the text.
+
+ModelBridge does step 5 for any pipeline, in its *save* mode ([MODELBRIDGE.md](MODELBRIDGE.md)).
 
 ### Reference: write the three kinds, per language
 

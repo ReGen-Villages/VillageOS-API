@@ -7,6 +7,7 @@ using vos.Service.Phloem.Execution;
 using vos.Service.Phloem.Model;
 using vos.Service.Phloem.Services;
 using vos.Service.Shared;
+using vos.Service.Shared.DagNode;
 using vos.Tests.Shared;
 using Xunit;
 using vos.Service.Shared.Roles;
@@ -38,6 +39,8 @@ public class MyceliumGatewayTests
     private static readonly Guid HoldsNodeRunPredicateId = Guid.Parse("22222222-1111-2222-1111-222222222222");
     private static readonly Guid NodeRunOfPredicateId = Guid.Parse("26262626-2626-2626-2626-262626262626");
     private static readonly Guid HoldsAttemptPredicateId = Guid.Parse("23232323-2323-2323-2323-232323232323");
+    private static readonly Guid OfFailureKindPredicateId = Guid.NewGuid();
+    private static readonly Guid RefusedByARuleId = Guid.NewGuid();
     private static readonly Guid HoldsMessagePredicateId = Guid.Parse("24242424-2424-2424-2424-242424242424");
     private static readonly Guid RunOfPredicateId = Guid.Parse("25252525-2525-2525-2525-252525252525");
 
@@ -108,6 +111,8 @@ public class MyceliumGatewayTests
         (PipelineRoles.HoldsMessage, HoldsMessagePredicateId),
         (PipelineRoles.RunOf, RunOfPredicateId),
         (PipelineRoles.NodeRunOf, NodeRunOfPredicateId),
+        (PipelineRoles.OfFailureKind, OfFailureKindPredicateId),
+        (PipelineRoles.RefusedByARule, RefusedByARuleId),
     ];
 
     private static async Task<JsonElement> TheOnlyRequestAfter(MockHttpMessageHandler handler, int requestsBefore)
@@ -215,6 +220,118 @@ public class MyceliumGatewayTests
             .Should().Equal((ModelNames.Attempts, "1"));
         var attemptId = things.Keys.Single(id => id != nodeRunId);
         Ends(fragment, "relationships").Should().Equal((attemptId, PredicateId, AttemptArchetypeId), (nodeRunId, HoldsAttemptPredicateId, attemptId));
+    }
+
+    [Fact]
+    public async Task RecordCalculatingAgainAsync_WritesTheSavesAttemptAndEveryStepAndItemTakenBackInOneFragment()
+    {
+        var (runId, save, level, draw) = (Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid());
+        var noon = new DateTimeOffset(2027, 1, 2, 12, 0, 0, TimeSpan.Zero);
+        var (gateway, handler) = NewGateway();
+        await gateway.CreateRunAsync(runId, Guid.NewGuid(), CancellationToken.None);
+        await gateway.SetNodeRunStatusAsync(runId, level, "Level", RunStatus.Succeeded, null, CancellationToken.None);
+        await gateway.SetNodeRunStatusAsync(runId, draw, "Draw", RunStatus.Succeeded, null, CancellationToken.None);
+        foreach (var index in new[] { 0, 1 }) await gateway.SetNodeRunStatusAsync(runId, draw, "Draw", RunStatus.Succeeded, null, CancellationToken.None, index, 2);
+        await gateway.SetNodeRunStatusAsync(runId, save, "Save", RunStatus.Running, null, CancellationToken.None);
+        var nodeRuns = (await CreatedThings(handler)).Skip(1).Select(thing => thing.GetProperty("id").GetGuid()).ToList();
+        var writesBefore = WritesTo(handler).Count;
+
+        await gateway.RecordCalculatingAgainAsync(runId, save, new AttemptRecord(1, noon, noon.AddSeconds(1), RunStatus.Failed, "a level changed", FailureKinds.RefusedByARule),
+            [new StepTakenBack(level, "Level", []), new StepTakenBack(draw, "Draw", [0, 1])], CancellationToken.None);
+
+        var fragment = await ReadJson(WritesTo(handler).Skip(writesBefore).Should().ContainSingle().Subject);
+        var things = fragment.GetProperty("things").EnumerateArray().ToDictionary(thing => thing.GetProperty("id").GetGuid(), thing => thing.GetProperty("properties"));
+        var attemptId = things.Keys.Should().ContainSingle(id => !nodeRuns.Contains(id)).Subject;
+        things[attemptId].GetProperty(ModelNames.Error).GetProperty("value").GetString().Should().Be("a level changed");
+        nodeRuns.Should().HaveCount(5).And.OnlyContain(id => things[id].GetProperty(ModelNames.Status).GetProperty("value").GetString() == RunStatus.Trying);
+        things[nodeRuns[^1]].GetProperty(ModelNames.Attempts).GetProperty("value").GetString().Should().Be("1");
+        Ends(fragment, "relationships").Should().Contain((nodeRuns[^1], HoldsAttemptPredicateId, attemptId)).And.HaveCount(3);
+    }
+
+    [Fact]
+    public async Task RecordCalculatingAgainAsync_ThrowsWhenTheModelRefusesTheWrite()
+    {
+        var (gateway, _) = NewGateway(message => message.RequestUri!.AbsolutePath == "/api/model/fragment"
+            ? Json(HttpStatusCode.BadRequest, """{"error":"no such kind"}""")
+            : RespondLikeAModelThatBindsItsRoles(message));
+        var noon = new DateTimeOffset(2027, 1, 2, 12, 0, 0, TimeSpan.Zero);
+
+        var recording = () => gateway.RecordCalculatingAgainAsync(Guid.NewGuid(), Guid.NewGuid(), new AttemptRecord(1, noon, noon.AddSeconds(1), RunStatus.Failed, null),
+            [new StepTakenBack(Guid.NewGuid(), "Level", [])], CancellationToken.None);
+
+        await recording.Should().ThrowAsync<RefusedByTheModelException>();
+    }
+
+    [Fact]
+    public async Task An_item_that_runs_again_is_recorded_with_the_number_of_items_it_is_one_of_then()
+    {
+        var (runId, nodeId) = (Guid.NewGuid(), Guid.NewGuid());
+        var (gateway, handler) = NewGateway();
+        await gateway.CreateRunAsync(runId, Guid.NewGuid(), CancellationToken.None);
+        await gateway.SetNodeRunStatusAsync(runId, nodeId, "Draw", RunStatus.Running, null, CancellationToken.None, index: 0, total: 3);
+
+        await gateway.SetNodeRunStatusAsync(runId, nodeId, "Draw", RunStatus.Running, null, CancellationToken.None, index: 0, total: 2);
+
+        var itemRun = (await CreatedThings(handler))[1].GetProperty("id").GetGuid();
+        (await PropertiesWrittenSinceCreation(handler, itemRun)).Should().Contain((ModelNames.Total, "2"));
+    }
+
+    [Fact]
+    public async Task RecordAttemptAsync_RelatesAnAttemptThatFailedAsAKind_ToTheThingPlayingThatKind()
+    {
+        var (runId, nodeId) = (Guid.NewGuid(), Guid.NewGuid());
+        var noon = new DateTimeOffset(2026, 10, 30, 12, 0, 0, TimeSpan.Zero);
+        var (gateway, handler) = NewGateway();
+        await gateway.CreateRunAsync(runId, Guid.NewGuid(), CancellationToken.None);
+
+        await gateway.RecordAttemptAsync(runId, nodeId, null,
+            new AttemptRecord(1, noon, noon.AddSeconds(1), RunStatus.Failed, "a rule forbids it", FailureKinds.RefusedByARule), CancellationToken.None);
+
+        var fragment = await ReadJson(WritesTo(handler).Last());
+        Ends(fragment, "relationships").Select(edge => (edge.Item2, edge.Item3)).Should().Contain((OfFailureKindPredicateId, RefusedByARuleId));
+    }
+
+    [Fact]
+    public async Task ReadRunRecordAsync_ReadsTheKindEachAttemptFailedAs()
+    {
+        var model = new GraphFixture();
+        var holdsNodeRun = model.Playing("keepsNodeRun", PipelineRoles.HoldsNodeRun);
+        var holdsAttempt = model.Playing("keepsAttempt", PipelineRoles.HoldsAttempt);
+        var nodeRunOf = model.Playing("recordsStep", PipelineRoles.NodeRunOf);
+        model.Playing("recordsPipeline", PipelineRoles.RunOf);
+        var ofFailureKind = model.Playing("onKind", PipelineRoles.OfFailureKind);
+        var notReached = model.Playing("The far side is silent", PipelineRoles.NotReached);
+        var (run, node) = (model.Thing("PipelineRun", (ModelNames.Status, RunStatus.Running)), model.Thing("Save"));
+        var nodeRun = model.Thing("NodeRun Save", (ModelNames.Status, RunStatus.Trying), (ModelNames.Attempts, "2"));
+        GraphThing Attempt(int number) => model.Thing($"Attempt {number}", (ModelNames.Number, $"{number}"),
+            (ModelNames.StartedUtc, "2026-10-30T12:00:00Z"), (ModelNames.FinishedUtc, "2026-10-30T12:00:01Z"), (ModelNames.Status, RunStatus.Failed));
+        var (first, second) = (Attempt(1), Attempt(2));
+        model.Rel(run, holdsNodeRun, nodeRun);
+        model.Rel(nodeRun, nodeRunOf, node);
+        model.Rel(nodeRun, holdsAttempt, first);
+        model.Rel(nodeRun, holdsAttempt, second);
+        model.Rel(second, ofFailureKind, notReached);
+        var (gateway, _) = NewGateway(_ => Json(HttpStatusCode.OK, model.AsSnapshot()));
+
+        var record = await gateway.ReadRunRecordAsync(run.Id, CancellationToken.None);
+
+        record!.Nodes[node.Id].AttemptsMade.Select(attempt => attempt.Kind).Should().Equal(null, FailureKinds.NotReached);
+        record.Nodes[node.Id].TimesAsked.Should().Be(2);
+    }
+
+    [Fact]
+    public async Task SetNodeRunStatusAsync_WritesHowOftenAStepWasAsked_WithItsFirstRecordAndWithEachLaterOne()
+    {
+        var (runId, nodeId) = (Guid.NewGuid(), Guid.NewGuid());
+        var (gateway, handler) = NewGateway();
+        await gateway.CreateRunAsync(runId, Guid.NewGuid(), CancellationToken.None);
+
+        await gateway.SetNodeRunStatusAsync(runId, nodeId, "Level", RunStatus.Running, null, CancellationToken.None, timesAsked: 1);
+        await gateway.SetNodeRunStatusAsync(runId, nodeId, "Level", RunStatus.Running, null, CancellationToken.None, timesAsked: 2);
+
+        var nodeRun = (await CreatedThings(handler))[1];
+        nodeRun.GetProperty("properties").GetProperty(ModelNames.Attempts).GetProperty("value").GetString().Should().Be("1");
+        (await PropertiesWrittenSinceCreation(handler, nodeRun.GetProperty("id").GetGuid())).Should().Contain((ModelNames.Attempts, "2"));
     }
 
     private static readonly Guid BindsPredicateId = Guid.Parse("77777777-7777-7777-7777-777777777777");
@@ -397,13 +514,14 @@ public class MyceliumGatewayTests
                 [PipelineRoles.ExternalSystem.Id, PipelineRoles.StandsFor.Id, PipelineRoles.ToldThrough.Id, PipelineRoles.Choice.Id,
                  PipelineRoles.CompletionRange.Id, PipelineRoles.AwaitsThrough.Id, PipelineRoles.PipelineTell.Id, PipelineRoles.PipelineFollowOn.Id,
                  PipelineRoles.PipelineStop.Id, PipelineRoles.RequestedBy.Id, PipelineRoles.PipelineWait.Id, PipelineRoles.ReachedAlong.Id, PipelineRoles.PipelineRelate.Id,
-                 PipelineRoles.NotifiedConnection.Id]));
+                 PipelineRoles.NotifiedConnection.Id, PipelineRoles.HoldsFailureRule.Id, PipelineRoles.OfFailureKind.Id,
+                 .. PipelineRoles.KindsOfFailure.Select(role => role.Id)]));
 
         var rules = selector.GetProperty("traverse").EnumerateArray().ToList();
         rules.Select(rule => rule.TryGetProperty("predicateRole", out var role) ? role.GetString() : rule.GetProperty("predicate").GetString())
             .Should().Equal(PipelineRoles.HoldsBox.Id.ToString(), PipelineRoles.CallsThrough.Id.ToString(), PipelineRoles.RunsOn.Id.ToString(),
-                PipelineRoles.HoldsWire.Id.ToString(), PipelineRoles.HoldsPath.Id.ToString(), PlatformPredicates.Is, PipelineRoles.HoldsPort.Id.ToString(),
-                ModelNames.Binds,
+                PipelineRoles.HoldsWire.Id.ToString(), PipelineRoles.HoldsPath.Id.ToString(), PipelineRoles.HoldsFailureRule.Id.ToString(),
+                PlatformPredicates.Is, PipelineRoles.HoldsPort.Id.ToString(), ModelNames.Binds,
                 PipelineRoles.InputConnector.Id.ToString(), PipelineRoles.OutputConnector.Id.ToString(), PipelineRoles.StandsFor.Id.ToString(),
                 PipelineRoles.ToldThrough.Id.ToString(), PipelineRoles.NotifiedConnection.Id.ToString(),
                 PipelineRoles.Choice.Id.ToString(), PipelineRoles.CompletionRange.Id.ToString(),
@@ -1200,6 +1318,50 @@ public class MyceliumGatewayTests
             .RootElement.GetProperty("result").GetString().Should().Be("world");
         Ends(fragment, "relationships").Should().BeEquivalentTo(
             [(messageId, PredicateId, SentMessageArchetypeId), (runId, HoldsMessagePredicateId, messageId), (messageId, telling.PredicateId, telling.SystemId)]);
+    }
+
+    [Fact]
+    public async Task Nothing_the_gateway_writes_into_the_model_holds_a_signed_part()
+    {
+        var runId = Guid.NewGuid();
+        var nodeId = Guid.NewGuid();
+        var part = JsonSerializer.SerializeToElement(new { proposal = SignedPartsTests.APart() });
+        var outputs = new Dictionary<string, JsonElement> { ["proposal"] = part.GetProperty("proposal") };
+        var (gateway, handler) = NewGateway();
+
+        await gateway.CreateRunAsync(runId, Guid.NewGuid(), CancellationToken.None, parameters: part);
+        await gateway.SetNodeRunStatusAsync(runId, nodeId, "Gauge", RunStatus.Succeeded, null, CancellationToken.None, outputs: outputs);
+        await gateway.SetNodeRunStatusAsync(runId, nodeId, "Gauge", RunStatus.Succeeded, null, CancellationToken.None, outputs: outputs);
+        await gateway.ResumeFromWaitAsync(runId, nodeId, "Gauge", outputs, null, new Watch(Guid.NewGuid(), Guid.NewGuid()), CancellationToken.None);
+        await gateway.SendMessageAsync(runId, new Telling(Guid.NewGuid(), "Reporting office", Guid.NewGuid()), part, CancellationToken.None);
+        await gateway.SetRunResultAsync(runId, part, CancellationToken.None);
+
+        var written = await Task.WhenAll(handler.Requests.Where(request => request.Content is not null)
+            .Select(request => request.Content!.ReadAsStringAsync()));
+        written.Should().NotContain(body => body.Contains(outputs["proposal"].GetString()!));
+        written.Count(body => body.Contains("proposedThings")).Should().Be(6);
+    }
+
+    [Fact]
+    public async Task No_error_and_no_reason_the_gateway_writes_quotes_a_signed_part()
+    {
+        var runId = Guid.NewGuid();
+        var nodeId = Guid.NewGuid();
+        var part = SignedPartsTests.APart();
+        var error = $"Its rule answered \"{part}\", and a rule answers true or false.";
+        var (gateway, handler) = NewGateway();
+
+        await gateway.CreateRunAsync(runId, Guid.NewGuid(), CancellationToken.None, refusal: error);
+        await gateway.SetNodeRunStatusAsync(runId, nodeId, "Gauge", RunStatus.Failed, error, CancellationToken.None);
+        await gateway.RecordAttemptAsync(runId, nodeId, null,
+            new AttemptRecord(1, DateTimeOffset.UnixEpoch, DateTimeOffset.UnixEpoch, RunStatus.Failed, error), CancellationToken.None);
+        await gateway.SetRunStatusAsync(runId, RunStatus.Failed, CancellationToken.None, error);
+        await gateway.WriteStopRequestAsync(runId, Guid.NewGuid(), part, CancellationToken.None);
+
+        var written = await Task.WhenAll(handler.Requests.Where(request => request.Content is not null)
+            .Select(request => request.Content!.ReadAsStringAsync()));
+        written.Should().NotContain(body => body.Contains(part));
+        written.Count(body => body.Contains("(a signed part)")).Should().Be(5);
     }
 
     // The result is known only once the run ends, and the property route sets a property the Thing already

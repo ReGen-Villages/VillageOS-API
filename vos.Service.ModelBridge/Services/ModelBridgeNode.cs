@@ -12,12 +12,16 @@ namespace vos.Service.ModelBridge.Services;
 // and write its result back over ordinary wires between steps, with no change to Phloem. The Thing's id is
 // written into the step's parameters when the seed is built (the same under --name), so nothing is looked
 // up at run time. With mode = "copy" it has the platform copy to one Thing the readings another already holds,
-// and hands the call that would fetch them back where they cannot be copied.
+// and hands the call that would fetch them back where they cannot be copied. With mode = "save" it has the platform
+// write, in one commit, the signed parts that other steps calculated.
 public sealed class ModelBridgeNode : DagNodeService
 {
     public const string CopyPort = "copy";
     public const string OutcomePort = "outcome";
     public const string CallPort = "call";
+    public const string PartsPort = "parts";
+    public const string AlreadySavedPort = "alreadySaved";
+    public const string ThingsPort = "things";
 
     private static readonly TimeSpan BetweenLooksAtTheEarlierAnswer = TimeSpan.FromMinutes(1);
 
@@ -34,13 +38,17 @@ public sealed class ModelBridgeNode : DagNodeService
         PortDescriptor.Input(CopyPort, "object", collection: true),
         PortDescriptor.Output(OutcomePort, "object", collection: true),
         PortDescriptor.Output(CallPort, "object", collection: true),
+        PortDescriptor.Input(PartsPort, "any"),
+        PortDescriptor.Output(AlreadySavedPort, "any"),
+        PortDescriptor.Output(ThingsPort, "any"),
     };
 
     protected override async Task<NodeResult> ExecuteNodeAsync(NodeContext context, CancellationToken cancellationToken)
     {
         var mode = context.Param("mode")?.GetString()
-            ?? throw new InvalidOperationException("ModelBridge node requires a 'mode' param ('read', 'write' or 'copy').");
+            ?? throw new InvalidOperationException("ModelBridge node requires a 'mode' param ('read', 'write', 'copy' or 'save').");
         if (mode == "copy") return await CopyAsync(context);
+        if (mode == "save") return await SaveAsync(context);
         var thingId = ThingId(context);
         var property = context.Param("property")?.GetString()
             ?? throw new InvalidOperationException("ModelBridge node requires a 'property' param.");
@@ -49,7 +57,7 @@ public sealed class ModelBridgeNode : DagNodeService
         {
             "read" => NodeResult.Ok(("value", Unwrap(await ReadPropertyAsync(thingId, property, cancellationToken)))),
             "write" => await WriteAsync(thingId, property, context, cancellationToken),
-            _ => throw new InvalidOperationException($"Unknown ModelBridge mode '{mode}' (expected 'read', 'write' or 'copy')."),
+            _ => throw new InvalidOperationException($"Unknown ModelBridge mode '{mode}' (expected 'read', 'write', 'copy' or 'save')."),
         };
     }
 
@@ -114,6 +122,71 @@ public sealed class ModelBridgeNode : DagNodeService
         catch (OperationCanceledException)
         {
             throw new FailureCanBeTriedAgainException($"The history of {plan.CopiedFrom} was not copied in time.", outputs: handedBack);
+        }
+    }
+
+    private async Task<NodeResult> SaveAsync(NodeContext context)
+    {
+        var parts = PartsOn(context);
+        if (parts.Count == 0) return SavedAs(alreadySaved: true, things: Array.Empty<Guid>());
+        try
+        {
+            var client = await CreateAuthenticatedClientAsync(BrokerPatience);
+            using var response = await client.PostAsJsonAsync(
+                $"{MyceliumUrl}{MyceliumRoutes.SignedParts}", new { Parts = parts }, AsNamed, context.Deadline.Token);
+            var body = await response.Content.ReadAsStringAsync(context.Deadline.Token);
+            if (!response.IsSuccessStatusCode)
+                throw NotSaved(response, body);
+
+            var answer = JsonSerializer.Deserialize<JsonElement>(body);
+            return SavedAs(
+                answer.TryGetProperty("alreadyApplied", out var already) && already.ValueKind == JsonValueKind.True,
+                answer.TryGetProperty("things", out var things) ? things : Array.Empty<Guid>());
+        }
+        catch (Exception unanswered) when (unanswered is HttpRequestException or OperationCanceledException)
+        {
+            throw new FailureCanBeTriedAgainException(
+                $"The platform did not answer whether the parts were saved: {unanswered.Message}", kind: FailureKinds.NotReached);
+        }
+    }
+
+    private static NodeResult SavedAs(bool alreadySaved, object things) =>
+        NodeResult.Ok((AlreadySavedPort, alreadySaved), (ThingsPort, things));
+
+    private static NodeFailedException NotSaved(HttpResponseMessage response, string body)
+    {
+        var kind = SaveRefusal.KindOf(response.StatusCode, body);
+        var reason = $"The parts were not saved. {PlatformAnswer.RefusalOf(response.StatusCode, body)}";
+        return kind == FailureKinds.NotReached
+            ? new FailureCanBeTriedAgainException(reason, response.Headers.RetryAfter?.Delta, kind: kind)
+            : new NodeFailedException(reason, kind: kind);
+    }
+
+    private static List<string> PartsOn(NodeContext context)
+    {
+        var parts = new List<string>();
+        if (context.Input(PartsPort) is { } input) Gather(input, parts);
+        return parts;
+    }
+
+    // Of two wires that bring a whole value to one port the orchestrator keeps the last, so each wire places its part in a field.
+    private static void Gather(JsonElement input, List<string> parts)
+    {
+        switch (input.ValueKind)
+        {
+            case JsonValueKind.Null or JsonValueKind.Undefined:
+                return;
+            case JsonValueKind.String:
+                parts.Add(input.GetString()!);
+                return;
+            case JsonValueKind.Array:
+                foreach (var item in input.EnumerateArray()) Gather(item, parts);
+                return;
+            case JsonValueKind.Object:
+                foreach (var field in input.EnumerateObject()) Gather(field.Value, parts);
+                return;
+            default:
+                throw new InvalidOperationException($"ModelBridge save takes signed parts on its '{PartsPort}' input, and was given a {input.ValueKind}.");
         }
     }
 

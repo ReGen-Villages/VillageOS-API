@@ -182,10 +182,12 @@ public static class PipelineDagBuilder
             Choices = Judged(problems, () => ChoicesOf(graph, nodeThing, ports), NoChoices),
             DecisionPaths = Judged(problems, () => DecisionPathsOf(graph, nodeThing), []),
             Waits = Judged(problems, () => WaitOf(graph, nodeThing, ports), null),
-            Retries = Judged(problems, () => RetryPolicyOf(nodeThing), null),
+            Retries = Judged(problems, () => RetryPolicyOf(graph, nodeThing), null),
             ItemsAtOnce = Judged(problems, () => AtLeastOneOf(nodeThing, ModelNames.ItemsAtOnce, "holds", "items at once"), null),
             Rehearses = UpTheIsChain(graph, service).Any(kind => kind.CarriesFlag(ModelNames.Rehearses)),
             MayBeCalledAgain = UpTheIsChain(graph, service).Any(kind => kind.CarriesFlag(ModelNames.MayBeCalledAgain)),
+            ProposesWrites = UpTheIsChain(graph, service).Any(kind => kind.CarriesFlag(ModelNames.ProposesWrites)),
+            SavesProposals = UpTheIsChain(graph, service).Any(kind => kind.CarriesFlag(ModelNames.SavesProposals)),
             OnItemError = string.Equals(nodeThing.PropertyString(ModelNames.OnItemError), ModelNames.OnItemErrorContinue, StringComparison.OrdinalIgnoreCase)
                 ? ModelNames.OnItemErrorContinue
                 : ModelNames.OnItemErrorFail,
@@ -419,24 +421,46 @@ public static class PipelineDagBuilder
         return new Starting(pipeline.Id, pipeline.Name);
     }
 
-    // A node with no attempts number has no policy and is called once, as before. The other numbers default to a
+    // A node with neither an attempts number nor a rule has no policy and is called once. The other numbers default to a
     // pause that neither grows nor spreads and a trying time of one day, so a node needs only the count.
-    private static RetryPolicy? RetryPolicyOf(GraphThing nodeThing)
+    private static RetryPolicy? RetryPolicyOf(PipelineGraph graph, GraphThing nodeThing)
     {
-        if (AtLeastOneOf(nodeThing, ModelNames.Attempts, "allows", "attempts") is not { } attempts) return null;
+        var attempts = AtLeastOneOf(nodeThing, ModelNames.Attempts, "allows", "attempts");
+        var rules = FailureRulesOf(graph, nodeThing);
+        if (attempts is null && rules.Count == 0) return null;
 
-        double Number(string name, double fallback)
-        {
-            if (Written(nodeThing, name) is not { } written) return fallback;
-            return double.TryParse(written, NumberStyles.Float, CultureInfo.InvariantCulture, out var value)
-                ? value
-                : throw new PipelineModelException($"Node '{nodeThing.Name}' sets {name} to '{written}', which is not a number.");
-        }
-        var policy = new RetryPolicy(attempts, Number(ModelNames.PauseMinutes, 1), Number(ModelNames.PauseGrowth, 1), Number(ModelNames.PauseSpread, 0),
-            Number(ModelNames.TryingMinutes, 24 * 60));
+        var policy = new RetryPolicy(attempts ?? 1, NumberOf(nodeThing, ModelNames.PauseMinutes, 1), NumberOf(nodeThing, ModelNames.PauseGrowth, 1),
+            NumberOf(nodeThing, ModelNames.PauseSpread, 0), NumberOf(nodeThing, ModelNames.TryingMinutes, 24 * 60));
+        if (rules.Count > 0) policy = policy with { ByKind = rules };
         if (policy.PauseMinutes < 0 || policy.PauseGrowth < 1 || policy.PauseSpread < 0 || policy.TryingMinutes <= 0)
             throw new PipelineModelException($"Node '{nodeThing.Name}' has a retry policy with a number out of range: the pause and the spread are at least 0, the growth at least 1, and the trying time above 0.");
         return policy;
+    }
+
+    private static Dictionary<string, FailureRule> FailureRulesOf(PipelineGraph graph, GraphThing nodeThing)
+    {
+        var rules = new Dictionary<string, FailureRule>(StringComparer.Ordinal);
+        foreach (var held in graph.OutgoingAlong(nodeThing, PipelineRoles.HoldsFailureRule))
+        {
+            var kind = graph.KindOfFailure(held)
+                ?? throw new PipelineModelException($"The rule '{held.Name}' of node '{nodeThing.Name}' names no kind of failure this orchestrator knows.");
+            var attempts = AtLeastOneOf(held, ModelNames.Attempts, "allows", "attempts")
+                ?? throw new PipelineModelException($"The rule '{held.Name}' of node '{nodeThing.Name}' names no number of attempts.");
+            var rule = new FailureRule(attempts, NumberOf(held, ModelNames.PauseSeconds, 0), NumberOf(held, ModelNames.PauseGrowth, 1));
+            if (rule.PauseSeconds < 0 || rule.PauseGrowth < 1)
+                throw new PipelineModelException($"The rule '{held.Name}' of node '{nodeThing.Name}' has a number out of range: the pause is at least 0 and the growth at least 1.");
+            if (!rules.TryAdd(kind, rule))
+                throw new PipelineModelException($"Node '{nodeThing.Name}' has more than one rule for {kind}.");
+        }
+        return rules;
+    }
+
+    private static double NumberOf(GraphThing holder, string name, double fallback)
+    {
+        if (Written(holder, name) is not { } written) return fallback;
+        return double.TryParse(written, NumberStyles.Float, CultureInfo.InvariantCulture, out var value)
+            ? value
+            : throw new PipelineModelException($"Node '{holder.Name}' sets {name} to '{written}', which is not a number.");
     }
 
     private static int? AtLeastOneOf(GraphThing nodeThing, string name, string verb, string counted)

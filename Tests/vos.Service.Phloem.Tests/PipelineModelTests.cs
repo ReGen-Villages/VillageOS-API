@@ -3,6 +3,7 @@ using FluentAssertions;
 using vos.Service.Phloem.Execution;
 using vos.Service.Phloem.Model;
 using Xunit;
+using vos.Service.Shared.DagNode;
 using vos.Service.Shared.Roles;
 
 namespace vos.Service.Phloem.Tests;
@@ -760,12 +761,12 @@ public class PipelineModelTests
     [InlineData(300.0, 0.0, 5.0, true)]
     [InlineData(120.0, 6000.0, 12000.0, true)]
     public void A_wait_the_step_asks_for_is_taken_in_real_time_when_it_is_longer_than_the_pause(
-        double askedSeconds, double clockRate, double expectedModelMinutes, bool wasAskedFor)
+        double askedSeconds, double clockRate, double expectedModelMinutes, bool countsInRealTime)
     {
         var policy = new RetryPolicy(Attempts: 3, PauseMinutes: 2, PauseGrowth: 1, PauseSpread: 0, TryingMinutes: 60);
 
         policy.PauseBefore(2, spreadDraw: 0, askedSeconds, clockRate, timeLeft: TimeSpan.FromHours(1))
-            .Should().Be(new RetryPause(TimeSpan.FromMinutes(expectedModelMinutes), wasAskedFor));
+            .Should().Be(new RetryPause(TimeSpan.FromMinutes(expectedModelMinutes), countsInRealTime));
     }
 
     [Fact]
@@ -774,7 +775,7 @@ public class PipelineModelTests
         var policy = new RetryPolicy(Attempts: 3, PauseMinutes: 2, PauseGrowth: 3, PauseSpread: 0, TryingMinutes: 60);
 
         policy.PauseBefore(3, spreadDraw: 0, askedSeconds: null, clockRate: 10, timeLeft: TimeSpan.FromHours(1))
-            .Should().Be(new RetryPause(TimeSpan.FromMinutes(6), WasAskedFor: false));
+            .Should().Be(new RetryPause(TimeSpan.FromMinutes(6), CountsInRealTime: false));
     }
 
     [Theory]
@@ -796,7 +797,86 @@ public class PipelineModelTests
         var policy = new RetryPolicy(Attempts: 3, PauseMinutes: 2, PauseGrowth: 1, PauseSpread: 0, TryingMinutes: 60);
 
         policy.PauseBefore(2, spreadDraw: 0, askedSeconds: 300, clockRate: 1, timeLeft: TimeSpan.FromMinutes(5))
-            .Should().Be(new RetryPause(TimeSpan.FromMinutes(5), WasAskedFor: true));
+            .Should().Be(new RetryPause(TimeSpan.FromMinutes(5), CountsInRealTime: true));
+    }
+
+    [Theory]
+    [InlineData(2, null, 1.0, 1.0)]
+    [InlineData(4, null, 1.0, 4.0)]
+    [InlineData(4, null, 60.0, 240.0)]
+    [InlineData(4, null, 0.0, 4.0)]
+    [InlineData(4, 3.0, 60.0, 240.0)]
+    [InlineData(4, 7.0, 60.0, 420.0)]
+    public void A_failure_rules_pause_is_in_real_seconds_and_gives_way_to_a_longer_wait_the_step_asks_for(
+        int attemptNumber, double? askedSeconds, double clockRate, double expectedModelSeconds)
+    {
+        var rule = new FailureRule(Attempts: 6, PauseSeconds: 1, PauseGrowth: 2);
+
+        rule.PauseBefore(attemptNumber, askedSeconds, clockRate, timeLeft: TimeSpan.FromMinutes(2))
+            .Should().Be(new RetryPause(TimeSpan.FromSeconds(expectedModelSeconds), CountsInRealTime: true));
+    }
+
+    [Theory]
+    [InlineData(null, 0.5)]
+    [InlineData(30.0, 20.0)]
+    public void A_failure_rules_pause_that_would_end_past_the_time_left_for_trying_is_none(double? askedSeconds, double secondsLeft)
+    {
+        var rule = new FailureRule(Attempts: 6, PauseSeconds: 1, PauseGrowth: 2);
+
+        rule.PauseBefore(2, askedSeconds, clockRate: 60, TimeSpan.FromSeconds(secondsLeft)).Should().BeNull();
+    }
+
+    private static PipelineDag RetryDemoWithARule(Role kind, params (string Name, object Value)[] numbers)
+    {
+        var drawing = TestGraphs.RetryPipeline(policy: [(ModelNames.TryingMinutes, 2)]);
+        drawing.Fixture.TriesAgain(drawing.Echo, kind, numbers);
+        return PipelineDagBuilder.Build(drawing.Fixture.Build(), drawing.PipelineId);
+    }
+
+    [Fact]
+    public void Build_ReadsANodesRuleForAKindOfFailure_WithOneAttemptForEveryOtherFailure()
+    {
+        var dag = RetryDemoWithARule(PipelineRoles.NotReached, (ModelNames.Attempts, 6), (ModelNames.PauseSeconds, 1), (ModelNames.PauseGrowth, 2));
+
+        dag.Problems.Should().BeEmpty();
+        var retries = dag.Nodes.Single(node => node.Name == "Echo").Retries!;
+        (retries.Attempts, retries.TryingMinutes).Should().Be((1, 2));
+        retries.ByKind.Should().BeEquivalentTo(new Dictionary<string, FailureRule> { [FailureKinds.NotReached] = new(6, 1, 2) });
+    }
+
+    [Fact]
+    public void Build_ReadsARuleThatNamesOnlyItsAttempts_AsOneWithoutAPause()
+    {
+        RetryDemoWithARule(PipelineRoles.SomethingChanged, (ModelNames.Attempts, 5)).Nodes.Single(node => node.Name == "Echo").Retries!
+            .ByKind[FailureKinds.SomethingChanged].Should().Be(new FailureRule(5, 0, 1));
+    }
+
+    [Theory]
+    [InlineData(ModelNames.PauseSeconds, 1.0, "*names no number of attempts*")]
+    [InlineData(ModelNames.Attempts, 0.0, "*allows 0 attempts*")]
+    public void Build_RefusesAFailureRuleWithoutAWholeNumberOfAttempts(string name, double value, string reason) =>
+        RetryDemoWithARule(PipelineRoles.NotReached, (name, value)).Problems.Should().ContainMatch(reason);
+
+    [Theory]
+    [InlineData(ModelNames.PauseSeconds, -1.0)]
+    [InlineData(ModelNames.PauseGrowth, 0.5)]
+    public void Build_RefusesAFailureRuleWithANumberOutOfRange(string name, double value) =>
+        RetryDemoWithARule(PipelineRoles.NotReached, (ModelNames.Attempts, 2), (name, value)).Problems
+            .Should().ContainMatch("*'Echo on notReached'*a number out of range*");
+
+    [Fact]
+    public void Build_RefusesTwoRulesForOneKindOfFailure_AndARuleForNoKindThisOrchestratorKnows()
+    {
+        var twice = TestGraphs.RetryPipeline();
+        twice.Fixture.TriesAgain(twice.Echo, PipelineRoles.NotReached, (ModelNames.Attempts, 2));
+        twice.Fixture.TriesAgain(twice.Echo, PipelineRoles.NotReached, (ModelNames.Attempts, 3));
+        var unknown = TestGraphs.RetryPipeline();
+        unknown.Fixture.TriesAgain(unknown.Echo, new Role("flooded", Guid.NewGuid()), (ModelNames.Attempts, 2));
+
+        PipelineDagBuilder.Build(twice.Fixture.Build(), twice.PipelineId).Problems
+            .Should().ContainMatch("*'Echo' has more than one rule for notReached*");
+        PipelineDagBuilder.Build(unknown.Fixture.Build(), unknown.PipelineId).Problems
+            .Should().ContainMatch("*'Echo on flooded' of node 'Echo' names no kind of failure*");
     }
 
     [Theory]

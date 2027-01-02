@@ -38,7 +38,7 @@ The .NET services:
 | `Watershed` | Works out the ground of the site a SiteStudy on its `subject` input studies: heights over its border, slope, aspect, drainage, hollows, land cover and where the rain of a design storm runs. A second step, `basin`, works out the storage the storm water basin of the drawn village needs for the storm the study chose (see its README). A pipeline node only. |
 | `Phyllotaxis` | Works out the first places on the ground of the SiteStudy on its `subject` input: the village core, the reservoirs and the wind turbines, from the site's height, slope, drainage and storm water grids, its shared layers, the wind and the study's placement assumptions. It writes each place with its position, height and slope, the place each reservoir stands on, how many wind turbines have a place (`windTurbinePlacesThatFit`, also where the study shows fewer), why something has no place, which ground it did not look at, and `placesWorkedOutAt` at the model's time, all in one fragment. A site without the storm water grids still gets places, from the rest, and the study then says that flooding was not looked at. It keeps off the ground inside a shared area and beside a shared line, both where one shape holds both, of each layer kind the model says the study keeps off. The model also says which ground each of those kinds leaves unknown until a layer of it is shared; the study says so, and says when a shared shape could not be read. Round the village core it then draws the village: blocks, streets, a plot for each house or apartment building, the services, parks and playgrounds, and sport grounds beside the village when they are chosen. How many homes and plots there are and how much land each takes comes from the study's own elements. The streets follow the layout the study chose: a grid, along the site's border, or organic, and lead to the entrances a person marked. The plants, the food buildings and the greenhouse bays take the free ground nearest to the village's blocks, wherever on the parcel it lies; the storm water basin takes the lowest near them, and a plant that smells stands downwind and away from every home. The village keeps the study's distance from the places its reservoirs stand on, and a street to an entrance crosses one only where there is no other way. A study that places the village first (`hasPlacingOrder`) gets the reservoirs after the village instead: on the ground its plots, streets and parks leave free, outside the circle of the built land where there is room, and before the food buildings and the greenhouses. Beside the village the mobility hubs choose first, then the parks and sport grounds, then the plants; a study can let the plants choose before the parks (`hasPlacingOrderBesideTheVillage`). The wind turbines get their places last: each keeps the study's distance from the edge of the parcel, from the circle of the built land and from the plot of every drawn home and every service in which people live, and a second distance (`windTurbineToWorkplacesMetres`) from every other plot, because people work or gather there. From streets, parks, playgrounds and the storm water basin it keeps no distance, but it does not stand on them. What does not fit, an entrance or a block no street reaches, and entrances too close together are given as reasons. The drawn Things, `layoutWorkedOutAt`, `overlappingPlots` and `drawnVillageSquareMetres` go in the same fragment as the places. The last is the land under the blocks, the streets, and the parks and sport grounds beside them, each piece of ground counted once. While the study's homes or services are not known no village is drawn, and the time, the overlap count and the land of an earlier one are cleared. A run that finds the same places and the same village writes only the two times. A place or a drawn Thing no longer used loses its `has` and stays in the model, and a drawn Thing is used again when the same number of the same element is drawn. A pipeline node only. |
 | `Ecotone` | Checks the village drawn on the SiteStudy on its `subject` input: the ways of fire engines to every home, fire water and hydrants, a gravity sewer under the streets, the sensor network, the sky seen from the streets and the ring kept free of fuel. It writes the figures on the study and the hydrants, pipes, gateways and devices as Things the study holds, with `infrastructureCheckedAt` at the model's time, all in one fragment and only where they differ. A missing input leaves the figures of its own check unknown (see its README). A pipeline node only. |
-| `ModelBridge` | A generic **bridge between the model and a pipeline**, as a node. With node param `mode:"read"` it outputs a Thing's property value; with `mode:"write"` it writes its `value` input onto a Thing's property as a Fact. The Thing and the property are named in the node params (`thingId`, `property`). With `mode:"copy"` it has the platform copy an answer another Thing already holds. See [`MODELBRIDGE.md`](MODELBRIDGE.md). |
+| `ModelBridge` | A generic **bridge between the model and a pipeline**, as a node. With node param `mode:"read"` it outputs a Thing's property value; with `mode:"write"` it writes its `value` input onto a Thing's property as a Fact. The Thing and the property are named in the node params (`thingId`, `property`). With `mode:"copy"` it has the platform copy an answer another Thing already holds. With `mode:"save"` it saves, in one commit, what other steps calculated. See [`MODELBRIDGE.md`](MODELBRIDGE.md). |
 | `Phloem` | The pipeline orchestrator (§16). |
 | `Xylem` | Takes a building-model upload, runs the building-model import tool and applies the result to the model. |
 | `Intake` | Takes a land-intake submission from the public (below). |
@@ -1311,7 +1311,14 @@ POST /handle                                     {
 A `fail` answer may also carry `"retry": {}`, optionally with `"afterSeconds": n`, to say the failure can
 be tried again (§16.3), and with `"nothingSent": true` where the step only waited, for its turn at an
 outside provider or for a call already under way; a C# node throws `FailureCanBeTriedAgainException` to answer so, and
-`NodeFailedException` for a `fail` answer that carries outputs.
+`NodeFailedException` for a `fail` answer that carries outputs. Either exception may also name the `kind`
+of the failure, one of `somethingChanged`, `notReached`, `refusedByARule` and `noRight` (`FailureKinds`), and
+a node can have a rule of its own for each kind (§16.3).
+
+A service whose kind carries `proposesWrites` writes nothing itself. Its answer holds a `proposal` beside
+`outputs`, the platform signs it, and the orchestrator hands the signed part on as the output `proposal`. A
+service whose kind carries `savesProposals` saves such parts, as ModelBridge does in its save mode
+([`MODELBRIDGE.md`](MODELBRIDGE.md)).
 
 A request is a node invocation **only when it carries both `runId` and `nodeId`**. Anything else is a
 graph or http body the service handles as its own; the two never collide. A rehearsal adds
@@ -1617,7 +1624,10 @@ write failed written whole with its next status and the time it started; a Thing
 out port marked `produces` is related from the node run along the predicate the `ProducedThing` role
 binds, all that one answer named in one fragment, so none is related when the broker refuses one; the
 run itself keeps `parameters` as given, and the fragment that writes `finishedUtc` when it ends also
-retracts the relationship that holds it, unless a report on it is still owed.
+retracts the relationship that holds it, unless a report on it is still owed. No text the orchestrator
+writes into the model holds a signed part: the number of Things and relationships it proposes stands in
+its place, as `proposedThings` and `proposedRelationships`. A sentence that quotes one, such as the error
+of a rule, says `(a signed part)` there.
 
 **The broker retires finished runs.** The orchestrator reads no finished run and deletes none. The run
 kind's template declares, along the predicate the `RetiringState` role binds, the state a run must be
@@ -1685,6 +1695,39 @@ written `attempts` that is not a whole number, or a written `pauseMinutes`, `pau
 `pauseSpread` or `tryingMinutes` that is not a number, refuses the drawing, naming the box, the setting
 and the value; one left out or blank means no retries, or that setting's default.
 
+**A rule for each kind of failure.** A node may hold rules along the predicate the `holdsFailureRule` role
+binds. Each names one kind of failure along the predicate the `ofFailureKind` role binds, and carries
+`attempts`, with optional `pauseSeconds` and `pauseGrowth`. A failure of a kind that has a rule is tried
+again by that rule, whether or not the answer carried `retry`. A call that never reached its service, or a
+server error, is of the kind `notReached`. Each rule counts only the attempts that failed as its kind, the
+first one included, and its pause is taken in real seconds. The node's `tryingMinutes` holds for all kinds
+together. A kind without a rule, and a failure that names no kind, follow the node's own policy. An attempt
+that counted against a rule is related to its kind along the same predicate, so the count goes on after a
+restart. A rule without `attempts`, one that names no kind the orchestrator knows, a second rule for one
+kind, or a number out of range refuses the drawing.
+
+**Calculating again.** When a save fails as `somethingChanged` and its rule for that kind has attempts left,
+sending the same parts again cannot succeed. After the rule's pause, every step before the save that
+proposes writes calculates again, with every step between it and the save, and then the save is called with
+the new parts. A step whose path was not taken before is judged again too, because the new answers may take
+it.
+
+- A step between them that has answered and declares neither `proposesWrites` nor `mayBeCalledAgain` is not
+  called twice. The save then fails with its own error, which names that step. A step between them that
+  waits for a Thing ends it the same way.
+- A save that runs once per item has nothing calculated again, because the steps before it calculated for
+  every item.
+- The attempts made before are kept, and the next ones are numbered after them. A step that succeeded and
+  calculates again has all its attempts again.
+- A step that proposes writes and has no policy keeps the number of times it was asked in its node run's
+  `attempts`, so the record shows how often a run calculated.
+- The save's failed attempt and every step and item that calculates again are written in one write, as
+  `trying`, before anything is called. A restart therefore never hands the save an answer from before the
+  change. Where that write fails, nothing calculates again and the save fails, saying so.
+- An item the step is not handed again is recorded `notTaken`, and the save is not handed it either.
+- Two saves can depend on one step. When the second finds that something changed while that step calculates
+  again for the first, it waits for the step to answer before it has it calculate again.
+
 **After a restart.** The orchestrator holds each run along the predicate the `holdsRun` role binds, from the Thing the
 `Orchestrator` role binds, from its first write until it finishes, so on start, and when the broker hands it a
 further model, it reads that model's runs under way rather than every run ever recorded. It carries a trying node run on, and each item of a once-per-item node
@@ -1694,6 +1737,9 @@ middle of a call is called again when its service, or a kind above it, says `may
 otherwise the run fails, saying the call may have reached a service that does not say it may be called
 again, and the caught node is recorded `interrupted`. A start or end node caught mid-step runs again; a
 tell, follow-on or stop node caught mid-step fails the run, because what it does may already be done.
+Because no record holds a signed part, a run whose save was not made yet calls the steps whose proposal is
+missing once more, with every step between them and the save, under the rules of calculating again; where
+one of those may not be called twice, the run fails and names it.
 A run that already ended is left alone. Queued runs go back in the order of their `queueNumber`,
 behind the runs carried on, and a queued run whose pipeline is deleted is recorded refused.
 

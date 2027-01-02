@@ -62,7 +62,7 @@ public interface IMyceliumGateway
     // carries the outputs, which a resumed run reads back from the model. A waiting status writes the watch's two
     // relationships in the same commit; any other status retracts them there, so a wait never outlives its node run.
     Task SetNodeRunStatusAsync(Guid runId, Guid nodeId, string nodeName, string status, string? error, CancellationToken cancellationToken, int? index = null, int total = 0,
-        IReadOnlyDictionary<string, JsonElement>? outputs = null, Guid? decision = null, Watch? watch = null, bool ranOverNoItems = false);
+        IReadOnlyDictionary<string, JsonElement>? outputs = null, Guid? decision = null, Watch? watch = null, bool ranOverNoItems = false, int? timesAsked = null);
 
     Task SetStatusOfADeletedNodesRunAsync(Guid nodeRunId, string status, string? error, Watch? watch, CancellationToken cancellationToken);
 
@@ -115,6 +115,10 @@ public interface IMyceliumGateway
 
     // An attempt is a Thing the node run holds, and the node run's attempts count moves to the attempt's number.
     Task RecordAttemptAsync(Guid runId, Guid nodeId, int? index, AttemptRecord attempt, CancellationToken cancellationToken);
+
+    // A save's failed attempt and every step that calculates again because of it, in one commit, so a restart never reads
+    // the steps' earlier answers as ones to save.
+    Task RecordCalculatingAgainAsync(Guid runId, Guid saveId, AttemptRecord attempt, IReadOnlyList<StepTakenBack> steps, CancellationToken cancellationToken);
 
     // Every Thing of the archetype the cadence role binds, none when the model binds nothing to it.
     Task<IReadOnlyList<Cadence>> CadencesAsync(CancellationToken cancellationToken);
