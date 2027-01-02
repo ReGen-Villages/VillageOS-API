@@ -708,7 +708,7 @@ describe('ActionList', () => {
 
     beforeEach(() => {
       mockRows.mockReturnValue([{ id: 's1', name: 'SPRING-1', flow: 12 }]);
-      mockChange.mockReset().mockResolvedValue(undefined);
+      mockChange.mockReset().mockResolvedValue('written');
     });
 
     it('sends the value typed for the row, in one change', async () => {

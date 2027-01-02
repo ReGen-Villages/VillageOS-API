@@ -196,7 +196,7 @@ describe('RecordForm', () => {
 
     beforeEach(() => {
       mockOptions.mockReturnValue([{ id: 'p1', name: 'Same name' }, { id: 'p2', name: 'Same name' }]);
-      mockChange.mockReset().mockResolvedValue(undefined);
+      mockChange.mockReset().mockResolvedValue('written');
     });
 
     function fillSpring() {

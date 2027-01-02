@@ -2,7 +2,7 @@ import type { AskedValue, StatedValue, ThingAddition, ThingChange, ValueWrittenT
 import { IS_PREDICATE } from '../types/dashboard';
 import { relationshipTypeOf, type ModelIndex } from '../api/dashboardApi';
 import type { EndpointAnswer } from '../api/dashboardWrites';
-import type { ModelChange, ModelReads, WrittenRelationship, WrittenValue } from '../api/modelReads';
+import type { ModelChange, ModelReads, RelationshipsReliedOn, WrittenRelationship, WrittenValue } from '../api/modelReads';
 import { BASE_LANGUAGE, primarySubtag } from '../i18n/languages';
 import { wordingIn } from '../i18n/termWording';
 import { tendrilWord } from '../i18n/words';
@@ -52,8 +52,10 @@ export function correctionOf({ changes, thingId, ...typed }: Typed & { changes: 
 
   const relationships: WrittenRelationship[] = [];
   const retractions: { Id: string }[] = [];
+  const reliedOn: RelationshipsReliedOn[] = [];
   for (const { predicate, chosenId } of chosenThings(changes.fields ?? {}, typed)) {
     const before = index.relationships.filter((edge) => edge.SubjectId === thingId && edge.PredicateId === predicate);
+    reliedOn.push({ Subject: thingId, Predicate: predicate, Found: before.map((edge) => edge.TargetId) });
     if (!before.some((edge) => edge.TargetId === chosenId))
       relationships.push({ Subject: thingId, Predicate: predicate, Target: chosenId });
     retractions.push(...before.filter((edge) => edge.TargetId !== chosenId).map((edge) => ({ Id: edge.Id })));
@@ -72,6 +74,7 @@ export function correctionOf({ changes, thingId, ...typed }: Typed & { changes: 
       Things: [{ Id: thingId, Name: held.Name, Properties: properties }],
       Relationships: relationships,
       Retractions: retractions,
+      ...(reliedOn.length > 0 && { ReliedOn: { Relationships: reliedOn } }),
     },
   };
 }
@@ -80,8 +83,8 @@ export async function sendChange(composed: Composed, reads: ModelReads): Promise
   if ('refusal' in composed) return { error: composed.refusal };
   if (!reads.changeModel) return { error: tendrilWord('cannotPress') };
   try {
-    await reads.changeModel(composed.fragment);
-    return {};
+    const outcome = await reads.changeModel(composed.fragment);
+    return outcome === 'changedMeanwhile' ? { error: tendrilWord('changedMeanwhile') } : {};
   } catch (refused) {
     return { error: refused instanceof Error ? refused.message : String(refused) };
   }

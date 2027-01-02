@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { buildModelIndex } from '../api/dashboardApi';
+import type { ModelReads } from '../api/modelReads';
+import { tendrilWord } from '../i18n/words';
 import type { AskedValue, ThingAddition, ThingChange } from '../types/dashboard';
 import type { VosRelationship, VosThing } from '../types/vos';
-import { additionOf, correctionOf } from './modelChange';
+import { additionOf, correctionOf, sendChange } from './modelChange';
 
 const thing = (Id: string, Name: string, IsArchetype = false) => ({ Id, Name, IsArchetype, Properties: {} }) as unknown as VosThing;
 const related = (Id: string, SubjectId: string, PredicateId: string, TargetId: string) =>
@@ -101,6 +103,18 @@ describe('correcting a Thing from a row', () => {
     });
   });
 
+  it.each([
+    ['the Thing that is replaced', 'well-1', ['ada']],
+    ['no Thing where none was chosen before', 'well-2', []],
+  ])('states that it found %s, so the write is refused once somebody else has chosen another', (_, thingId, found) => {
+    const wells = buildModelIndex(
+      [thing('well-1', 'Well 1'), thing('well-2', 'Well 2')], [related('r2', 'well-1', 'sampledBy', 'ada')],
+    );
+    expect(correctionOf({ changes: CHANGES, asked: ASKED, entered: { sampler: 'ben' }, thingId, language: 'en', index: wells })).toMatchObject({
+      fragment: { ReliedOn: { Relationships: [{ Subject: thingId, Predicate: 'sampledBy', Found: found }] } },
+    });
+  });
+
   it('withdraws nothing where the Thing held already is chosen again', () => {
     expect(correcting({ depth: '14', sampler: 'ada' })).toMatchObject({ fragment: { Relationships: [], Retractions: [] } });
   });
@@ -131,5 +145,10 @@ describe('correcting a Thing from a row', () => {
     ['the Thing held already was chosen again', { sampler: 'ada' }],
   ])('is refused where %s, so no empty change is recorded', (_, entered) => {
     expect(correcting(entered)).toHaveProperty('refusal');
+  });
+
+  it('says so in the words of the page where somebody else has changed it in the meantime', async () => {
+    const reads = { changeModel: async () => 'changedMeanwhile' } as unknown as ModelReads;
+    expect(await sendChange(correcting({ sampler: 'ben' }), reads)).toEqual({ error: tendrilWord('changedMeanwhile') });
   });
 });

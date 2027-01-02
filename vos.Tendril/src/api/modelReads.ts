@@ -33,6 +33,13 @@ export interface WrittenRelationship {
   Target: string;
 }
 
+/** Every Thing the subject was related to along the predicate when the change was composed. */
+export interface RelationshipsReliedOn {
+  Subject: string;
+  Predicate: string;
+  Found: string[];
+}
+
 /** Things, values and relationships taken in one write, all of them or none. */
 export interface ModelChange {
   Name: string;
@@ -40,6 +47,8 @@ export interface ModelChange {
   Relationships: WrittenRelationship[];
   /** Relationships withdrawn in the same write. */
   Retractions?: { Id: string }[];
+  /** Nothing is written once any of these has changed. */
+  ReliedOn?: { Relationships: RelationshipsReliedOn[] };
 }
 
 export interface ModelReads {
@@ -62,5 +71,5 @@ export interface ModelReads {
   relate?(subjectId: string, predicateId: string, targetId: string): Promise<void>;
   stampTime?(thingId: string, property: string, at: Date): Promise<void>;
   /** Absent where the person may not change the model, so a widget that would call it offers nothing to press. */
-  changeModel?(change: ModelChange): Promise<void>;
+  changeModel?(change: ModelChange): Promise<'written' | 'changedMeanwhile'>;
 }
