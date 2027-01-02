@@ -3,6 +3,7 @@ import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { PAGE_ROLE_ID, type ResolveContext, type VosRelationship, type VosThing } from '@tendril-ui/tendril';
 import { useEntranceChanges } from '../study/entranceChanges';
+import { useZoneChanges } from '../study/zoneChanges';
 import { useStudyEditing } from '../study/studyEditing';
 
 const signedIn = { role: 'editor' };
@@ -11,7 +12,7 @@ vi.mock('../hooks/useSse', () => ({
   useSse: () => ({ connection: 'live', on: () => () => {} }),
   useSubscription: () => {},
 }));
-vi.mock('../api/siteChangesApi', () => ({ siteChangesApi: { send: vi.fn(), changeEntrance: vi.fn(), askForPlaces: vi.fn() } }));
+vi.mock('../api/siteChangesApi', () => ({ siteChangesApi: { send: vi.fn(), changeEntrance: vi.fn(), changeZone: vi.fn(), askForPlaces: vi.fn() } }));
 vi.mock('../components/dashboard/DashboardSections', () => ({ DashboardSections: HeatLimit }));
 
 import { LAND_INTAKE_ROLE } from '../api/landIntakeRoles';
@@ -23,10 +24,12 @@ import { OperationsPage } from './OperationsPage';
 const SPECIFICATION = JSON.stringify({ title: 'Site data', compare: { label: 'site', archetype: 'kind' }, sections: [] });
 
 const ENTRANCE = { latitude: 39.51, longitude: -8.41 };
+const ZONE = { id: 'zone-1', remove: true };
 
 function HeatLimit({ context }: { context: ResolveContext }) {
   const editing = useStudyEditing();
   const changeEntrance = useEntranceChanges();
+  const changeZone = useZoneChanges();
   const site = context.scopeId;
   if (site === null) return <button disabled={editing === null}>No site</button>;
   const set = (value: number) => editing?.edit({ thingId: site, inputId: 'heat-limit', value });
@@ -37,6 +40,7 @@ function HeatLimit({ context }: { context: ResolveContext }) {
       <button disabled={editing === null} onClick={() => set(34)}>34</button>
       <button disabled={editing === null} onClick={() => set(35)}>35</button>
       <button disabled={changeEntrance === null} onClick={() => void changeEntrance?.(ENTRANCE)}>Entrance</button>
+      <button disabled={changeZone === null} onClick={() => void changeZone?.(ZONE)}>Zone</button>
     </>
   );
 }
@@ -241,12 +245,23 @@ describe('the places of a study on a console page', () => {
     expect(ask).toHaveBeenCalledTimes(2);
   });
 
-  it('let a viewer change no entrance', async () => {
+  it('are asked for again after a zone of the site is changed', async () => {
+    vi.mocked(siteChangesApi.changeZone).mockResolvedValue(null);
+    await openThePage();
+
+    press('Zone');
+    await after(0);
+
+    expect(siteChangesApi.changeZone).toHaveBeenCalledExactlyOnceWith('site-1', ZONE);
+    expect(ask).toHaveBeenCalledTimes(2);
+  });
+
+  it.each(['Entrance', 'Zone'])('let a viewer change no %s', async (changed) => {
     signedIn.role = 'viewer';
 
     await openThePage();
 
-    expect(screen.getByRole('button', { name: 'Entrance' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: changed })).toBeDisabled();
   });
 
   it('are asked for on no other page', async () => {

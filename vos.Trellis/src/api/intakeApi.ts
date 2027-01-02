@@ -8,6 +8,7 @@ import type { StudySources } from '../study/AssumptionsRegister';
 import type { StudyChangeStep } from '../study/changeLog';
 import type { StudyEdit } from '../study/editsPerPause';
 import type { EntranceChange, MarkedEntrance } from '../study/entranceChanges';
+import type { ZoneChange } from '../study/zoneChanges';
 import type { AreaMethod } from '../utils/borderArea';
 import type { BoundaryPoint } from '../utils/borderGeometry';
 import i18n from '../i18n';
@@ -371,6 +372,17 @@ export const intakeApi = {
     const response = await intakeRequest('/submissions/entrances', { body: { submissionId, emailAddress, entrance }, ticket });
     const answered = (await response.json()) as { entrance: MarkedEntrance | null };
     return { entrance: answered.entrance, ticket: renewedTicket(response, ticket) };
+  },
+
+  changeZone: async (
+    submissionId: string,
+    emailAddress: string,
+    zone: ZoneChange,
+    ticket: string,
+  ): Promise<{ zone: string | null; ticket: string }> => {
+    const response = await intakeRequest('/submissions/zones', { body: { submissionId, emailAddress, zone }, ticket });
+    const answered = (await response.json()) as { zone: string | null };
+    return { zone: answered.zone, ticket: renewedTicket(response, ticket) };
   },
 
   /** Answers with the renewed ticket. */

@@ -1,6 +1,6 @@
 import { lazy, Suspense, useContext, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import type { Polygon } from 'geojson';
+import type { LineString, Polygon } from 'geojson';
 import type { GroundPosition, PlaceOnTheGround, PlacesMapReading, PlacesMapWidget, ResolveContext } from '@tendril-ui/tendril';
 import { placesMapReading, slotsOf } from '@tendril-ui/tendril';
 import { useElementWidth } from '../../../hooks/useElementWidth';
@@ -16,7 +16,9 @@ import { MapSources } from './mapSources';
 import { PlacesMapLegend } from './PlacesMapLegend';
 import { useChartBindings } from './useChartBindings';
 import { useEntranceMarking } from './useEntranceMarking';
+import { useZoneDrawing } from './useZoneDrawing';
 import { WidgetCard } from './WidgetCard';
+import { ZoneControls } from './ZoneControls';
 
 const MapView = lazy(() => import('../../map/MapView').then((module) => ({ default: module.MapView })));
 
@@ -123,12 +125,23 @@ export function PlacesMap({ widget, context }: { widget: PlacesMapWidget; contex
       faded: solidAcrossMetres !== undefined && markedLabel !== null && label !== markedLabel,
     })),
     [areas, markedLabel]);
+  const zoneDrawing = useZoneDrawing();
+  const { corners: zoneCorners } = zoneDrawing;
   const marking = useEntranceMarking();
   const { move } = marking;
   const entranceEntry = marking.isOffered ? widget.places?.find((entry) => entry.markedAsEntrances) : undefined;
   const entranceLabel = entranceEntry?.label;
   // Not while marking is on, because a drag can end as a press on the map, which would mark another entrance.
-  const draggedLabel = marking.isOn || marking.outcome?.kind === 'sending' ? undefined : entranceLabel;
+  const draggedLabel = marking.isOn || zoneCorners !== null || marking.outcome?.kind === 'sending' ? undefined : entranceLabel;
+  const zoneColour = widget.zones?.colour;
+  const zoneFeatures = useMemo<DrawnLayerFeature[]>(() => {
+    if (zoneColour === undefined) return [];
+    const stored = (reading.zones?.drawn ?? []).flatMap(({ name, areas: parts }) => parts.map((part) => ({
+      geometry: polygonWithin([part.corners, ...(part.holes ?? [])].map((ring) => ring.map(pointHeld))), name, colour: zoneColour, highlighted: false,
+    })));
+    return zoneCorners === null || zoneCorners.length < 2 ? stored : [...stored, { geometry: shapeSoFar(zoneCorners), colour: zoneColour, highlighted: true }];
+  }, [reading.zones, zoneColour, zoneCorners]);
+  const drawnFeatures = useMemo(() => [...zoneFeatures, ...layerFeatures], [zoneFeatures, layerFeatures]);
   const markers = useMemo(() => {
     const { places, arrow } = shown;
     const drawn = places.map((place) => {
@@ -136,10 +149,14 @@ export function PlacesMap({ widget, context }: { widget: PlacesMapWidget; contex
       const marker = placeMarker(place);
       return label === draggedLabel && number !== null ? { ...marker, onDragged: (to: BoundaryPoint) => move(number, to) } : marker;
     });
+    const corners = (zoneCorners ?? []).map((corner, at) => ({
+      ...corner, element: markerElement(String(at + 1), String(at + 1), { text: ARROW_COLOUR, ground: 'white', edge: zoneColour ?? ARROW_COLOUR }),
+    }));
+    drawn.push(...corners);
     if (!arrow || !enclosesLand(border)) return drawn;
     const element = markerElement(arrow.label, '↑', { text: ARROW_COLOUR, ground: 'white', edge: ARROW_COLOUR });
     return [...drawn, { ...northWestOf(border), element, turnedDegrees: arrow.towardsDegrees }];
-  }, [shown, border, draggedLabel, move]);
+  }, [shown, border, draggedLabel, move, zoneCorners, zoneColour]);
 
   if (!enclosesLand(border)) {
     return (
@@ -152,6 +169,7 @@ export function PlacesMap({ widget, context }: { widget: PlacesMapWidget; contex
   const middle = middleOfExtent(border);
   const named = new Map([...reading.circles, ...reading.places, ...reading.outlines, ...reading.lines, ...reading.plots]
     .map(({ label, colour, group }) => [label, { label, colour, group }]));
+  if (widget.zones && reading.zones?.drawn.length) named.set(widget.zones.label, { label: widget.zones.label, colour: widget.zones.colour, group: undefined });
   const groupsHoldingSomething = new Set([...named.values()].map(({ group }) => group));
   const labelsWithAreas = new Set(areas.map(({ label }) => label));
   const labelsOfPlots = new Set(reading.plots.map(({ label }) => label));
@@ -172,14 +190,15 @@ export function PlacesMap({ widget, context }: { widget: PlacesMapWidget; contex
             initialZoom={zoomHolding(border, measuredWidth || FALLBACK_WIDTH)}
             boundary={border}
             showMarker={false}
-            layerFeatures={layerFeatures}
+            layerFeatures={drawnFeatures}
             markers={markers}
-            onPositionPick={marking.isOn ? marking.mark : undefined}
+            onPositionPick={zoneCorners !== null ? zoneDrawing.place : marking.isOn ? marking.mark : undefined}
             pickAtMiddleLabel={t('widgets.placesMap.markAtMiddle')}
           />
         </Suspense>
       </div>
-      {entranceLabel !== undefined && (
+      {widget.zones && reading.zones && <ZoneControls zones={widget.zones} reading={reading.zones} drawing={zoneDrawing} />}
+      {entranceLabel !== undefined && zoneCorners === null && (
         <EntranceMarkingControls
           label={entranceLabel}
           hubLabel={entranceEntry?.mobilityHubLabel}
@@ -201,6 +220,12 @@ export function PlacesMap({ widget, context }: { widget: PlacesMapWidget; contex
 
 function pointHeld([longitude, latitude]: GroundPosition): BoundaryPoint {
   return { latitude, longitude };
+}
+
+function shapeSoFar(corners: readonly BoundaryPoint[]): Polygon | LineString {
+  return enclosesLand(corners)
+    ? polygonWithin([[...corners]])
+    : { type: 'LineString', coordinates: corners.map((corner) => [corner.longitude, corner.latitude]) };
 }
 
 function polygonWithin(rings: readonly BoundaryPoint[][]): Polygon {

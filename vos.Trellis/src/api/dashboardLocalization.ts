@@ -276,6 +276,11 @@ function localizeWidget(widget: Widget, tr: SpecificationTranslator): Widget {
         lines: widget.lines?.map((line) => ({ ...line, label: tr(line.label) })),
         plots: widget.plots?.map((plot) => ({ ...plot, label: tr(plot.label) })),
         arrow: widget.arrow && { ...widget.arrow, label: tr(widget.arrow.label) },
+        zones: widget.zones && {
+          ...widget.zones,
+          label: tr(widget.zones.label),
+          limits: widget.zones.limits.map((limit) => ({ ...limit, label: tr(limit.label), unit: tr(limit.unit) })),
+        },
       };
       return w;
     }

@@ -165,7 +165,7 @@ function widgetBindings(widget: Widget): (Binding | undefined)[] {
     case 'placesMap': return [
       widget.outline, ...(widget.circles ?? []).map((circle) => circle.rows), ...(widget.places ?? []).map((place) => place.rows),
       ...[...(widget.outlines ?? []), ...(widget.lines ?? []), ...(widget.plots ?? [])].map((drawn) => drawn.rows),
-      widget.arrow?.fromDegrees,
+      widget.arrow?.fromDegrees, widget.zones?.rows, widget.zones?.uses, widget.zones?.limitsStated,
     ];
     case 'profileLine': return [widget.profile, widget.span?.from, widget.span?.to];
     case 'raisedSurface': return [widget.surface];
