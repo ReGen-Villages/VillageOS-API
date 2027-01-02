@@ -3109,7 +3109,8 @@ an unknown one.
 
 In this example and those that follow, a word in angle brackets such as `<Site>` stands for the
 identifier of the Thing of that name: a page names a Thing, a kind and a relationship type by
-identifier (chapter 90).
+identifier (chapter 90). The compare block draws a button for each Thing of its kind, or with
+`"shownAs": "list"` one list to choose from, which suits a kind with many Things.
 
 Pages the platform itself declares for the signed-in account — an administrator's Accounts and API
 keys pages — are read on sign-in and listed before the model's own, each at an address of its own,
@@ -3521,7 +3522,7 @@ its rows: the Things a count counted, the members an aggregate reduced with each
 both sides of a ratio, the periods a window covered. Nothing is resolved until a reader opens it.
 
 ### 93. The widgets that write, and translation
-Two widgets write, both to the route the description names under the console's session — a service
+Two widgets write. Unless they change the model itself, as described below, both write to the route the description names under the console's session — a service
 endpoint by its name through the server's forwarding route, or, written as a path beginning with
 `/`, a route on the platform itself: **`action`** decides about a row it lists — a choice names either the
 Thing the act is about (a reason, a verdict, a disposition) by its identifier in `target`, or the act itself,
@@ -3572,6 +3573,22 @@ An `action` widget can say more than its listed choices:
 - **`visibleRows`** caps the list at that many rows and scrolls the rest inside the card; every row
   stays in the page, unlike a table's. The list is never lower than its first row, however many lines
   its fields and buttons take, and shows its scroll bar while more rows follow.
+
+**Changing the model with no route.** A form can add a Thing to the model, and a choice can correct the Thing of its
+row. The page sends one fragment, so all of a press is written or none of it. Only an editor or an administrator sees
+such a form or button; a viewer sees the rows alone, and the platform refuses the write of anyone else.
+
+- **`writes.adds`** on a form, in place of `via` and `act`, names the `archetype` of the new Thing and, in `nameFrom`,
+  the field that names it. `fields` says where each answer is written: `{ property, type }` for a value, or
+  `{ predicate }` for a relationship to the chosen Thing. `relates` lists the relationships every added Thing gets, and
+  a `target` of `$scope` is the Thing chosen on the page, without which nothing is added.
+- **`changes`** on a choice has the same `fields`, for the values the choice itself asks. A field left empty changes
+  nothing, and a chosen Thing takes the place of the one before it. `sets` lists values the press states itself, such as
+  `{ "property": "{<Spring>}.isOpen", "type": "vos.Boolean", "value": false }`.
+- **`worded`** beside a property keeps a text as words by language, under the language of the page. The words stand under
+  English too until the Thing has English words of their own, because every reader falls back to English.
+- **Two people at once.** A correction states which Thing it found chosen. Where somebody else has chosen another since,
+  nothing is written and the page says so. For a value typed by both, the later one stands and the history holds both.
 
 **Setting the inputs of a study.** On a page that takes edits, an `inputs` widget, a table's `editable` column
 (chapter 89), `shareBoxes` and `checkList` (chapter 91) set what the model lets a submitter set, saving each change as it
