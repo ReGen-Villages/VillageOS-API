@@ -1,12 +1,12 @@
 import { thingApi } from '../api/thingApi';
-import { relationshipApi } from '../api/relationshipApi';
 import { modelApi } from '../api/modelApi';
 import {
   NODE_KIND_ROLE, PipelineModel, ROLE, WIRE_TEXT_FIELDS, portsAreTheKinds, wireTextFrom,
-  type ChoiceInformation, type FailureRuleInformation, type NodeKind, type PortInformation, type TypedValue, type WireTextField,
+  type ChoiceInformation, type FailureRuleInformation, type NodeKind, type PortInformation, type TypedValue,
 } from './model';
 import { ITEM_SETTINGS, itemSettingsOf, type ItemSettings } from './itemSettings';
 import { RETRY_FIELDS, retrySettingsOf, type RetrySettings } from './retry';
+import { UnfinishedSave } from './unfinishedSave';
 import type { VosTypeName } from '../utils/constants';
 import i18n from '../i18n';
 
@@ -116,11 +116,12 @@ interface SaveOptions {
   /** The live pipeline a new draft is drawn from. */
   revises?: string;
   thingIdByCanvasId?: Record<string, string>;
+  unfinished?: UnfinishedSave;
 }
 
-// An existing pipeline is updated in place, so its nodes keep their identifiers and removed nodes and wires are
-// retracted. The Things go in one fragment that is safe to apply twice; wires are written after it, once every
-// port they relate to exists.
+// An existing pipeline is updated in place, so its nodes keep their identifiers. Everything that changes what a run
+// reads goes in one fragment, so a run starting meanwhile reads the old drawing or the new one and never a part of
+// each. A fragment removes no Thing, so what the pipeline no longer holds is removed after it.
 export async function savePipeline(
   name: string,
   nodes: EditorNode[],
@@ -130,27 +131,42 @@ export async function savePipeline(
   options: SaveOptions = {},
 ): Promise<SavedPipeline> {
   const roles = rolesForSaving(nodes, model, options);
-  const pipelineId = existingPipelineId ?? crypto.randomUUID();
+  const unfinished = options.unfinished ?? new UnfinishedSave();
+  const pipelineId = existingPipelineId ?? unfinished.identifierFor('the pipeline');
 
   // A node keeps the Thing it was loaded or last saved into, so saving the fragment updates that Thing instead of adding a duplicate.
   const nodeThingId = new Map<string, string>();
   for (const n of nodes)
     nodeThingId.set(n.id,
-      options.thingIdByCanvasId?.[n.id] ?? (model.isOf(n.id, ROLE.PipelineNode) ? n.id : crypto.randomUUID()));
+      options.thingIdByCanvasId?.[n.id] ?? (model.isOf(n.id, ROLE.PipelineNode) ? n.id : unfinished.identifierFor(n.id)));
 
   const pipeline = { name, pipelineId, isNew: existingPipelineId === undefined, revises: options.revises };
   const fragment = pipelineFragment(pipeline, nodes, nodeThingId, roles, model);
-  await modelApi.applyFragment(JSON.stringify({ Name: name, Things: fragment.things, Relationships: fragment.relationships }));
+  const persistedNodeIds = nodeIdsOf(pipelineId, model);
+  addWires(fragment, edges, nodes, nodeThingId, persistedNodeIds, roles, unfinished, model);
+  const keptNodeIds = new Set(nodeThingId.values());
+  for (const nodeId of persistedNodeIds)
+    if (!keptNodeIds.has(nodeId)) dropNode(fragment, model, pipelineId, nodeId);
 
-  const persistedNodeIds = existingPipelineId
-    ? model.reachedAlong(existingPipelineId, ROLE.HoldsBox).filter((t) => model.isOf(t.Id, ROLE.PipelineNode)).map((t) => t.Id)
-    : [];
-  await saveWires(edges, nodes, nodeThingId, persistedNodeIds, roles, model);
-  await relateEachChoice(nodes, nodeThingId, model);
-  await relateEachWait(nodes, nodeThingId, model);
-  await retractWhatTheCanvasDropped(fragment, nodeThingId, persistedNodeIds, model);
+  // What an earlier try left to remove stands again once a holder or this drawing has it.
+  const stated = new Set(fragment.things.map((thing) => thing.Id));
+  for (const thingId of [...unfinished.toRemove])
+    if (stated.has(thingId) || isHeld(model, thingId)) unfinished.toRemove.delete(thingId);
+  for (const thingId of fragment.thingsToRemove) unfinished.toRemove.add(thingId);
+  await modelApi.applyFragment(JSON.stringify({
+    Name: name, Things: fragment.things, Relationships: fragment.relationships,
+    ...(fragment.retractions.size > 0 ? { Retractions: [...fragment.retractions].map((id) => ({ Id: id })) } : {}),
+  }));
+  for (const thingId of [...unfinished.toRemove]) {
+    if (model.thing(thingId)) await thingApi.remove(thingId);
+    unfinished.toRemove.delete(thingId);
+  }
 
   return { pipelineId, nodeIdMap: Object.fromEntries(nodeThingId) };
+}
+
+function nodeIdsOf(pipelineId: string, model: PipelineModel): string[] {
+  return model.reachedAlong(pipelineId, ROLE.HoldsBox).filter((t) => model.isOf(t.Id, ROLE.PipelineNode)).map((t) => t.Id);
 }
 
 /** A relationship in a fragment carries the predicate's name beside its identifier. */
@@ -163,16 +179,11 @@ interface SavingRoles {
   isId: string;
   holdsBox: JoinPredicate;
   holdsPort: JoinPredicate;
-  callsThrough: JoinPredicate;
   holdsWire: JoinPredicate;
   holdsPath: JoinPredicate;
-  wireId: string;
   pipelineArchetype: string;
   nodeArchetype: string;
   wireArchetype: string;
-  inputConnector: string;
-  outputConnector: string;
-  takenOnId: string;
   portArchetype: string | undefined;
   standsForId: string | undefined;
   choiceArchetype: string | undefined;
@@ -202,7 +213,7 @@ function rolesForSaving(nodes: EditorNode[], model: PipelineModel, options: Save
   const outputConnector = model.boundTo(ROLE.OutputConnector);
   const takenOnId = model.boundTo(ROLE.TakenOn);
   const successId = model.boundTo(ROLE.Success);
-  // The refusal names only what is missing; these checks also narrow each value to a string below.
+  // The refusal names only what is missing; these checks also narrow what is answered below.
   if (!isId || !wireId || !wireArchetype || !pipelineArchetype || !nodeArchetype || !inputConnector || !outputConnector
       || !takenOnId || !successId || !holdsBox || !holdsPort || !callsThrough || !runsOn || !holdsWire || !holdsPath) {
     const found: Record<PipelineDeclaration, string | undefined> = {
@@ -238,8 +249,7 @@ function rolesForSaving(nodes: EditorNode[], model: PipelineModel, options: Save
     throw new Error(i18n.t('pipeline.noRevisesRole'));
 
   return {
-    isId, holdsBox, holdsPort, callsThrough, holdsWire, holdsPath,
-    wireId, pipelineArchetype, nodeArchetype, wireArchetype, inputConnector, outputConnector, takenOnId,
+    isId, holdsBox, holdsPort, holdsWire, holdsPath, pipelineArchetype, nodeArchetype, wireArchetype,
     portArchetype, standsForId, choiceArchetype, revisesId, kindArchetype,
   };
 }
@@ -250,13 +260,36 @@ interface FragmentThing {
   Properties: Record<string, unknown>;
 }
 
-interface PipelineFragment {
+interface Dropped {
+  /** Identifiers of relationships. */
+  retractions: Set<string>;
+  thingsToRemove: string[];
+}
+
+interface PipelineFragment extends Dropped {
   things: FragmentThing[];
   relationships: Array<{ Name: string; Subject: string; Predicate: string; Target: string }>;
-  portsToRetract: string[];
-  choicesToRetract: string[];
-  /** A stands-for relationship a node no longer means: replaced by the one it does. */
-  standsForToRetract: string[];
+}
+
+/** A Thing another holder keeps is only let go of. */
+function dropHeld(dropped: Dropped, model: PipelineModel, holderId: string, roleId: string, thingId: string) {
+  for (const held of model.relationshipsAndTargetsAlong(holderId, roleId))
+    if (held.thingId === thingId) dropped.retractions.add(held.relationshipId);
+  if (model.relationshipsReaching(thingId, roleId).every((relationshipId) => dropped.retractions.has(relationshipId)))
+    dropped.thingsToRemove.push(thingId);
+}
+
+const HOLDING_ROLES = [ROLE.HoldsBox, ROLE.HoldsPort, ROLE.HoldsPath, ROLE.HoldsFailureRule, ROLE.HoldsWire];
+
+function isHeld(model: PipelineModel, thingId: string): boolean {
+  return HOLDING_ROLES.some((roleId) => model.relationshipsReaching(thingId, roleId).length > 0);
+}
+
+function dropNode(dropped: Dropped, model: PipelineModel, pipelineId: string, nodeId: string) {
+  for (const held of model.ownPortRelationships(nodeId)) dropHeld(dropped, model, nodeId, ROLE.HoldsPort, held.portId);
+  for (const choice of model.choicesOf(nodeId)) dropHeld(dropped, model, nodeId, ROLE.HoldsPath, choice.id);
+  for (const rule of model.failureRulesOf(nodeId)) dropHeld(dropped, model, nodeId, ROLE.HoldsFailureRule, rule.id);
+  dropHeld(dropped, model, pipelineId, ROLE.HoldsBox, nodeId);
 }
 
 function addHeldThing(
@@ -283,9 +316,8 @@ function pipelineFragment(
     // A new pipeline is a draft until it is published; a fragment keeps a saved pipeline's value it leaves out.
     things: [{ Id: pipelineId, Name: name, Properties: isNew ? { published: env(BOOLEAN, false) } : {} }],
     relationships: [{ Name: 'is', Subject: pipelineId, Predicate: isId, Target: pipelineArchetype }],
-    portsToRetract: [],
-    choicesToRetract: [],
-    standsForToRetract: [],
+    retractions: new Set(),
+    thingsToRemove: [],
   };
   if (revises) fragment.relationships.push({ Name: 'revises', Subject: pipelineId, Predicate: roles.revisesId!, Target: revises });
   for (const n of nodes) {
@@ -293,6 +325,7 @@ function pipelineFragment(
     const props: Record<string, unknown> = { x: env(DOUBLE, n.x), y: env(DOUBLE, n.y) };
     if (n.parameterBindings && Object.keys(n.parameterBindings).length > 0)
       props.parameterBindings = env(STRING, JSON.stringify(n.parameterBindings));
+    else if (parseParameterBindings(model.stated(thingId).parameterBindings)) props.parameterBindings = env(STRING, null);
     if (n.kind === 'output') props.when = env(STRING, n.rule ?? '');
     if (n.kind === 'wait' || n.kind === 'relate') {
       // A fragment keeps a value it leaves out, so a cleared limit is written empty, and the orchestrator reads empty as none.
@@ -334,7 +367,7 @@ function addNodeOfAKind(
   const { relationships } = fragment;
   // Each declared port is written under its own identifier, so renaming it updates the same Thing; a port no
   // longer declared is retracted.
-  const stale = new Set(model.ownPortRelationships(n.id).map((r) => r.portId));
+  const stale = new Set(model.ownPortRelationships(thingId).map((r) => r.portId));
   for (const p of portsAreTheKinds(kind) ? [] : n.ports) {
     stale.delete(p.portId);
     addHeldThing(fragment, roles, thingId, roles.holdsPort, {
@@ -348,31 +381,43 @@ function addNodeOfAKind(
       },
     }, portArchetype!);
   }
-  for (const staleId of stale) fragment.portsToRetract.push(staleId);
+  for (const staleId of stale) dropHeld(fragment, model, thingId, ROLE.HoldsPort, staleId);
 
-  const stood = model.standsFor(n.id);
-  if (stood && stood.thingId !== n.standsForId) fragment.standsForToRetract.push(stood.relationshipId);
+  const stood = model.standsFor(thingId);
+  if (stood && stood.thingId !== n.standsForId) fragment.retractions.add(stood.relationshipId);
   if (n.standsForId && stood?.thingId !== n.standsForId)
     relationships.push({ Name: 'standsFor', Subject: thingId, Predicate: standsForId!, Target: n.standsForId });
+  if (kind !== 'wait') return;
+  const inPort = n.ports.find((port) => port.direction === 'in');
+  relateToExactly(fragment, model, thingId, ROLE.CompletionRange, n.waitsFor ? [n.waitsFor] : []);
+  relateToExactly(fragment, model, thingId, ROLE.AwaitsThrough, inPort ? [inPort.portId] : []);
+  relateToExactly(fragment, model, thingId, ROLE.ReachedAlong, n.follows ? [n.follows] : []);
 }
 
 function addConnectionNode(n: EditorNode, thingId: string, roles: SavingRoles, model: PipelineModel, fragment: PipelineFragment) {
-  fragment.relationships.push({ Name: roles.callsThrough.name, Subject: thingId, Predicate: roles.callsThrough.id, Target: n.connectionId });
-  // Only added, never retracted: a draft saved before drafts kept them would otherwise take them off the live step.
-  const alreadyStoodFor = new Set(model.everyThingStoodFor(thingId));
-  for (const stoodForId of n.standsForIds ?? [])
-    if (!alreadyStoodFor.has(stoodForId))
-      fragment.relationships.push({ Name: 'standsFor', Subject: thingId, Predicate: roles.standsForId!, Target: stoodForId });
+  const calledBefore = model.reachedAlong(thingId, ROLE.CallsThrough).map((called) => called.Id);
+  // The orchestrator calls the first connection it finds, so a box is never left reaching two.
+  if (n.connectionId) relateToExactly(fragment, model, thingId, ROLE.CallsThrough, [n.connectionId]);
+  const givenAnotherService = calledBefore.length > 0 && !calledBefore.includes(n.connectionId);
+  // On the same service these are only added: a draft saved before drafts kept them would otherwise take them off the live step.
+  const relateTo = givenAnotherService ? relateToExactly : relateToAlso;
+  relateTo(fragment, model, thingId, ROLE.StandsFor, n.standsForIds ?? []);
+  const waits = n.waitsFor !== undefined && n.awaitsThrough !== undefined;
+  if (givenAnotherService || !model.waitOf(thingId).state) {
+    relateTo(fragment, model, thingId, ROLE.CompletionRange, waits ? [n.waitsFor!] : []);
+    relateTo(fragment, model, thingId, ROLE.AwaitsThrough, waits ? [n.awaitsThrough!] : []);
+  }
+
   const held = new Set((n.choices ?? []).map((choice) => choice.id));
-  for (const choice of n.choices ?? [])
+  for (const choice of n.choices ?? []) {
     addHeldThing(fragment, roles, thingId, roles.holdsPath,
       { Id: choice.id, Name: choice.name, Properties: { when: env(STRING, choice.when) } }, roles.choiceArchetype!);
+    relateToExactly(fragment, model, choice.id, ROLE.ComparesWith, choice.comparesWith);
+  }
   for (const persisted of model.choicesOf(thingId))
-    if (!held.has(persisted.id)) fragment.choicesToRetract.push(persisted.id);
+    if (!held.has(persisted.id)) dropHeld(fragment, model, thingId, ROLE.HoldsPath, persisted.id);
+  relateToExactly(fragment, model, thingId, ROLE.Choice, Object.values(n.chosen ?? {}));
   addFailureRules(n, thingId, roles, model, fragment);
-  if (!n.waitsFor || !n.awaitsThrough || model.waitOf(thingId).state) return;
-  for (const [roleId, target] of [[ROLE.CompletionRange, n.waitsFor], [ROLE.AwaitsThrough, n.awaitsThrough]] as const)
-    relateAlong(fragment, model, thingId, roleId, target);
 }
 
 function addFailureRules(n: EditorNode, thingId: string, roles: SavingRoles, model: PipelineModel, fragment: PipelineFragment) {
@@ -392,94 +437,59 @@ function relateAlong(fragment: PipelineFragment, model: PipelineModel, subjectId
   fragment.relationships.push({ Name: model.thing(predicateId)?.Name ?? '', Subject: subjectId, Predicate: predicateId, Target: targetId });
 }
 
-interface DesiredWire extends Record<WireTextField, string> {
-  from: string;
-  outPortId: string;
-  to: string;
-  inPortId: string;
-  takenOn: string[];
+function relateToAlso(fragment: PipelineFragment, model: PipelineModel, subjectId: string, roleId: string, wanted: string[]) {
+  const reached = new Set(model.reachedAlong(subjectId, roleId).map((thing) => thing.Id));
+  for (const thingId of new Set(wanted))
+    if (!reached.has(thingId)) relateAlong(fragment, model, subjectId, roleId, thingId);
+}
+
+function relateToExactly(fragment: PipelineFragment, model: PipelineModel, subjectId: string, roleId: string, wanted: string[]) {
+  relateToAlso(fragment, model, subjectId, roleId, wanted);
+  for (const held of model.relationshipsAndTargetsAlong(subjectId, roleId))
+    if (!wanted.includes(held.thingId)) fragment.retractions.add(held.relationshipId);
 }
 
 // A wire is identified by its two nodes and its two ports, so an edit to its field paths updates the saved wire
 // rather than adding a second one.
-async function saveWires(
-  edges: EditorEdge[], nodes: EditorNode[], nodeThingId: Map<string, string>, persistedNodeIds: string[],
-  roles: SavingRoles, model: PipelineModel,
+function addWires(
+  fragment: PipelineFragment, edges: EditorEdge[], nodes: EditorNode[], nodeThingId: Map<string, string>,
+  persistedNodeIds: string[], roles: SavingRoles, unfinished: UnfinishedSave, model: PipelineModel,
 ) {
   const wireKey = (from: string, outPortId: string, to: string, inPortId: string) => `${from}|${outPortId}|${to}|${inPortId}`;
-  const portNames = new Map(nodes.flatMap((n) => n.ports.map((p) => [p.portId, p.portName] as const)));
-  const desired = edges
-    .map((e) => ({
-      from: nodeThingId.get(e.source), outPortId: e.sourceHandle, to: nodeThingId.get(e.target), inPortId: e.targetHandle,
-      ...wireTextFrom((field) => e[field] ?? ''), takenOn: takenOnOf(e.takenOn, model),
-    }))
-    .filter((w): w is DesiredWire => Boolean(w.from && w.to));
-  const desiredKeys = new Set(desired.map((w) => wireKey(w.from, w.outPortId, w.to, w.inPortId)));
-
-  const persistedWires = persistedNodeIds.flatMap((nid) =>
-    model.outgoingWires(nid).map((w) => ({ ...w, key: wireKey(nid, w.outPortId, w.targetId, w.inPortId) })));
+  const drawnPorts = new Map(nodes.flatMap((n) => n.ports.map((p) => [p.portId, p.portName] as const)));
+  const removed = new Set(fragment.thingsToRemove);
+  const portName = (portId: string) => drawnPorts.get(portId) ?? (removed.has(portId) ? undefined : model.port(portId)?.portName);
+  const persistedWires = persistedNodeIds.flatMap((nodeId) =>
+    model.outgoingWires(nodeId).map((w) => ({ ...w, from: nodeId, key: wireKey(nodeId, w.outPortId, w.targetId, w.inPortId) })));
   const persistedByKey = new Map(persistedWires.map((w) => [w.key, w]));
 
-  for (const w of desired) {
-    const existing = persistedByKey.get(wireKey(w.from, w.outPortId, w.to, w.inPortId));
-    if (existing) await updateWire(existing, w, model);
-    else await createWire(w, portNames, roles);
+  const drawn = new Set<string>();
+  for (const e of edges) {
+    const from = nodeThingId.get(e.source);
+    const to = nodeThingId.get(e.target);
+    const outPortName = portName(e.sourceHandle);
+    const inPortName = portName(e.targetHandle);
+    // The platform refuses a whole fragment in which one relationship names a port the model does not hold.
+    if (!from || !to || outPortName === undefined || inPortName === undefined) continue;
+    const key = wireKey(from, e.sourceHandle, to, e.targetHandle);
+    drawn.add(key);
+    const held = persistedByKey.get(key);
+    const wireId = held?.wireId ?? unfinished.identifierFor(key);
+    const changed = WIRE_TEXT_FIELDS.filter((field) => !held || (e[field] ?? '') !== held[field]);
+    const values = Object.fromEntries(changed.map((field) => [field, env(STRING, e[field] ?? '')]));
+    if (!held) {
+      addHeldThing(fragment, roles, from, roles.holdsWire,
+        { Id: wireId, Name: `${outPortName} to ${inPortName}`, Properties: values }, roles.wireArchetype);
+      relateAlong(fragment, model, wireId, ROLE.WirePredicate, to);
+      relateAlong(fragment, model, wireId, ROLE.InputConnector, e.sourceHandle);
+      relateAlong(fragment, model, wireId, ROLE.OutputConnector, e.targetHandle);
+    } else if (changed.length > 0) {
+      fragment.things.push({ Id: wireId, Name: model.thing(wireId)!.Name, Properties: values });
+    }
+    relateToExactly(fragment, model, wireId, ROLE.TakenOn, takenOnOf(e.takenOn, model));
   }
   for (const w of persistedWires)
-    if (!desiredKeys.has(w.key)) await thingApi.remove(w.wireId);
-}
-
-async function updateWire(
-  existing: { wireId: string } & Record<WireTextField, string>,
-  w: DesiredWire, model: PipelineModel,
-) {
-  for (const field of WIRE_TEXT_FIELDS)
-    if (w[field] !== existing[field]) await thingApi.setProperty(existing.wireId, field, STRING, w[field]);
-  await relateToExactly(existing.wireId, ROLE.TakenOn, w.takenOn, model);
-}
-
-async function createWire(w: DesiredWire, portNames: Map<string, string>, roles: SavingRoles) {
-  const { isId, holdsWire, wireId, wireArchetype, inputConnector, outputConnector, takenOnId } = roles;
-  const wire = await thingApi.create(`${portNames.get(w.outPortId) ?? ''} to ${portNames.get(w.inPortId) ?? ''}`, false);
-  // Every value is declared at creation, empty where unset, because a Thing's property write updates and
-  // does not create — so a path added later is an update rather than a call that answers "no such property".
-  for (const field of WIRE_TEXT_FIELDS) await thingApi.addProperty(wire.Id, field, STRING, w[field]);
-  await relationshipApi.create(wire.Id, isId, wireArchetype);
-  await relationshipApi.create(w.from, holdsWire.id, wire.Id);
-  await relationshipApi.create(wire.Id, wireId, w.to);
-  await relationshipApi.create(wire.Id, inputConnector, w.outPortId);
-  await relationshipApi.create(wire.Id, outputConnector, w.inPortId);
-  for (const thingId of w.takenOn) await relationshipApi.create(wire.Id, takenOnId, thingId);
-}
-
-async function relateEachChoice(nodes: EditorNode[], nodeThingId: Map<string, string>, model: PipelineModel) {
-  for (const n of nodes) {
-    if (n.kind) continue;
-    const thingId = nodeThingId.get(n.id)!;
-    for (const choice of n.choices ?? [])
-      await relateToExactly(choice.id, ROLE.ComparesWith, choice.comparesWith, model);
-    await relateToExactly(thingId, ROLE.Choice, Object.values(n.chosen ?? {}), model);
-  }
-}
-
-async function retractWhatTheCanvasDropped(
-  fragment: PipelineFragment, nodeThingId: Map<string, string>, persistedNodeIds: string[], model: PipelineModel,
-) {
-  // Ports removed from a node of a kind (still on the canvas) are retracted, as is what it stood for before.
-  for (const portId of fragment.portsToRetract) await thingApi.remove(portId);
-  for (const choiceId of fragment.choicesToRetract) await thingApi.remove(choiceId);
-  for (const relationshipId of fragment.standsForToRetract) await relationshipApi.remove(relationshipId);
-
-  const desiredThingIds = new Set(nodeThingId.values());
-  for (const nid of persistedNodeIds)
-    if (!desiredThingIds.has(nid)) await retractNode(nid, model);
-}
-
-async function retractNode(nodeId: string, model: PipelineModel): Promise<void> {
-  for (const held of model.ownPortRelationships(nodeId)) await thingApi.remove(held.portId);
-  for (const choice of model.choicesOf(nodeId)) await thingApi.remove(choice.id);
-  for (const rule of model.failureRulesOf(nodeId)) await thingApi.remove(rule.id);
-  await thingApi.remove(nodeId);
+    if (!drawn.has(w.key)) dropHeld(fragment, model, w.from, ROLE.HoldsWire, w.wireId);
 }
 
 /** For a pipeline never published, whose drawing is already saved. */
@@ -493,31 +503,12 @@ export async function publishPipeline(pipelineId: string, name: string): Promise
 
 /** Removes a draft once it is published or discarded. */
 export async function retractPipeline(pipelineId: string, model: PipelineModel): Promise<void> {
-  for (const nodeId of model.reachedAlong(pipelineId, ROLE.HoldsBox).filter((t) => model.isOf(t.Id, ROLE.PipelineNode)).map((t) => t.Id)) {
-    for (const wire of model.outgoingWires(nodeId)) await thingApi.remove(wire.wireId);
-    await retractNode(nodeId, model);
+  const dropped: Dropped = { retractions: new Set(), thingsToRemove: [] };
+  for (const nodeId of nodeIdsOf(pipelineId, model)) {
+    for (const wire of model.outgoingWires(nodeId)) dropHeld(dropped, model, nodeId, ROLE.HoldsWire, wire.wireId);
+    dropNode(dropped, model, pipelineId, nodeId);
   }
-  await thingApi.remove(pipelineId);
-}
-
-async function relateEachWait(nodes: EditorNode[], nodeThingId: Map<string, string>, model: PipelineModel): Promise<void> {
-  for (const n of nodes) {
-    if (n.kind !== 'wait') continue;
-    const thingId = nodeThingId.get(n.id)!;
-    const inPort = n.ports.find((port) => port.direction === 'in');
-    await relateToExactly(thingId, ROLE.CompletionRange, n.waitsFor ? [n.waitsFor] : [], model);
-    await relateToExactly(thingId, ROLE.AwaitsThrough, inPort ? [inPort.portId] : [], model);
-    await relateToExactly(thingId, ROLE.ReachedAlong, n.follows ? [n.follows] : [], model);
-  }
-}
-
-async function relateToExactly(subjectId: string, roleId: string, wanted: string[], model: PipelineModel): Promise<void> {
-  const held = model.relationshipsAndTargetsAlong(subjectId, roleId);
-  const reached = new Set(held.map((relationship) => relationship.thingId));
-  for (const thingId of wanted)
-    if (!reached.has(thingId)) await relationshipApi.create(subjectId, model.boundTo(roleId)!, thingId);
-  for (const relationship of held)
-    if (!wanted.includes(relationship.thingId)) await relationshipApi.remove(relationship.relationshipId);
+  for (const thingId of [...dropped.thingsToRemove, pipelineId]) await thingApi.remove(thingId);
 }
 
 /** Anything that is not the expected JSON reads as no bindings. */

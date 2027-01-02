@@ -13,11 +13,16 @@ export function pathLabel(fromPath?: string, toPath?: string, transformed?: bool
 }
 
 export function wireDrawing(
-  data: WireData, takenOn: string[], failId: string | undefined, choiceNames: Map<string, string>,
-): { label?: string; style?: { strokeDasharray: string } } {
+  data: WireData, takenOn: string[], failId: string | undefined, choiceNames: Map<string, string>, fits: boolean,
+): { label?: string; style?: { strokeDasharray?: string; stroke?: string } } {
   const chosen = takenOn.flatMap((id) => choiceNames.get(id) ?? []).join(', ');
-  const label = [chosen, pathLabel(data.fromPath, data.toPath, Boolean(data.itemTransform || data.listTransform))].filter(Boolean).join(' · ') || undefined;
-  return { label, style: failId && takenOn.includes(failId) ? { strokeDasharray: '6 4' } : undefined };
+  const label = [fits ? '' : '⚠', chosen, pathLabel(data.fromPath, data.toPath, Boolean(data.itemTransform || data.listTransform))]
+    .filter(Boolean).join(' · ') || undefined;
+  const style = {
+    ...(failId && takenOn.includes(failId) ? { strokeDasharray: '6 4' } : {}),
+    ...(fits ? {} : { stroke: '#dc2626' }),
+  };
+  return { label, style: Object.keys(style).length > 0 ? style : undefined };
 }
 
 /** A wire taken on a choice that is gone would point at nothing, so it loses that marking with the choice. */

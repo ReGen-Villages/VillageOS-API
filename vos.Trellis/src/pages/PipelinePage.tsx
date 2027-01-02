@@ -26,6 +26,8 @@ import { CatalystRail } from '../components/pipeline/CatalystRail';
 import { OutputRail } from '../components/pipeline/OutputRail';
 import { PipelineRoster } from '../components/pipeline/PipelineRoster';
 import { NodeInspector } from '../components/pipeline/NodeInspector';
+import { AnotherService } from '../components/pipeline/AnotherService';
+import { ServiceDetails } from '../components/pipeline/ServiceDetails';
 import { WireInspector } from '../components/pipeline/WireInspector';
 import { PipelineToolbar } from '../components/pipeline/PipelineToolbar';
 import { RunParametersBar } from '../components/pipeline/RunParametersBar';
@@ -80,6 +82,12 @@ export function PipelinePage() {
   const outputs = useMemo(() => outputRail(model, editingPipelineId, i18n.language), [model, editingPipelineId, i18n.language]);
   const selection = usePipelineSelection({ model, nodes, edges, outputs, currentNodes });
   const { selectedNode, selectedEdge, clearSelection } = selection;
+  const selectedConnectionId = (selectedNode?.data as PipelineNodeData | undefined)?.connectionId;
+  const selectedService = connections.find((connection) => connection.connectionId === selectedConnectionId);
+  const selectedNodeId = selectedNode?.id;
+  const { servicesFor } = drawing;
+  const servicesForTheSelected = useCallback(() => (selectedNodeId ? servicesFor(selectedNodeId) : []), [servicesFor, selectedNodeId]);
+  const [shownServiceId, setShownServiceId] = useState<string | null>(null);
 
   const { pipelineId: addressedPipelineId, tracedThingId } = useParams();
   const navigate = useNavigate();
@@ -249,6 +257,7 @@ export function PipelinePage() {
               onNodesChange={drawing.onNodesChange}
               onEdgesChange={drawing.onEdgesChange}
               onConnect={drawing.onConnect}
+              onReconnect={drawing.onReconnect}
               onNodeDragStart={drawing.onNodeDragStart}
               onNodesDelete={drawing.onNodesDelete}
               onEdgesDelete={drawing.onEdgesDelete}
@@ -288,6 +297,15 @@ export function PipelinePage() {
                 attempts={run.runId ? model.attemptsOf(run.runId, thingIdByCanvasId[selectedNode.id] ?? selectedNode.id) : undefined}
                 outsideEditorLinksOf={(thingId) => outsideEditorLinks(thingId, model, i18n.language)}
                 explanations={selection.explanations}
+                service={(selectedNode.data as unknown as PipelineNodeData).kind ? undefined : (
+                  <AnotherService
+                    service={selectedService && { id: selectedService.serviceId, name: selectedService.serviceName }}
+                    onShowService={setShownServiceId}
+                    servicesOffered={servicesForTheSelected}
+                    nameOf={selection.nameOf}
+                    onGive={(change) => drawing.giveAnotherService(selectedNode.id, change)}
+                  />
+                )}
                 onClose={selection.closeNodeInspector}
               />
             )}
@@ -311,6 +329,14 @@ export function PipelinePage() {
                 connection={settingsOfConnection}
                 mayChange={mayChangeData(role)}
                 onClose={() => setSettingsOfConnectionId(null)}
+              />
+            )}
+            {shownServiceId && (
+              <ServiceDetails
+                key={shownServiceId}
+                serviceId={shownServiceId}
+                mayChangeData={mayChangeData(role)}
+                onClose={() => setShownServiceId(null)}
               />
             )}
             {nodes.length === 0 && <EmptyCanvasHint hasServices={connections.length > 0} />}

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import type {
   AttemptInformation, ChoiceInformation, DeclaredState, FailureRuleInformation, PipelineNamed, PortInformation, TypedValue,
@@ -45,6 +45,8 @@ interface Props {
   attempts?: AttemptInformation[];
   outsideEditorLinksOf: (thingId: string) => OutsideEditorLink[];
   explanations: ChoiceExplanations;
+  /** Absent for a node that calls no service. */
+  service?: ReactNode;
   onClose: () => void;
 }
 
@@ -67,7 +69,7 @@ const NO_FAILURE_REACHED = '$count(failures) = 0';
 export function NodeInspector({
   nodeId, data, wiredInputs, offeredByPort, widerList, onWiden, nameOf, standsForOptions, onSetStandsFor,
   onSetPorts, onSetBinding, onSetChosen, onSetChoices, onSetRule, waitChoices, onSetWait, relateChoices,
-  onSetRetry, onSetItemSettings, onRemoveFixedValue, attempts, outsideEditorLinksOf, explanations, onClose,
+  onSetRetry, onSetItemSettings, onRemoveFixedValue, attempts, outsideEditorLinksOf, explanations, service, onClose,
 }: Props) {
   const { t } = useTranslation();
   const [searchingChoices, setSearchingChoices] = useState<ReadonlySet<string>>(new Set());
@@ -101,6 +103,7 @@ export function NodeInspector({
         <span className="truncate">{data.label}</span>
         <button onClick={onClose} aria-label={t('pipeline.closeInspector')} className="text-zinc-400 hover:text-zinc-600">×</button>
       </div>
+      {service}
       <ExplanationTexts label={t('pipeline.explained.of', { name: data.label })} texts={explanations.service} />
       {data.standsForId && <OutsideEditorLinks links={outsideEditorLinksOf(data.standsForId)} />}
       {data.standsForIds && (

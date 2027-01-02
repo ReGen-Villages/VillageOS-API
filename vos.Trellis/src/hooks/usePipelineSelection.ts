@@ -92,7 +92,8 @@ export function usePipelineSelection({ model, nodes, edges, outputs, currentNode
     .map((row) => ({ id: row.id, name: row.name })), [outputs, selectedKind]);
 
   const portNameOf = (nodeId: string, portId: string | null | undefined) =>
-    (nodes.find((n) => n.id === nodeId)?.data as PipelineNodeData | undefined)?.ports.find((p) => p.portId === portId)?.portName ?? '';
+    (nodes.find((n) => n.id === nodeId)?.data as PipelineNodeData | undefined)?.ports.find((p) => p.portId === portId)?.portName
+      ?? (portId ? model.port(portId)?.portName : undefined) ?? '';
 
   return {
     selectedNode, selectedEdge, selectNode, selectEdge, clearSelection, closeNodeInspector, closeWireInspector,

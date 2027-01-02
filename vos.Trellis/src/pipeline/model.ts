@@ -383,6 +383,14 @@ export class PipelineModel implements OutsideEditors {
       .map((relationship) => ({ relationshipId: relationship.Id, thingId: relationship.TargetId }));
   }
 
+  /** Also counts a holder the page does not hold. */
+  relationshipsReaching(targetId: string, roleId: string): string[] {
+    const predicateId = this.boundTo(roleId);
+    return (this.byTarget.get(targetId) ?? [])
+      .filter((relationship) => relationship.PredicateId === predicateId)
+      .map((relationship) => relationship.Id);
+  }
+
   private firstReachedThatIs(subjectId: string, alongRoleId: string, kindRoleId: string): VosThing | undefined {
     return this.reachedAlong(subjectId, alongRoleId).find((reached) => this.isOf(reached.Id, kindRoleId));
   }
@@ -819,6 +827,12 @@ export class PipelineModel implements OutsideEditors {
     return (this.bySubject.get(subjectId) ?? [])
       .filter((relationship) => relationship.PredicateId === predicateId)
       .map((relationship) => relationship.TargetId);
+  }
+
+  /** Whoever holds it: a wire names a port its box lost when the box was given another service. */
+  port(portId: string): PortInformation | undefined {
+    const thing = this.byId.get(portId);
+    return thing && this.isOf(portId, ROLE.Port) ? this.toPort(thing) : undefined;
   }
 
   private toPort(t: VosThing): PortInformation {

@@ -1,4 +1,4 @@
-import { wireEnds, type EndKind, type NodeKind, type PortInformation } from './model';
+import { typesCompatible, wireEnds, type EndKind, type NodeKind, type PortInformation } from './model';
 import { itemsAtOnceIsOutOfRange } from './itemSettings';
 import { retryIsOutOfRange, type RetrySettings } from './retry';
 import i18n from '../i18n';
@@ -30,6 +30,9 @@ export interface ValidationEdge {
   sourceHandle: string;
   target: string;
   targetHandle: string;
+  /** What the ports are called, also when their box no longer has them. */
+  sourcePortName?: string;
+  targetPortName?: string;
 }
 
 type ValidationIssue =
@@ -42,7 +45,7 @@ type ValidationIssue =
     }
   | EndIssue
   | {
-      kind: 'dangling-wire';
+      kind: 'dangling-wire' | 'wire-types-do-not-fit';
       source: string;
       sourceHandle: string;
       target: string;
@@ -101,20 +104,18 @@ export function validatePipeline(nodes: ValidationNode[], edges: ValidationEdge[
     const source = byId.get(e.source);
     const dst = byId.get(e.target);
     const { outPort, inPort } = wireEnds(source?.ports, e.sourceHandle, dst?.ports, e.targetHandle);
+    const from = `${source?.label ?? e.source}.${outPort?.portName ?? e.sourcePortName ?? e.sourceHandle}`;
+    const to = `${dst?.label ?? e.target}.${inPort?.portName ?? e.targetPortName ?? e.targetHandle}`;
+    const ends = { source: e.source, sourceHandle: e.sourceHandle, target: e.target, targetHandle: e.targetHandle };
     if (!outPort || !inPort) {
-      issues.push({
-        kind: 'dangling-wire',
-        source: e.source,
-        sourceHandle: e.sourceHandle,
-        target: e.target,
-        targetHandle: e.targetHandle,
-        message: i18n.t('pipeline.danglingWire', {
-          from: `${source?.label ?? e.source}.${outPort?.portName ?? e.sourceHandle}`,
-          to: `${dst?.label ?? e.target}.${inPort?.portName ?? e.targetHandle}`,
-        }),
-      });
+      issues.push({ kind: 'dangling-wire', ...ends, message: i18n.t('pipeline.danglingWire', { from, to }) });
       continue;
     }
+    if (!typesCompatible(outPort.type, inPort.type))
+      issues.push({
+        kind: 'wire-types-do-not-fit', ...ends,
+        message: i18n.t('pipeline.wireTypesDoNotFit', { from, to, given: outPort.type, taken: inPort.type }),
+      });
     wiredInputs.add(key(e.target, inPort.portName));
   }
 
