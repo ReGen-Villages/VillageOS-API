@@ -27,6 +27,9 @@ export const DESIGN_FINDING_WORDS: Readonly<Record<'en' | 'de' | 'es' | 'fr' | '
     nameOrTitleHeldByAPage: 'The page “{{named}}” already carries this name or title.',
     replacesAPageTheSeedPublished: 'The page “{{named}}” is the seed’s and is not replaced; publish under a new name.',
     overlayNamesAnUnknownDrawing: 'Lists the drawing “{{named}}”, which an overlay map does not draw.',
+    writesAFieldItDoesNotAsk: 'Writes the field “{{named}}”, which it does not ask for.',
+    comparesWithoutALabel: 'The page compares Things but gives them no label.',
+    comparesWithoutAKind: 'The page compares Things but names no kind to choose from.',
   },
   de: {
     namesAnUnknownKind: 'Benennt die Art „{{named}}“, die das Modell nicht erklärt.',
@@ -52,6 +55,9 @@ export const DESIGN_FINDING_WORDS: Readonly<Record<'en' | 'de' | 'es' | 'fr' | '
     nameOrTitleHeldByAPage: 'Die Seite „{{named}}“ trägt diesen Namen oder Titel bereits.',
     replacesAPageTheSeedPublished: 'Die Seite „{{named}}“ stammt aus dem Seed und wird nicht ersetzt; unter einem neuen Namen veröffentlichen.',
     overlayNamesAnUnknownDrawing: 'Nennt die Zeichnung „{{named}}“, die eine Überlagerungskarte nicht zeichnet.',
+    writesAFieldItDoesNotAsk: 'Schreibt das Feld „{{named}}“, nach dem es nicht fragt.',
+    comparesWithoutALabel: 'Die Seite vergleicht Dinge, gibt ihnen aber keine Bezeichnung.',
+    comparesWithoutAKind: 'Die Seite vergleicht Dinge, nennt aber keine Art zur Auswahl.',
   },
   es: {
     namesAnUnknownKind: 'Nombra el tipo «{{named}}», que el modelo no declara.',
@@ -77,6 +83,9 @@ export const DESIGN_FINDING_WORDS: Readonly<Record<'en' | 'de' | 'es' | 'fr' | '
     nameOrTitleHeldByAPage: 'La página «{{named}}» ya lleva este nombre o título.',
     replacesAPageTheSeedPublished: 'La página «{{named}}» es de la semilla y no se reemplaza; publique con otro nombre.',
     overlayNamesAnUnknownDrawing: 'Nombra el dibujo «{{named}}», que un mapa superpuesto no dibuja.',
+    writesAFieldItDoesNotAsk: 'Escribe el campo «{{named}}», que no pide.',
+    comparesWithoutALabel: 'La página compara cosas, pero no les da ninguna etiqueta.',
+    comparesWithoutAKind: 'La página compara cosas, pero no nombra ningún tipo del que elegir.',
   },
   fr: {
     namesAnUnknownKind: 'Nomme le type « {{named}} », que le modèle ne déclare pas.',
@@ -102,6 +111,9 @@ export const DESIGN_FINDING_WORDS: Readonly<Record<'en' | 'de' | 'es' | 'fr' | '
     nameOrTitleHeldByAPage: 'La page « {{named}} » porte déjà ce nom ou ce titre.',
     replacesAPageTheSeedPublished: 'La page « {{named}} » vient de la graine et n’est pas remplacée ; publiez sous un nouveau nom.',
     overlayNamesAnUnknownDrawing: 'Nomme le dessin « {{named}} », qu’une carte superposée ne dessine pas.',
+    writesAFieldItDoesNotAsk: 'Écrit le champ « {{named}} », qu’il ne demande pas.',
+    comparesWithoutALabel: 'La page compare des choses, mais ne leur donne aucun libellé.',
+    comparesWithoutAKind: 'La page compare des choses, mais ne nomme aucun type parmi lequel choisir.',
   },
   it: {
     namesAnUnknownKind: 'Nomina il tipo “{{named}}”, che il modello non dichiara.',
@@ -127,6 +139,9 @@ export const DESIGN_FINDING_WORDS: Readonly<Record<'en' | 'de' | 'es' | 'fr' | '
     nameOrTitleHeldByAPage: 'La pagina “{{named}}” porta già questo nome o titolo.',
     replacesAPageTheSeedPublished: 'La pagina “{{named}}” viene dal seme e non viene sostituita; pubblica con un nuovo nome.',
     overlayNamesAnUnknownDrawing: 'Nomina il disegno “{{named}}”, che una mappa sovrapposta non disegna.',
+    writesAFieldItDoesNotAsk: 'Scrive il campo “{{named}}”, che non chiede.',
+    comparesWithoutALabel: 'La pagina confronta cose, ma non dà loro alcuna etichetta.',
+    comparesWithoutAKind: 'La pagina confronta cose, ma non nomina alcun tipo da cui scegliere.',
   },
   nl: {
     namesAnUnknownKind: 'Noemt de soort “{{named}}”, die het model niet verklaart.',
@@ -152,6 +167,9 @@ export const DESIGN_FINDING_WORDS: Readonly<Record<'en' | 'de' | 'es' | 'fr' | '
     nameOrTitleHeldByAPage: 'De pagina “{{named}}” draagt deze naam of titel al.',
     replacesAPageTheSeedPublished: 'De pagina “{{named}}” komt uit de seed en wordt niet vervangen; publiceer onder een nieuwe naam.',
     overlayNamesAnUnknownDrawing: 'Noemt de tekening “{{named}}”, die een overlaykaart niet tekent.',
+    writesAFieldItDoesNotAsk: 'Schrijft het veld “{{named}}”, waar het niet om vraagt.',
+    comparesWithoutALabel: 'De pagina vergelijkt dingen, maar geeft ze geen label.',
+    comparesWithoutAKind: 'De pagina vergelijkt dingen, maar noemt geen soort om uit te kiezen.',
   },
   ar: {
     namesAnUnknownKind: 'يسمّي النوع «{{named}}» الذي لا يعلنه النموذج.',
@@ -177,5 +195,8 @@ export const DESIGN_FINDING_WORDS: Readonly<Record<'en' | 'de' | 'es' | 'fr' | '
     nameOrTitleHeldByAPage: 'الصفحة «{{named}}» تحمل هذا الاسم أو العنوان بالفعل.',
     replacesAPageTheSeedPublished: 'الصفحة «{{named}}» من البذرة ولا تُستبدل؛ انشر باسم جديد.',
     overlayNamesAnUnknownDrawing: 'تذكر الرسم «{{named}}» الذي لا ترسمه خريطة التراكب.',
+    writesAFieldItDoesNotAsk: 'يكتب الحقل «{{named}}» الذي لا يسأل عنه.',
+    comparesWithoutALabel: 'تقارن الصفحة أشياء لكنها لا تعطيها أي تسمية.',
+    comparesWithoutAKind: 'تقارن الصفحة أشياء لكنها لا تسمّي نوعًا يُختار منه.',
   },
 };

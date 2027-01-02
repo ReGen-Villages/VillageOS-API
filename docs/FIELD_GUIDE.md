@@ -1815,7 +1815,8 @@ date, an identifier, a building shape, a map shape, a grid or a computed set. Th
 from the kind, so no Thing needs a value yet; a property whose kind declares no type is judged by its
 value. A map reading a property declared `vos.ChartShape` is refused, since a shape in a chart's units has
 no place on the ground, as is a map outline read through anything but a `value` binding,
-which would hand the map text and draw no border. A grid map bound to a grid larger than a map draws is warned
+which would hand the map text and draw no border. A page that compares Things is refused while the label
+or the kind is missing. A grid map bound to a grid larger than a map draws is warned
 about where a Thing of the page's kind already holds one.
 
 ### 54. The Accounts, Chat applications and API keys pages
@@ -2070,7 +2071,7 @@ whole of it are taken off.
 | `temporal history <thing> <property> <from> --by=<period> --function=<function>` | One figure for each `hour`, `day`, `month` or `year` up to now: `Average`, `Min`, `Max`, `Sum` or `Count` |
 | `temporal changes <since> --things=a,b [--properties=a,b] [--predicates=a,b] [--limit=N]` | What changed on those Things after an instant, and the relationships made or withdrawn along the predicates named; `--kind=<kind>` in place of `--things` takes every Thing of a kind, `--within=<thing>` only those inside one. Where neither properties nor predicates are named, every property the kinds declare |
 | `temporal mutations [thing \| rel <id>] [from] [to]` | Every property change, model-wide or for one object |
-| `range create <thing> <name> <criterion>` | A range, optionally with `--property`, `--bounds-min`, `--bounds-max`; with `--preview`, which Things would enter or leave the state, tried on a few Things of a kind, and nothing written |
+| `range create <thing> <name> <criterion>` | A range, its limits written in the criterion; with `--preview`, which Things would enter or leave the state, tried on a few Things of a kind, and nothing written |
 | `range list <thing>`, `range get <thing> <name>`, `range delete <thing> <name>` | Own and inherited ranges |
 | `range list relationship <id>`, `state relationship <id>` | The ranges a relationship carries of its own, and its current states |
 | `range validate <criterion>` | Whether a criterion parses, and where it went wrong |
@@ -2216,7 +2217,7 @@ it:
 ### 64. Ranges and states from the shell
 ```text
 > range create Sensor overheating "temp > 100"
-> range create Sensor nominal "temp >= 20 AND temp <= 80" --property temp --bounds-min 20 --bounds-max 80
+> range create Sensor nominal "temp >= 20 AND temp <= 80"
 > range validate "temp >> 100"
 Error: Invalid criteria: Parse error at position 5: Unexpected character '>'
 
@@ -3109,7 +3110,9 @@ an unknown one.
 
 In this example and those that follow, a word in angle brackets such as `<Site>` stands for the
 identifier of the Thing of that name: a page names a Thing, a kind and a relationship type by
-identifier (chapter 90).
+identifier (chapter 90). The compare block draws a button for each Thing of its kind, or with
+`"shownAs": "list"` one list to choose from, which suits a kind with many Things. The console names each by
+its `wording` in the language of the page, or by its name where it has none.
 
 Pages the platform itself declares for the signed-in account — an administrator's Accounts and API
 keys pages — are read on sign-in and listed before the model's own, each at an address of its own,
@@ -3521,7 +3524,7 @@ its rows: the Things a count counted, the members an aggregate reduced with each
 both sides of a ratio, the periods a window covered. Nothing is resolved until a reader opens it.
 
 ### 93. The widgets that write, and translation
-Two widgets write, both to the route the description names under the console's session — a service
+Two widgets write. Unless they change the model itself, as described below, both write to the route the description names under the console's session — a service
 endpoint by its name through the server's forwarding route, or, written as a path beginning with
 `/`, a route on the platform itself: **`action`** decides about a row it lists — a choice names either the
 Thing the act is about (a reason, a verdict, a disposition) by its identifier in `target`, or the act itself,
@@ -3572,6 +3575,22 @@ An `action` widget can say more than its listed choices:
 - **`visibleRows`** caps the list at that many rows and scrolls the rest inside the card; every row
   stays in the page, unlike a table's. The list is never lower than its first row, however many lines
   its fields and buttons take, and shows its scroll bar while more rows follow.
+
+**Changing the model with no route.** A form can add a Thing to the model, and a choice can correct the Thing of its
+row. The page sends one fragment, so all of a press is written or none of it. Only an editor or an administrator sees
+such a form or button; a viewer sees the rows alone, and the platform refuses the write of anyone else.
+
+- **`writes.adds`** on a form, in place of `via` and `act`, names the `archetype` of the new Thing and, in `nameFrom`,
+  the field that names it. `fields` says where each answer is written: `{ property, type }` for a value, or
+  `{ predicate }` for a relationship to the chosen Thing. `relates` lists the relationships every added Thing gets, and
+  a `target` of `$scope` is the Thing chosen on the page, without which nothing is added.
+- **`changes`** on a choice has the same `fields`, for the values the choice itself asks. A field left empty changes
+  nothing, and a chosen Thing takes the place of the one before it. `sets` lists values the press states itself, such as
+  `{ "property": "{<Spring>}.isOpen", "type": "vos.Boolean", "value": false }`.
+- **`worded`** beside a property keeps a text as words by language, under the language of the page. The words stand under
+  English too until the Thing has English words of their own, because every reader falls back to English.
+- **Two people at once.** A correction states which Thing it found chosen. Where somebody else has chosen another since,
+  nothing is written and the page says so. For a value typed by both, the later one stands and the history holds both.
 
 **Setting the inputs of a study.** On a page that takes edits, an `inputs` widget, a table's `editable` column
 (chapter 89), `shareBoxes` and `checkList` (chapter 91) set what the model lets a submitter set, saving each change as it

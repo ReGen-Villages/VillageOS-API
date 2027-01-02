@@ -458,7 +458,8 @@ route, so the server decides which routes a page may reach.
 - Every press takes the person's reason, at most 500 characters. Each write is reported to the
   Mycelium's record of what people changed (`POST /api/operator-activity`), in the console's words,
   with the reason after it.
-- A choice that asks a secret is offered as not pressable and refused.
+- A choice that asks a secret is offered as not pressable and refused. So is a choice or a form that changes the
+  model itself: a person presses it on the page in the console.
 - An approval is refused where the submission and the project both changed the same figure since the last
   approval. The press then writes nothing and answers the lines under `toChoose`, each with both sides. A
   person decides them on the page in the console; no tool sends that decision.

@@ -1,6 +1,6 @@
 import { beforeAll, describe, it, expect } from 'vitest';
 import i18next from 'i18next';
-import type { Binding, DashboardSection, DashboardSpecification, OverlayDrawing, OverlayMapWidget, Widget } from '../types/dashboard';
+import type { Binding, DashboardSection, DashboardSpecification, OverlayDrawing, OverlayMapWidget, ThingAddition, ThingChange, Widget } from '../types/dashboard';
 import { OVERLAY_DRAWINGS } from '../types/dashboard';
 import { TENDRIL_NAMESPACE, TENDRIL_WORDS } from '../i18n/words';
 import { DESIGN_FINDING_CODES, checkDesign, designFindingSentence, type DesignCheckContext, type DesignFindingCode } from './designFindings';
@@ -37,6 +37,12 @@ describe('the page', () => {
     expect(codes(page(), 'Springs Dashboard')).toEqual(['refusal:nameCarriesDashboard:Springs Dashboard']);
     expect(codes({ ...page(), compare: { label: 'Dam', archetype: 'Dam' } })).toEqual(['refusal:namesAnUnknownKind:Dam']);
   });
+
+  it('is refused with a chooser that lacks its label or its kind, and only for the part that is missing', () => {
+    expect(codes({ ...page(), compare: { label: 'Spring', archetype: 'Spring' } })).toEqual([]);
+    expect(codes({ ...page(), compare: { label: '', archetype: 'Spring' } })).toEqual(['refusal:comparesWithoutALabel']);
+    expect(codes({ ...page(), compare: { label: 'Spring', archetype: '' } })).toEqual(['refusal:comparesWithoutAKind']);
+  });
 });
 
 describe('a widget', () => {
@@ -69,6 +75,46 @@ describe('a widget', () => {
     each('namesAnUnknownState', page(figure('a', { kind: 'stateCount', state: 'gushing', archetype: 'Spring' })));
     each('namesAnUnknownState', page(figure('a', { kind: 'stateOf', states: ['overflowing'], thing: '$scope' })));
     each('namesAnUnknownState', page({ type: 'table', title: 't', columns: [], visibleRows: 5, rows: { kind: 'thingList', archetype: 'Spring', computed: [{ key: 'c', value: { kind: 'stateOf', states: ['gushing'], thing: '$scope' } }] } }));
+  });
+
+  describe('that changes the model itself', () => {
+    const asked = [{ key: 'name', label: 'Name' }, { key: 'flow', label: 'Flow' }];
+    const adding = (adds: Partial<ThingAddition>): Widget => ({
+      type: 'form', fields: asked, submit: 'Add',
+      writes: { adds: { archetype: 'Spring', nameFrom: 'name', fields: { flow: { property: 'flow', type: 'vos.Double' } }, ...adds } },
+    });
+    const correcting = (changes: ThingChange): Widget => ({
+      type: 'action',
+      rows: { kind: 'thingList', archetype: 'Spring' },
+      writes: { choices: [{ label: 'Correct', asks: asked, changes }] },
+    });
+
+    it('is kept where the model holds everything it names', () => {
+      expect(codes(page(
+        adding({ relates: [{ predicate: 'feeds', target: '$scope' }] }),
+        correcting({ fields: { flow: { predicate: 'feeds' } }, sets: [{ property: 'region', type: 'vos.String', value: 'North' }] }),
+      ))).toEqual([]);
+    });
+
+    it.each<[string, Partial<ThingAddition>, string]>([
+      ['a kind', { archetype: 'Dam' }, 'namesAnUnknownKind:Dam'],
+      ['a property', { fields: { flow: { property: 'depth', type: 'vos.Double' } } }, 'namesAnUnknownProperty:depth'],
+      ['a predicate a field is written through', { fields: { flow: { predicate: 'drains' } } }, 'namesAnUnknownPredicate:drains'],
+      ['a predicate every added Thing is related through', { relates: [{ predicate: 'drains', target: '$scope' }] }, 'namesAnUnknownPredicate:drains'],
+      ['a field it does not ask', { fields: { depth: { property: 'flow', type: 'vos.Double' } } }, 'writesAFieldItDoesNotAsk:depth'],
+      ['a name from a field it does not ask', { nameFrom: 'title' }, 'writesAFieldItDoesNotAsk:title'],
+    ])('is refused where a form names %s the model or the form does not hold', (_, adds, found) => {
+      expect(codes(page(adding(adds)))).toEqual([`refusal:${found}`]);
+    });
+
+    it.each<[string, ThingChange, string]>([
+      ['a property', { fields: { flow: { property: 'depth', type: 'vos.Double' } } }, 'namesAnUnknownProperty:depth'],
+      ['a predicate', { fields: { flow: { predicate: 'drains' } } }, 'namesAnUnknownPredicate:drains'],
+      ['a property it sets itself', { sets: [{ property: 'depth', type: 'vos.Double', value: 1 }] }, 'namesAnUnknownProperty:depth'],
+      ['a field it does not ask', { fields: { depth: { property: 'flow', type: 'vos.Double' } } }, 'writesAFieldItDoesNotAsk:depth'],
+    ])('is refused where a choice names %s the row or the choice does not hold', (_, changes, found) => {
+      expect(codes(page(correcting(changes)))).toEqual([`refusal:${found}`]);
+    });
   });
 
   it('refuses nothing on a state until the kind holding it has been read', () => {

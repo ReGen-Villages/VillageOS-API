@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { wordingIn, wordsFor } from './termWording';
+import { shownText, wordingIn, wordsFor } from './termWording';
 
 const wording = {
   'river-flood': { en: 'River flood', de: 'Flusshochwasser', ar: 'فيضان نهري', 'ar-AE': 'فيضان الأنهار' },
@@ -26,6 +26,14 @@ describe('wordsFor', () => {
 describe('wordingIn', () => {
   it('reads words by language out of the JSON text a term states', () => {
     expect(wordingIn('{"en": "High", "de": "Hoch"}')).toEqual({ en: 'High', de: 'Hoch' });
+  });
+
+  it.each([
+    ['{"en": "High", "de": "Hoch"}', 'Hoch'],
+    ['NFPA 1 §18.2', 'NFPA 1 §18.2'],
+    [6.1, '6.1'],
+  ])('shows %s as a reader of German sees it', (stated, shown) => {
+    expect(shownText(stated, 'de')).toBe(shown);
   });
 
   // Wording is only shown, so wording that cannot be read costs the words and nothing else.

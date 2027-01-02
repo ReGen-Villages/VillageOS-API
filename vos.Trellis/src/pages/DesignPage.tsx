@@ -9,6 +9,9 @@ import { discoverDashboardsFromIndex } from '@tendril-ui/tendril';
 import { dashboardPages, dashboardWriteContext } from '../api/dashboardPages';
 import { useModelStore } from '../stores/modelStore';
 import { useModelIndex, useResolveContext } from '../hooks/useDashboard';
+import { useAuthentication } from '../hooks/useAuthentication';
+import { useChangeableContext } from '../hooks/useChangeableContext';
+import { mayChangeData } from '../utils/mayChangeData';
 import { useSubscription } from '../hooks/useSse';
 import { useDesign } from '../hooks/useDesign';
 import { useStatesByKind } from '../hooks/useStatesByKind';
@@ -87,10 +90,14 @@ function DesignWorkbench({ opened, started, pages }: { opened?: DesignablePage; 
   const writeContext = useMemo(() => dashboardWriteContext(modelIndex), [modelIndex]);
   const { design, selection, select, edit, kept } = useDesign({ opened, started });
   const { specification, source, dirty } = design;
-  const context = useResolveContext(modelIndex, null, specification.compare?.archetype, brokerModelReads);
+  const { role } = useAuthentication();
+  const compareKind = specification.compare?.archetype || undefined;
+  const context = useChangeableContext(
+    useResolveContext(modelIndex, null, compareKind, brokerModelReads),
+    mayChangeData(role),
+  );
   const statesOf = useStatesByKind(modelIndex);
   const endpoints = useEndpoints();
-  const compareKind = specification.compare?.archetype;
   const offers = useMemo(() => offersFor(modelIndex, compareKind), [modelIndex, compareKind]);
   const bindingContext = useMemo<BindingContext>(
     () => ({ offers, statesOf: (kind) => statesOf(kind) ?? [], endpoints }),

@@ -39,14 +39,13 @@ public class QuotedTextStaysTogetherTests
     public async Task The_examples_of_the_range_command_are_sent_as_one_criterion()
     {
         _mycelium.Setup(client => client.CreateRangeAsync(
-            It.IsAny<Guid>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string?>(), It.IsAny<object?>())).ReturnsAsync(Parse("{}"));
+            It.IsAny<Guid>(), It.IsAny<string>(), It.IsAny<string>())).ReturnsAsync(Parse("{}"));
 
         await Run("range create \"Rain Tank\" overheating \"temp > 100\"");
-        await Run("range create \"Rain Tank\" nominal \"temp >= 20 AND temp <= 80\" --property temp --bounds-min 20 --bounds-max 80");
+        await Run("range create \"Rain Tank\" nominal \"temp >= 20 AND temp <= 80\"");
 
-        _mycelium.Verify(client => client.CreateRangeAsync(RainTankId, "overheating", "temp > 100", null, null), Times.Once);
-        _mycelium.Verify(client => client.CreateRangeAsync(
-            RainTankId, "nominal", "temp >= 20 AND temp <= 80", "temp", It.IsNotNull<object>()), Times.Once);
+        _mycelium.Verify(client => client.CreateRangeAsync(RainTankId, "overheating", "temp > 100"), Times.Once);
+        _mycelium.Verify(client => client.CreateRangeAsync(RainTankId, "nominal", "temp >= 20 AND temp <= 80"), Times.Once);
     }
 
     [Theory]

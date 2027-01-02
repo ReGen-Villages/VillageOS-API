@@ -63,6 +63,23 @@ describe('a list walked to from the page\'s scope', () => {
 
     expect((rows as { id: string; gusts: number }[]).map(({ id, gusts }) => [id, gusts])).toEqual([['ridge-january', 1], ['valley-january', 0]]);
   });
+
+  it.each([
+    ['=', true, 'Ridge January wind'],
+    ['!=', false, 'Ridge January wind'],
+    ['=', false, 'Valley January wind'],
+  ] as const)('filters on a yes or no a Thing only inherits from its kind: %s %s', async (operator, value, listed) => {
+    const held = index();
+    const states = (isCurrent: boolean) => ({ SourceId: 'wind-kind', SourceName: 'MonthlyPrevailingWind', Properties: { isCurrent } });
+    const things = [...held.byId.values()].map((one) => {
+      if (one.Id === 'wind-kind') return { ...one, Properties: { isCurrent: true } } as VosThing;
+      if (one.Id === 'valley-january') return { ...one, InheritedOverrides: { 'wind-kind': states(false) } } as VosThing;
+      return one;
+    });
+    const current = { ...winds, where: [{ property: '{wind-kind}.isCurrent', operator, value }] } as Binding;
+
+    expect(names(await resolveBinding(current, { ...context(null), index: buildModelIndex(things, held.relationships) }))).toEqual([listed]);
+  });
 });
 
 describe('a list held in a column of another', () => {

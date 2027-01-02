@@ -1,7 +1,6 @@
 using System.Text.Json;
 using FluentAssertions;
 using Moq;
-using vos.Tests.Shared;
 using Xunit;
 
 namespace vos.Taproot.Tests;
@@ -44,86 +43,12 @@ public class RangeCommandHandlerTests
         var thingId = Guid.NewGuid();
         var mockResponse = JsonDocument.Parse("{\"Name\":\"nominal\",\"Criteria\":\"temp>0\"}");
         // CommandParser splits by space, so criteria is a single token without spaces
-        _myceliumMock.Setup(b => b.CreateRangeAsync(thingId, "nominal", "temp>0", null, null))
+        _myceliumMock.Setup(b => b.CreateRangeAsync(thingId, "nominal", "temp>0"))
             .ReturnsAsync(mockResponse.RootElement);
 
         await ExecuteHandler($"create {thingId} nominal temp>0");
 
-        _myceliumMock.Verify(b => b.CreateRangeAsync(thingId, "nominal", "temp>0", null, null), Times.Once);
-    }
-
-    [Fact]
-    public async Task Create_WithPropertyOption_PassesProperty()
-    {
-        var thingId = Guid.NewGuid();
-        var mockResponse = JsonDocument.Parse("{\"Name\":\"nominal\",\"Criteria\":\"temp>0\",\"Property\":\"temp\"}");
-        _myceliumMock.Setup(b => b.CreateRangeAsync(thingId, "nominal", "temp>0", "temp", null))
-            .ReturnsAsync(mockResponse.RootElement);
-
-        await ExecuteHandler($"create {thingId} nominal temp>0 --property temp");
-
-        _myceliumMock.Verify(b => b.CreateRangeAsync(thingId, "nominal", "temp>0", "temp", null), Times.Once);
-    }
-
-    [Fact]
-    public async Task Create_WithBoundsMinOption_CreatesBounds()
-    {
-        var thingId = Guid.NewGuid();
-        var mockResponse = JsonDocument.Parse("{\"Name\":\"nominal\"}");
-        _myceliumMock.Setup(b => b.CreateRangeAsync(thingId, "nominal", "temp>=20", null, It.IsAny<object>()))
-            .ReturnsAsync(mockResponse.RootElement);
-
-        await ExecuteHandler($"create {thingId} nominal temp>=20 --bounds-min 20");
-
-        _myceliumMock.Verify(b => b.CreateRangeAsync(thingId, "nominal", "temp>=20", null, It.IsAny<object>()), Times.Once);
-    }
-
-    // A bound typed on the command line becomes stored model data, so the same command must mean the
-    // same number on every machine. A regional format that writes 20,5 must not turn --bounds-min 20.5
-    // into 205.
-    [Fact]
-    public async Task Create_BoundsWithADecimalPoint_MeansTheSameWhateverTheRegionalFormat()
-    {
-        var thingId = Guid.NewGuid();
-        var mockResponse = JsonDocument.Parse("{\"Name\":\"nominal\"}");
-        object? capturedBounds = null;
-        _myceliumMock.Setup(b => b.CreateRangeAsync(thingId, "nominal", "temp>=20", null, It.IsAny<object>()))
-            .Callback<Guid, string, string, string?, object?>((_, _, _, _, bounds) => capturedBounds = bounds)
-            .ReturnsAsync(mockResponse.RootElement);
-
-        await TestCulture.InAsync(TestCulture.CommaDecimal,
-            () => ExecuteHandler($"create {thingId} nominal temp>=20 --bounds-min 20.5 --bounds-max 80.25"));
-
-        capturedBounds.Should().NotBeNull();
-        var boundsType = capturedBounds!.GetType();
-        boundsType.GetProperty("Min")!.GetValue(capturedBounds).Should().Be(20.5m);
-        boundsType.GetProperty("Max")!.GetValue(capturedBounds).Should().Be(80.25m);
-    }
-
-    [Fact]
-    public async Task Create_WithBoundsMaxOption_CreatesBounds()
-    {
-        var thingId = Guid.NewGuid();
-        var mockResponse = JsonDocument.Parse("{\"Name\":\"nominal\"}");
-        _myceliumMock.Setup(b => b.CreateRangeAsync(thingId, "nominal", "temp<=80", null, It.IsAny<object>()))
-            .ReturnsAsync(mockResponse.RootElement);
-
-        await ExecuteHandler($"create {thingId} nominal temp<=80 --bounds-max 80");
-
-        _myceliumMock.Verify(b => b.CreateRangeAsync(thingId, "nominal", "temp<=80", null, It.IsAny<object>()), Times.Once);
-    }
-
-    [Fact]
-    public async Task Create_WithAllOptions_PassesAllParameters()
-    {
-        var thingId = Guid.NewGuid();
-        var mockResponse = JsonDocument.Parse("{\"Name\":\"nominal\"}");
-        _myceliumMock.Setup(b => b.CreateRangeAsync(thingId, "nominal", "temp>=20", "temp", It.IsAny<object>()))
-            .ReturnsAsync(mockResponse.RootElement);
-
-        await ExecuteHandler($"create {thingId} nominal temp>=20 --property temp --bounds-min 20 --bounds-max 80");
-
-        _myceliumMock.Verify(b => b.CreateRangeAsync(thingId, "nominal", "temp>=20", "temp", It.IsAny<object>()), Times.Once);
+        _myceliumMock.Verify(b => b.CreateRangeAsync(thingId, "nominal", "temp>0"), Times.Once);
     }
 
     [Fact]
@@ -150,12 +75,12 @@ public class RangeCommandHandlerTests
     {
         var thingId = Guid.NewGuid();
         var mockResponse = JsonDocument.Parse("{\"Name\":\"nominal\"}");
-        _myceliumMock.Setup(b => b.CreateRangeAsync(thingId, "nominal", "temp>0", null, null))
+        _myceliumMock.Setup(b => b.CreateRangeAsync(thingId, "nominal", "temp>0"))
             .ReturnsAsync(mockResponse.RootElement);
 
         await ExecuteHandler($"add {thingId} nominal temp>0");
 
-        _myceliumMock.Verify(b => b.CreateRangeAsync(thingId, "nominal", "temp>0", null, null), Times.Once);
+        _myceliumMock.Verify(b => b.CreateRangeAsync(thingId, "nominal", "temp>0"), Times.Once);
     }
 
     [Fact]
@@ -334,19 +259,6 @@ public class RangeCommandHandlerTests
     }
 
     [Fact]
-    public async Task ParseCreateOption_UnknownOption_IsIgnored()
-    {
-        var thingId = Guid.NewGuid();
-        var mockResponse = JsonDocument.Parse("{\"Name\":\"nominal\"}");
-        _myceliumMock.Setup(b => b.CreateRangeAsync(thingId, "nominal", "temp>0", null, null))
-            .ReturnsAsync(mockResponse.RootElement);
-
-        await ExecuteHandler($"create {thingId} nominal temp>0 --unknown value");
-
-        _myceliumMock.Verify(b => b.CreateRangeAsync(thingId, "nominal", "temp>0", null, null), Times.Once);
-    }
-
-    [Fact]
     public async Task Create_WithThePreviewOption_ShowsWhichThingsWouldChangeState_AndWritesNothing()
     {
         var (kind, entering, leaving) = (Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid());
@@ -372,45 +284,6 @@ public class RangeCommandHandlerTests
         _writer.ToString().Should().Contain("Now: temp>50").And.Contain("Tried on 2 of 34 Things.")
             .And.Contain("Would enter 'hot': Sensor 1").And.Contain("Would leave 'hot': Sensor 2").And.Contain("Nothing was written.");
         _myceliumMock.Verify(
-            b => b.CreateRangeAsync(It.IsAny<Guid>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string?>(), It.IsAny<object?>()), Times.Never);
-    }
-
-    [Fact]
-    public async Task ParseCreateOption_OptionAtEndWithoutValue_IsIgnored()
-    {
-        var thingId = Guid.NewGuid();
-        var mockResponse = JsonDocument.Parse("{\"Name\":\"nominal\"}");
-        _myceliumMock.Setup(b => b.CreateRangeAsync(thingId, "nominal", "temp>0", null, null))
-            .ReturnsAsync(mockResponse.RootElement);
-
-        await ExecuteHandler($"create {thingId} nominal temp>0 --property");
-
-        _myceliumMock.Verify(b => b.CreateRangeAsync(thingId, "nominal", "temp>0", null, null), Times.Once);
-    }
-
-    [Fact]
-    public async Task ParseCreateOption_InvalidBoundsMinValue_IsIgnored()
-    {
-        var thingId = Guid.NewGuid();
-        var mockResponse = JsonDocument.Parse("{\"Name\":\"nominal\"}");
-        _myceliumMock.Setup(b => b.CreateRangeAsync(thingId, "nominal", "temp>0", null, null))
-            .ReturnsAsync(mockResponse.RootElement);
-
-        await ExecuteHandler($"create {thingId} nominal temp>0 --bounds-min not-a-number");
-
-        _myceliumMock.Verify(b => b.CreateRangeAsync(thingId, "nominal", "temp>0", null, null), Times.Once);
-    }
-
-    [Fact]
-    public async Task ParseCreateOption_InvalidBoundsMaxValue_IsIgnored()
-    {
-        var thingId = Guid.NewGuid();
-        var mockResponse = JsonDocument.Parse("{\"Name\":\"nominal\"}");
-        _myceliumMock.Setup(b => b.CreateRangeAsync(thingId, "nominal", "temp>0", null, null))
-            .ReturnsAsync(mockResponse.RootElement);
-
-        await ExecuteHandler($"create {thingId} nominal temp>0 --bounds-max abc");
-
-        _myceliumMock.Verify(b => b.CreateRangeAsync(thingId, "nominal", "temp>0", null, null), Times.Once);
+            b => b.CreateRangeAsync(It.IsAny<Guid>(), It.IsAny<string>(), It.IsAny<string>()), Times.Never);
     }
 }

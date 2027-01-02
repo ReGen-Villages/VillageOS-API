@@ -1,4 +1,3 @@
-using System.Globalization;
 using System.Text.Json;
 
 namespace vos.Taproot;
@@ -43,88 +42,52 @@ public class RangeCommandHandler
         if (args.Length < 3)
             throw new CommandRefusedException(CreateUsage);
 
+        var (name, criteria, typedAfterTheCondition) = (args[1], args[2], args[3..]);
+        RefuseWhatIsNotAnOption(typedAfterTheCondition);
+
         var resolveResult = await _resolver.ResolveThingAsync(args[0]);
         if (!resolveResult.IsSuccess)
             throw new CommandRefusedException(resolveResult.ErrorMessage);
 
-        var options = ParseCreateOptions(args);
-        if (args.Skip(3).Contains(PreviewOption, StringComparer.OrdinalIgnoreCase))
+        if (typedAfterTheCondition.Length > 0)
         {
-            await WriteWhatItWouldChangeAsync(resolveResult.Id, options);
+            await WriteWhatItWouldChangeAsync(resolveResult.Id, name, criteria);
             return;
         }
 
-        var result = await _client.CreateRangeAsync(
-            resolveResult.Id, options.Name, options.Criteria, options.Property, options.Bounds);
-        CommandParser.WriteFormattedJson(_writer, result);
+        CommandParser.WriteFormattedJson(_writer, await _client.CreateRangeAsync(resolveResult.Id, name, criteria));
     }
 
-    private async Task WriteWhatItWouldChangeAsync(Guid id, CreateRangeOptions options)
+    private static void RefuseWhatIsNotAnOption(string[] typedAfterTheCondition)
     {
-        WriteValidationResult(await _client.ValidateCriteriaAsync(options.Criteria));
+        var unknown = typedAfterTheCondition.FirstOrDefault(
+            word => !word.Equals(PreviewOption, StringComparison.OrdinalIgnoreCase));
+        if (unknown is null) return;
+
+        throw new CommandRefusedException(LimitOptions.Contains(unknown, StringComparer.OrdinalIgnoreCase)
+            ? $"'{unknown}' is not an option of range create. Write the limits in the condition: \"temp >= 20 AND temp <= 80\". Nothing was sent."
+            : $"'{unknown}' is not an option of range create. A condition with spaces stands in quotation marks. Nothing was sent.");
+    }
+
+    private async Task WriteWhatItWouldChangeAsync(Guid id, string name, string criteria)
+    {
+        WriteValidationResult(await _client.ValidateCriteriaAsync(criteria));
         var thing = await _client.GetThingAsync(id) ?? throw new CommandRefusedException($"Thing not found: {id}");
         var ranges = await _client.GetRangesAsync(id);
-        var held = ConditionHeld.Own(ranges, options.Name) ?? ConditionHeld.Inherited(ranges, options.Name);
+        var held = ConditionHeld.Own(ranges, name) ?? ConditionHeld.Inherited(ranges, name);
         var trial = await RangeTrial.OfAsync(
             _client, new TriedThing(id, thing.GetProperty("Name").GetString() ?? ""), thing.IsTrue("IsArchetype"),
-            options.Name, held?.Criteria, options.Criteria);
+            name, held?.Criteria, criteria);
 
         _writer.WriteLine($"Now: {held?.Criteria ?? "no such range"}{(held?.InheritedFrom is { } kind ? $" (from {kind})" : "")}");
         _writer.WriteLine($"Tried on {trial.Tried} of {trial.OfThings} Things.");
-        _writer.WriteLine($"Would enter '{options.Name}': {NamesOf(trial.WouldEnter)}");
-        _writer.WriteLine($"Would leave '{options.Name}': {NamesOf(trial.WouldLeave)}");
+        _writer.WriteLine($"Would enter '{name}': {NamesOf(trial.WouldEnter)}");
+        _writer.WriteLine($"Would leave '{name}': {NamesOf(trial.WouldLeave)}");
         _writer.WriteLine("Nothing was written.");
     }
 
     private static string NamesOf(IReadOnlyList<TriedThing> things) =>
         things.Count == 0 ? "none" : string.Join(", ", things.Select(thing => thing.Name));
-
-    private static CreateRangeOptions ParseCreateOptions(string[] args)
-    {
-        var options = new CreateRangeOptions(args[1], args[2]);
-
-        for (int i = 3; i < args.Length; i++)
-            i = ParseCreateOption(args, i, options);
-
-        return options;
-    }
-
-    private static int ParseCreateOption(string[] args, int index, CreateRangeOptions options)
-    {
-        if (index + 1 >= args.Length)
-            return index;
-
-        var arg = args[index].ToLowerInvariant();
-        var nextArg = args[index + 1];
-
-        return arg switch
-        {
-            "--property" => SetProperty(options, nextArg, index),
-            "--bounds-min" => SetBoundsMin(options, nextArg, index),
-            "--bounds-max" => SetBoundsMax(options, nextArg, index),
-            _ => index
-        };
-    }
-
-    private static int SetProperty(CreateRangeOptions options, string value, int index)
-    {
-        options.Property = value;
-        return index + 1;
-    }
-
-    private static int SetBoundsMin(CreateRangeOptions options, string value, int index)
-    {
-        if (decimal.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out var min))
-            options.BoundsMin = min;
-        return index + 1;
-    }
-
-    private static int SetBoundsMax(CreateRangeOptions options, string value, int index)
-    {
-        if (decimal.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out var max))
-            options.BoundsMax = max;
-        return index + 1;
-    }
 
     private async Task HandleListAsync(string[] args)
     {
@@ -200,18 +163,17 @@ public class RangeCommandHandler
 
     private const string PreviewOption = "--preview";
 
+    private static readonly string[] LimitOptions = ["--property", "--bounds-min", "--bounds-max"];
+
     private const string CreateUsage = """
         Usage: range create <thing> <name> <criteria> [options]
 
         Options:
           --preview            Show which Things would enter or leave the state, and write nothing
-          --property <name>    Property this range describes
-          --bounds-min <val>   Minimum numeric bound
-          --bounds-max <val>   Maximum numeric bound
 
         Examples:
           range create Sensor1 overheating "temp > 100"
-          range create Sensor1 nominal "temp >= 20 AND temp <= 80" --property temp --bounds-min 20 --bounds-max 80
+          range create Sensor1 nominal "temp >= 20 AND temp <= 80"
         """;
 
     private const string ValidateUsage = """
@@ -227,9 +189,6 @@ public class RangeCommandHandler
             Create an expected range on a thing.
             Options:
               --preview            Show which Things would enter or leave the state, and write nothing
-              --property <name>    Property this range describes
-              --bounds-min <val>   Minimum numeric bound
-              --bounds-max <val>   Maximum numeric bound
 
           range list <thing>
             List all ranges for a thing.
@@ -254,23 +213,4 @@ public class RangeCommandHandler
 
         Note: <thing> can be a GUID or a unique name.
         """;
-
-    private class CreateRangeOptions
-    {
-        public string Name { get; }
-        public string Criteria { get; }
-        public string? Property { get; set; }
-        public decimal? BoundsMin { get; set; }
-        public decimal? BoundsMax { get; set; }
-
-        public CreateRangeOptions(string name, string criteria)
-        {
-            Name = name;
-            Criteria = criteria;
-        }
-
-        public object? Bounds => BoundsMin.HasValue || BoundsMax.HasValue
-            ? new { Type = "numeric", Min = BoundsMin, Max = BoundsMax }
-            : null;
-    }
 }

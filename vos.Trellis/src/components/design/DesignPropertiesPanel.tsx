@@ -8,7 +8,7 @@ import type { BindingContext } from './bindingContext';
 import { FieldControl } from './FieldControls';
 import { DetailEditor } from './DetailEditor';
 import { OfferedField } from './OfferedField';
-import { ChoiceField, NumberField, TextField } from './DesignFields';
+import { ChoiceField, NumberField, SwitchField, TextField } from './DesignFields';
 import { kindOffers, offeredFor, valueAt, withKey, type Offered } from './fieldSupport';
 import {
   type DesignSelection,
@@ -63,8 +63,8 @@ function PageFields({ specification, context, onEdit }: { specification: Dashboa
   const { t } = useTranslation();
   const compare = (patch: Partial<CompareConfiguration>) =>
     onEdit((held) => {
-      const { label = '', archetype = '' } = { ...held.compare, ...patch };
-      return { ...held, compare: label && archetype ? { label, archetype } : undefined } as DashboardSpecification;
+      const compared = { label: '', archetype: '', ...held.compare, ...patch };
+      return { ...held, compare: compared.label || compared.archetype ? compared : undefined };
     });
   return (
     <>
@@ -74,6 +74,9 @@ function PageFields({ specification, context, onEdit }: { specification: Dashboa
       <TextField label={t('design.properties.icon')} value={specification.icon ?? ''} mono onCommit={(icon) => onEdit((held) => withPageWritten(held, { icon }))} />
       <TextField label={t('design.properties.compareLabel')} value={specification.compare?.label ?? ''} onCommit={(label) => compare({ label: label.trim() })} />
       <OfferedField label={t('design.properties.compareArchetype')} value={specification.compare?.archetype ?? ''} mono offered={kindOffers(context)} onCommit={(archetype) => compare({ archetype: archetype.trim() })} />
+      {specification.compare && (
+        <SwitchField label={t('design.properties.compareShownAsList')} value={specification.compare.shownAs === 'list'} onCommit={(on) => compare({ shownAs: on ? 'list' : undefined })} />
+      )}
       <DetailEditor label={t('design.properties.detail')} value={specification.detail} context={context} kind={specification.compare?.archetype} onChange={(detail) => onEdit((held) => withKey(held, 'detail', detail))} />
     </>
   );

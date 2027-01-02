@@ -64,6 +64,7 @@ import {
   scopeEntities,
   selectionReadOnce,
   sendPress,
+  shownText,
   slotsDrawnInAChat,
   slotsOf,
   stampOf,
@@ -88,6 +89,7 @@ import {
   type DesignCheckContext,
   type DesignFinding,
   type Entered,
+  type FormPost,
   type FormWidget,
   type ModelIndex,
   type ModelReads,
@@ -223,9 +225,14 @@ const actionWidgetOf = (page: DashboardDescriptor, title: string): ActionWidget 
 const pressedWidgetOf = (page: DashboardDescriptor, title: string): PressedWidget =>
   oneTitled(page, title, isPressed, 'action list or form', 'Only an action list or a form is pressed, and this widget is neither');
 
+/** A name is compared with a row's words in every language, because a row may be listed in one language and asked for
+ *  while the page is read in another: it then finds the same row, or both where two rows share the words. */
 function rowsMatching(widget: ActionWidget, rows: Row[], asked: string): Row[] {
   const byId = rows.filter((row) => String(row.id ?? '').toLowerCase() === asked.toLowerCase());
-  return byId.length === 1 ? byId : rows.filter((row) => nameOf(widget, row) === asked);
+  return byId.length === 1 ? byId : rows.filter((row) => {
+    const name = nameOf(widget, row);
+    return name === asked || Object.values(wordingIn(name) ?? {}).includes(asked);
+  });
 }
 
 type StateListBinding = Extract<Binding, { kind: 'stateList' }>;
@@ -246,7 +253,7 @@ async function rowOf(widget: ActionWidget, rows: Row[], asked: string, context: 
   if (widget.decided) {
     const decided = rowsMatching(widget, await rowsOf(widget.decided.rows, context, thingId), asked);
     if (decided.length === 1) {
-      throw new Error(`The row ${quoted(nameOf(widget, decided[0]))} was already decided: ${quoted(String(decided[0][widget.decided.decision] ?? ''))}. It was asked as: ${quoted(asked)}`);
+      throw new Error(`The row ${quoted(rowNamed(widget, decided[0], context.language ?? BASE_LANGUAGE).name)} was already decided: ${quoted(String(decided[0][widget.decided.decision] ?? ''))}. It was asked as: ${quoted(asked)}`);
     }
   }
   throw new Error(`The widget lists no row with this identifier or name: ${quoted(asked)}`);
@@ -254,7 +261,12 @@ async function rowOf(widget: ActionWidget, rows: Row[], asked: string, context: 
 
 const SECRET_REFUSED = 'It asks a secret, which is not sent through this program. Press it on the page.';
 
-const asksASecret = (fields: AskedValue[]): boolean => fields.some((field) => field.kind === 'secret');
+const CHANGE_REFUSED = 'It changes the model itself, which is not done through this program. Press it on the page.';
+
+function pressRefusedFor(fields: AskedValue[], changesTheModel: boolean): string | undefined {
+  if (changesTheModel) return CHANGE_REFUSED;
+  return fields.some((field) => field.kind === 'secret') ? SECRET_REFUSED : undefined;
+}
 
 function pageInHand(key: string, pageId: string, scopeId: string | null, language: string, host: Host) {
   const index = indexHeldAs(key);
@@ -291,7 +303,7 @@ async function rowInHand(page: DashboardDescriptor, widgetTitle: string, asked: 
   const thingId = hasTheShapeOfAnIdentifier(asked) && readsOneRow(widget.rows) ? asked : undefined;
   const inHand = await actionListInHand(widget, context, language, thingId);
   const row = await rowOf(widget, inHand.rows, asked, context, thingId);
-  const { id: rowId } = rowNamed(widget, row);
+  const { id: rowId } = rowNamed(widget, row, language);
   const members = await Promise.all(inHand.states.map((offeredIn) => rowsOf(offeredIn.members, context, rowId)));
   return { ...inHand, row, offered: inHand.offered.filter((offered) => isOfferedOn(rowId, offered, inHand.states, members)) };
 }
@@ -307,12 +319,12 @@ async function rostersOf(inHand: RowInHand, choice: OfferedChoice): Promise<Row[
   return choice.choice.asks ? rostersForRow(fields, inHand.context, String(inHand.row.id ?? '')) : rostersOfFields(fields, inHand.context);
 }
 
-function rowNamed(widget: ActionWidget, row: Row) {
-  return { id: String(row.id ?? ''), name: nameOf(widget, row) };
+function rowNamed(widget: ActionWidget, row: Row, language: string) {
+  return { id: String(row.id ?? ''), name: shownText(nameOf(widget, row), language) };
 }
 
 async function rowsWithTheirChanges(widget: ActionWidget, rows: Row[], context: ResolveContext) {
-  const named = rows.map((row) => rowNamed(widget, row));
+  const named = rows.map((row) => rowNamed(widget, row, context.language ?? BASE_LANGUAGE));
   if (!widget.changesSincePromotion) return { rows: named };
   try {
     const followed = asRows(await resolveBinding(widget.changesSincePromotion.follows, context)).map((predicate) => String(predicate.id));
@@ -340,6 +352,7 @@ function standsFor(inHand: ActionListInHand, offered: OfferedChoice) {
 }
 
 function writesOfChoice(inHand: ActionListInHand, offered: OfferedChoice) {
+  if (offered.choice.changes) return [{ write: 'change' }];
   const route = routeFor(inHand.widget, offered);
   const predicate = inHand.widget.writes.choicesFrom?.predicate ?? '';
   const first = route
@@ -364,15 +377,15 @@ function asksListed(fields: AskedValue[], rosters: Row[][] | undefined) {
   }));
 }
 
-const notPressableWhere = (secret: boolean) => ({ pressable: !secret, ...(secret ? { notPressable: SECRET_REFUSED } : {}) });
+const pressableUnless = (refused: string | undefined) => ({ pressable: !refused, ...(refused ? { notPressable: refused } : {}) });
 
 async function choicesListed(inHand: ActionListInHand, row?: Row) {
   const choices = [];
   let widgetRosters: Promise<Row[][]> | undefined;
   for (const offered of inHand.offered) {
     const fields = asksOf(inHand.widget, offered.choice);
-    const secret = asksASecret(fields);
-    const rosters = secret
+    const refused = pressRefusedFor(fields, offered.choice.changes !== undefined);
+    const rosters = refused
       ? fields.map(() => [])
       : !offered.choice.asks
         ? await (widgetRosters ??= rostersOfFields(fields, inHand.context))
@@ -386,28 +399,31 @@ async function choicesListed(inHand: ActionListInHand, row?: Row) {
       ...offeredOnlyIn(inHand, offered),
       asks: asksListed(fields, rosters),
       writes: writesOfChoice(inHand, offered),
-      ...notPressableWhere(secret),
+      ...pressableUnless(refused),
     });
   }
   return choices;
 }
 
 async function formListed(widget: FormWidget, context: ResolveContext) {
-  const secret = asksASecret(widget.fields);
-  const rosters = secret ? widget.fields.map(() => []) : await rostersOfFields(widget.fields, context);
+  const { writes } = widget;
+  const refused = pressRefusedFor(widget.fields, writes.adds !== undefined);
+  const rosters = refused ? widget.fields.map(() => []) : await rostersOfFields(widget.fields, context);
   return {
     widget: widget.title,
     label: widget.submit,
     asks: asksListed(widget.fields, rosters),
-    writes: [{ write: 'post', via: widget.writes.via }],
-    ...(widget.preview && !secret ? { check: widget.preview.label } : {}),
-    ...notPressableWhere(secret),
+    writes: [writes.adds ? { write: 'change' } : { write: 'post', via: writes.via }],
+    ...(widget.preview && !refused ? { check: widget.preview.label } : {}),
+    ...pressableUnless(refused),
   };
 }
 
-async function formFilled(form: FormWidget, widgetTitle: string, answersJson: string, context: ResolveContext): Promise<Entered> {
-  if (asksASecret(form.fields)) throw new Error(`${SECRET_REFUSED} The form: ${quoted(widgetTitle)}`);
-  return enteredFrom(answersJson, form.fields, await rostersOfFields(form.fields, context), 'form');
+async function formFilled(form: FormWidget, widgetTitle: string, answersJson: string, context: ResolveContext): Promise<{ entered: Entered; post: FormPost }> {
+  const { writes } = form;
+  const refused = pressRefusedFor(form.fields, writes.adds !== undefined);
+  if (refused || writes.adds) throw new Error(`${refused} The form: ${quoted(widgetTitle)}`);
+  return { entered: enteredFrom(answersJson, form.fields, await rostersOfFields(form.fields, context), 'form'), post: writes };
 }
 
 const unreadable = (widget: PressedWidget, refused: unknown) => ({ widget: widget.title, unreadable: messageOf(refused) });
@@ -1329,20 +1345,21 @@ const pageReader = {
     const pressed = pressedWidgetOf(page, widgetTitle);
     if (pressed.type === 'form') {
       if (row !== null || choiceKey !== null) throw new Error('A press on a form names no row and no choice.');
-      const filled = await formFilled(pressed, widgetTitle, answersJson, context);
-      return JSON.stringify({ widget: widgetTitle, writes: [{ write: 'post', via: pressed.writes.via, body: formRequest(pressed, filled, pressed.writes.act) }] });
+      const { entered, post } = await formFilled(pressed, widgetTitle, answersJson, context);
+      return JSON.stringify({ widget: widgetTitle, writes: [{ write: 'post', via: post.via, body: formRequest(pressed, entered, post.act) }] });
     }
     if (row === null || choiceKey === null) throw new Error('A press on an action list names the row and the choice.');
     const inHand = await rowInHand(page, widgetTitle, row, context, language);
     const offered = choiceKeyed(inHand, choiceKey);
     const fields = asksOf(inHand.widget, offered.choice);
-    if (asksASecret(fields)) throw new Error(`${SECRET_REFUSED} The choice: ${quoted(offered.choice.label)}`);
+    const refused = pressRefusedFor(fields, offered.choice.changes !== undefined);
+    if (refused) throw new Error(`${refused} The choice: ${quoted(offered.choice.label)}`);
     const entered = enteredFrom(answersJson, fields, await rostersOf(inHand, offered), 'choice');
     const composed = pressOf(inHand.widget, inHand.row, offered, entered, (predicate) => relationshipTypeOf(predicate, inHand.context.index), (id) => inHand.context.index.byId.get(id)?.Name);
     if ('refusal' in composed) throw new Error(composed.refusal);
     return JSON.stringify({
       widget: widgetTitle,
-      row: rowNamed(inHand.widget, inHand.row),
+      row: rowNamed(inHand.widget, inHand.row, language),
       choice: { key: offered.key, label: offered.choice.label, ...standsFor(inHand, offered) },
       writes: composed.writes,
     });
@@ -1352,10 +1369,10 @@ const pageReader = {
     const { page, context } = pageInHand(key, pageId, scopeId, language, host);
     const form = pressedWidgetOf(page, widgetTitle);
     if (form.type !== 'form') throw new Error(`Only a form offers a check, so this action list offers no check: ${quoted(widgetTitle)}`);
-    const filled = await formFilled(form, widgetTitle, answersJson, context);
+    const { entered, post } = await formFilled(form, widgetTitle, answersJson, context);
     if (!form.preview) throw new Error(`This form offers no check: ${quoted(widgetTitle)}`);
     const throughTheReads: ModelReads = { ...context.reads, press: async (path, body) => JSON.parse(await host.post(path, JSON.stringify(body))) };
-    const answer = await postToEndpoint(throughTheReads, form.writes.via, formRequest(form, filled, form.preview.act));
+    const answer = await postToEndpoint(throughTheReads, post.via, formRequest(form, entered, form.preview.act));
     return JSON.stringify({
       widget: widgetTitle,
       check: form.preview.label,

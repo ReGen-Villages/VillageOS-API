@@ -1013,6 +1013,34 @@ describe('a page that takes edits', () => {
   });
 });
 
+describe('a page whose widgets change the model', () => {
+  const fields = { reader: { predicate: identifierOf('readBy') }, flow: { property: 'flow', type: 'vos.Double' } };
+
+  it('is sent the relationship a correction replaces, with the Thing at its end', () => {
+    const correcting: Widget = {
+      type: 'action',
+      rows: { kind: 'thingList', archetype: identifierOf('Spring') },
+      writes: { choices: [{ label: 'Correct', changes: { fields } }] },
+    };
+    const selector = subscriptionForSpecification(specificationDrawing(correcting), null);
+
+    expect(selector.traverse).toContainEqual({ predicate: identifierOf('readBy'), direction: 'outgoing', depth: 1 });
+    expect(selector.ids).toContain(identifierOf('readBy'));
+  });
+
+  it('is sent every kind of relationship a form relates its Thing along', () => {
+    const adding: Widget = {
+      type: 'form',
+      fields: [],
+      submit: 'Add',
+      writes: { adds: { archetype: identifierOf('Spring'), nameFrom: 'name', fields, relates: [{ predicate: identifierOf('risesIn'), target: '$scope' }] } },
+    };
+    const selector = subscriptionForSpecification(specificationDrawing(adding), null);
+
+    expect(selector.ids).toEqual(expect.arrayContaining([identifierOf('readBy'), identifierOf('risesIn')]));
+  });
+});
+
 describe('what an application reads beside the page', () => {
   const ROLE_A = 'aaaaaaaa-0000-4000-8000-000000000001';
   const ROLE_B = 'aaaaaaaa-0000-4000-8000-000000000002';

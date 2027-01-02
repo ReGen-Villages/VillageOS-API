@@ -82,8 +82,8 @@ public class WhatEachCallOfTheClientSendsTests
         [$"GET /api/things/{Id}/mutations?startTime={FromSent}"] = client => client.GetThingMutationsAsync(AnyId, From),
         [$"GET /api/mutations?endTime={ToSent}"] = client => client.GetModelMutationsAsync(null, To),
         [$"GET /api/relationships/{Id}/mutations?startTime={FromSent}&endTime={ToSent}"] = client => client.GetRelationshipMutationsAsync(AnyId, From, To),
-        [$$"""POST /api/things/{{Id}}/ranges {"Name":"low","Criteria":"level = 1","Property":"level"}"""] =
-            client => client.CreateRangeAsync(AnyId, "low", "level = 1", "level"),
+        [$$"""POST /api/things/{{Id}}/ranges {"Name":"low","Criteria":"level = 1"}"""] =
+            client => client.CreateRangeAsync(AnyId, "low", "level = 1"),
         [$"GET /api/things/{Id}/ranges"] = client => client.GetRangesAsync(AnyId),
         [$"GET /api/things/{Id}/states"] = client => client.GetStatesAsync(AnyId),
         [$"GET /api/things/{Id}/state-transitions?from={FromSent}&to={ToSent}"] = client => client.GetStateTransitionsAsync(AnyId, From, To),
