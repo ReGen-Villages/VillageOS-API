@@ -73,6 +73,22 @@ describe('validatePipeline', () => {
     expect(validatePipeline(nodes, [])).toEqual([]);
   });
 
+  it('names a port its box no longer has, rather than showing an identifier', () => {
+    const nodes = [node('gather', [port('levels', 'out')]), node('measure', [])];
+    const edges: ValidationEdge[] = [{ source: 'gather', sourceHandle: 'levels', target: 'measure', targetHandle: 'port-9', targetPortName: 'copy' }];
+    expect(validatePipeline(nodes, edges).map((issue) => issue.message))
+      .toEqual(['This wire is not attached at both ends: gather.levels → measure.copy']);
+  });
+
+  it('reports a wire between two types that do not fit, and still counts the input as filled', () => {
+    const typed = (portName: string, direction: 'in' | 'out', type: string) => ({ ...port(portName, direction, direction === 'in'), type });
+    const nodes = [node('gather', [typed('level', 'out', 'number')]), node('measure', [typed('subject', 'in', 'object')])];
+    const edges: ValidationEdge[] = [{ source: 'gather', sourceHandle: 'level', target: 'measure', targetHandle: 'subject' }];
+    expect(validatePipeline(nodes, edges).map((issue) => [issue.kind, issue.message])).toEqual([
+      ['wire-types-do-not-fit', 'The types of this wire do not fit: gather.level gives number, measure.subject takes object'],
+    ]);
+  });
+
   it('reports a dangling wire whose target node does not exist', () => {
     const nodes = [node('src', [port('out1', 'out')])];
     const edges: ValidationEdge[] = [{ source: 'src', sourceHandle: 'out1', target: 'ghost', targetHandle: 'in1' }];

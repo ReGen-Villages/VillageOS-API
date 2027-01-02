@@ -16,6 +16,7 @@ vi.mock('../api/pipelineApi', () => ({ pipelineApi: { spawnAsync: vi.fn(), cance
 vi.mock('../api/modelApi', () => ({ modelApi: { applyFragment: vi.fn().mockResolvedValue({}) } }));
 vi.mock('../api/thingApi', () => ({ thingApi: { create: vi.fn(), addProperty: vi.fn(), setProperty: vi.fn(), remove: vi.fn() } }));
 vi.mock('../api/relationshipApi', () => ({ relationshipApi: { create: vi.fn(), setProperty: vi.fn(), remove: vi.fn() } }));
+vi.mock('../components/pipeline/ServiceDetails', () => ({ ServiceDetails: ({ serviceId }: { serviceId: string }) => <p>details of {serviceId}</p> }));
 vi.mock('../pipeline/stop', () => ({ requestStop: vi.fn().mockResolvedValue(undefined) }));
 const signedIn = vi.hoisted(() => ({ role: 'editor' }));
 vi.mock('../hooks/useAuthentication', () => ({ useAuthentication: () => ({ role: signedIn.role }) }));
@@ -45,6 +46,7 @@ describe('PipelinePage', () => {
     restore = installResizeObserverDouble().restore;
     vi.mocked(addToSubscription).mockClear();
     vi.mocked(removeFromSubscription).mockClear();
+    vi.mocked(modelApi.applyFragment).mockClear();
     const { things, relationships } = catalystFixture();
     useModelStore.setState({ things, relationships, loaded: true });
   });
@@ -210,9 +212,10 @@ describe('PipelinePage', () => {
     fireEvent.click(screen.getByLabelText('Remove choice choice1'));
     fireEvent.click(screen.getByRole('button', { name: 'Save' }));
 
-    await waitFor(() => expect(vi.mocked(relationshipApi.create)).toHaveBeenCalledWith(id.readingsWire, id.takenOn, id.success));
+    await waitFor(() => expect(vi.mocked(modelApi.applyFragment)).toHaveBeenCalled());
     await waitForTheSaveToEnd();
     const written = JSON.parse(vi.mocked(modelApi.applyFragment).mock.calls.at(-1)![0]);
+    expect(written.Relationships).toContainEqual(expect.objectContaining({ Subject: id.readingsWire, Predicate: id.takenOn, Target: id.success }));
     expect(written.Things.find((thing: { Id: string }) => thing.Id === id.readingsEnd).Properties.when.value).toBe('$count(failures) = 0');
     expect(written.Things.filter((thing: { Name: string }) => thing.Name.startsWith('choice')).map((thing: { Name: string }) => thing.Name))
       .toEqual(['choice2']);
@@ -239,9 +242,40 @@ describe('PipelinePage', () => {
     fireEvent.click(within(addCompared.parentElement!).getByText('Weekly'));
     fireEvent.click(screen.getByRole('button', { name: 'Save' }));
 
-    await waitFor(() => expect(vi.mocked(relationshipApi.create)).toHaveBeenCalledWith(expect.any(String), id.offers, id.daily));
+    await waitFor(() => expect(vi.mocked(modelApi.applyFragment)).toHaveBeenCalled());
     await waitForTheSaveToEnd();
-    expect(vi.mocked(relationshipApi.create)).toHaveBeenCalledWith(expect.any(String), id.comparesWith, id.weekly);
+    const written = JSON.parse(vi.mocked(modelApi.applyFragment).mock.calls.at(-1)![0]);
+    expect(written.Relationships).toContainEqual(expect.objectContaining({ Predicate: id.offers, Target: id.daily }));
+    expect(written.Relationships).toContainEqual(expect.objectContaining({ Predicate: id.comparesWith, Target: id.weekly }));
+  });
+
+  it('gives a box another service from its panel, opens the service\'s details, and takes the change back with Undo', async () => {
+    renderPipelinePage();
+    await waitFor(() => expect(screen.getByRole('textbox', { name: 'Pipeline name' })).toHaveValue('Digest'));
+    const lastBox = () => [...document.querySelectorAll('.react-flow__node')].at(-1) as HTMLElement;
+    fireEvent.click(within(screen.getByRole('list', { name: 'Services' })).getByRole('button', { name: /intake/ }));
+    await waitFor(() => expect(lastBox()).toHaveTextContent('intake'));
+    fireEvent.click(lastBox());
+
+    fireEvent.click(screen.getByRole('button', { name: 'Reader' }));
+    expect(screen.getByText(/^details of /)).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Use another service' }));
+    fireEvent.click(within(screen.getByRole('list', { name: 'Services this node can use' })).getByRole('button', { name: /spare/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Change the service' }));
+    await waitFor(() => expect(lastBox()).toHaveTextContent('spare'));
+
+    fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
+    await waitFor(() => expect(lastBox()).toHaveTextContent('intake'));
+  });
+
+  it('offers no other service to a box that calls none', async () => {
+    renderPipelinePage();
+    await waitFor(() => expect(screen.getByRole('textbox', { name: 'Pipeline name' })).toHaveValue('Digest'));
+    fireEvent.click(document.querySelector('.react-flow__node')!);
+
+    expect(screen.getByRole('button', { name: 'Close inspector' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Use another service' })).toBeNull();
   });
 
   // The page holds only what its roles reach, so the wider list is asked of the platform by the kinds
@@ -296,7 +330,8 @@ describe('PipelinePage', () => {
 
     await waitFor(() => expect(vi.mocked(modelApi.applyFragment)).toHaveBeenCalled());
     await waitForTheSaveToEnd();
-    expect(vi.mocked(relationshipApi.remove)).not.toHaveBeenCalledWith(`reads-daily-${id.offers}-${id.daily}`);
+    const written = JSON.parse(vi.mocked(modelApi.applyFragment).mock.calls.at(-1)![0]);
+    expect(written.Retractions ?? []).not.toContainEqual({ Id: `reads-daily-${id.offers}-${id.daily}` });
   });
 
   it('names a new pipeline from the roster and leaves the canvas empty for it', async () => {
