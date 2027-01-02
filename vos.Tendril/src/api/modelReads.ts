@@ -22,6 +22,26 @@ import type {
 } from '../types/vos';
 import type { StateNarrowing } from './stateQuery';
 
+export interface WrittenValue {
+  typeInfo: string;
+  value: string | number | boolean | string[];
+}
+
+export interface WrittenRelationship {
+  Subject: string;
+  Predicate: string;
+  Target: string;
+}
+
+/** Things, values and relationships taken in one write, all of them or none. */
+export interface ModelChange {
+  Name: string;
+  Things: { Id: string; Name: string; Properties: Record<string, WrittenValue> }[];
+  Relationships: WrittenRelationship[];
+  /** Relationships withdrawn in the same write. */
+  Retractions?: { Id: string }[];
+}
+
 export interface ModelReads {
   thingsInState(state: string, narrowing?: StateNarrowing): Promise<ThingsInStateResponse>;
   /** One Thing's ranges, own and inherited. Null where the read failed: a verdict the model holds
@@ -41,4 +61,6 @@ export interface ModelReads {
   /** This and `stampTime` are absent where the page holds no credential and so cannot write. */
   relate?(subjectId: string, predicateId: string, targetId: string): Promise<void>;
   stampTime?(thingId: string, property: string, at: Date): Promise<void>;
+  /** Absent where the person may not change the model, so a widget that would call it offers nothing to press. */
+  changeModel?(change: ModelChange): Promise<void>;
 }

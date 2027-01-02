@@ -7,6 +7,7 @@ import { useTranslation, Trans } from 'react-i18next';
 import { useModelStore } from '../stores/modelStore';
 import { useSse, useSubscription } from '../hooks/useSse';
 import { useDashboards, useModelIndex, useResolveContext } from '../hooks/useDashboard';
+import { useChangeableContext } from '../hooks/useChangeableContext';
 import { DESKTOP_WIDTH, useIsWide } from '../hooks/useIsWide';
 import { scopeEntities as computeScopeEntities, thingIdBoundBy } from '@tendril-ui/tendril';
 import { brokerModelReads } from '../api/brokerModelReads';
@@ -74,7 +75,11 @@ export function OperationsPage() {
   // A press on a writing widget starts a new round of broker reads, so what it changed is read back whether
   // or not the change came on the stream.
   const wrote = useCallback(() => setServerRefresh((n) => n + 1), []);
-  const context = useResolveContext(index, scopeId, specification?.compare?.archetype, brokerModelReads, nonce, serverRefresh, wrote);
+  const mayChange = mayChangeData(role);
+  const context = useChangeableContext(
+    useResolveContext(index, scopeId, specification?.compare?.archetype, brokerModelReads, nonce, serverRefresh, wrote),
+    mayChange,
+  );
 
   // What this page is about, said to the platform: it is sent the Things its widgets read and the
   // later changes to those, instead of every change in a model whose size it does not depend on.
@@ -164,7 +169,20 @@ export function OperationsPage() {
         </div>
 
         <div className="flex items-center gap-3">
-          {specification.compare && entities.length > 0 && (
+          {specification.compare?.shownAs === 'list' && entities.length > 0 && (
+            <select
+              value={scopeId ?? ''}
+              onChange={(event) => setScopeId(event.target.value || null)}
+              aria-label={specification.compare.label}
+              className="px-2 py-1 text-xs rounded border border-zinc-300 dark:border-zinc-600 bg-white dark:bg-zinc-800 text-zinc-900 dark:text-white"
+            >
+              {entities.length > 1 && <option value="">{t('operationsPage.all')}</option>}
+              {entities.map((entity) => (
+                <option key={entity.id} value={entity.id}>{entity.name}</option>
+              ))}
+            </select>
+          )}
+          {specification.compare && specification.compare.shownAs !== 'list' && entities.length > 0 && (
             <div className="inline-flex bg-white dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 rounded-lg p-0.5">
               {entities.length > 1 && (
                 <ScopeButton active={scopeId === null} onClick={() => setScopeId(null)}>
@@ -189,7 +207,7 @@ export function OperationsPage() {
       <div className="flex-1 overflow-auto px-6 pb-10">
         <MapSources.Provider value={basemapSources}>
           <SignedInEditing
-            mayEdit={mayChangeData(role)}
+            mayEdit={mayChange}
             scopeId={scopeId}
             index={index}
             asksForPlaces={dashboard?.id === thingIdBoundBy(LAND_INTAKE_ROLE.SubmitterProLayoutPage, index)}

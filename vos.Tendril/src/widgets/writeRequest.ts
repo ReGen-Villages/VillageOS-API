@@ -33,7 +33,7 @@ export function complete(fields: AskedValue[] | undefined, entered: Entered): bo
 /** A value as the endpoint receives it: the names chosen where the field takes several, the lines
  *  typed where it takes lines, a number where it asks for one, text otherwise, and nothing where an
  *  optional field was left empty. */
-function toSend(field: AskedValue, entered: Entered): number | string | string[] | undefined {
+export function valueToSend(field: AskedValue, entered: Entered): number | string | string[] | undefined {
   const chosenNames = chosen(entered, field);
   if (chosenNames.length === 0) return undefined;
   if (field.kind === 'multichoice' || field.kind === 'lines') return chosenNames;
@@ -42,7 +42,7 @@ function toSend(field: AskedValue, entered: Entered): number | string | string[]
 
 function withValues(body: Record<string, unknown>, fields: AskedValue[] | undefined, entered: Entered): Record<string, unknown> {
   for (const field of fields ?? []) {
-    const value = toSend(field, entered);
+    const value = valueToSend(field, entered);
     if (value !== undefined) body[field.key] = value;
   }
   return body;
@@ -67,7 +67,7 @@ function actionRequest(
 }
 
 export function asksOf(widget: ActionWidget, choice: ActionChoice): AskedValue[] {
-  return choice.asks ?? widget.asks ?? [];
+  return choice.asks ?? (choice.changes ? [] : widget.asks ?? []);
 }
 
 /** One button on a row: the choice it makes, and the Thing a press relates the row to where the
@@ -208,6 +208,6 @@ export async function sendPress(
 /** The request a form makes: the act by name and every field a person filled. `act` names which
  *  of the form's two acts is being made — the press it writes under, or the read its preview
  *  offers, which asks the same fields the same way. */
-export function formRequest(widget: FormWidget, entered: Entered, act: string): Record<string, unknown> {
+export function formRequest(widget: Pick<FormWidget, 'fields'>, entered: Entered, act: string): Record<string, unknown> {
   return withValues({ view: act }, widget.fields, entered);
 }

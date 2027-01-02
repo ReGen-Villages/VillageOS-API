@@ -18,6 +18,7 @@ import {
   type ScopeReference,
   type SectionCard,
   type SourcesSpecification,
+  type ValueWrittenTo,
   type Widget,
 } from '../types/dashboard';
 import { isShownOnlyInTheConsole } from '../design/shownOnlyInTheConsole';
@@ -499,6 +500,7 @@ export function subscriptionForSpecification(
     ...scopeRules(specification),
     ...walkRules(specificationWalks(specification)),
     ...sourceRules(sources),
+    ...predicatesACorrectionReplacesAlong(specification).map((predicate) => ruleFor(predicate, 'out', 1)),
     ...(edits ? FOLLOWED_FROM_AN_INPUT.map((predicateRole): TraverseRule => ({ predicateRole, direction: 'outgoing', depth: 1 })) : []),
     ...(namesInputs ? [ruleFor(NAMES_PROPERTY_OF_PREDICATE, 'out', 1)] : []),
     ruleFor(BINDS_PREDICATE_NAME, 'out', 1),
@@ -506,6 +508,7 @@ export function subscriptionForSpecification(
   const predicates = [
     ...traverse.flatMap((rule) => (rule.predicate ? [rule.predicate] : [])),
     ...predicatesAPressRelatesAlong(specification),
+    ...predicatesAnAdditionRelatesAlong(specification),
   ];
   // A Thing is created before it is typed, so only a subscription that keeps following its types is
   // sent the Thing when its `is` relationship admits it — which is what lets a roster grow on a page left open.
@@ -558,6 +561,25 @@ function choicesDrawnFromTheModel(specification: DashboardSpecification) {
 
 function predicatesAPressRelatesAlong(specification: DashboardSpecification): string[] {
   return choicesDrawnFromTheModel(specification).map(({ predicate }) => predicate);
+}
+
+const predicatesAmong = (fields: Record<string, ValueWrittenTo> | undefined): string[] =>
+  Object.values(fields ?? {}).flatMap((writtenTo) => ('predicate' in writtenTo ? [writtenTo.predicate] : []));
+
+/** The relationship a correction withdraws has to be on the page, or the row would keep both. */
+function predicatesACorrectionReplacesAlong(specification: DashboardSpecification): string[] {
+  const followed = specification.sections
+    .flatMap((section) => section.widgets)
+    .filter((widget) => missingPartsOf(widget).length === 0)
+    .flatMap((widget) => (widget.type === 'action' ? widget.writes.choices.flatMap((choice) => predicatesAmong(choice.changes?.fields)) : []));
+  return [...new Set(followed)];
+}
+
+function predicatesAnAdditionRelatesAlong(specification: DashboardSpecification): string[] {
+  return specification.sections
+    .flatMap((section) => section.widgets)
+    .flatMap((widget) => (widget.type === 'form' ? widget.writes?.adds ?? [] : []))
+    .flatMap(({ fields, relates = [] }) => [...predicatesAmong(fields), ...relates.map(({ predicate }) => predicate)]);
 }
 
 function thingsAPressSendsByName(specification: DashboardSpecification): string[] {

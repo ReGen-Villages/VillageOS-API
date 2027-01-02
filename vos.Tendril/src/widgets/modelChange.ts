@@ -1,7 +1,8 @@
 import type { AskedValue, StatedValue, ThingAddition, ThingChange, ValueWrittenTo } from '../types/dashboard';
 import { IS_PREDICATE } from '../types/dashboard';
 import { relationshipTypeOf, type ModelIndex } from '../api/dashboardApi';
-import type { ModelChange, WrittenRelationship, WrittenValue } from '../api/modelReads';
+import type { EndpointAnswer } from '../api/dashboardWrites';
+import type { ModelChange, ModelReads, WrittenRelationship, WrittenValue } from '../api/modelReads';
 import { BASE_LANGUAGE, primarySubtag } from '../i18n/languages';
 import { wordingIn } from '../i18n/termWording';
 import { tendrilWord } from '../i18n/words';
@@ -73,6 +74,17 @@ export function correctionOf({ changes, thingId, ...typed }: Typed & { changes: 
       Retractions: retractions,
     },
   };
+}
+
+export async function sendChange(composed: Composed, reads: ModelReads): Promise<EndpointAnswer> {
+  if ('refusal' in composed) return { error: composed.refusal };
+  if (!reads.changeModel) return { error: tendrilWord('cannotPress') };
+  try {
+    await reads.changeModel(composed.fragment);
+    return {};
+  } catch (refused) {
+    return { error: refused instanceof Error ? refused.message : String(refused) };
+  }
 }
 
 const written = ({ type, value }: StatedValue): WrittenValue => ({ typeInfo: type, value });

@@ -21,7 +21,8 @@ vi.mock('../api/stateApi', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../api/stateApi')>()),
   stateApi: { getThingsInState: vi.fn() },
 }));
-vi.mock('../hooks/useAuthentication', () => ({ useAuthentication: () => ({ role: 'viewer' }) }));
+const signedIn = { role: 'viewer' };
+vi.mock('../hooks/useAuthentication', () => ({ useAuthentication: () => signedIn }));
 vi.mock('../api/client', async (importOriginal) => {
   const original = await importOriginal<typeof import('../api/client')>();
   return { ...original, apiClient: Object.assign(original.apiClient, { post: vi.fn() }) };
@@ -311,6 +312,72 @@ describe('a page holding a widget that needs one site (Bug 10209)', () => {
     renderAt();
 
     expect(await screen.findByText('96.5')).toBeInTheDocument();
+  });
+});
+
+describe('a page whose widgets change the model', () => {
+  const CHANGING = {
+    title: 'Villages',
+    compare: { label: 'Village', archetype: 'arch-vil', shownAs: 'list' },
+    sections: [{
+      title: 'Names',
+      widgets: [
+        {
+          type: 'action',
+          title: 'Villages',
+          rows: { kind: 'thingList', archetype: 'arch-vil' },
+          writes: { repeatable: true, choices: [{ label: 'Close', changes: { sets: [{ property: '{arch-vil}.open', type: 'vos.Boolean', value: false }] } }] },
+        },
+        {
+          type: 'form',
+          title: 'Another village',
+          fields: [{ key: 'name', label: 'Name of the village' }],
+          submit: 'Add a village',
+          writes: { adds: { archetype: 'arch-vil', nameFrom: 'name', fields: {} } },
+        },
+      ],
+    }],
+  };
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    seedStore();
+    useModelStore.setState((s) => ({
+      things: s.things.map((thing) =>
+        thing.Id === 'dash1' ? { ...thing, Properties: { specification: JSON.stringify(CHANGING) } } : thing),
+    }));
+  });
+
+  afterEach(() => { signedIn.role = 'viewer'; });
+
+  const rowsNamed = (name: string) => screen.findAllByText(name, { selector: 'span' });
+
+  it('shows a viewer the rows, and nothing to press or to fill in', async () => {
+    renderAt();
+
+    expect(await rowsNamed('V-1')).toHaveLength(1);
+    expect(screen.queryByRole('button', { name: 'Close' })).toBeNull();
+    expect(screen.queryByLabelText('Name of the village')).toBeNull();
+  });
+
+  it('offers an editor the press and the form', async () => {
+    signedIn.role = 'editor';
+    renderAt();
+
+    expect(await screen.findAllByRole('button', { name: 'Close' })).toHaveLength(2);
+    expect(screen.getByLabelText('Name of the village')).toBeInTheDocument();
+  });
+
+  it('offers the entities as a list, All first, and shows the one chosen', async () => {
+    renderAt();
+    const list = await screen.findByRole('combobox', { name: 'Village' });
+    expect([...list.querySelectorAll('option')].map((option) => option.textContent)).toEqual(['All', 'V-1', 'V-2']);
+
+    fireEvent.change(list, { target: { value: 'vil2' } });
+
+    await waitFor(() =>
+      expect(declaredSubscriptions).toContainEqual(subscriptionForSpecification(CHANGING as DashboardSpecification, 'vil2')));
+    expect(screen.queryByRole('button', { name: 'V-2' })).toBeNull();
   });
 });
 
