@@ -1,3 +1,5 @@
+using System.Globalization;
+
 namespace vos.Taproot;
 
 // What the snapshot read path has cost against the writers. Totals run from process
@@ -40,7 +42,7 @@ public class SnapshotsCommandHandler
     }
 
     private static string Share(long part, long total) =>
-        total == 0 ? "" : $"   {(double)part / total:P1} of resolutions";
+        total == 0 ? "" : string.Create(CultureInfo.InvariantCulture, $"   {(double)part / total:P1} of resolutions");
 
     private const string Usage = """
         Usage:

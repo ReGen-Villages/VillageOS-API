@@ -393,8 +393,8 @@ of an entry point honest: nothing a test could reach sits behind it.
 
 Any value that arrives from JSON, from Mycelium, or from a command line and becomes model
 data must be parsed with `CultureInfo.InvariantCulture`, and any number rendered back into a
-message body or a model property must be formatted with it. A regional format describes how
-numbers are shown to a person; it must never decide how data is read or stored.
+message body or a model property must be formatted with it. The region a machine is set to
+must never decide how data is read or stored.
 
 ```csharp
 double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out var seconds)
@@ -411,13 +411,13 @@ a comma-decimal region such as `nl-NL`, `double.TryParse("30.5", out var v)` yie
 because the dot is read as a thousands separator. A timeout, a site parameter or a range
 bound silently changes by a factor of ten with no error anywhere.
 
-**Formatting for a person is the opposite case.** Taproot's own output should follow the
-operator's region, so leave display formatting alone. Only values sent between programs or
-stored in the model use the invariant culture.
+**Taproot's output follows the same rule.** Scripts and assistants read it as well as people, so
+a command writes its numbers and times with the invariant culture, and the same command prints
+the same text on every machine.
 
-Tests prove this with `TestCulture` from `vos.Tests.Shared`: `CommaDecimal` forces a
-comma-decimal region around a parse so the test fails on any machine rather than only on one
-already configured that way, and `Display` pins a rendering assertion to a named culture.
+Tests prove this with `TestCulture` from `vos.Tests.Shared`: `CommaDecimal` forces a region with
+a decimal comma around the code, and `DottedTime` one that writes a time with dots, so the test
+fails on any machine rather than only on one already set that way.
 
 ### 6.2 Stamp model values with the model's clock, not the machine's
 
